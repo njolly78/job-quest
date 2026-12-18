@@ -639,6 +639,10 @@ function renderHUD(g) {
       g.fillStyle = i < h.guard ? '#c8d0e0' : '#5a5470'; g.fillRect(24 + i * 4, y + 1, 3, 3);
       if (i === h.guard && h.guardWait === 0) { const f = Math.ceil((3 * h.guardRegen) / GUARD_REGEN_STEP); if (f > 0) { g.fillStyle = '#9aa4c0'; g.fillRect(24 + i * 4, y + 4 - f, 3, f); } }
     }
+    // the shield charge (Z + C) recharges like the other classes' specials
+    const frac = 1 - h.chargeCd / CHARGE_CD, cy2 = y + 8, d = painter(g);
+    d.r(5, cy2, 28, 5, '#140c1c'); d.r(6, cy2 + 1, Math.round(26 * frac), 3, frac >= 1 ? '#7af8ff' : '#4a7a9a');
+    drawText(g, 'Z+C', 36, cy2, frac >= 1 ? '#7af8ff' : '#6a8aa0', { outline: '#140c1c' });
   } else {
     const cd = SPECIAL_CD[h.cls];
     if (cd) {
@@ -757,9 +761,9 @@ const CONTROLS_LINES = [
   ['ESC / M', 'Pause / mute'],
 ];
 const CLASS_TIPS = {
-  knight: 'KNIGHT: wide sword slash. Hold Z to raise your shield (each block uses a guard pip; they refill after 1 s). Attack with the shield up to charge!',
+  knight: 'KNIGHT: wide sword slash. Hold Z to raise your shield (each block uses a guard pip, and they refill after 1 s). Attack with the shield up to charge!',
   ranger: 'RANGER: arrows hit from afar. Z: flip volley, on the ground or in the air - flip the way you hold (back if none), invulnerable, firing three arrows.',
-  rogue: 'ROGUE: quick dagger swings. A hit lets you slip past; strike from behind to backstab (x2). Double jump: shadow flip. Z throws a dagger that pierces.',
+  rogue: 'ROGUE: quick dagger swings. A hit lets you slip past. Strike from behind to backstab (x2). Double jump: shadow flip. Z throws a dagger that pierces.',
   wizard: 'WIZARD: fireballs hit hard and burst, hurting anything close by. Z blinks forward (invulnerable). Hold jump while falling to glide.',
   monk: 'MONK: press C three times for a combo. Z is a dash kick: invulnerable while dashing.',
 };

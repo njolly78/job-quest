@@ -69,6 +69,7 @@ destroy()                         // stops the loop and audio, removes every lis
 { type: 'gateInteract' }                // chose the gate at the end of the map (at most once per second)
 { type: 'zoneEntered', zoneId }
 { type: 'townEntered', townId, name, kind }   // a rest stop ('town'|'inn'|'farm'|'camp'); leaving sends levelExited
+{ type: 'heroChanged', cls }           // the player picked another class on the World Map (Z): save it; the engine already swapped
 { type: 'stash', stash }                // coins, scrap, smith upgrades or the hotbar changed: save it (setStash shape)
 { type: 'levelExited', zoneId, reason } // reason: 'map' (left early) or 'complete'
 { type: 'zoneCleared', zoneId, firstClear, time, coins, coinsTotal, damageTaken, challengeMet, newBestTime }
@@ -144,7 +145,8 @@ Cleared zones can be replayed freely (the keep doesn't lock); rewards are the ap
 1–4 use hotbar items · ←/→ or A/D move · X/Space/W jump (hold for higher; ↑ doesn't jump) · hold ↓ on the ground to duck · ↓ + Jump drop through a
 thin or moving platform (the only way to drop) · C/J attack (hold ↑ or, in the air, ↓ to aim) · Z/K special · ↑/E use (signs, the anvil) · Esc pause (also sends `menu`);
 paused in a level, Q/Backspace or the button returns to the map · M mute. On the map: ←/→ choose, Enter/Space/X
-play. Losing keyboard focus freezes the game with "click the game to continue"; that is not an explicit pause,
+play, Z (or clicking "Z HERO" in the top bar) opens the hero picker: ←/→ choose, Enter/C pick, Esc/Z back; picking
+swaps the class at once and sends `heroChanged`. Losing keyboard focus freezes the game with "click the game to continue"; that is not an explicit pause,
 so `isPaused()` stays false.
 
 Forgiving rules: unlimited lives; a pit costs one heart and returns you to the last safe ground; losing all hearts

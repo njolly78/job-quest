@@ -189,7 +189,10 @@ function mapSparks(x, y, n, cols) {
 
 function mapClick(p) {
   const m = G.map;
-  if (!m || p.y < MAP_TOP || p.y > MAP_BOT + 4) return;
+  if (!m) return;
+  if (m.picker) { heroPickerClick(p); return; }
+  if (p.y < 12 && p.x > W - 5 - textWidth(MAP_HERO_HINT, 'small') - 3) { openHeroPicker(); return; } // the "Z HERO" hint
+  if (p.y < MAP_TOP || p.y > MAP_BOT + 4) return;
   const wx = p.x + Math.round(m.camX);
   let best = -1, bd = 16;
   m.nodes.forEach((nd, i) => { const d = Math.abs(nd.x - wx); if (d < bd && p.y > nd.y - 26 && p.y < nd.y + 10) { bd = d; best = i; } });
@@ -422,7 +425,7 @@ function renderMap(g) {
   const done = nodes.filter((nd) => nd.seg && !nd.town && zoneIsCleared(nd.seg)).length;
   const sel = nodes[m.sel];
   let where = sel.gate ? 'THE GATE' : sel.town ? sel.seg.town.name.toUpperCase() : 'LEVEL ' + (sel.seg.idx + 1) + ' / ' + levels;
-  const hint = '←→ CHOOSE  ENTER PLAY', left = 5 + textWidth('WORLD MAP', 'small') + 8, right = W - 5 - textWidth(hint, 'small') - 8;
+  const hint = '←→ CHOOSE  ENTER PLAY  ' + MAP_HERO_HINT, left = 5 + textWidth('WORLD MAP', 'small') + 8, right = W - 5 - textWidth(hint, 'small') - 8;
   const tally = '   ' + done + ' CLEARED';
   where = fitText(where, right - left - textWidth(tally, 'small'), 'small'); // a long town name gives way, the tally stays
   const mid = levels ? where + tally : 'NO LEVELS YET';
@@ -439,6 +442,81 @@ function renderMap(g) {
     g.globalAlpha = 1;
   }
   drawMessageBox(g, MAP_BOT - 4);
+  drawHeroPicker(g);
+}
+
+/* ---------------- the hero picker: change class from the World Map (user request 2026-12-18) ----------------
+ * Z (or clicking "Z HERO" in the top bar) opens it; ←/→ choose, Enter/X/C/E pick, Esc/Z back. Picking swaps the
+ * hero at once and sends { type: 'heroChanged', cls } so the app saves it. */
+const MAP_HERO_HINT = 'Z HERO';
+const HERO_ORDER = ['knight', 'ranger', 'rogue', 'wizard', 'monk'];
+const PICK = { pw: 292, ph: 126, py: 20, slotW: 54, slotH: 54 };
+
+function openHeroPicker() {
+  const m = G.map;
+  if (!m || m.picker) return;
+  m.picker = { sel: Math.max(0, HERO_ORDER.indexOf(G.heroInfo.cls)), t: 0 };
+  Sound.sfx('menuSelect');
+}
+
+function updateHeroPicker(P) {
+  const k = G.map.picker;
+  k.t++;
+  if (P.pause || P.special || P.quit) { G.map.picker = null; Sound.sfx('menuMove'); return; }
+  if (P.left) { k.sel = (k.sel + HERO_ORDER.length - 1) % HERO_ORDER.length; Sound.sfx('menuMove'); }
+  else if (P.right) { k.sel = (k.sel + 1) % HERO_ORDER.length; Sound.sfx('menuMove'); }
+  else if (P.start || P.jump || P.attack || P.interact) pickHero(HERO_ORDER[k.sel]);
+}
+
+function pickHero(cls) {
+  const m = G.map;
+  m.picker = null;
+  if (!CLASS_DEFS[cls] || cls === G.heroInfo.cls) { Sound.sfx('menuMove'); return; }
+  setHero({ cls });
+  Sound.sfx('menuSelect');
+  mapSparks(m.hx, m.hy - 12, 16, ['#ffffff', '#fff0a0', '#7af8ff']);
+  const tip = (CLASS_TIPS[cls] || '').replace(/^[A-Z]+: /, '').split('. ')[0];
+  m.banner = { t: 0, len: 150, title: 'NOW PLAYING: ' + CLASS_DEFS[cls].name.toUpperCase(), sub: tip };
+  emit({ type: 'heroChanged', cls });
+}
+
+function pickerSlotAt(p) {
+  const px = (W - PICK.pw) / 2, x0 = px + (PICK.pw - PICK.slotW * HERO_ORDER.length) / 2, y0 = PICK.py + 20;
+  if (p.y < y0 || p.y > y0 + PICK.slotH) return -1;
+  const i = Math.floor((p.x - x0) / PICK.slotW);
+  return i >= 0 && i < HERO_ORDER.length ? i : -1;
+}
+
+function heroPickerClick(p) {
+  const px = (W - PICK.pw) / 2;
+  if (p.x < px || p.x > px + PICK.pw || p.y < PICK.py || p.y > PICK.py + PICK.ph) { G.map.picker = null; Sound.sfx('menuMove'); return; }
+  const i = pickerSlotAt(p);
+  if (i >= 0) pickHero(HERO_ORDER[i]);
+}
+
+function drawHeroPicker(g) {
+  const k = G.map && G.map.picker;
+  if (!k) return;
+  g.fillStyle = 'rgba(10,6,20,0.6)'; g.fillRect(0, 0, W, H);
+  const { pw, ph, py, slotW, slotH } = PICK, px = (W - pw) / 2;
+  panel(g, px, py, pw, ph, '#1e1830', '#c8a060');
+  drawText(g, 'CHOOSE YOUR HERO', W / 2, py + 6, '#fff0a0', { align: 'center', font: 'big', outline: '#3a2008' });
+  const d = painter(g), x0 = px + (pw - slotW * HERO_ORDER.length) / 2, y0 = py + 20;
+  HERO_ORDER.forEach((cls, i) => {
+    const x = x0 + i * slotW, sel = i === k.sel, cur = cls === G.heroInfo.cls;
+    d.r(x + 2, y0, slotW - 4, slotH, sel ? '#fff0a0' : '#140c1c'); d.r(x + 3, y0 + 1, slotW - 6, slotH - 2, sel ? '#3a3050' : '#2a2440');
+    const set = buildHeroSprites(cls), flut = Math.floor(k.t / 8) % 2;
+    const pose = sel ? 'run' + (Math.floor(k.t / 6) % 4) : 'idle' + (Math.floor((k.t + i * 9) / 16) % 4);
+    const fr = set[pose] || set.idle0;
+    g.drawImage(fr[flut][0], x + Math.round(slotW / 2) - 16, y0 + 2);
+    drawText(g, CLASS_DEFS[cls].name.toUpperCase(), x + Math.round(slotW / 2), y0 + 36, sel ? '#ffffff' : '#b8b0d8', { align: 'center' });
+    const n = CLASS_DEFS[cls].hearts, hx = x + Math.round(slotW / 2) - Math.round((n * 4 - 1) / 2);
+    for (let j = 0; j < n; j++) { d.r(hx + j * 4, y0 + 45, 3, 3, '#e8384a'); d.p(hx + j * 4, y0 + 45, '#ff9aa8'); }
+    if (cur) drawText(g, 'NOW', x + slotW - 5, y0 + 3, '#7af8ff', { align: 'right', outline: '#140c1c' });
+  });
+  const tip = (CLASS_TIPS[HERO_ORDER[k.sel]] || '').replace(/^[A-Z]+: /, '');
+  wrapText(tip, pw - 20, 'small').slice(0, 3).forEach((l, i) => drawText(g, l, px + 10, y0 + slotH + 5 + i * 7, '#d8d0ff'));
+  drawText(g, '←→ CHOOSE   ENTER / C PICK   ESC / Z BACK', W / 2, py + ph - 10, '#8a84a0', { align: 'center' });
 }
 
 function drawMapCard(g, nd) {

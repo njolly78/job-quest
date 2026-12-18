@@ -169,6 +169,9 @@ function update() {
   }
 
   if (G.state === 'map') {
+    // the hero picker takes the keys while it is open (the map keeps animating behind it)
+    if (G.map && G.map.picker) { updateHeroPicker(P); updateMap({}); tickCards(); Sound.music('map'); return done(); }
+    if (P.special && G.map && !G.fade) { openHeroPicker(); return done(); }
     if (P.pause) { G.paused = true; Sound.setDuck(true); Sound.sfx('pause'); emit({ type: 'menu' }); return done(); }
     updateMap(P);
     tickCards();

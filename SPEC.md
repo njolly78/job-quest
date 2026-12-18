@@ -360,6 +360,8 @@ Fairness rules for everything below: every threat is telegraphed (wind-up pose, 
 - **Text shots never mirror:** the Auto-Reject Bot's "NO" stamp reads "NO" in both directions (it read "ON" flying left).
 - **Hazards easier to spot:** thorn bushes are dark brambles with long red-tipped spikes and a dark red outline; quicksand is darker with a rim, swirls and bubbles; spike traps show a steel plate with holes while down, and the holes glow before they strike.
 
+- **Change class on the World Map:** Z (or clicking "Z HERO" in the top bar) opens a hero picker with all five classes (animated, hearts, the class tip; the current one marked NOW). Picking one swaps the hero at once, shows "NOW PLAYING: <CLASS>", and sends `{ type: 'heroChanged', cls }`; the app saves it to `hero.cls` (the same field the hero sheet edits) and toasts "Now playing as a <class>."
+- **Knight's shield charge on the HUD:** a cooldown bar labelled Z+C under the guard pips, like the other classes' specials (1.5 s).
 - **Specials 20% slower to recharge:** ranger flip 1.8 -> 2.2 s, rogue throw 0.6 -> 0.7 s, wizard blink 1.1 -> 1.4 s, monk dash 1.0 -> 1.2 s. The knight's guard is unchanged (it refills 1 s after the last block).
 - **Wizard fireball burst:** where a fireball hits (an enemy, a wall or the floor) it bursts: 1 damage (+ the smith's bonus) to everything else in a 30 x 24 px blast centred on what it hit. It does not break enemy shots (ranged attacks still pass through them).
 - **Rogue dagger pierces:** the thrown dagger flies on through every enemy in its path, hitting each once; walls still stop it.

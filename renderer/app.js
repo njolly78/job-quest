@@ -627,6 +627,14 @@
           App.currentZoneId = null;
           renderWhere();
           break;
+        case 'heroChanged':
+          // the player picked another class on the World Map: keep it in the save (the engine already swapped it)
+          if (C.CLASSES[evt.cls] && evt.cls !== App.data.hero.cls) {
+            App.data.hero = { ...App.data.hero, cls: evt.cls };
+            App.commit({ hero: false });
+            UI.toast(`Now playing as a ${C.CLASSES[evt.cls].name}.`, { kind: 'good' });
+          }
+          break;
         case 'stash':
           // coins, scrap, the smith's upgrades or the hotbar changed: keep them in the save
           if (evt.stash && typeof evt.stash === 'object') { App.data.stash = evt.stash; App.touch(); }
