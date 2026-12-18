@@ -13,7 +13,7 @@
     knight: {
       name: 'Knight', color: '#c9d1d6', accent: '#ff5a36', hearts: 6, speed: 2, power: 5, range: 2,
       blurb: 'Slow and sturdy. Hits hard, raises a shield and shrugs off knockback.',
-      attack: 'Wide sword slash, 2 damage', special: 'Hold to raise a shield: blocks hits from the front, move at half speed; each block uses one of 3 guard pips, which refill 1 s after the last block; losing all 3 breaks the guard', passive: 'Knockback resistant',
+      attack: 'Wide sword slash, 2 damage', special: 'Hold to raise a shield: blocks hits from the front, move at half speed; each block uses one of 3 guard pips, which refill 1 s after the last block; losing all 3 breaks the guard. Attack with the shield up for a shield charge: a short rush that shoves enemies aside', passive: 'Knockback resistant',
     },
     ranger: {
       name: 'Ranger', color: '#5fae5a', accent: '#c58b3c', hearts: 4, speed: 4, power: 2, range: 5,
@@ -23,12 +23,12 @@
     rogue: {
       name: 'Rogue', color: '#8a6fd1', accent: '#2a2a3a', hearts: 4, speed: 5, power: 2, range: 2,
       blurb: 'The fastest hero. Flips over trouble with a shadow double jump.',
-      attack: 'Quick dagger swing, 1 damage (2 from behind: backstab). A hit shoves the enemy back and lets you slip past it for a moment', special: 'Throw a dagger (short cooldown)', passive: 'Shadow flip: the double jump dodges damage',
+      attack: 'Quick dagger swing, 1 damage (2 from behind: backstab). A hit shoves the enemy back and lets you slip past it for a moment', special: 'Throw a dagger that flies through every enemy in its path (short cooldown)', passive: 'Shadow flip: the double jump dodges damage',
     },
     wizard: {
       name: 'Wizard', color: '#4c7fe0', accent: '#f2c230', hearts: 4, speed: 3, power: 4, range: 4,
       blurb: 'Big fireballs, blinks through danger, glides over gaps.',
-      attack: 'Fireball, 2 damage, slower shot', special: 'Blink: teleport about 3.5 tiles forward, dodging damage as you go', passive: 'Glide: hold jump while falling',
+      attack: 'Fireball, 2 damage, slower shot; it bursts where it hits, 1 damage to anything close by', special: 'Blink: teleport about 3.5 tiles forward, dodging damage as you go', passive: 'Glide: hold jump while falling',
     },
     monk: {
       name: 'Monk', color: '#e08a3a', accent: '#7a3b1a', hearts: 5, speed: 4, power: 3, range: 1,

@@ -757,10 +757,10 @@ const CONTROLS_LINES = [
   ['ESC / M', 'Pause / mute'],
 ];
 const CLASS_TIPS = {
-  knight: 'KNIGHT: wide sword slash. Hold Z to raise your shield: each block uses a guard pip, and they refill after 1 s. Lose all three and your guard breaks!',
+  knight: 'KNIGHT: wide sword slash. Hold Z to raise your shield (each block uses a guard pip; they refill after 1 s). Attack with the shield up to charge!',
   ranger: 'RANGER: arrows hit from afar. Z: flip volley, on the ground or in the air - flip the way you hold (back if none), invulnerable, firing three arrows.',
-  rogue: 'ROGUE: quick dagger swings. A hit lets you slip past; strike from behind to backstab (x2). Jump again in mid-air for a shadow flip. Z throws a dagger.',
-  wizard: 'WIZARD: fireballs hit hard. Z blinks forward (invulnerable). Hold jump while falling to glide.',
+  rogue: 'ROGUE: quick dagger swings. A hit lets you slip past; strike from behind to backstab (x2). Double jump: shadow flip. Z throws a dagger that pierces.',
+  wizard: 'WIZARD: fireballs hit hard and burst, hurting anything close by. Z blinks forward (invulnerable). Hold jump while falling to glide.',
   monk: 'MONK: press C three times for a combo. Z is a dash kick: invulnerable while dashing.',
 };
 

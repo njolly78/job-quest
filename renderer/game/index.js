@@ -2943,7 +2943,15 @@ const CLASS_DEFS = {
 // (touching an enemy doesn't hurt) and shoves the enemy about a tile away; a forward swing from behind is a backstab
 const ROGUE_SLIP = 12, ROGUE_KB = 3, BACKSTAB_MUL = 2;
 const FLIP_LAND_GRACE = 12; // frames the ranger stays untouchable after a flip lands (user request 2026-12-18)
-const SPECIAL_CD = { knight: 0, ranger: 108, rogue: 36, wizard: 68, monk: 60 };
+// special cooldowns in frames; 20% longer since 2026-12-18 (were ranger 108, rogue 36, wizard 68, monk 60)
+const SPECIAL_CD = { knight: 0, ranger: 130, rogue: 43, wizard: 82, monk: 72 };
+// the knight's shield charge (user request 2026-12-18): attack while holding the shield up. A short rush with the
+// shield in front that stops at the first enemy it meets: 1 damage and a big shove (about 1.5 tiles), then a moment
+// where touching it can't hurt. Contact can't hurt during the rush; shots from the front are still blocked.
+// CHARGE_CD is its own cooldown (the guard pips are untouched).
+const CHARGE_LEN = 16, CHARGE_SPEED = 3.4, CHARGE_CD = 90;
+// the wizard's fireball bursts where it hits (user request 2026-12-18): 1 damage to everything else in a small blast
+const FIRE_BURST_W = 30, FIRE_BURST_H = 24;
 
 /* ---------------- particles ---------------- */
 function puff(x, y, n, col, spread, up) {
@@ -3047,7 +3055,7 @@ function makeHero(cls, x, y) {
     coyote: 0, jumpBuf: 0, airJumps: 0, hearts: def.hearts, maxHearts: def.hearts,
     inv: 0, hurtT: 0, atkT: 0, atkLen: 1, atkKind: '', atkCd: 0, spCd: 0, combo: 0, comboT: 0, punchLanded: false,
     blocking: false, dashT: 0, blinkT: 0, gliding: false, flipT: 0, flipLen: 18, flipDir: 1, hitIds: new Set(),
-    evadeT: 0, duck: false, speedT: 0, whetT: 0, wardT: 0, movesHit: new Map(), backflip: 0, flipVx: 0, volleyAt: 0, flipGrace: 0, slipT: 0, pogoT: 0, stagger: 0, shieldCd: 0, guard: GUARD_MAX, guardWait: 0, guardRegen: 0, blockCool: 0, flashT: 0,
+    evadeT: 0, duck: false, speedT: 0, whetT: 0, wardT: 0, movesHit: new Map(), backflip: 0, flipVx: 0, volleyAt: 0, flipGrace: 0, slipT: 0, chargeT: 0, chargeCd: 0, pogoT: 0, stagger: 0, shieldCd: 0, guard: GUARD_MAX, guardWait: 0, guardRegen: 0, blockCool: 0, flashT: 0,
     dropT: 0, slowT: 0, sinkT: 0, surface: null,
     animT: 0, dead: 0, runDust: 0, safe: { x, y }, wasGround: false, fallPeak: 0,
   };
@@ -3077,7 +3085,7 @@ function updateHero(inp) {
   }
   const def = CLASS_DEFS[h.cls];
   const grav = gravityNow();
-  for (const k of ['inv', 'hurtT', 'atkCd', 'spCd', 'comboT', 'coyote', 'jumpBuf', 'flipT', 'blinkT', 'evadeT', 'flashT', 'dropT', 'slowT', 'blockCool', 'pogoT', 'flipGrace', 'slipT']) if (h[k] > 0) h[k]--;
+  for (const k of ['inv', 'hurtT', 'atkCd', 'spCd', 'comboT', 'coyote', 'jumpBuf', 'flipT', 'blinkT', 'evadeT', 'flashT', 'dropT', 'slowT', 'blockCool', 'pogoT', 'flipGrace', 'slipT', 'chargeCd']) if (h[k] > 0) h[k]--;
   if (h.atkT > 0) h.atkT--;
   if (h.stagger > 0) h.stagger--;
   if (h.shieldCd > 0) h.shieldCd--;
@@ -3103,6 +3111,24 @@ function updateHero(inp) {
   h.duck = ctrl && h.onGround && inp.held.down && !h.blocking && h.atkT === 0 && h.dropT === 0;
   if (h.duck && !wasDuck) puff(h.x + h.w / 2, h.y + h.h, 3, '#e8e0d0', 1.2, 0.2);
   if (h.stagger > 0 && h.animT % 9 === 0) G.particles.push({ x: h.x + h.w / 2 + (Math.random() - 0.5) * 10, y: h.y - 2, vx: 0, vy: -0.3, life: 14, max: 14, c: '#fff0a0', s: 1, g: 0 });
+
+  // ---- knight shield charge: attack while the shield is up (overrides movement)
+  if (h.cls === 'knight' && h.chargeT === 0 && h.blocking && ctrl && inp.pressed.attack && h.chargeCd === 0 && h.atkCd === 0) {
+    h.chargeT = CHARGE_LEN; h.chargeCd = CHARGE_CD; h.hitIds = new Set();
+    Sound.sfx('dash'); puff(h.x + h.w / 2, h.y + h.h, 5, '#e8e0d0', 1.6, 0.4);
+  }
+  if (h.chargeT > 0) {
+    h.chargeT--; h.blocking = true; h.duck = false;
+    h.vx = CHARGE_SPEED * h.face; h.vy = 0;
+    if (h.animT % 3 === 0) G.particles.push({ x: h.x + h.w / 2, y: h.y + 8, vx: 0, vy: 0, life: 10, max: 10, ghost: { cls: h.cls, pose: 'sp0', face: h.face }, gx: h.x, gy: h.y });
+    if (h.onGround && h.animT % 2 === 0) puff(h.x + h.w / 2 - h.face * 4, h.y + h.h, 1, '#e8e0d0', 1, 0.3);
+    if (meleeHit({ x: h.face > 0 ? h.x + h.w - 2 : h.x - 10, y: h.y + 1, w: 12, h: h.h - 2 }, 1, 5, true)) {
+      // the shield meets someone: the rush ends there, the enemy is sent flying
+      h.chargeT = 0; h.vx = -h.face * 0.8; h.slipT = ROGUE_SLIP; shake(2); Sound.sfx('clink');
+    } else if (moveX(h, h.vx)) { h.chargeT = 0; shake(1.5); Sound.sfx('clink'); }
+    moveY(h, 0.01, true);
+    return finishHero(h, inp);
+  }
 
   // ---- monk dash kick (overrides movement)
   if (h.dashT > 0) {
@@ -3246,7 +3272,7 @@ function fireVolley(h) {
 
 function handleAttack(h, inp) {
   const cx = h.x + h.w / 2;
-  if (inp.pressed.attack && h.atkCd === 0 && h.dashT === 0 && h.backflip === 0) {
+  if (inp.pressed.attack && h.atkCd === 0 && h.dashT === 0 && h.backflip === 0 && h.chargeT === 0) {
     h.hitIds = new Set();
     const aim = inp.held.up ? 'up' : inp.held.down && !h.onGround ? 'down' : '';
     if (aim) aimedAttack(h, aim);
@@ -3300,7 +3326,8 @@ function handleAttack(h, inp) {
         h.spCd = SPECIAL_CD.rogue; h.atkT = h.atkLen = 10; h.atkKind = 'throw'; Sound.sfx('throw');
         // flies flat at mid-body height with a box as tall as the fireball's reach, so it hits short
         // enemies (slimes, mimics) as reliably as the wizard's fireball
-        spawnProj({ friendly: true, kind: 'dagger', x: cx + h.face * 6, y: h.y + 9, w: 9, h: 10, vx: 4.6 * h.face, vy: 0, dmg: 1, life: 56, spin: true });
+        // it pierces: flies on through every enemy in its path, hitting each once (user request 2026-12-18)
+        spawnProj({ friendly: true, kind: 'dagger', x: cx + h.face * 6, y: h.y + 9, w: 9, h: 10, vx: 4.6 * h.face, vy: 0, dmg: 1, life: 56, spin: true, pierce: true });
         break;
       case 'wizard': blink(h); break;
       case 'monk':
@@ -3433,6 +3460,7 @@ function heroPose(h) {
   if (h.dead > 0) return 'hurt';
   if (h.hurtT > 8 || h.stagger > 0) return 'hurt';
   if (h.dashT > 0) return 'kick';
+  if (h.chargeT > 0) return 'sp0';
   if (h.backflip > 0) return 'flip0';
   if (h.blocking) return 'sp0';
   if (h.atkT > 0) {
@@ -3522,7 +3550,7 @@ function hurtHero(dmg, fromX, opts) {
   h.inv = 80; h.hurtT = 18;
   const kb = h.cls === 'knight' ? 0.3 : 1;
   h.vx = dir * 2.4 * kb; h.vy = -2.6 * (h.cls === 'knight' ? 0.6 : 1);
-  h.dashT = 0; h.backflip = 0;
+  h.dashT = 0; h.backflip = 0; h.chargeT = 0;
   // a hit interrupts: the swing in progress is cancelled and the monk's combo starts over (user report 2026-12-18:
   // the monk's near-constant punches carried on through hits, so they hardly showed)
   h.atkT = 0; h.combo = 0; h.comboT = 0;
@@ -3561,7 +3589,7 @@ function pitFall() {
 function respawnAtCheckpoint() {
   const h = G.hero, cp = G.checkpoint || { x: 2 * TILE + 8, y: surfY(3) };
   h.x = cp.x - h.w / 2 + 12; h.y = cp.y - h.h; h.vx = 0; h.vy = 0;
-  h.hearts = h.maxHearts; h.inv = 90; h.hurtT = 0; h.onMover = null; h.dashT = 0; h.backflip = 0;
+  h.hearts = h.maxHearts; h.inv = 90; h.hurtT = 0; h.onMover = null; h.dashT = 0; h.backflip = 0; h.chargeT = 0;
   h.stagger = 0; h.shieldCd = 0; h.guard = GUARD_MAX; h.guardWait = 0; h.guardRegen = 0; h.evadeT = 0; h.flipGrace = 0; h.slipT = 0; h.slowT = 0; h.sinkT = 0; h.dropT = 0;
   h.safe = { x: cp.x + 12, y: cp.y };
   const wasFight = !!G.fight;
@@ -3585,6 +3613,17 @@ const REFLECTABLE = new Set(['stamp', 'coin', 'ring', 'question', 'typing', 'sku
 const BREAKABLE = new Set([...REFLECTABLE, 'web', 'rock']);
 
 /** Send an enemy shot back the way it came, as the hero's (the knight's shield, the monk's punches). */
+/** The wizard's fireball bursts where it lands: 1 damage (+ the smith's bonus) to everything else in a small blast. */
+function fireBurst(x, y, skipRef) {
+  const box = { x: x - FIRE_BURST_W / 2, y: y - FIRE_BURST_H / 2, w: FIRE_BURST_W, h: FIRE_BURST_H };
+  for (const t of hittables()) {
+    if (t.ref === skipRef || !rectsOverlap(box, t.box)) continue;
+    t.hit(1 + dmgBonus(), Math.sign(t.box.x + t.box.w / 2 - x) || 1, 1.5, false, {});
+  }
+  for (let i = 0; i < 2; i++) G.particles.push({ ring: true, x, y, vx: 0, vy: 0, r: 3 + i * 5, vr: 1.3, life: 10, max: 10, c: i ? '#ff8a2a' : '#ffd060' });
+  puff(x, y, 4, '#6a5a5a', 1.2, 0.6);
+}
+
 function reflectShot(p, face) {
   p.orbit = null; p.homing = 0; p.fade = 0; p.warn = 0; p.move = null;
   p.friendly = true; p.vx = p.vx ? -p.vx * 1.3 : face * 2.5; if (Math.abs(p.vx) < 1.2) p.vx = face * 2.5;
@@ -3698,6 +3737,7 @@ function updateProjectiles() {
       if (p.kind === 'rock') { puff(cx, p.y + p.h, 8, '#a89880', 2.4, 1.2); sparks(cx, p.y + p.h, 5, ['#d8c8b0', '#8a7a6a'], 1.6); Sound.sfx('shatter'); continue; }
       if (p.kind === 'gunk') { puff(cx, cy, 5, '#5ae07a', 1.6, 0.6); continue; }
       sparks(cx, cy, 4, p.friendly ? ['#ffffff', '#ffd060'] : ['#ff8a6a', '#ffffff']);
+      if (p.kind === 'fire' && p.friendly) fireBurst(cx, cy, null); // a fireball bursts on walls and floors too
       if (p.kind === 'coin') Sound.sfx('clink');
       continue;
     }
@@ -3709,8 +3749,10 @@ function updateProjectiles() {
         if (!rectsOverlap(p, t.box)) continue;
         const res = t.hit(p.dmg + dmgBonus(), Math.sign(p.vx) || 1, p.kind === 'fire' ? 2 : 1, p.dmg >= 2, { fromAbove: p.vy > 1.5 });
         if (res === false) continue;
-        if (p.kind === 'fire') { sparks(cx, cy, 10, ['#ffa030', '#ff5a1a', '#fff0a0'], 2.5); hitstop(3); }
+        // the burst centres on what it hit, so an enemy right behind is caught too
+        if (p.kind === 'fire') { sparks(cx, cy, 10, ['#ffa030', '#ff5a1a', '#fff0a0'], 2.5); hitstop(3); fireBurst(t.box.x + t.box.w / 2, t.box.y + t.box.h / 2, t.ref); }
         else sparks(cx, cy, 4);
+        if (p.pierce) { (p.hitRefs = p.hitRefs || new Set()).add(t.ref); continue; }
         p.dead = true;
       }
     } else if (h && h.dead === 0 && rectsOverlap(p, heroHurtBox(h))) {
@@ -4179,7 +4221,7 @@ function updateEnemy(e) {
     default: break;
   }
   // contact damage
-  if (enemyHarmful(e) && h.dead === 0 && h.slipT === 0 && rectsOverlap(e, heroHurtBox(h))) {
+  if (enemyHarmful(e) && h.dead === 0 && h.slipT === 0 && h.chargeT === 0 && rectsOverlap(e, heroHurtBox(h))) {
     const r = hurtHero(1, ex);
     if (r === 'blocked') {
       e.vx = -Math.sign(dx) * 2.5; e.st = 12;
@@ -8107,10 +8149,10 @@ const CONTROLS_LINES = [
   ['ESC / M', 'Pause / mute'],
 ];
 const CLASS_TIPS = {
-  knight: 'KNIGHT: wide sword slash. Hold Z to raise your shield: each block uses a guard pip, and they refill after 1 s. Lose all three and your guard breaks!',
+  knight: 'KNIGHT: wide sword slash. Hold Z to raise your shield (each block uses a guard pip; they refill after 1 s). Attack with the shield up to charge!',
   ranger: 'RANGER: arrows hit from afar. Z: flip volley, on the ground or in the air - flip the way you hold (back if none), invulnerable, firing three arrows.',
-  rogue: 'ROGUE: quick dagger swings. A hit lets you slip past; strike from behind to backstab (x2). Jump again in mid-air for a shadow flip. Z throws a dagger.',
-  wizard: 'WIZARD: fireballs hit hard. Z blinks forward (invulnerable). Hold jump while falling to glide.',
+  rogue: 'ROGUE: quick dagger swings. A hit lets you slip past; strike from behind to backstab (x2). Double jump: shadow flip. Z throws a dagger that pierces.',
+  wizard: 'WIZARD: fireballs hit hard and burst, hurting anything close by. Z blinks forward (invulnerable). Hold jump while falling to glide.',
   monk: 'MONK: press C three times for a combo. Z is a dash kick: invulnerable while dashing.',
 };
 
