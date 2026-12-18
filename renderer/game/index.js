@@ -8448,6 +8448,7 @@ function onBlur() {
 }
 function onFocus() {
   G.focused = true;
+  clearInput(); // a key let go while the game wasn't listening must not stay held (keys still down repeat anyway)
   if (G.autoPaused) { G.autoPaused = false; if (!G.paused) Sound.setDuck(false); }
 }
 function canvasPoint(e) {
@@ -8726,6 +8727,10 @@ function mount(canvas, opts) {
   canvas.addEventListener('focus', H_.fo);
   canvas.addEventListener('pointerdown', H_.pd);
   window.addEventListener('blur', H_.wb);
+  // the page can be hidden without a blur (a browser tab switch): let go of every key then too, or a key
+  // released meanwhile stays held and the hero keeps walking (user report 2026-12-18)
+  H_.vis = () => { if (document.hidden) onBlur(); };
+  document.addEventListener('visibilitychange', H_.vis);
   if (typeof ResizeObserver !== 'undefined') { G.ro = new ResizeObserver(() => resizeBacking()); G.ro.observe(canvas); }
   else { H_.rs = resizeBacking; window.addEventListener('resize', H_.rs); }
   resizeBacking();
@@ -8746,6 +8751,7 @@ function unmountDom() {
     c.removeEventListener('pointerdown', H_.pd);
   }
   window.removeEventListener('blur', H_.wb);
+  if (H_.vis) document.removeEventListener('visibilitychange', H_.vis);
   if (H_.rs) window.removeEventListener('resize', H_.rs);
   if (G.ro) { G.ro.disconnect(); G.ro = null; }
   G.mounted = false;
