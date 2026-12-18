@@ -134,7 +134,7 @@ respawns you at the last flag with full hearts; flags refill hearts.
 | Ranger | 4 | 1.9 | arrow, 1 dmg, long range, ~2.3 shots/s | flip volley: flips ~3 tiles toward the held direction (backward if none), invulnerable, fires three arrows at the top (1.8 s cooldown); in the air, a plain volley |
 | Rogue | 4 | 2.2 | dagger stab, 1 dmg; double jump is an invulnerable shadow flip | thrown dagger, flies flat at body height (0.6 s cooldown) |
 | Wizard | 4 | 1.6 | fireball, 2 dmg | invulnerable blink 3.5 tiles (~1.1 s cooldown); hold jump while falling to glide |
-| Monk | 5 | 1.9 | 3-hit combo (third hit 2 dmg) | invulnerable dash kick, 2 dmg (1 s cooldown) |
+| Monk | 5 | 1.9 | 3-hit combo (third hit 2 dmg); a missed punch, or getting hit, starts the combo over | invulnerable dash kick, 2 dmg (1 s cooldown) |
 
 Aimed attacks (every class, each with its own up and down pose): ↑ + attack strikes upward (standing or in the air;
 ↑ is not a jump key; the monk's is a rising palm strike);

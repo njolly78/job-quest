@@ -93,7 +93,7 @@ function makeHero(cls, x, y) {
   return {
     cls, x: x - 5, y: y - 18, w: 10, h: 18, vx: 0, vy: 0, face: 1, onGround: false, onMover: null,
     coyote: 0, jumpBuf: 0, airJumps: 0, hearts: def.hearts, maxHearts: def.hearts,
-    inv: 0, hurtT: 0, atkT: 0, atkLen: 1, atkKind: '', atkCd: 0, spCd: 0, combo: 0, comboT: 0,
+    inv: 0, hurtT: 0, atkT: 0, atkLen: 1, atkKind: '', atkCd: 0, spCd: 0, combo: 0, comboT: 0, punchLanded: false,
     blocking: false, dashT: 0, blinkT: 0, gliding: false, flipT: 0, flipLen: 18, flipDir: 1, hitIds: new Set(),
     evadeT: 0, backflip: 0, flipVx: 0, volleyAt: 0, pogoT: 0, stagger: 0, shieldCd: 0, blockHits: [], blockCool: 0, flashT: 0,
     dropT: 0, slowT: 0, sinkT: 0, surface: null,
@@ -296,7 +296,10 @@ function handleAttack(h, inp) {
         spawnProj({ friendly: true, kind: 'fire', x: cx + h.face * 10, y: h.y + 7, vx: 2.8 * h.face, vy: 0, dmg: 2, life: 95, light: true });
         break;
       case 'monk':
-        h.combo = h.comboT > 0 && h.combo < 3 ? h.combo + 1 : 1;
+        // the combo only builds while punches connect: a punch that hit nothing starts it over (user decision
+        // 2026-12-18, so mashing at the air never reaches the 2-damage finisher)
+        h.combo = h.comboT > 0 && h.combo < 3 && h.punchLanded ? h.combo + 1 : 1;
+        h.punchLanded = false;
         h.atkT = h.atkLen = h.combo === 3 ? 16 : 11; h.atkKind = 'punch' + h.combo;
         h.atkCd = h.combo === 3 ? 22 : 8; h.comboT = 30; Sound.sfx('punch');
         if (h.combo === 3 && h.onGround) h.vy = -2;
@@ -344,7 +347,7 @@ function handleAttack(h, inp) {
     } else if (h.atkKind.startsWith('punch') && el >= 2 && el <= 6) {
       const upper = h.atkKind === 'punch3';
       const box = upper ? { x: h.face > 0 ? h.x + h.w - 4 : h.x - 12, y: h.y - 10, w: 16, h: 24 } : { x: h.face > 0 ? h.x + h.w : h.x - 15, y: h.y + 3, w: 15, h: 10 };
-      meleeHit(box, upper ? 2 : 1, upper ? 3.5 : 1.2, upper);
+      if (meleeHit(box, upper ? 2 : 1, upper ? 3.5 : 1.2, upper)) h.punchLanded = true;
     } else if (h.atkKind === 'uslash' && el >= 2 && el <= 11) {
       // the arc sweeps from behind, over the helmet, to the front: it also catches what the hop rises past
       meleeHit({ x: h.x - 11, y: h.y - 24, w: h.w + 22, h: 36 }, 2, 2.4, true);

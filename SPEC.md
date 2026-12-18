@@ -337,6 +337,7 @@ Fairness rules for everything below: every threat is telegraphed (wind-up pose, 
 
 ### 7.13 Balance changes — user requests 2026-12-18
 - Getting hit interrupts: the attack in progress is cancelled and the monk's combo starts over (all classes).
+- Monk combo: it only builds while punches connect. A punch that hits nothing starts the combo over, so the 2-damage finisher needs two landed jabs first (user choice over slowing the jabs).
 - Night and cave darkness is 30% darker away from light (what shows through is cut to 70%); light sources are unchanged.
 - Class special cooldowns +50%: ranger 1.2 → 1.8 s, rogue dagger 0.4 → 0.6 s, wizard blink 0.75 → ~1.1 s, monk dash 0.67 → 1 s. The knight's shield has no cooldown (guard break unchanged).
 - The rogue's thrown dagger flies flat at mid-body height with a taller hitbox, so it hits short enemies (slimes, mimics) as reliably as the wizard's fireball.
