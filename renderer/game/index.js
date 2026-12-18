@@ -2521,7 +2521,9 @@ function generateGeo(seg) {
       case 'thorns': {
         setFlat(3); const a = c, n = rng.int(1, 2); setFlat(n); setFlat(3);
         geo.hazards.push({ type: 'thorns', x0: a * TILE, x1: (a + n) * TILE, y: surfY(h) });
-        coin(a * TILE + n * 8, surfY(h) - 34);
+        // high over the bush, where a real jump carries you: it can only be picked up with your feet
+        // 24+ px up, well clear of the spikes (the old 34 px could be taken while grazing them)
+        coin(a * TILE + n * 8, surfY(h) - 46);
         markCols(a - 1, a + n);
         break;
       }
@@ -2825,6 +2827,9 @@ function generateGeo(seg) {
     for (let cc = 6; cc < len - 2; cc += rng.int(9, 13)) if (H[cc]) geo.torches.push({ x: cc * TILE + 8, y: surfY(H[cc]) });
   }
 
+  // no two coins overlap: a coin closer than COIN_GAP to one already placed is left out (user request 2026-12-18)
+  geo.coins = spaceCoins(geo.coins);
+
   // vases, crates, boxes and barrels to smash (user request 2026-12-18; 58-economy.js)
   placeBreakables(geo, seg, ms === 'offer' && geo.castleFrom ? Math.min(leadEnd, Math.floor(geo.castleFrom / TILE) - 2) : leadEnd);
   const propCols = new Set(geo.props.map((p) => Math.floor(p.x / TILE)));
@@ -2849,6 +2854,13 @@ function verifyJumpPhysics() {
     }
   }
   return res;
+}
+
+const COIN_GAP = 12; // coins are 8 px wide; keep a clear gap between any two
+function spaceCoins(coins) {
+  const kept = [];
+  for (const c of coins) if (kept.every((k) => Math.hypot(k.x - c.x, k.y - c.y) >= COIN_GAP)) kept.push(c);
+  return kept;
 }
 
 /** Normal-gravity apex of a full jump, in px (feet). */

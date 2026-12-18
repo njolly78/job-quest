@@ -358,6 +358,7 @@ Fairness rules for everything below: every threat is telegraphed (wind-up pose, 
 - **Text shots never mirror:** the Auto-Reject Bot's "NO" stamp reads "NO" in both directions (it read "ON" flying left).
 - **Hazards easier to spot:** thorn bushes are dark brambles with long red-tipped spikes and a dark red outline; quicksand is darker with a rim, swirls and bubbles; spike traps show a steel plate with holes while down, and the holes glow before they strike.
 
+- **Coins:** no two coins sit closer than 12 px (a coin that would overlap one already placed is left out). The coin over a thorn bush floats 46 px up (was 34), so it is only picked up with your feet 24+ px off the ground, well clear of the spikes: any jump from 1 to 3½ tiles before it collects it safely.
 - **Fixes found while writing the enemy guide:** an enemy shot that hurt the hero now disappears (a stray comment had swallowed that line, so slow homing shots could hit twice); the Final Round Lich's first ring after its intro now fires; the Panel Hydra pauses longer after a Panel Q&A volley, as intended.
 
 ### 7.16 Economy and rest stops — user request 2026-12-18 (engine: 58-economy.js, 66-town.js)

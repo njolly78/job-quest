@@ -12,5 +12,6 @@ When an idea gets built, move it to **Done** with the date.
 - [ ] 2026-12-18 — Shots thrown in an arc that bounce off the knight's shield fly back in a straight line; they should fly back in an arc, with gravity.
 - [ ] 2026-12-18 — A death screen with options to restart from the last checkpoint, return to the world map, or use an Angel Feather to respawn in place with full health.
 - [ ] 2026-12-18 — Consumables: Health Potion (3 hearts), SteelSkin Potion (2 silver hearts of armor on top of HP), Angel Feather (revive once per fight/level, used from the death screen).
+- [ ] 2026-12-18 — Make breakables sparkle or shimmer so it's clear they can be broken.
 
 ## Done
