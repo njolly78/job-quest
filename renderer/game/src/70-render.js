@@ -337,14 +337,15 @@ function drawHero(g, cx, cy) {
     }
   }
   if (h.blocking) { d.r(x + 16 + h.face * 12, y + 10 + (G.t % 20 < 10 ? 0 : 1), 1, 1, '#ffffff'); }
-  // knight guard pips (SPEC 7.1): three shields over the helmet, one cracks per blocked hit
-  if (h.cls === 'knight' && h.shieldCd === 0 && (h.blocking || h.blockHits.length)) {
-    const n = h.blockHits.length;
-    for (let i = 0; i < 3; i++) {
+  // knight guard pips (SPEC 7.1): three shields over the helmet, one cracks per blocked hit; the one refilling blinks
+  if (h.cls === 'knight' && h.shieldCd === 0 && (h.blocking || h.guard < GUARD_MAX)) {
+    for (let i = 0; i < GUARD_MAX; i++) {
       const px = x + 11 + i * 4, py = y + 2;
-      const cracked = i >= 3 - n;
-      d.r(px, py, 3, 3, '#140c1c'); d.r(px, py, 3, 2, cracked ? '#5a5470' : '#c8d0e0'); d.p(px + 1, py + 2, cracked ? '#5a5470' : '#c8d0e0');
-      if (cracked) d.p(px + 1, py, '#140c1c');
+      const cracked = i >= h.guard;
+      const refilling = i === h.guard && h.guardWait === 0 && G.t % 20 < 10;
+      const c = !cracked ? '#c8d0e0' : refilling ? '#8a90a8' : '#5a5470';
+      d.r(px, py, 3, 3, '#140c1c'); d.r(px, py, 3, 2, c); d.p(px + 1, py + 2, c);
+      if (cracked && !refilling) d.p(px + 1, py, '#140c1c');
     }
   }
   // stagger: dizzy stars circling the helmet
@@ -610,7 +611,11 @@ function renderHUD(g) {
     g.drawImage(Spr.shieldIcon[broken ? 1 : 0].r, 5, y - 1);
     if (broken) drawRing(g, 9, y + 3, 6, h.shieldCd / GUARD_COOLDOWN, '#ffd060');
     drawText(g, 'Z', 16, y, broken ? '#6a6478' : '#c8d0e0', { outline: '#140c1c' });
-    if (h.blockHits.length && !broken) for (let i = 0; i < 3; i++) { g.fillStyle = i < 3 - h.blockHits.length ? '#c8d0e0' : '#5a5470'; g.fillRect(24 + i * 4, y + 1, 3, 3); }
+    // guard pips: full, empty, and the one refilling shown filling up from the bottom
+    if (h.guard < GUARD_MAX || h.blocking) for (let i = 0; i < GUARD_MAX; i++) {
+      g.fillStyle = i < h.guard ? '#c8d0e0' : '#5a5470'; g.fillRect(24 + i * 4, y + 1, 3, 3);
+      if (i === h.guard && h.guardWait === 0) { const f = Math.ceil((3 * h.guardRegen) / GUARD_REGEN_STEP); if (f > 0) { g.fillStyle = '#9aa4c0'; g.fillRect(24 + i * 4, y + 4 - f, 3, f); } }
+    }
   } else {
     const cd = SPECIAL_CD[h.cls];
     if (cd) {

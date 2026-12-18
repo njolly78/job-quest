@@ -36,6 +36,7 @@ After changing anything in `src/`, run `node renderer/game/build.js` and commit 
 ```js
 planZone({ milestone, round, company, seq, seed, prevZones })
   // -> { biome, modifiers, challenge, boss, seed, name }   (pure, deterministic)
+parTime(milestone, seed)          // speed-challenge par in seconds, from the level's current length (2x since 2026-12-18)
 drawHeroPreview(canvas, cls, t)   // idle animation; t = integer frame counter, or seconds (fractional)
 mount(canvas, { onEvent })        // engine owns the loop, keyboard (only while the canvas has focus) and audio
 setHero({ name, cls, level })     // class change swaps the hero in place; a higher level plays a level-up flourish
@@ -130,7 +131,7 @@ respawns you at the last flag with full hearts; flags refill hearts.
 
 | Class | Hearts | Speed (px/frame) | Attack | Special (Z) |
 | --- | --- | --- | --- | --- |
-| Knight | 6 | 1.4 | wide sword slash, 2 dmg | hold: shield, blocks and reflects frontal hits, half speed; knockback resistant. Three blocked hits within 3 s break the guard: 1 s stagger, then no shield for 3 s |
+| Knight | 6 | 1.4 | wide sword slash, 2 dmg | hold: shield, blocks and reflects frontal hits, half speed; knockback resistant. Guard of 3 pips: each block uses one; 2 s after the last block they refill at 1/s. Out of pips = guard break: 1 s stagger, then no shield for 3 s |
 | Ranger | 4 | 1.9 | arrow, 1 dmg, long range, ~2.3 shots/s | flip volley: flips ~3 tiles toward the held direction (backward if none), invulnerable, fires three arrows at the top (1.8 s cooldown); in the air, a plain volley |
 | Rogue | 4 | 2.2 | dagger stab, 1 dmg; double jump is an invulnerable shadow flip | thrown dagger, flies flat at body height (0.6 s cooldown) |
 | Wizard | 4 | 1.6 | fireball, 2 dmg | invulnerable blink 3.5 tiles (~1.1 s cooldown); hold jump while falling to glide |

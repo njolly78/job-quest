@@ -460,6 +460,8 @@ function destroy() {
 
 window.JQGame = {
   planZone: (opts) => planZoneImpl(opts),
+  /** Par time in seconds for a level's speed challenge, from its milestone and seed (as the game uses it). */
+  parTime: (milestone, seed) => parFor(MILESTONES.includes(milestone) ? milestone : 'applied', zoneLengthFor(milestone, Number(seed) >>> 0)),
   drawHeroPreview: (canvas, cls, t) => drawHeroPreviewImpl(canvas, cls, t),
   mount,
   setHero,

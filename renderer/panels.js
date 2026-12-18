@@ -382,7 +382,10 @@
         h('ul.level-list', zones.map((z) => {
           const title = C.zoneTitle(z);
           const kind = (C.MILESTONE_LABEL[z.milestone] || 'Level') + (z.milestone === 'interview' && z.round ? ` ${z.round}` : '');
-          const par = z.challenge && z.challenge.type === 'speed' && Number(z.challenge.par) > 0 ? ` (${Math.round(z.challenge.par)}s)` : '';
+          // the game works the par out from the level's length (levels were made 2x longer after some pars were saved)
+          const parS = z.challenge && z.challenge.type === 'speed'
+            ? (window.JQGame && JQGame.parTime && z.seed != null ? JQGame.parTime(z.milestone, z.seed) : Number(z.challenge.par)) : 0;
+          const par = parS > 0 ? ` (${Math.round(parS)}s)` : '';
           const ch = (C.CHALLENGE_TEXT[z.challenge && z.challenge.type] || 'Challenge') + par;
           const about = [kind, z.biome ? C.biomeName(z.biome) : '', ...(Array.isArray(z.modifiers) ? z.modifiers.map(C.modifierText) : [])].filter(Boolean).join(' \u00b7 ');
           return h(`li.level${z.cleared ? '.cleared' : ''}`,

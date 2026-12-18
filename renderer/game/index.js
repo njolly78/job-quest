@@ -2322,15 +2322,21 @@ function bossForRound(round) {
 }
 
 /** Zone length in tiles: 80..140, deterministic from milestone + seed. */
+/** Every level is this many times its original length (user request 2026-12-18: levels 2x as long).
+ *  Enemies scale with length on their own; hazard sections and checkpoint flags are scaled in generateGeo. */
+const LEVEL_SCALE = 2;
+
 function zoneLengthFor(milestone, seed) {
   const r = makeRng(((seed >>> 0) ^ 0xA5A5A5A5) >>> 0);
+  let base;
   switch (milestone) {
-    case 'rejected': return 80;
-    case 'interview': return r.int(100, 124);
-    case 'offer': return r.int(100, 116);
-    case 'response': return r.int(110, 140);
-    default: return r.int(96, 140);
+    case 'rejected': base = 80; break;
+    case 'interview': base = r.int(100, 124); break;
+    case 'offer': base = r.int(100, 116); break;
+    case 'response': base = r.int(110, 140); break;
+    default: base = r.int(96, 140);
   }
+  return base * LEVEL_SCALE;
 }
 
 /** Par time (s) for the speed challenge: generous for the slowest class. */
@@ -2451,7 +2457,10 @@ function generateGeo(seg) {
   const endLen = ms === 'interview' ? 32 : ms === 'offer' ? 18 : ms === 'rejected' ? 18 : 10;
   const bodyEnd = len - endLen;
   const midCol = Math.floor((10 + bodyEnd) / 2);
-  let flagPlaced = false;
+  // checkpoint flags evenly through the body: one per original level length (two in a doubled level, at the thirds)
+  const flagCols = [];
+  for (let k = 1; k <= LEVEL_SCALE; k++) flagCols.push(Math.floor(10 + ((bodyEnd - 10) * k) / (LEVEL_SCALE + 1)));
+  let flagsPlaced = 0;
 
   const kinds = (() => {
     if (ms === 'rejected') return [['flat', 3], ['step', 3], ['plat', 3], ['hill', 2], ['dummy', 4]];
@@ -2463,7 +2472,7 @@ function generateGeo(seg) {
 
   // ---- hazard sections, spread evenly over the body (SPEC 7.7)
   const hzQueue = [];
-  const nHz = ex.hazards.length ? ex.hazardCount : 0;
+  const nHz = ex.hazards.length ? ex.hazardCount * LEVEL_SCALE : 0; // same spacing as before in a longer level
   for (let k = 0; k < nHz; k++) {
     hzQueue.push({ type: ex.hazards[k % ex.hazards.length], col: Math.floor(12 + ((k + 0.5) * (bodyEnd - 16)) / nHz) });
   }
@@ -2578,11 +2587,11 @@ function generateGeo(seg) {
 
   while (c < bodyEnd) {
     // checkpoint flag on flat ground near the middle
-    if (!flagPlaced && c >= midCol) {
+    if (flagsPlaced < flagCols.length && c >= flagCols[flagsPlaced]) {
       setFlat(2);
       flag(c - 1);
       setFlat(3);
-      flagPlaced = true;
+      flagsPlaced++;
       continue;
     }
     const room = bodyEnd - c;
@@ -2758,7 +2767,12 @@ function generateGeo(seg) {
     const elite = ex.elite > 0 && rng.next() < ex.elite;
     if (type === 'intern') {
       // a pack of three tiny hoppers
-      for (let i = 0; i < 3; i++) geo.enemies.push({ type, x: cc * TILE + 8 + (i - 1) * 12, y: gy, elite, pack: i });
+      // the outer two stand 12 px to each side: leave out any that would land in a hazard (or off flat ground)
+      for (let i = 0; i < 3; i++) {
+        const x = cc * TILE + 8 + (i - 1) * 12, col = Math.floor(x / TILE);
+        if (i !== 1 && (geo.hzCols.has(col) || H[col] !== H[cc])) continue;
+        geo.enemies.push({ type, x, y: gy, elite, pack: i });
+      }
       used.add(cc - 1); used.add(cc + 1);
       return;
     }
@@ -2972,9 +2986,13 @@ function moveY(e, dy, useMovers) {
 }
 
 /* ---------------- hero ---------------- */
-const GUARD_WINDOW = 180;   // 3 s: blocked hits counted for the knight's guard break (SPEC 7.1)
-const GUARD_STAGGER = 60;   // 1 s stagger
-const GUARD_COOLDOWN = 240; // stagger + 3 s before the shield can be raised again
+// The knight's guard (SPEC 7.1, reworked 2026-12-18): 3 pips, one used per blocked hit; 2 s after the last block
+// they refill at 1 per second. Using the last pip breaks the guard.
+const GUARD_MAX = 3;
+const GUARD_REGEN_WAIT = 120; // 2 s after the last blocked hit before a pip comes back
+const GUARD_REGEN_STEP = 60;  // then 1 pip per second
+const GUARD_STAGGER = 60;     // 1 s stagger on a guard break
+const GUARD_COOLDOWN = 240;   // stagger + 3 s before the shield can be raised again
 
 function makeHero(cls, x, y) {
   const def = CLASS_DEFS[cls] || CLASS_DEFS.knight;
@@ -2983,7 +3001,7 @@ function makeHero(cls, x, y) {
     coyote: 0, jumpBuf: 0, airJumps: 0, hearts: def.hearts, maxHearts: def.hearts,
     inv: 0, hurtT: 0, atkT: 0, atkLen: 1, atkKind: '', atkCd: 0, spCd: 0, combo: 0, comboT: 0, punchLanded: false,
     blocking: false, dashT: 0, blinkT: 0, gliding: false, flipT: 0, flipLen: 18, flipDir: 1, hitIds: new Set(),
-    evadeT: 0, backflip: 0, flipVx: 0, volleyAt: 0, pogoT: 0, stagger: 0, shieldCd: 0, blockHits: [], blockCool: 0, flashT: 0,
+    evadeT: 0, backflip: 0, flipVx: 0, volleyAt: 0, pogoT: 0, stagger: 0, shieldCd: 0, guard: GUARD_MAX, guardWait: 0, guardRegen: 0, blockCool: 0, flashT: 0,
     dropT: 0, slowT: 0, sinkT: 0, surface: null,
     animT: 0, dead: 0, runDust: 0, safe: { x, y }, wasGround: false, fallPeak: 0,
   };
@@ -3017,7 +3035,11 @@ function updateHero(inp) {
   if (h.atkT > 0) h.atkT--;
   if (h.stagger > 0) h.stagger--;
   if (h.shieldCd > 0) h.shieldCd--;
-  if (h.blockHits.length && G.t - h.blockHits[0] >= GUARD_WINDOW) h.blockHits = h.blockHits.filter((t) => G.t - t < GUARD_WINDOW);
+  // guard pips refill: wait 2 s after the last blocked hit, then 1 per second (also while knocked away)
+  if (h.guard < GUARD_MAX) {
+    if (h.guardWait > 0) h.guardWait--;
+    else if (++h.guardRegen >= GUARD_REGEN_STEP) { h.guard++; h.guardRegen = 0; }
+  } else h.guardRegen = 0;
   h.animT++;
   const ctrl = h.hurtT <= 8 && h.stagger === 0;
   const move = ctrl ? (inp.held.right ? 1 : 0) - (inp.held.left ? 1 : 0) : 0;
@@ -3321,7 +3343,7 @@ function blink(h) {
 /** Apply a melee hitbox to every hittable thing (each once per swing). */
 function meleeHit(box, dmg, kb, heavy) {
   const h = G.hero;
-  let any = false;
+  let any = breakShots(box) > 0; // a swing breaks enemy shots it touches (and a down strike bounces off them)
   for (const t of hittables()) {
     if (h.hitIds.has(t.ref)) continue;
     if (!rectsOverlap(box, t.box)) continue;
@@ -3371,7 +3393,7 @@ function heroPose(h) {
 
 /** The knight's shield is knocked away: 1 s stagger, then 3 s without a shield (SPEC 7.1). */
 function guardBreak(h, dir) {
-  h.stagger = GUARD_STAGGER; h.shieldCd = GUARD_COOLDOWN; h.blockHits = []; h.blocking = false; h.flashT = 12;
+  h.stagger = GUARD_STAGGER; h.shieldCd = GUARD_COOLDOWN; h.guard = 0; h.guardWait = GUARD_REGEN_WAIT; h.guardRegen = 0; h.blocking = false; h.flashT = 12;
   h.vx = dir * 1.8; h.vy = -1.8; h.atkT = 0;
   Sound.sfx('guardBreak'); shake(4); hitstop(6);
   const cx = h.x + h.w / 2;
@@ -3394,10 +3416,9 @@ function hurtHero(dmg, fromX, opts) {
     h.vx = dir * 0.8;
     if (h.blockCool > 0) return 'blocked'; // the same hit touching again: absorbed, not counted
     h.blockCool = 10;
-    h.blockHits.push(G.t);
-    const n = h.blockHits.filter((t) => G.t - t < GUARD_WINDOW).length;
-    if (n >= 3) guardBreak(h, dir); // the third hit is still blocked; the stagger starts after it
-    else Sound.sfx(n >= 2 ? 'crack' : 'block');
+    h.guard = Math.max(0, h.guard - 1); h.guardWait = GUARD_REGEN_WAIT; h.guardRegen = 0;
+    if (h.guard <= 0) guardBreak(h, dir); // the hit that empties the guard is still blocked; the stagger follows
+    else Sound.sfx(h.guard === 1 ? 'crack' : 'block');
     return 'blocked';
   }
   if (opts.slow) {
@@ -3451,7 +3472,7 @@ function respawnAtCheckpoint() {
   const h = G.hero, cp = G.checkpoint || { x: 2 * TILE + 8, y: surfY(3) };
   h.x = cp.x - h.w / 2 + 12; h.y = cp.y - h.h; h.vx = 0; h.vy = 0;
   h.hearts = h.maxHearts; h.inv = 90; h.hurtT = 0; h.onMover = null; h.dashT = 0; h.backflip = 0;
-  h.stagger = 0; h.shieldCd = 0; h.blockHits = []; h.evadeT = 0; h.slowT = 0; h.sinkT = 0; h.dropT = 0;
+  h.stagger = 0; h.shieldCd = 0; h.guard = GUARD_MAX; h.guardWait = 0; h.guardRegen = 0; h.evadeT = 0; h.slowT = 0; h.sinkT = 0; h.dropT = 0;
   h.safe = { x: cp.x + 12, y: cp.y };
   const wasFight = !!G.fight;
   endFight(false, true);
@@ -3469,6 +3490,24 @@ const PROJ_SIZE = {
 };
 // projectiles the knight's shield turns back
 const REFLECTABLE = new Set(['stamp', 'coin', 'ring', 'question', 'typing', 'skull', 'orb', 'dfire', 'gunk', 'jargon', 'receipt', 'envelope', 'rune', 'spark']);
+// enemy shots the hero's attacks break (user request 2026-12-18); explosions and ground shockwaves can't be broken
+const BREAKABLE = new Set([...REFLECTABLE, 'web', 'rock']);
+
+/** Break every enemy shot touching `box` (a swing, or one of the hero's own shots), with sparks where they meet.
+ *  Returns how many broke. */
+function breakShots(box) {
+  let n = 0;
+  for (const p of G.projectiles) {
+    if (p.dead || p.friendly || p.warn > 0 || p === box || !BREAKABLE.has(p.kind) || !rectsOverlap(box, p)) continue;
+    const ix = (Math.max(box.x, p.x) + Math.min(box.x + box.w, p.x + p.w)) / 2;
+    const iy = (Math.max(box.y, p.y) + Math.min(box.y + box.h, p.y + p.h)) / 2;
+    p.dead = true; n++;
+    sparks(ix, iy, 7, ['#ffffff', '#fff0a0', '#c8d0e0'], 1.8);
+    puff(ix, iy, 2, '#e0e0f0', 0.8, 0.2);
+  }
+  if (n) Sound.sfx('clink');
+  return n;
+}
 
 function spawnProj(p) {
   const sz = PROJ_SIZE[p.kind] || [6, 6];
@@ -3540,6 +3579,7 @@ function updateProjectiles() {
     }
     if (p.fade && p.life < p.fade * 0.5) continue; // faded out: harmless
     if (p.friendly) {
+      if (breakShots(p)) { p.dead = true; continue; } // the hero's shot and the enemy's cancel out where they meet
       for (const t of hittables()) {
         if (p.dead) break;
         if (p.hitRefs && p.hitRefs.has(t.ref)) continue;
@@ -5179,7 +5219,9 @@ function buildSegs(zones) {
     segs.push({
       kind: 'zone', zone: z, idx: i, x0: 0, len, biome, milestone: ms, seed, mods, boss, round, company, seq,
       color: bannerColor(company), title: zoneTitle(ms, biome, seed, boss),
-      challenge: z.challenge && z.challenge.type ? z.challenge : { type: 'nodamage' },
+      // the par is worked out from the level's current length, not the one saved when the level was made (saved
+      // pars predate the 2x level length)
+      challenge: z.challenge && z.challenge.type ? (z.challenge.type === 'speed' ? { ...z.challenge, par: parFor(ms, len) } : z.challenge) : { type: 'nodamage' },
       extras: planExtras(ms, biome, seed, seq, round, mods, force),
       key: 'z|' + z.id + '|' + seed + '|' + ms + '|' + boss + '|' + (force ? JSON.stringify(force) : ''),
     });
@@ -6447,14 +6489,15 @@ function drawHero(g, cx, cy) {
     }
   }
   if (h.blocking) { d.r(x + 16 + h.face * 12, y + 10 + (G.t % 20 < 10 ? 0 : 1), 1, 1, '#ffffff'); }
-  // knight guard pips (SPEC 7.1): three shields over the helmet, one cracks per blocked hit
-  if (h.cls === 'knight' && h.shieldCd === 0 && (h.blocking || h.blockHits.length)) {
-    const n = h.blockHits.length;
-    for (let i = 0; i < 3; i++) {
+  // knight guard pips (SPEC 7.1): three shields over the helmet, one cracks per blocked hit; the one refilling blinks
+  if (h.cls === 'knight' && h.shieldCd === 0 && (h.blocking || h.guard < GUARD_MAX)) {
+    for (let i = 0; i < GUARD_MAX; i++) {
       const px = x + 11 + i * 4, py = y + 2;
-      const cracked = i >= 3 - n;
-      d.r(px, py, 3, 3, '#140c1c'); d.r(px, py, 3, 2, cracked ? '#5a5470' : '#c8d0e0'); d.p(px + 1, py + 2, cracked ? '#5a5470' : '#c8d0e0');
-      if (cracked) d.p(px + 1, py, '#140c1c');
+      const cracked = i >= h.guard;
+      const refilling = i === h.guard && h.guardWait === 0 && G.t % 20 < 10;
+      const c = !cracked ? '#c8d0e0' : refilling ? '#8a90a8' : '#5a5470';
+      d.r(px, py, 3, 3, '#140c1c'); d.r(px, py, 3, 2, c); d.p(px + 1, py + 2, c);
+      if (cracked && !refilling) d.p(px + 1, py, '#140c1c');
     }
   }
   // stagger: dizzy stars circling the helmet
@@ -6720,7 +6763,11 @@ function renderHUD(g) {
     g.drawImage(Spr.shieldIcon[broken ? 1 : 0].r, 5, y - 1);
     if (broken) drawRing(g, 9, y + 3, 6, h.shieldCd / GUARD_COOLDOWN, '#ffd060');
     drawText(g, 'Z', 16, y, broken ? '#6a6478' : '#c8d0e0', { outline: '#140c1c' });
-    if (h.blockHits.length && !broken) for (let i = 0; i < 3; i++) { g.fillStyle = i < 3 - h.blockHits.length ? '#c8d0e0' : '#5a5470'; g.fillRect(24 + i * 4, y + 1, 3, 3); }
+    // guard pips: full, empty, and the one refilling shown filling up from the bottom
+    if (h.guard < GUARD_MAX || h.blocking) for (let i = 0; i < GUARD_MAX; i++) {
+      g.fillStyle = i < h.guard ? '#c8d0e0' : '#5a5470'; g.fillRect(24 + i * 4, y + 1, 3, 3);
+      if (i === h.guard && h.guardWait === 0) { const f = Math.ceil((3 * h.guardRegen) / GUARD_REGEN_STEP); if (f > 0) { g.fillStyle = '#9aa4c0'; g.fillRect(24 + i * 4, y + 4 - f, 3, f); } }
+    }
   } else {
     const cd = SPECIAL_CD[h.cls];
     if (cd) {
@@ -7614,6 +7661,8 @@ function destroy() {
 
 window.JQGame = {
   planZone: (opts) => planZoneImpl(opts),
+  /** Par time in seconds for a level's speed challenge, from its milestone and seed (as the game uses it). */
+  parTime: (milestone, seed) => parFor(MILESTONES.includes(milestone) ? milestone : 'applied', zoneLengthFor(milestone, Number(seed) >>> 0)),
   drawHeroPreview: (canvas, cls, t) => drawHeroPreviewImpl(canvas, cls, t),
   mount,
   setHero,

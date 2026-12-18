@@ -34,7 +34,7 @@ Plain JavaScript (no TypeScript, no bundler, no framework) in the renderer: clas
 - **Classes (distinct kits):**
   | Class | Hearts | Speed | Attack (X / J) | Special (Z / K) | Passive |
   |---|---|---|---|---|---|
-  | Knight | 6 | slow | wide sword slash, 2 dmg | hold: shield block (frontal damage blocked, move at half speed; guard breaks after 3 blocks in 3 s, see §7) | knockback resistant |
+  | Knight | 6 | slow | wide sword slash, 2 dmg | hold: shield block (frontal damage blocked, move at half speed; 3 guard pips that refill, guard breaks when they run out, see §7.1) | knockback resistant |
   | Ranger | 4 | fast | arrow, long range, 1 dmg, slow fire rate (~2.3 shots/s, user decision 2026-12-18) | triple-arrow volley (cooldown) | — |
   | Rogue | 4 | fastest | quick dagger stab, 1 dmg | throw dagger (short cooldown) | double jump |
   | Wizard | 4 | medium | fireball, 2 dmg, slower shot | blink: teleport ~3.5 tiles forward | glide: hold jump while falling |
@@ -199,9 +199,9 @@ Controls (engine): ←/→ or A/D move, W/Space jump (↑ removed from jumping i
 ## 7. Revision 2 (play-test feedback, 2026-12-18) — overrides anything above it contradicts
 
 ### 7.1 Knight guard break (ENGINE)
-- Track blocked hits. **3 blocked hits within any 3-second window → guard break.**
+- **Reworked 2026-12-18 (user request):** the guard has **3 pips**. Each blocked hit uses one. **2 s after the last blocked hit they refill at 1 pip per second** (also while the shield is knocked away). Blocking the hit that uses the last pip → guard break. (Was: 3 blocked hits within any 3-second window.)
 - Guard break: the shield is knocked away, the knight is **staggered for 1.0 s** (can't move, attack or block; dizzy stars over the helmet, white flash, small knockback), then **can't raise the shield for 3 s** more (shield icon greyed with a cooldown ring).
-- Telegraph it: 3 small shield pips above the knight while blocking; each blocked hit cracks one; pips recover one at a time as hits drop out of the 3-second window. A "crack" SFX on each block after the first, a heavier "break" SFX on guard break.
+- Telegraph it: 3 small shield pips above the knight while blocking or refilling; each blocked hit cracks one; the pip refilling blinks over the helmet and fills from the bottom in the HUD. After a break the shield comes back with the pips that refilled meanwhile (2 of 3 at the 4 s mark). A "crack" SFX on each block after the first, a heavier "break" SFX on guard break.
 - The third hit itself is still blocked; the stagger starts after it. Boss attacks and projectiles count; contact damage from walking into an enemy counts.
 
 ### 7.2 Separate levels + world map (ENGINE, app wiring)
@@ -336,8 +336,10 @@ Fairness rules for everything below: every threat is telegraphed (wind-up pose, 
 - ↓ + attack on the ground is a normal attack; ↓ + Jump still drops through platforms.
 
 ### 7.13 Balance changes — user requests 2026-12-18
+- **Levels are 2x as long** (`LEVEL_SCALE` in 40-plan.js): applied 192–280 tiles, ghost hunts 220–280, interviews 200–248 plus the arena, offers 200–232, the forge 160. Twice the hazard sections at the same spacing, enemies and coins scale with length, and a checkpoint flag at each third (two flags) instead of one in the middle. The speed challenge's par is worked out from the current length every time a level loads (saved pars predate this), and `JQGame.parTime(milestone, seed)` gives the app the same number.
+- **Attacks break enemy shots** where they meet (sparks + clink): any melee swing, including up/down strikes and the monk's dash kick, breaks shots it touches (a down strike bounces off them); the hero's arrows, fireballs and thrown daggers cancel out against a shot they hit. Explosions and the golem's ground shockwaves can't be broken.
 - Getting hit interrupts: the attack in progress is cancelled and the monk's combo starts over (all classes).
 - Monk combo: it only builds while punches connect. A punch that hits nothing starts the combo over, so the 2-damage finisher needs two landed jabs first (user choice over slowing the jabs).
 - Night and cave darkness is 30% darker away from light (what shows through is cut to 70%); light sources are unchanged.
-- Class special cooldowns +50%: ranger 1.2 → 1.8 s, rogue dagger 0.4 → 0.6 s, wizard blink 0.75 → ~1.1 s, monk dash 0.67 → 1 s. The knight's shield has no cooldown (guard break unchanged).
+- Class special cooldowns +50%: ranger 1.2 → 1.8 s, rogue dagger 0.4 → 0.6 s, wizard blink 0.75 → ~1.1 s, monk dash 0.67 → 1 s. The knight's shield has no cooldown (its guard pips, 7.1).
 - The rogue's thrown dagger flies flat at mid-body height with a taller hitbox, so it hits short enemies (slimes, mimics) as reliably as the wizard's fireball.

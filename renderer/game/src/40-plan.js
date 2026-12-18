@@ -9,15 +9,21 @@ function bossForRound(round) {
 }
 
 /** Zone length in tiles: 80..140, deterministic from milestone + seed. */
+/** Every level is this many times its original length (user request 2026-12-18: levels 2x as long).
+ *  Enemies scale with length on their own; hazard sections and checkpoint flags are scaled in generateGeo. */
+const LEVEL_SCALE = 2;
+
 function zoneLengthFor(milestone, seed) {
   const r = makeRng(((seed >>> 0) ^ 0xA5A5A5A5) >>> 0);
+  let base;
   switch (milestone) {
-    case 'rejected': return 80;
-    case 'interview': return r.int(100, 124);
-    case 'offer': return r.int(100, 116);
-    case 'response': return r.int(110, 140);
-    default: return r.int(96, 140);
+    case 'rejected': base = 80; break;
+    case 'interview': base = r.int(100, 124); break;
+    case 'offer': base = r.int(100, 116); break;
+    case 'response': base = r.int(110, 140); break;
+    default: base = r.int(96, 140);
   }
+  return base * LEVEL_SCALE;
 }
 
 /** Par time (s) for the speed challenge: generous for the slowest class. */
@@ -138,7 +144,10 @@ function generateGeo(seg) {
   const endLen = ms === 'interview' ? 32 : ms === 'offer' ? 18 : ms === 'rejected' ? 18 : 10;
   const bodyEnd = len - endLen;
   const midCol = Math.floor((10 + bodyEnd) / 2);
-  let flagPlaced = false;
+  // checkpoint flags evenly through the body: one per original level length (two in a doubled level, at the thirds)
+  const flagCols = [];
+  for (let k = 1; k <= LEVEL_SCALE; k++) flagCols.push(Math.floor(10 + ((bodyEnd - 10) * k) / (LEVEL_SCALE + 1)));
+  let flagsPlaced = 0;
 
   const kinds = (() => {
     if (ms === 'rejected') return [['flat', 3], ['step', 3], ['plat', 3], ['hill', 2], ['dummy', 4]];
@@ -150,7 +159,7 @@ function generateGeo(seg) {
 
   // ---- hazard sections, spread evenly over the body (SPEC 7.7)
   const hzQueue = [];
-  const nHz = ex.hazards.length ? ex.hazardCount : 0;
+  const nHz = ex.hazards.length ? ex.hazardCount * LEVEL_SCALE : 0; // same spacing as before in a longer level
   for (let k = 0; k < nHz; k++) {
     hzQueue.push({ type: ex.hazards[k % ex.hazards.length], col: Math.floor(12 + ((k + 0.5) * (bodyEnd - 16)) / nHz) });
   }
@@ -265,11 +274,11 @@ function generateGeo(seg) {
 
   while (c < bodyEnd) {
     // checkpoint flag on flat ground near the middle
-    if (!flagPlaced && c >= midCol) {
+    if (flagsPlaced < flagCols.length && c >= flagCols[flagsPlaced]) {
       setFlat(2);
       flag(c - 1);
       setFlat(3);
-      flagPlaced = true;
+      flagsPlaced++;
       continue;
     }
     const room = bodyEnd - c;
@@ -445,7 +454,12 @@ function generateGeo(seg) {
     const elite = ex.elite > 0 && rng.next() < ex.elite;
     if (type === 'intern') {
       // a pack of three tiny hoppers
-      for (let i = 0; i < 3; i++) geo.enemies.push({ type, x: cc * TILE + 8 + (i - 1) * 12, y: gy, elite, pack: i });
+      // the outer two stand 12 px to each side: leave out any that would land in a hazard (or off flat ground)
+      for (let i = 0; i < 3; i++) {
+        const x = cc * TILE + 8 + (i - 1) * 12, col = Math.floor(x / TILE);
+        if (i !== 1 && (geo.hzCols.has(col) || H[col] !== H[cc])) continue;
+        geo.enemies.push({ type, x, y: gy, elite, pack: i });
+      }
       used.add(cc - 1); used.add(cc + 1);
       return;
     }

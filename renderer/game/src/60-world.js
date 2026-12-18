@@ -64,7 +64,9 @@ function buildSegs(zones) {
     segs.push({
       kind: 'zone', zone: z, idx: i, x0: 0, len, biome, milestone: ms, seed, mods, boss, round, company, seq,
       color: bannerColor(company), title: zoneTitle(ms, biome, seed, boss),
-      challenge: z.challenge && z.challenge.type ? z.challenge : { type: 'nodamage' },
+      // the par is worked out from the level's current length, not the one saved when the level was made (saved
+      // pars predate the 2x level length)
+      challenge: z.challenge && z.challenge.type ? (z.challenge.type === 'speed' ? { ...z.challenge, par: parFor(ms, len) } : z.challenge) : { type: 'nodamage' },
       extras: planExtras(ms, biome, seed, seq, round, mods, force),
       key: 'z|' + z.id + '|' + seed + '|' + ms + '|' + boss + '|' + (force ? JSON.stringify(force) : ''),
     });
