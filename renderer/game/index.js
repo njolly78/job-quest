@@ -3312,7 +3312,7 @@ function handleAttack(h, inp) {
       case 'knight': h.atkT = h.atkLen = 20; h.atkKind = 'slash'; h.atkCd = 24; Sound.sfx('sword'); break;
       case 'ranger':
         h.atkT = h.atkLen = 12; h.atkKind = 'shoot'; h.atkCd = 26; Sound.sfx('arrow'); // ~2.3 shots/s (was 16)
-        spawnProj({ friendly: true, kind: 'arrow', x: cx + h.face * 8, y: h.y + 7, vx: 6 * h.face, vy: 0, dmg: 1, life: 42 });
+        spawnProj({ friendly: true, kind: 'arrow', x: cx + h.face * 8, y: h.y + 9, vx: 6 * h.face, vy: 0, dmg: 1, life: 42 });
         break;
       case 'rogue': h.atkT = h.atkLen = 10; h.atkKind = 'stab'; h.atkCd = 11; Sound.sfx('dagger'); break;
       case 'wizard':
@@ -3643,7 +3643,9 @@ function respawnAtCheckpoint() {
 
 /* ---------------- projectiles ---------------- */
 const PROJ_SIZE = {
-  arrow: [10, 3], dagger: [7, 7], fire: [9, 9], stamp: [14, 9], coin: [6, 6], ring: [8, 10], question: [8, 10], typing: [12, 7],
+  // the arrow's hit box is 7 px tall around its 1 px shaft (was 3), so it catches the 8 px Unpaid Intern Imp on the
+  // ground (user report 2026-12-18: the arrow passed 1.5 px over it unless it hopped)
+  arrow: [10, 7], dagger: [7, 7], fire: [9, 9], stamp: [14, 9], coin: [6, 6], ring: [8, 10], question: [8, 10], typing: [12, 7],
   skull: [8, 8], orb: [6, 6], dfire: [9, 9], shock: [14, 10], gunk: [7, 7], jargon: [8, 8], boom: [24, 16], receipt: [8, 8],
   envelope: [8, 6], web: [9, 9], rune: [7, 7], spark: [6, 6], rock: [10, 10],
 };
@@ -3832,7 +3834,7 @@ function drawProjectile(g, p, ox, oy) {
   switch (p.kind) {
     case 'arrow': {
       if (p.vy) { g.save(); g.translate(x + p.w / 2, y + p.h / 2); g.rotate(Math.atan2(p.vy, p.vx) - (right ? 0 : Math.PI)); g.drawImage(right ? Spr.arrow.r : Spr.arrow.l, -6, -2); g.restore(); }
-      else blit(Spr.arrow, -1, -1);
+      else blit(Spr.arrow, -1, Math.round(p.h / 2) - 2); // the shaft (sprite row 2) on the box's middle row
       break;
     }
     case 'dagger': { const sp = Spr.dagger[Math.floor(p.t / 3) % 4]; g.drawImage(sp.r, x + Math.round((p.w - sp.w) / 2), y + Math.round((p.h - sp.h) / 2)); break; }
