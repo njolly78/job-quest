@@ -11,6 +11,8 @@ const KEYMAP = {
   KeyC: 'attack', KeyJ: 'attack', KeyZ: 'special', KeyK: 'special',
   KeyE: 'interact', Escape: 'pause', KeyM: 'mute', Enter: 'start', NumpadEnter: 'start',
   KeyQ: 'quit', Backspace: 'quit',
+  // the 1-4 hotbar (user request 2026-12-18)
+  Digit1: 'item1', Digit2: 'item2', Digit3: 'item3', Digit4: 'item4', Numpad1: 'item1', Numpad2: 'item2', Numpad3: 'item3', Numpad4: 'item4',
 };
 const KEY_FALLBACK = { ' ': 'Space', Spacebar: 'Space', Esc: 'Escape', Left: 'ArrowLeft', Right: 'ArrowRight', Up: 'ArrowUp', Down: 'ArrowDown' };
 
@@ -114,6 +116,7 @@ function pickMusic() {
   if (G.fight && G.fight.boss && !G.fight.boss.dying && G.fight.boss.state !== 'hidden' && !(I && I.t < I.roarAt)) return 'boss';
   if (seg.milestone === 'offer' && G.entry && G.hero && G.hero.x > G.entry.geo.castleFrom) return 'finale';
   if (seg.milestone === 'rejected') return 'forge';
+  if (isTown(seg)) return 'map';
   return seg.biome || 'forest';
 }
 
@@ -178,6 +181,12 @@ function update() {
     return done();
   }
 
+  // the blacksmith's or merchant's menu: it takes the keys (Esc closes it); the town keeps moving
+  if (G.shop && G.state === 'play') {
+    updateShop(P);
+    stepLevel(NO_INPUT);
+    return done();
+  }
   // playing a level
   if (P.pause) {
     G.paused = true; Sound.setDuck(true); Sound.sfx('pause');
@@ -203,6 +212,8 @@ function stepLevel(inp) {
     doInteract(G.interactTarget);
     inp.pressed.up = false; inp.pressed.interact = false;
   }
+  // the 1-4 hotbar
+  if (live) for (let i = 0; i < HOTBAR_SLOTS; i++) if (inp.pressed['item' + (i + 1)]) useItem(i);
   updateHero(inp);
   if (!G.entry) return; // the hero's step can end the level (never today, but stay safe)
   updateEntry(entry);
@@ -276,7 +287,7 @@ function render() {
     if (G.state === 'results') {
       renderResults(g);
       if (!G.results || G.results.delay <= 0) drawParticles(g, Math.round(G.cam.x), Math.round(G.cam.y));
-    } else renderHUD(g);
+    } else { renderHUD(g); drawShop(g); }
   } else { g.fillStyle = '#07050d'; g.fillRect(0, 0, W, H); }
   if (G.paused || G.autoPaused) renderPause(g);
   renderFade(g);
@@ -449,6 +460,7 @@ function freshState() {
     windPush: 0, fx: { night: 0, rain: 0, wind: 0, cave: 0, spell: 0 }, lightning: 0,
     bg: { cur: 'forest', prev: null, mix: 1 },
     interactTarget: null, hitList: null, activeList: null, gateCooldown: 0, god: false,
+    stash: emptyStash(), shop: null, towns: [], curBoss: null,
   };
 }
 
@@ -478,6 +490,10 @@ window.JQGame = {
   showRewards: (r) => showRewardsImpl(r),
   toMap: () => toMapImpl(),
   playZone: (zoneId) => playZoneImpl(zoneId),
+  // the economy (user request 2026-12-18): the app saves the stash and hands it back after loading.
+  // The engine reports every change with a { type: 'stash', stash } event.
+  setStash: (s) => { G.stash = cleanStash(s); },
+  getStash: () => JSON.parse(JSON.stringify(G.stash)),
 };
 
 // Optional test hooks for renderer/game/dev.html (only when window.JQ_DEV is set before loading).
@@ -488,6 +504,18 @@ if (window.JQ_DEV) {
     // a hero frame (32x32, facing right) and the hero's hurtbox, for checking hitboxes against the art
     heroFrame(cls, pose) { const c = makeCanvas(32, 32); drawHeroFrame(ctx2d(c), cls, pose, 0); return c; },
     hurtBox: () => (G.hero ? heroHurtBox(G.hero) : null),
+    // economy and towns
+    ITEMS, SMITHS, MERCHANTS, smithCost,
+    // the sprite sheet (for docs such as the enemy guide)
+    Spr, ENEMY_DEFS, PROJ_SIZE, REFLECTABLE, BREAKABLE, itemIcon, breakableSprite,
+    give(o) { o = o || {}; if (o.scrap) G.stash.scrap += o.scrap; if (o.coins) G.stash.coins += o.coins; stashChanged(); return JSON.parse(JSON.stringify(G.stash)); },
+    fillHotbar() { G.stash.hotbar = [{ id: 'potion', n: 3 }, { id: 'bomb', n: 5 }, { id: 'tonic', n: 2 }, { id: 'ward', n: 2 }]; stashChanged(); },
+    setItem(slot, id, n) { G.stash.hotbar[slot] = id ? { id, n: n || 1 } : null; stashChanged(); },
+    resetStash() { G.stash = emptyStash(); stashChanged(); },
+    towns: () => G.towns.map((t) => ({ id: t.zone.id, name: t.town.name, kind: t.town.kind, afterLevel: t.idx + 1, smith: SMITHS[t.town.smith].name, merchant: MERCHANTS[t.town.merchant].name, villagers: t.town.villagers.slice() })),
+    gotoTown(k) { const t = G.towns[k || 0]; if (t) playZoneImpl(t.zone.id); return !!t; },
+    openShop(kind) { if (G.level && G.level.town) { openShop(kind); return true; } return false; },
+    useItem: (slot) => useItem(slot),
     gotoZone(i) { const seg = G.segs[i]; if (seg) playZoneImpl(seg.zone.id); },
     // run n fixed updates immediately and draw once (lets tests run while the page is throttled)
     step(n) { for (let i = 0; i < (n || 1); i++) { update(); Sound.tick(); } render(); return G.t; },

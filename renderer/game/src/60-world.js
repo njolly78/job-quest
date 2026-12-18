@@ -19,6 +19,7 @@ const G = {
   windPush: 0, fx: { night: 0, rain: 0, wind: 0, cave: 0, spell: 0 }, lightning: 0,
   bg: { cur: 'forest', prev: null, mix: 1 },
   interactTarget: null, hitList: null, activeList: null, gateCooldown: 0, god: false,
+  stash: emptyStash(), shop: null, towns: [], curBoss: null,
 };
 
 function emit(evt) { G.events.push(evt); }
@@ -74,7 +75,7 @@ function buildSegs(zones) {
   return segs;
 }
 
-function segById(id) { return G.segs.find((s) => s.zone.id === id) || null; }
+function segById(id) { return G.segs.find((s) => s.zone.id === id) || (G.towns || []).find((s) => s.zone.id === id) || null; }
 
 /* ---------------- level geometry + runtime ---------------- */
 function getEntry(seg) {
@@ -97,6 +98,7 @@ function makeRuntime(seg, geo) {
     walls: new Set(), boss: null, objectiveDone: false, forge: null, crown: null, warned: false,
     crumbleIdx: new Set(),
   };
+  rt.breakables = makeBreakables(geo); rt.drops = []; rt.npcs = makeTownNpcs(geo);
   rt.dummies = rt.props.filter((p) => p.type === 'dummy').map((p) => ({ x: p.x, y: p.y, wob: 0, hits: 0, ref: {} }));
   makeHazards(geo, rt, 0);
   for (const z of geo.hazards || []) if (z.type === 'crumble') for (let c = z.c0; c < z.c0 + z.n; c++) rt.crumbleIdx.add(z.row * geo.len + c);
@@ -178,6 +180,7 @@ function hittables() {
       });
     }
     out.push(...hazardHittables(entry.rt));
+    out.push(...breakableHittables(entry.rt));
   }
   if (G.fight && G.fight.boss) out.push(...bossHittables(G.fight.boss));
   G.hitList = out;
@@ -186,6 +189,10 @@ function hittables() {
 
 /* ---------------- entering / leaving a level ---------------- */
 function levelCardFor(seg) {
+  if (isTown(seg)) {
+    const T = seg.town;
+    return { t: 0, len: 220, top: 'REST STOP · ' + TOWN_KIND_NAME[T.kind].toUpperCase(), title: T.name, sub: 'Sharpen your weapon at the smith, stock up at the merchant', goal: 'Walk east to leave', mods: '', color: '#c8a060', cleared: false };
+  }
   const ch = seg.challenge || {};
   const goal = ch.type === 'nodamage' ? 'Challenge: take no damage' : ch.type === 'allcoins' ? 'Challenge: collect every coin' : ch.type === 'speed' ? 'Challenge: beat par ' + fmtTime(ch.par || 60) : '';
   const what = { applied: 'Reach the exit', response: 'Hunt the Ghosting Ghost', interview: 'Defeat the boss: ' + ((BOSS_INFO[seg.boss] || {}).name || ''), offer: 'Claim the crown', rejected: 'Forge your armour at the anvil' }[seg.milestone];
@@ -214,11 +221,17 @@ function enterLevel(seg) {
   Sound.setWarp(false);
   G.message = null; G.bossCard = null; G.hitstop = 0; G.windPush = 0; G.lightning = 0;
   for (const k of MODIFIER_IDS) G.mods[k] = seg.mods.has(k);
-  G.fx.night = G.mods.night ? 1 : 0; G.fx.rain = G.mods.rain ? 1 : 0; G.fx.cave = seg.biome === 'caves' ? 0.5 : 0; G.fx.spell = 0;
+  G.fx.night = G.mods.night ? 1 : 0; G.fx.rain = G.mods.rain ? 1 : 0; G.fx.cave = seg.biome === 'caves' && !isTown(seg) ? 0.5 : 0; G.fx.spell = 0;
+  G.shop = null;
   G.bg = { cur: seg.biome, prev: null, mix: 1 };
   G.state = 'play'; G.paused = false; G.autoPaused = false;
   G.fade = { t: 0, len: 36, color: '#000000', peak: 0 };
   G.card = levelCardFor(seg);
+  if (isTown(seg)) {
+    Sound.sfx('menuSelect');
+    emit({ type: 'townEntered', townId: seg.zone.id, name: seg.town.name, kind: seg.town.kind });
+    return;
+  }
   if (seg.mods.has('lowgrav')) showMessage(MOD_INFO.lowgrav.line, 260);
   else if (G.entry.geo.stacks && seg.seq <= 3) showMessage('Tip: Down + Jump drops you through a thin platform.', 220);
   Sound.sfx('menuSelect');
@@ -232,7 +245,7 @@ function exitLevel(reason, quiet) {
   if (G.fight) endFight(false);
   if (G.spell) endSpell(false);
   G.level = null; G.entry = null; G.run = null; G.fight = null; G.lockHero = false;
-  G.spell = null; G.ripple = null; G.bossRefill = null; G.interactTarget = null; G.hitList = null;
+  G.spell = null; G.ripple = null; G.bossRefill = null; G.interactTarget = null; G.hitList = null; G.shop = null;
   G.cache.clear();
   emit({ type: 'levelExited', zoneId: id, reason: reason === 'complete' ? 'complete' : 'map' });
   void quiet;
@@ -377,6 +390,7 @@ function updateCoins(rt, seg) {
     if (Math.abs(hx - c.x) < 9 && Math.abs(hy - c.y) < 13) {
       c.taken = true;
       if (G.run && G.run.seg === seg && !G.run.cleared) G.run.coins++;
+      addCoins(1); // every coin also goes in the purse (spent at town merchants)
       Sound.sfx('coin');
       sparks(c.x, c.y, 5, ['#fff4b0', '#f0c040', '#ffffff'], 1.2);
     }
@@ -401,6 +415,8 @@ function updateEntry(entry) {
   for (const dm of rt.dummies) dm.wob *= 0.88;
   updateHazards(entry);
   updateCoins(rt, seg);
+  updateDrops(rt);
+  if (isTown(seg)) updateTown(entry);
 
   // props: checkpoint flags
   for (const p of rt.props) {
@@ -442,7 +458,7 @@ function updateEntry(entry) {
   if (G.lockHero) return; // the results screen is up: no more clears
   // exits
   const hx = h.x + h.w / 2;
-  if (geo.exitX != null && G.run && !G.run.cleared && hx > geo.exitX && h.dead === 0) {
+  if (geo.exitX != null && G.run && !G.run.cleared && !isTown(seg) && hx > geo.exitX && h.dead === 0) {
     const ms = seg.milestone;
     if (ms === 'applied' || ((ms === 'response' || ms === 'interview') && rt.objectiveDone)) clearZone(seg, 'exit');
     else if (ms === 'rejected' && !rt.warned) { rt.warned = true; showMessage('Tip: use the anvil (Up or E) to forge your armour and clear this level.', 260); }
@@ -489,6 +505,8 @@ function findInteract() {
   for (const p of entry.rt.props) {
     if (p.type === 'sign') consider('sign', p.x, p.y, 14, { text: p.text });
     else if (p.type === 'anvil' && G.run && !G.run.cleared && !entry.rt.forge) consider('anvil', p.x, p.y, 18, { entry });
+    else if (p.type === 'smithAnvil') consider('smith', p.x, p.y, 22);
+    else if (p.type === 'stall') consider('merchant', p.x, p.y, 24);
   }
   return best;
 }
@@ -498,6 +516,8 @@ function doInteract(t) {
   switch (t.type) {
     case 'sign': showMessage(t.text, 300); Sound.sfx('menuMove'); break;
     case 'anvil': t.entry.rt.forge = { t: 0 }; h.vx = 0; break;
+    case 'smith': openShop('smith'); break;
+    case 'merchant': openShop('merchant'); break;
     default: break;
   }
 }
@@ -507,6 +527,7 @@ function applyWorld(zones) {
   const prevIds = new Set(G.segs.map((s) => s.zone.id));
   const hadWorld = G.worldSet;
   G.segs = buildSegs(zones);
+  G.towns = buildTowns(G.segs);
   G.worldSet = true;
   // the level being played keeps its geometry; it only takes the app's fresh zone record
   if (G.level) {

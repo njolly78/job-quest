@@ -348,3 +348,21 @@ Fairness rules for everything below: every threat is telegraphed (wind-up pose, 
 - **Duck:** hold ↓ on the ground. Every class has a crouch pose (body 5 px lower, knees forward, weapon low). You stop but can turn. The hurtbox drops 5 px, so shots at head height pass over; shots at chest height still hit. Attacking stands you up; ↓ + Jump on a thin platform still drops through.
 - **Keys:** X jumps and C attacks. Space and W still jump, J still attacks, Z/K stay the special. Pause card, app key strip, dev page and READMEs list the new keys.
 
+### 7.15 Combat changes — user requests 2026-12-18
+- **One attack, one heart.** A move that touches the hero again and again takes at most one heart, or one guard pip when blocked: each boss state, each hydra head's bite (wind, lunge, hold, pull back), the hydra's Panel Q&A volley. Moves are keyed (`hurtHero` `opts.move`) and remembered for 3 s. A counted block also absorbs other touches for 0.5 s.
+- **Knight guard** starts refilling 1 s after the last block (was 2 s), then 1 pip per second.
+- **Enemy shots:** the rogue's blade breaks them, the monk's punches deflect them back (as the hero's), the knight's sword, arrows and fireballs pass through them. The knight's shield still reflects. Bombs break shots in their blast. (Supersedes "attacks break enemy shots" in 7.13.)
+- **Rogue reach +10%:** stab 16 → 18 px, up stab and down stab reach 10% further.
+- **Melee knockback:** every melee hit pushes the enemy at least `MELEE_MIN_KB` (1.8): walkers slide about 11 px, fliers shift about 5 px.
+- **Text shots never mirror:** the Auto-Reject Bot's "NO" stamp reads "NO" in both directions (it read "ON" flying left).
+- **Hazards easier to spot:** thorn bushes are dark brambles with long red-tipped spikes and a dark red outline; quicksand is darker with a rim, swirls and bubbles; spike traps show a steel plate with holes while down, and the holes glow before they strike.
+
+### 7.16 Economy and rest stops — user request 2026-12-18 (engine: 58-economy.js, 66-town.js)
+- **Breakables** (vase, box: 1 hit; crate, barrel: 2 hits; looks per biome) on flat ground about every 7–19 tiles, away from hazards, checkpoints, enemies and arenas. Drop table: scrap 50%, coin 30%, heart 20%.
+- **Currencies:** coins (every coin picked up also goes in the purse) and **scrap** (new). Both show at the top right of the HUD.
+- **Blacksmith:** +1 damage on every hit for 10 scrap, then 5 more each time (10, 15, 20, ...). Permanent, saved.
+- **Enemy health** × (1 + 0.1 × level number), bosses included; hurt enemies show a health bar.
+- **Hotbar** (keys 1–4; stacks of 9): Health Potion 15c (+2 hearts), Grand Elixir 40c (all hearts), Swift Tonic 25c (+35% speed 15 s), Whetstone 30c (+1 damage 20 s), Iron Ward 45c (5 s invulnerable), Bomb 20c (thrown lob, 4 damage blast). Consumables only for now (equipment may come later on top of the hotbar and scrap; relics fill the gear role).
+- **Rest stops** after every 5th level on the map: town, inn, farm, camp in turn, named per kind. 2–5 villagers (farmer, elder, child, guard, bard, innkeeper, scholar, traveler) with 8 lines each, said in a speech bubble when the hero comes near; not interactive. A blacksmith (5 variants) at the anvil and a merchant (5 variants, own stock and prices) at the stall: ↑/E opens a menu (↑↓ choose, C/Enter confirm, Esc leave). Walk east to leave. Never dark.
+- **Save:** `data.stash = { coins, scrap, smith, hotbar: [null | { id, n }] × 4 }`, cleaned by main/saves.js on load; the app passes it with `setStash` and saves the engine's `stash` events.
+

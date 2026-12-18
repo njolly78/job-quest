@@ -130,6 +130,14 @@ try {
     assert.strictEqual(v.data.settings.muted, false);
   });
 
+  ok('validateSave cleans the economy stash', () => {
+    const v = validateSave({ ...sample(), stash: { coins: -5, scrap: '12', smith: 3.7, hotbar: [{ id: 'potion', n: 40 }, { id: 'sword', n: 1 }, { id: 'bomb', n: 0 }, { id: 'ward', n: 2 }, { id: 'elixir', n: 1 }] } });
+    assert(v.ok);
+    assert.deepStrictEqual(v.data.stash, { coins: 0, scrap: 12, smith: 3, hotbar: [{ id: 'potion', n: 9 }, null, null, { id: 'ward', n: 2 }] });
+    const empty = validateSave(sample());
+    assert.deepStrictEqual(empty.data.stash, { coins: 0, scrap: 0, smith: 0, hotbar: [null, null, null, null] });
+  });
+
   ok('exportText returns the slot file; unknown slots throw', () => {
     assert(JSON.parse(s.exportText(2)).hero.name === 'Bo');
     assert.throws(() => s.exportText(3), /no save/);

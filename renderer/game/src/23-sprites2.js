@@ -129,11 +129,14 @@ function buildExtraSprites() {
   Spr.icicle = makeSprite(8, 16, (d) => { d.tri(0, 0, 4, 15, 7, 0, '#c8e8ff'); d.tri(1, 0, 3, 10, 3, 0, '#ffffff'); }, '#3a5a7a');
   Spr.rubble = makeSprite(12, 10, (d) => { d.r(1, 1, 10, 8, '#a8988a'); d.r(1, 1, 10, 2, '#c8b8a8'); d.r(7, 5, 3, 3, '#7a6a5a'); d.p(3, 6, '#7a6a5a'); }, '#2a1a10');
   Spr.ember = [0, 1].map((f) => makeSprite(7, 9, (d) => { d.disk(3, 5, 3, '#e8501a'); d.disk(3, 5, 1 + f, '#ffd060'); d.p(3, 1, '#ff9a2a'); d.p(3, 2, '#ff9a2a'); }, '#4a0a04'));
-  Spr.thorns = makeSprite(16, 10, (d) => {
-    d.ellipse(8, 7, 7, 3, '#2e6a2a'); d.ellipse(7, 6, 5, 3, '#3a8a3a');
-    for (const [x, y] of [[2, 3], [5, 1], [9, 0], [12, 2], [14, 4], [7, 3]]) { d.p(x, y, '#e8e0c8'); d.p(x, y + 1, '#a89870'); }
-    d.p(4, 6, '#e83a4a'); d.p(11, 5, '#e83a4a');
-  }, '#0a2010');
+  // thorn bramble (user request 2026-12-18: easier to spot, more menacing): a dark, red-veined bush bristling with
+  // long pale spikes that have blood-red tips, outlined in near-black red so it stands out from the scenery bushes
+  Spr.thorns = makeSprite(16, 13, (d) => {
+    const spike = (bx, by, tx, ty) => { d.line(bx, by, tx, ty, '#e8dcc8'); d.line(bx + 1, by, tx + (tx > bx ? 0 : 1), ty + 1, '#b8a888'); d.p(tx, ty, '#ff2a3a'); };
+    spike(3, 8, 0, 4); spike(5, 7, 3, 1); spike(8, 7, 8, 0); spike(10, 7, 12, 1); spike(12, 8, 15, 4); spike(6, 9, 5, 5); spike(10, 9, 11, 5);
+    d.ellipse(8, 10, 7, 2, '#1e3a16'); d.ellipse(8, 9, 6, 2, '#2e4a1e');
+    d.line(2, 10, 7, 8, '#5a1a2a'); d.line(8, 8, 13, 10, '#5a1a2a'); d.p(5, 10, '#8a1a2a'); d.p(11, 10, '#8a1a2a');
+  }, '#2a0610');
   Spr.vent = makeSprite(16, 6, (d) => { d.r(1, 1, 14, 5, '#4a5a3a'); d.r(3, 0, 10, 2, '#6a7a4a'); d.r(5, 1, 6, 1, '#1a2010'); }, '#140c1c');
   Spr.nozzle = makeSprite(6, 10, (d) => { d.r(0, 1, 6, 8, '#5a5468'); d.r(0, 1, 6, 1, '#8a84a0'); d.r(0, 4, 2, 3, '#140c1c'); d.r(4, 0, 2, 10, '#3a3448'); }, '#140c1c');
   Spr.blade = makeSprite(18, 12, (d) => { d.ellipse(9, 6, 8, 5, '#c8d0e0'); d.ellipse(9, 6, 6, 3, '#e8eef8'); d.r(8, 0, 2, 4, '#5a5468'); d.r(2, 6, 14, 1, '#8a94a8'); }, '#140c1c');

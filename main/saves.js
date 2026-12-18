@@ -13,6 +13,8 @@ const MAX_SAVE_BYTES = 25 * 1024 * 1024;
 const CLASSES = ['knight', 'ranger', 'rogue', 'wizard', 'monk'];
 const MODELS = ['claude-sonnet-5-5', 'claude-opus-5-5'];
 const BACKUP_RE = /^slot([1-3])-(\d{13})\.json$/;
+// the in-game economy (2026-12-18): hotbar items the engine knows
+const ITEM_IDS = ['potion', 'elixir', 'tonic', 'whetstone', 'ward', 'bomb'];
 
 // Migration hook: MIGRATIONS[n] upgrades a version-n save to version n+1 (mutating it).
 // Add entries here when the save format changes, and bump CURRENT_VERSION.
@@ -109,6 +111,18 @@ function validateSave(input) {
     if (!Array.isArray(z.modifiers)) z.modifiers = [];
     if (!isPlainObject(z.challenge)) z.challenge = { type: 'nodamage' };
   }
+
+  // the economy: purse coins, scrap, blacksmith upgrades and the 1-4 hotbar (stacks of up to 9)
+  const sh = isPlainObject(data.stash) ? data.stash : {};
+  const count = (v, max) => Math.min(max, Math.max(0, Math.floor(num(v, 0))));
+  const bar = Array.isArray(sh.hotbar) ? sh.hotbar : [];
+  data.stash = {
+    coins: count(sh.coins, 999999), scrap: count(sh.scrap, 999999), smith: count(sh.smith, 99),
+    hotbar: [0, 1, 2, 3].map((i) => {
+      const it = bar[i];
+      return isPlainObject(it) && ITEM_IDS.includes(it.id) && count(it.n, 9) > 0 ? { id: it.id, n: count(it.n, 9) } : null;
+    }),
+  };
 
   const st = isPlainObject(data.settings) ? data.settings : {};
   const def = defaultSettings();

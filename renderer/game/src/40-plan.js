@@ -119,6 +119,7 @@ function addDecos(geo, rng, biome, from, to, skip) {
 const HAZARD_ROOM = { stalactite: 13, icicle: 13, rubble: 13, crumble: 9, cloud: 9, logs: 16, snowball: 16, thorns: 9, quicksand: 12, devil: 13, ice: 13, geyser: 8, lily: 9, lightning: 11, spikes: 9, flamejet: 13, blade: 10, ember: 7, lava: 9 };
 
 function generateGeo(seg) {
+  if (isTown(seg)) return generateTownGeo(seg);
   const len = seg.len, ms = seg.milestone, mods = seg.mods;
   const rng = makeRng(((seg.seed >>> 0) ^ 0x51ED270B) >>> 0);
   const ex = seg.extras || planExtras(ms, seg.biome, seg.seed, seg.seq || 0, seg.round || 1, mods);
@@ -500,6 +501,8 @@ function generateGeo(seg) {
     for (let cc = 6; cc < len - 2; cc += rng.int(9, 13)) if (H[cc]) geo.torches.push({ x: cc * TILE + 8, y: surfY(H[cc]) });
   }
 
+  // vases, crates, boxes and barrels to smash (user request 2026-12-18; 58-economy.js)
+  placeBreakables(geo, seg, ms === 'offer' && geo.castleFrom ? Math.min(leadEnd, Math.floor(geo.castleFrom / TILE) - 2) : leadEnd);
   const propCols = new Set(geo.props.map((p) => Math.floor(p.x / TILE)));
   addDecos(geo, rng, seg.biome, 1, len - 1, (cc) => propCols.has(cc) || propCols.has(cc - 1) || propCols.has(cc + 1) || geo.hzCols.has(cc) || (geo.arena && cc >= geo.arena.wallL - 1 && cc <= geo.arena.wallR + 1));
   return geo;

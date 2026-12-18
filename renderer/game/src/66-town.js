@@ -508,7 +508,7 @@ function drawShop(g) {
     if (it) { g.drawImage(itemIcon(it.id).c, x + 1, hy + 1); if (it.n > 1) drawText(g, String(it.n), x + 12, hy + 7, '#ffffff', { align: 'right', outline: '#140c1c' }); }
   }
   if (s.noteT > 0) drawText(g, fitText(s.note, pw - 104, 'small'), px + 100, hy + 4, s.noteGood ? '#a0ffa0' : '#ff9a9a');
-  else drawText(g, s.kind === 'smith' ? '< > choose   X confirm   ESC leave' : 'UP/DOWN choose   X buy   ESC leave', px + 100, hy + 4, '#6a6488');
+  else drawText(g, s.kind === 'smith' ? '< > choose   C confirm   ESC leave' : 'UP/DOWN choose   C buy   ESC leave', px + 100, hy + 4, '#6a6488');
 }
 
 /* ---------------- the map: town nodes and their card ---------------- */

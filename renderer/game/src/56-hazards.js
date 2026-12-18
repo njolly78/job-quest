@@ -317,15 +317,25 @@ function drawHazardsBack(g, entry, cx, cy) {
         break;
       }
       case 'thorns': {
-        for (let x = z.x0; x < z.x1; x += 16) { const sx = Math.round(x - cx); if (sx > -20 && sx < W + 20) g.drawImage(Spr.thorns.r, sx, Math.round(z.y - cy) - 9); }
+        for (let x = z.x0; x < z.x1; x += 16) {
+          const sx = Math.round(x - cx); if (sx <= -20 || sx >= W + 20) continue;
+          g.drawImage(Spr.thorns.r, sx, Math.round(z.y - cy) - 12);
+          // now and then a spike tip glints red
+          const k = (Math.floor(G.t / 9) + Math.round(x / 16) * 5) % 23;
+          if (k === 0) { d.p(sx + 8, Math.round(z.y - cy) - 12, '#ffffff'); d.p(sx + 7, Math.round(z.y - cy) - 11, '#ff6a6a'); }
+        }
         break;
       }
       case 'quicksand': {
         const x0 = Math.round(z.x0 - cx), y = Math.round(z.y - cy);
         if (x0 > W || x0 + (z.x1 - z.x0) < 0) break;
         const w = z.x1 - z.x0;
-        d.r(x0, y, w, 6, '#b8904a'); d.r(x0, y, w, 1, '#d8b060');
-        for (let i = 0; i < w; i += 5) d.p(x0 + ((i + Math.floor(G.t / 6)) % w), y + 2 + (i % 3), '#8a6a32');
+        // darker, churning sand with a dark rim and slow swirls, so it reads apart from the desert floor
+        d.r(x0, y, w, 6, '#8a6430'); d.r(x0, y + 1, w, 5, '#9a7038');
+        d.r(x0, y, 1, 6, '#5a3a18'); d.r(x0 + w - 1, y, 1, 6, '#5a3a18');
+        for (let i = 0; i < w; i += 4) d.p(x0 + i + ((Math.floor(G.t / 10) + i) % 2), y, (i / 4) % 2 ? '#c89850' : '#6a4a22');
+        for (let i = 0; i < w; i += 5) d.p(x0 + ((i + Math.floor(G.t / 6)) % w), y + 2 + (i % 3), '#5a3a18');
+        for (let i = 7; i < w - 4; i += 16) { const ph = (G.t + i * 7) % 60; if (ph < 12) { d.r(x0 + i, y - 1 + (ph < 6 ? 0 : 1), 3, 1, '#c89850'); d.p(x0 + i + 1, y - 2 + (ph < 6 ? 0 : 1), '#e0b868'); } }
         break;
       }
       case 'ice': {
@@ -374,7 +384,9 @@ function drawHazardsBack(g, entry, cx, cy) {
         if (x0 > W + 10 || x0 + 40 < 0) break;
         const p = (G.t + z.phase) % 170;
         const up = p >= 120 ? 8 : p >= 80 ? 2 : 0;
-        d.r(x0, y - 1, z.x1 - z.x0, 1, '#4a3a2a');
+        // a steel plate with holes stays visible while the spikes are down; the tips peek out before they strike
+        d.r(x0, y - 2, z.x1 - z.x0, 2, '#3a3448'); d.r(x0, y - 2, z.x1 - z.x0, 1, '#7a748a');
+        for (let x = x0 + 2; x < x0 + z.x1 - z.x0 - 1; x += 4) d.p(x, y - 1, up ? '#ff6a4a' : '#140c1c');
         if (up) for (let x = x0 + 1; x < x0 + z.x1 - z.x0 - 1; x += 4) { d.tri(x, y - 1, x + 1.5, y - 1 - up, x + 3, y - 1, '#d8d0c8'); d.r(x + 1, y - up, 1, Math.max(1, up - 2), '#ffffff'); }
         break;
       }

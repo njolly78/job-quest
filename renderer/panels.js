@@ -1252,7 +1252,7 @@
           h('span', 'Power'), pips(k.power, 5),
           h('span', 'Range'), pips(k.range, 5)),
         h('ul.kit',
-          h('li', h('b', 'Attack (X/J): '), k.attack),
+          h('li', h('b', 'Attack (C/J): '), k.attack),
           h('li', h('b', 'Special (Z/K): '), k.special),
           h('li', h('b', 'Passive: '), k.passive)));
     });
@@ -1286,7 +1286,7 @@
       h('div.card', UI.field('Hero name', name, 'Shown in the game. Never sent to web search.')),
       h('div', h('h2', { style: { marginBottom: '10px', fontSize: '17px' } }, 'Choose a class'),
         h('div.class-grid', { role: 'radiogroup', 'aria-label': 'Class' }, cards),
-        h('p.small.muted', { style: { marginTop: '8px' } }, 'Every hero: \u2190 \u2192 move, Space jump, \u2193 + Jump drop down through a platform, \u2191 + X attack upward, \u2193 + X in the air attack downward (bounces off foes), E interact. The special (Z/K) is also each class\u2019s way to dodge, except the rogue, whose double jump is the dodge.')),
+        h('p.small.muted', { style: { marginTop: '8px' } }, 'Every hero: \u2190 \u2192 move, X (or Space) jump, hold \u2193 to duck, \u2193 + Jump drop down through a platform, C attack, \u2191 + C attack upward, \u2193 + C in the air attack downward (bounces off foes), E interact, 1\u20134 use hotbar items. The special (Z/K) is also each class\u2019s way to dodge, except the rogue, whose double jump is the dodge.')),
       h('div.card',
         h('h2', { style: { fontSize: '17px' } }, 'What jobs are you hunting?'),
         h('p.small.muted', 'Claude uses these to search for real US postings. Only these settings are sent to web search: never your name or resume.'),

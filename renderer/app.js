@@ -23,7 +23,8 @@
     appInfo: null,
     gameMounted: false,
     currentZoneId: null,
-    playState: null, // null (title screen) | 'map' | 'playing' | 'complete'
+    playState: null, // null (title screen) | 'map' | 'playing' | 'complete' | 'town'
+    townName: '',
     mock: !!(jq && jq.__mock),
   };
   window.JQApp = App;
@@ -58,6 +59,11 @@
   function syncWorld() {
     if (!App.data) return;
     gameCall('setWorld', JSON.parse(JSON.stringify(App.data.zones)));
+  }
+  /** The in-game economy (coins, scrap, smith upgrades, hotbar) lives in the save; the engine reports changes. */
+  function syncStash() {
+    if (!App.data) return;
+    gameCall('setStash', App.data.stash ? JSON.parse(JSON.stringify(App.data.stash)) : null);
   }
   function syncAudio() {
     if (!App.data) return;
@@ -367,6 +373,7 @@
     if (App.gameMounted) {
       syncHero();
       syncWorld();
+      syncStash();
       syncAudio();
       return;
     }
@@ -381,6 +388,7 @@
       placeholder.hidden = true;
       syncHero();
       syncWorld();
+      syncStash();
       syncAudio();
       gameCall('start');
     } catch (err) {
@@ -501,6 +509,7 @@
         h('span', key('C'), ' attack'),
         h('span', key('\u2191'), key('\u2193'), '+', key('C'), ' aim up / down'),
         h('span', key('Z'), ' special'),
+        h('span', key('1'), '\u2013', key('4'), ' items'),
         h('span', key('E'), ' interact'),
         h('span', key('Esc'), ' pause'),
         h('span', key('M'), ' mute'),
@@ -559,7 +568,9 @@
     const z = zones.find((x) => x.id === App.currentZoneId);
     const st = App.playState;
     const sub = (text) => h('span.where-sub', text);
-    if (st === 'complete' && z) {
+    if (st === 'town') {
+      UI.replace(stripEls.where, `Resting at ${App.townName}`, sub('Sharpen your weapon with scrap at the smith; spend coins at the merchant.'));
+    } else if (st === 'complete' && z) {
       UI.replace(stripEls.where, 'Level complete', sub(C.zoneFullName(z)));
     } else if ((st === 'playing' || st === 'complete') && z) {
       UI.replace(stripEls.where, `Playing: ${C.zoneFullName(z)}`);
@@ -609,6 +620,16 @@
           App.playState = 'map';
           App.currentZoneId = null;
           renderWhere();
+          break;
+        case 'townEntered':
+          App.playState = 'town';
+          App.townName = String(evt.name || 'a rest stop');
+          App.currentZoneId = null;
+          renderWhere();
+          break;
+        case 'stash':
+          // coins, scrap, the smith's upgrades or the hotbar changed: keep them in the save
+          if (evt.stash && typeof evt.stash === 'object') { App.data.stash = evt.stash; App.touch(); }
           break;
         case 'zoneEntered':
           App.playState = 'playing';

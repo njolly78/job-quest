@@ -14,7 +14,15 @@ const CHALLENGE_LINE = { nodamage: 'Take no damage', allcoins: 'Collect every co
 function mapNodeY(i) { return Math.round(70 + Math.sin(i * 1.15 + 0.5) * 17 + Math.sin(i * 0.37) * 5); }
 
 function buildMapNodes() {
-  const nodes = G.segs.map((seg, i) => ({ id: seg.zone.id, seg, x: MAP_X0 + i * MAP_DX, y: mapNodeY(i), biome: seg.biome }));
+  // levels in order, with a rest stop (town, inn, farm or camp) after every 5th one (66-town.js)
+  const townAfter = new Map((G.towns || []).map((t) => [t.idx, t]));
+  const nodes = [];
+  for (const seg of G.segs) {
+    nodes.push({ id: seg.zone.id, seg, biome: seg.biome });
+    const t = townAfter.get(seg.idx);
+    if (t) nodes.push({ id: t.zone.id, seg: t, town: true, biome: t.biome });
+  }
+  nodes.forEach((nd, i) => { nd.x = MAP_X0 + i * MAP_DX; nd.y = mapNodeY(i); });
   const n = nodes.length;
   const last = n ? nodes[n - 1].biome : 'forest';
   nodes.push({ id: '__gate', gate: true, x: MAP_X0 + n * MAP_DX, y: mapNodeY(n), biome: last });
@@ -311,6 +319,11 @@ function drawMapNode(g, nd, i, ox) {
     g.drawImage(Spr.mapSign.r, x + 9, iy - 15);
     return;
   }
+  if (nd.town) {
+    drawMapTownIcon(g, nd.seg.town.kind, x, iy);
+    drawText(g, 'REST', x, y + 7, sel ? '#fff0a0' : '#e8d0a0', { align: 'center', outline: '#140c1c' });
+    return;
+  }
   const seg = nd.seg;
   switch (seg.milestone) {
     case 'applied': {
@@ -349,7 +362,7 @@ function drawMapNode(g, nd, i, ox) {
     g.globalAlpha = 1;
   }
   if (zoneHasStar(seg)) g.drawImage(Spr.star.r, x - 13, iy - 23);
-  drawText(g, String(i + 1), x, y + 7, sel ? '#fff0a0' : '#e8e0c8', { align: 'center', outline: '#140c1c' });
+  drawText(g, String(seg.idx + 1), x, y + 7, sel ? '#fff0a0' : '#e8e0c8', { align: 'center', outline: '#140c1c' });
 }
 
 function drawMapHero(g, ox) {
@@ -404,10 +417,11 @@ function renderMap(g) {
   // top bar
   g.fillStyle = 'rgba(10,8,24,0.78)'; g.fillRect(0, 0, W, 12);
   drawText(g, 'WORLD MAP', 5, 3, '#fff0a0', { outline: '#140c1c' });
-  const levels = nodes.length - 1;
-  const done = nodes.filter((nd) => nd.seg && zoneIsCleared(nd.seg)).length;
+  const levels = G.segs.length;
+  const done = nodes.filter((nd) => nd.seg && !nd.town && zoneIsCleared(nd.seg)).length;
   const sel = nodes[m.sel];
-  drawText(g, levels ? (sel.gate ? 'THE GATE' : 'LEVEL ' + (m.sel + 1) + ' / ' + levels) + '   ' + done + ' CLEARED' : 'NO LEVELS YET', W / 2, 3, '#e0d8f8', { align: 'center', outline: '#140c1c' });
+  const where = sel.gate ? 'THE GATE' : sel.town ? fitText(sel.seg.town.name.toUpperCase(), 120, 'small') : 'LEVEL ' + (sel.seg.idx + 1) + ' / ' + levels;
+  drawText(g, levels ? where + '   ' + done + ' CLEARED' : 'NO LEVELS YET', W / 2, 3, '#e0d8f8', { align: 'center', outline: '#140c1c' });
   drawText(g, '←→ CHOOSE  ENTER PLAY', W - 5, 3, '#b8b0d8', { align: 'right', outline: '#140c1c' });
   drawMapCard(g, sel);
   if (m.banner) {
@@ -435,6 +449,7 @@ function drawMapCard(g, nd) {
     drawText(g, 'ENTER: open the Job Board', bx + 10, by + 47, '#7af8ff');
     return;
   }
+  if (nd.town) { drawMapTownCard(g, nd.seg); return; }
   const seg = nd.seg, z = seg.zone, ex = seg.extras || { hazards: [], foes: [], elite: 0 };
   panel(g, bx, by, bw, bh, '#1e1830', seg.color);
   g.fillStyle = seg.color; g.fillRect(bx + 1, by + 1, 3, bh - 2);

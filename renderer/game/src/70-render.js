@@ -172,6 +172,7 @@ function drawProps(g, entry, cx, cy, front) {
   for (const p of rt.props) {
     const x = Math.round(p.x - cx), y = Math.round(p.y - cy);
     if (x < -80 || x > W + 80) continue;
+    if (p.town) { if (!front) drawTownProp(g, p, x, y, rt); continue; } // town buildings (66-town.js)
     switch (p.type) {
       case 'waystone':
         if (front) break;
@@ -361,6 +362,10 @@ function drawParticles(g, cx, cy) {
       g.globalAlpha = Math.min(1, a * 2);
       drawText(g, p.text, x, y, p.c, { align: 'center', outline: '#140c1c', font: p.big ? 'big' : 'small' });
       g.globalAlpha = 1;
+    } else if (p.ring) {
+      g.globalAlpha = a; g.strokeStyle = p.c; g.lineWidth = 1;
+      g.beginPath(); g.arc(x + 0.5, y + 0.5, Math.max(1, p.r), 0, Math.PI * 2); g.stroke();
+      g.globalAlpha = 1;
     } else if (p.ghost) {
       const set = buildHeroSprites(p.ghost.cls);
       g.globalAlpha = a * 0.45;
@@ -378,6 +383,7 @@ function drawParticles(g, cx, cy) {
 function updateParticles() {
   for (const p of G.particles) {
     p.x += p.vx; p.y += p.vy; p.vy += p.g || 0; p.life--;
+    if (p.vr) p.r += p.vr;
   }
   G.particles = G.particles.filter((p) => p.life > 0);
   if (G.particles.length > 500) G.particles.splice(0, G.particles.length - 500);
@@ -472,6 +478,7 @@ function renderWorld(g) {
   }
   for (const e of list) drawHazardsBack(g, e, cx, cy);
   for (const e of list) drawProps(g, e, cx, cy, false);
+  for (const e of list) drawBreakables(g, e.rt, cx, cy, e.seg.biome);
   // moving platforms (lily pads are drawn with the hazards)
   for (const e of list) for (const m of e.rt.movers) {
     if (m.type === 'lily') continue;
@@ -492,13 +499,17 @@ function renderWorld(g) {
     if (x < -8 || x > W + 8) continue;
     g.drawImage(Spr.coin[cf].r, x - 4, y - 4);
   }
-  for (const e of list) for (const en of e.rt.enemies) drawEnemy(g, en, cx, cy);
+  for (const e of list) drawDrops(g, e.rt, cx, cy);
+  for (const e of list) drawTownNpcs(g, e.rt, cx, cy);
+  for (const e of list) for (const en of e.rt.enemies) { drawEnemy(g, en, cx, cy); drawEnemyHp(g, en, cx, cy); }
   for (const e of list) if (e.rt.boss) drawBoss(g, e.rt.boss, cx, cy);
   drawHero(g, cx, cy);
+  if (G.hero && G.hero.dead === 0) drawBuffFx(g, G.hero, Math.round(G.hero.x - 11 - cx), Math.round(G.hero.y - 13 - cy));
   for (const e of list) drawHazardsFront(g, e, cx, cy);
   for (const p of G.projectiles) drawProjectile(g, p, cx, cy);
   drawParticles(g, cx, cy);
   for (const e of list) drawProps(g, e, cx, cy, true);
+  for (const e of list) drawTownBubbles(g, e.rt, cx, cy);
   drawAmbient(g);
   drawRain(g);
   drawSpell(g, cx, cy);
@@ -509,7 +520,7 @@ function renderWorld(g) {
   // interact prompt
   if (G.interactTarget && G.hero && G.hero.dead === 0 && G.state === 'play') {
     const t = G.interactTarget, x = Math.round(t.x - cx), y = Math.round(G.hero.y - cy - 16 + Math.sin(G.t * 0.15) * 1.5);
-    const label = { sign: 'READ', anvil: 'FORGE' }[t.type] || 'USE';
+    const label = { sign: 'READ', anvil: 'FORGE', smith: 'SHARPEN', merchant: 'TRADE' }[t.type] || 'USE';
     const tw = textWidth(label, 'small') + 12;
     const px = clamp(Math.round(G.hero.x + G.hero.w / 2 - cx) - tw / 2, 2, W - tw - 2);
     const d = painter(g);
@@ -593,8 +604,8 @@ function renderHUD(g) {
   const full = Math.floor(h.hearts);
   for (let i = 0; i < h.maxHearts; i++) g.drawImage(Spr.heart[i < full ? 0 : 2].r, 5 + i * 10, 5);
   let y = 16;
-  // coins this level + challenge
-  if (G.run) {
+  // coins this level + challenge (not in towns)
+  if (G.run && !isTown(G.run.seg)) {
     g.drawImage(Spr.coin[0].r, 5, y);
     drawText(g, G.run.coins + '/' + G.run.coinsTotal, 15, y + 1, '#fff4b0', { outline: '#140c1c' });
     y += 10;
@@ -674,8 +685,11 @@ function renderHUD(g) {
     d.r(bx, by, fw, 5, k >= 1 ? '#e83a5a' : '#ff7a9a'); d.r(bx, by, fw, 1, '#ffd0d8');
   }
 
-  // message box
-  drawMessageBox(g, b || G.bossRefill ? H - 32 : H - 8);
+  // purse (coins, scrap) and the 1-4 hotbar (58-economy.js)
+  drawPurse(g);
+  drawHotbar(g);
+  // message box (above the hotbar)
+  drawMessageBox(g, b || G.bossRefill ? H - 32 : H - 22);
 
   // level name card
   if (G.card) {
@@ -726,9 +740,9 @@ const CONTROLS_LINES = [
   ['C / J', 'Attack'],
   ['↑ / ↓ + C', 'Attack up / down (in the air: bounce off foes)'],
   ['Z / K', 'Class special (your evade)'],
-  ['↑ / E', 'Use: signs, the forge anvil'],
-  ['ESC', 'Pause'],
-  ['M', 'Mute'],
+  ['↑ / E', 'Use: signs, anvils, the merchant'],
+  ['1 - 4', 'Use a hotbar item'],
+  ['ESC / M', 'Pause / mute'],
 ];
 const CLASS_TIPS = {
   knight: 'KNIGHT: wide sword slash. Hold Z to raise your shield: each block uses a guard pip, and they refill after 1 s. Lose all three and your guard breaks!',

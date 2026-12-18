@@ -96,6 +96,27 @@
       </div>
     </div>
     <div class="panel">
+      <h2>Economy and towns</h2>
+      <div class="row">
+        <button id="giveScrap">+10 scrap</button>
+        <button id="giveCoins">+50 coins</button>
+        <button id="fillBar">Fill hotbar</button>
+        <button id="resetStash">Reset stash</button>
+      </div>
+      <div class="row">
+        <select id="townSel"></select>
+        <button id="goTown">Go to town</button>
+        <button id="openSmith">Open smith</button>
+        <button id="openMerchant">Open merchant</button>
+      </div>
+      <div class="row">
+        <select id="itemSel"></select>
+        <select id="slotSel"><option value="0">slot 1</option><option value="1">slot 2</option><option value="2">slot 3</option><option value="3">slot 4</option></select>
+        <button id="setItem">Put in slot</button>
+      </div>
+      <div class="row" id="stashOut" style="font-size:12px;color:#c8c0e8"></div>
+    </div>
+    <div class="panel">
       <h2>Checks</h2>
       <div class="row"><button id="det">planZone determinism + biome rule</button><button id="phys">Jump physics</button></div>
       <div id="out"></div>
@@ -188,6 +209,7 @@
   });
 
   function syncZoneSelect() {
+    if (window.JQGameDev && JQGameDev.towns) setTimeout(syncTownSelect, 0); // towns come with the world
     $('zoneSel').innerHTML = '';
     zones.forEach((z, i) => {
       const o = document.createElement('option');
@@ -206,6 +228,7 @@
   // ---- mount like the app does
   JQGame.mount(canvas, {
     onEvent(evt) {
+      if (evt.type === 'stash') { showStash(); return; } // frequent: shown in the economy panel, not the log
       log(evt);
       if (evt.type === 'zoneCleared') {
         // what the app does: update the zone, hand the world back, then send the rewards
@@ -262,6 +285,28 @@
   $('die').onclick = () => { JQGameDev.die(); JQGame.focus(); };
   $('spell').onclick = () => { if (!JQGameDev.castSpell()) log({ dev: 'no Reorg Warlock alive in this level' }); JQGame.focus(); };
   $('toMap').onclick = () => { JQGame.toMap(); JQGame.focus(); };
+
+  // ---- economy and towns (58-economy.js, 66-town.js)
+  function showStash() {
+    const s = JQGame.getStash();
+    $('stashOut').textContent = 'Purse ' + s.coins + ' coins · ' + s.scrap + ' scrap · smith +' + s.smith + ' damage (next: ' + JQGameDev.smithCost(s.smith) + ' scrap) · hotbar: ' + s.hotbar.map((it, i) => (i + 1) + ' ' + (it ? it.id + ' x' + it.n : '-')).join(', ');
+  }
+  function syncTownSelect() {
+    const towns = JQGameDev.towns();
+    $('townSel').innerHTML = '';
+    towns.forEach((t, i) => { const o = document.createElement('option'); o.value = i; o.textContent = t.name + ' (' + t.kind + ', after level ' + t.afterLevel + ')'; $('townSel').appendChild(o); });
+    if (!towns.length) { const o = document.createElement('option'); o.textContent = 'no towns: a world needs 5+ levels'; $('townSel').appendChild(o); }
+  }
+  Object.keys(JQGameDev.ITEMS).forEach((id) => { const o = document.createElement('option'); o.value = id; o.textContent = JQGameDev.ITEMS[id].name; $('itemSel').appendChild(o); });
+  $('giveScrap').onclick = () => { JQGameDev.give({ scrap: 10 }); showStash(); JQGame.focus(); };
+  $('giveCoins').onclick = () => { JQGameDev.give({ coins: 50 }); showStash(); JQGame.focus(); };
+  $('fillBar').onclick = () => { JQGameDev.fillHotbar(); showStash(); JQGame.focus(); };
+  $('resetStash').onclick = () => { JQGameDev.resetStash(); showStash(); JQGame.focus(); };
+  $('setItem').onclick = () => { JQGameDev.setItem(Number($('slotSel').value), $('itemSel').value, 3); showStash(); JQGame.focus(); };
+  $('goTown').onclick = () => { if (!JQGameDev.gotoTown(Number($('townSel').value) || 0)) log({ dev: 'no town in this world (one comes after every 5th level)' }); JQGame.focus(); };
+  $('openSmith').onclick = () => { if (!JQGameDev.openShop('smith')) log({ dev: 'go to a town first' }); JQGame.focus(); };
+  $('openMerchant').onclick = () => { if (!JQGameDev.openShop('merchant')) log({ dev: 'go to a town first' }); JQGame.focus(); };
+  setInterval(() => { if (document.visibilityState === 'visible') { showStash(); } }, 1000);
 
   $('det').onclick = () => {
     const lines = [];

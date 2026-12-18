@@ -13,7 +13,7 @@
     knight: {
       name: 'Knight', color: '#c9d1d6', accent: '#ff5a36', hearts: 6, speed: 2, power: 5, range: 2,
       blurb: 'Slow and sturdy. Hits hard, raises a shield and shrugs off knockback.',
-      attack: 'Wide sword slash, 2 damage', special: 'Hold to raise a shield: blocks hits from the front, move at half speed; the guard breaks after 3 blocks in 3 seconds', passive: 'Knockback resistant',
+      attack: 'Wide sword slash, 2 damage', special: 'Hold to raise a shield: blocks hits from the front, move at half speed; each block uses one of 3 guard pips, which refill 1 s after the last block; losing all 3 breaks the guard', passive: 'Knockback resistant',
     },
     ranger: {
       name: 'Ranger', color: '#5fae5a', accent: '#c58b3c', hearts: 4, speed: 4, power: 2, range: 5,
@@ -233,6 +233,7 @@
       zones: [],
       bounties: [],
       claims: [],
+      stash: { coins: 0, scrap: 0, smith: 0, hotbar: [null, null, null, null] }, // the in-game economy
       settings: C.defaultSettings(),
     };
   };

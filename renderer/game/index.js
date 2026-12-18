@@ -1754,11 +1754,14 @@ function buildExtraSprites() {
   Spr.icicle = makeSprite(8, 16, (d) => { d.tri(0, 0, 4, 15, 7, 0, '#c8e8ff'); d.tri(1, 0, 3, 10, 3, 0, '#ffffff'); }, '#3a5a7a');
   Spr.rubble = makeSprite(12, 10, (d) => { d.r(1, 1, 10, 8, '#a8988a'); d.r(1, 1, 10, 2, '#c8b8a8'); d.r(7, 5, 3, 3, '#7a6a5a'); d.p(3, 6, '#7a6a5a'); }, '#2a1a10');
   Spr.ember = [0, 1].map((f) => makeSprite(7, 9, (d) => { d.disk(3, 5, 3, '#e8501a'); d.disk(3, 5, 1 + f, '#ffd060'); d.p(3, 1, '#ff9a2a'); d.p(3, 2, '#ff9a2a'); }, '#4a0a04'));
-  Spr.thorns = makeSprite(16, 10, (d) => {
-    d.ellipse(8, 7, 7, 3, '#2e6a2a'); d.ellipse(7, 6, 5, 3, '#3a8a3a');
-    for (const [x, y] of [[2, 3], [5, 1], [9, 0], [12, 2], [14, 4], [7, 3]]) { d.p(x, y, '#e8e0c8'); d.p(x, y + 1, '#a89870'); }
-    d.p(4, 6, '#e83a4a'); d.p(11, 5, '#e83a4a');
-  }, '#0a2010');
+  // thorn bramble (user request 2026-12-18: easier to spot, more menacing): a dark, red-veined bush bristling with
+  // long pale spikes that have blood-red tips, outlined in near-black red so it stands out from the scenery bushes
+  Spr.thorns = makeSprite(16, 13, (d) => {
+    const spike = (bx, by, tx, ty) => { d.line(bx, by, tx, ty, '#e8dcc8'); d.line(bx + 1, by, tx + (tx > bx ? 0 : 1), ty + 1, '#b8a888'); d.p(tx, ty, '#ff2a3a'); };
+    spike(3, 8, 0, 4); spike(5, 7, 3, 1); spike(8, 7, 8, 0); spike(10, 7, 12, 1); spike(12, 8, 15, 4); spike(6, 9, 5, 5); spike(10, 9, 11, 5);
+    d.ellipse(8, 10, 7, 2, '#1e3a16'); d.ellipse(8, 9, 6, 2, '#2e4a1e');
+    d.line(2, 10, 7, 8, '#5a1a2a'); d.line(8, 8, 13, 10, '#5a1a2a'); d.p(5, 10, '#8a1a2a'); d.p(11, 10, '#8a1a2a');
+  }, '#2a0610');
   Spr.vent = makeSprite(16, 6, (d) => { d.r(1, 1, 14, 5, '#4a5a3a'); d.r(3, 0, 10, 2, '#6a7a4a'); d.r(5, 1, 6, 1, '#1a2010'); }, '#140c1c');
   Spr.nozzle = makeSprite(6, 10, (d) => { d.r(0, 1, 6, 8, '#5a5468'); d.r(0, 1, 6, 1, '#8a84a0'); d.r(0, 4, 2, 3, '#140c1c'); d.r(4, 0, 2, 10, '#3a3448'); }, '#140c1c');
   Spr.blade = makeSprite(18, 12, (d) => { d.ellipse(9, 6, 8, 5, '#c8d0e0'); d.ellipse(9, 6, 6, 3, '#e8eef8'); d.r(8, 0, 2, 4, '#5a5468'); d.r(2, 6, 14, 1, '#8a94a8'); }, '#140c1c');
@@ -2440,6 +2443,7 @@ function addDecos(geo, rng, biome, from, to, skip) {
 const HAZARD_ROOM = { stalactite: 13, icicle: 13, rubble: 13, crumble: 9, cloud: 9, logs: 16, snowball: 16, thorns: 9, quicksand: 12, devil: 13, ice: 13, geyser: 8, lily: 9, lightning: 11, spikes: 9, flamejet: 13, blade: 10, ember: 7, lava: 9 };
 
 function generateGeo(seg) {
+  if (isTown(seg)) return generateTownGeo(seg);
   const len = seg.len, ms = seg.milestone, mods = seg.mods;
   const rng = makeRng(((seg.seed >>> 0) ^ 0x51ED270B) >>> 0);
   const ex = seg.extras || planExtras(ms, seg.biome, seg.seed, seg.seq || 0, seg.round || 1, mods);
@@ -2821,6 +2825,8 @@ function generateGeo(seg) {
     for (let cc = 6; cc < len - 2; cc += rng.int(9, 13)) if (H[cc]) geo.torches.push({ x: cc * TILE + 8, y: surfY(H[cc]) });
   }
 
+  // vases, crates, boxes and barrels to smash (user request 2026-12-18; 58-economy.js)
+  placeBreakables(geo, seg, ms === 'offer' && geo.castleFrom ? Math.min(leadEnd, Math.floor(geo.castleFrom / TILE) - 2) : leadEnd);
   const propCols = new Set(geo.props.map((p) => Math.floor(p.x / TILE)));
   addDecos(geo, rng, seg.biome, 1, len - 1, (cc) => propCols.has(cc) || propCols.has(cc - 1) || propCols.has(cc + 1) || geo.hzCols.has(cc) || (geo.arena && cc >= geo.arena.wallL - 1 && cc <= geo.arena.wallR + 1));
   return geo;
@@ -3638,6 +3644,13 @@ function updateProjectiles() {
       p.x += p.vx; p.y += p.vy;
     }
     const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+    if (p.kind === 'bomb') {
+      // the hotbar bomb: a lit fuse, and it goes off on the ground, a wall, a foe, or when the fuse runs out
+      if (p.t % 3 === 0) G.particles.push({ x: cx + 2, y: p.y - 1, vx: (Math.random() - 0.5) * 0.4, vy: -0.4, life: 10, max: 10, c: Math.random() < 0.5 ? '#ffd060' : '#ff6a2a', s: 1, g: 0 });
+      const boom = --p.life <= 0 || tileAtPx(cx, p.y + p.h) === 1 || tileAtPx(cx + Math.sign(p.vx) * 4, cy) === 1 || hittables().some((t) => rectsOverlap(p, t.box));
+      if (boom) { p.dead = true; explodeBomb(cx, cy, p.dmg); }
+      continue;
+    }
     if (--p.life <= 0) {
       p.dead = true;
       if (p.kind === 'fire') sparks(cx, cy, 6, ['#ffa030', '#ff5a1a']);
@@ -3683,6 +3696,7 @@ function drawProjectile(g, p, ox, oy) {
   const right = p.vx >= 0;
   const blit = (spr, dx, dy) => g.drawImage(right ? spr.r : spr.l, x + (dx || 0), y + (dy || 0));
   const d = painter(g);
+  if (p.kind === 'bomb') { g.drawImage(itemIcon('bomb').c, x - 1, y - 3); return; }
   if (p.warn > 0) {
     // ground marker for a telegraphed drop
     const mx = x + Math.round(p.w / 2), my = Math.round(p.markY - oy);
@@ -3703,7 +3717,7 @@ function drawProjectile(g, p, ox, oy) {
     }
     case 'dagger': { const sp = Spr.dagger[Math.floor(p.t / 3) % 4]; g.drawImage(sp.r, x + Math.round((p.w - sp.w) / 2), y + Math.round((p.h - sp.h) / 2)); break; }
     case 'fire': blit(Spr.fireball[Math.floor(p.t / 4) % 2], -1, -1); break;
-    case 'stamp': blit(Spr.stamp, -1, 0); break;
+    case 'stamp': g.drawImage(Spr.stamp.r, x - 1, y); break; // never mirrored: it reads "NO" both ways (user report 2026-12-18)
     case 'coin': g.drawImage(Spr.badCoin[Math.floor(p.t / 4) % 2].r, x - 1, y - 1); break;
     case 'ring': blit(Spr.ringWave, -1, -1); break;
     case 'question': g.drawImage(Spr.question.r, x - 1, y - 1); break;
@@ -4232,7 +4246,10 @@ function makeBoss(id, arena, round) {
     case 'ghost': Object.assign(b, { w: 24, h: 24, hp: 5, x: arena.spotX - 12, y: arena.spotY - 12, state: 'hidden', alpha: 0, intro: 0 }); break;
     default: break;
   }
-  if (b.heads) { b.hp = b.heads.reduce((s, hd) => s + hd.hp, 0); }
+  // health grows 10% a level like the other enemies (user request 2026-12-18)
+  const sc = hpScale(G.level ? G.level.seq : 0);
+  if (b.heads) { for (const hd of b.heads) { hd.hp = hd.maxHp = Math.round(hd.maxHp * sc); } b.hp = b.heads.reduce((s, hd) => s + hd.hp, 0); }
+  else b.hp = Math.round(b.hp * sc);
   b.maxHp = b.heads ? b.heads.reduce((s, hd) => s + hd.maxHp, 0) : b.hp;
   return b;
 }
@@ -5040,15 +5057,25 @@ function drawHazardsBack(g, entry, cx, cy) {
         break;
       }
       case 'thorns': {
-        for (let x = z.x0; x < z.x1; x += 16) { const sx = Math.round(x - cx); if (sx > -20 && sx < W + 20) g.drawImage(Spr.thorns.r, sx, Math.round(z.y - cy) - 9); }
+        for (let x = z.x0; x < z.x1; x += 16) {
+          const sx = Math.round(x - cx); if (sx <= -20 || sx >= W + 20) continue;
+          g.drawImage(Spr.thorns.r, sx, Math.round(z.y - cy) - 12);
+          // now and then a spike tip glints red
+          const k = (Math.floor(G.t / 9) + Math.round(x / 16) * 5) % 23;
+          if (k === 0) { d.p(sx + 8, Math.round(z.y - cy) - 12, '#ffffff'); d.p(sx + 7, Math.round(z.y - cy) - 11, '#ff6a6a'); }
+        }
         break;
       }
       case 'quicksand': {
         const x0 = Math.round(z.x0 - cx), y = Math.round(z.y - cy);
         if (x0 > W || x0 + (z.x1 - z.x0) < 0) break;
         const w = z.x1 - z.x0;
-        d.r(x0, y, w, 6, '#b8904a'); d.r(x0, y, w, 1, '#d8b060');
-        for (let i = 0; i < w; i += 5) d.p(x0 + ((i + Math.floor(G.t / 6)) % w), y + 2 + (i % 3), '#8a6a32');
+        // darker, churning sand with a dark rim and slow swirls, so it reads apart from the desert floor
+        d.r(x0, y, w, 6, '#8a6430'); d.r(x0, y + 1, w, 5, '#9a7038');
+        d.r(x0, y, 1, 6, '#5a3a18'); d.r(x0 + w - 1, y, 1, 6, '#5a3a18');
+        for (let i = 0; i < w; i += 4) d.p(x0 + i + ((Math.floor(G.t / 10) + i) % 2), y, (i / 4) % 2 ? '#c89850' : '#6a4a22');
+        for (let i = 0; i < w; i += 5) d.p(x0 + ((i + Math.floor(G.t / 6)) % w), y + 2 + (i % 3), '#5a3a18');
+        for (let i = 7; i < w - 4; i += 16) { const ph = (G.t + i * 7) % 60; if (ph < 12) { d.r(x0 + i, y - 1 + (ph < 6 ? 0 : 1), 3, 1, '#c89850'); d.p(x0 + i + 1, y - 2 + (ph < 6 ? 0 : 1), '#e0b868'); } }
         break;
       }
       case 'ice': {
@@ -5097,7 +5124,9 @@ function drawHazardsBack(g, entry, cx, cy) {
         if (x0 > W + 10 || x0 + 40 < 0) break;
         const p = (G.t + z.phase) % 170;
         const up = p >= 120 ? 8 : p >= 80 ? 2 : 0;
-        d.r(x0, y - 1, z.x1 - z.x0, 1, '#4a3a2a');
+        // a steel plate with holes stays visible while the spikes are down; the tips peek out before they strike
+        d.r(x0, y - 2, z.x1 - z.x0, 2, '#3a3448'); d.r(x0, y - 2, z.x1 - z.x0, 1, '#7a748a');
+        for (let x = x0 + 2; x < x0 + z.x1 - z.x0 - 1; x += 4) d.p(x, y - 1, up ? '#ff6a4a' : '#140c1c');
         if (up) for (let x = x0 + 1; x < x0 + z.x1 - z.x0 - 1; x += 4) { d.tri(x, y - 1, x + 1.5, y - 1 - up, x + 3, y - 1, '#d8d0c8'); d.r(x + 1, y - up, 1, Math.max(1, up - 2), '#ffffff'); }
         break;
       }
@@ -5329,7 +5358,7 @@ function useItem(slot) {
     case 'whetstone': h.whetT = BUFF_LEN.whetstone; Sound.sfx('sword'); floatText(cx, h.y - 12, '+1 DAMAGE', '#ffd060'); sparks(cx + h.face * 6, h.y + 6, 8, ['#ffffff', '#ffd060']); break;
     case 'ward': h.wardT = BUFF_LEN.ward; Sound.sfx('block'); floatText(cx, h.y - 12, 'WARDED', '#9ad8ff'); break;
     case 'bomb':
-      spawnProj({ friendly: true, kind: 'bomb', x: cx + h.face * 6, y: h.y + 4, w: 7, h: 7, vx: 2.4 * h.face + h.vx * 0.3, vy: -3.1, grav: 0.2, dmg: 4, life: 90 });
+      spawnProj({ friendly: true, kind: 'bomb', x: cx + h.face * 6, y: h.y + 4, w: 7, h: 7, vx: 1.7 * h.face + h.vx * 0.3, vy: -2.3, grav: 0.2, dmg: 4, life: 90 }); // a low lob: lands ~3 tiles out
       Sound.sfx('throw');
       break;
     default: used = false;
@@ -5350,7 +5379,7 @@ function tickBuffs(h) {
 
 /** A thrown bomb goes off: damage everything in the blast and break enemy shots in it. */
 function explodeBomb(x, y, dmg) {
-  const box = { x: x - 26, y: y - 24, w: 52, h: 42 };
+  const box = { x: x - 30, y: y - 26, w: 60, h: 44 }; // catches foes from just in front of the hero to ~5 tiles out
   breakShots(box);
   for (const t of hittables()) {
     if (!rectsOverlap(box, t.box)) continue;
@@ -5358,7 +5387,7 @@ function explodeBomb(x, y, dmg) {
   }
   sparks(x, y, 22, ['#ffffff', '#fff0a0', '#ffa030', '#ff5a1a'], 3.2);
   puff(x, y, 12, '#6a6470', 2.6, 1.2);
-  for (let i = 0; i < 4; i++) G.particles.push({ ring: true, x, y, r: 4 + i * 5, vr: 1.6, life: 14, max: 14, c: i % 2 ? '#ffd060' : '#ffffff' });
+  for (let i = 0; i < 3; i++) G.particles.push({ ring: true, x, y, vx: 0, vy: 0, r: 4 + i * 6, vr: 1.8, life: 14, max: 14, c: i % 2 ? '#ffd060' : '#ffffff' });
   Sound.sfx('shock'); Sound.sfx('shatter');
   shake(5); hitstop(3);
 }
@@ -5636,6 +5665,16 @@ function drawBuffFx(g, h, x, y) {
   }
 }
 
+/** A small health bar over a hurt enemy (health grows with the level, so show how much is left). */
+function drawEnemyHp(g, e, ox, oy) {
+  if (e.dead || e.hp >= e.maxHp || e.maxHp <= 1 || e.hp <= 0) return;
+  if ((e.type === 'ghost' || e.type === 'warlock') && e.alpha < 0.6) return;
+  const x = Math.round(e.x + e.w / 2 - ox) - 7, y = Math.round(e.y - oy) - 6;
+  if (x < -20 || x > W + 20) return;
+  const d = painter(g), w = 14, f = Math.max(1, Math.round((w * e.hp) / e.maxHp));
+  d.r(x - 1, y - 1, w + 2, 4, '#140c1c'); d.r(x, y, w, 2, '#4a2030'); d.r(x, y, f, 2, e.elite ? '#ffb040' : '#e83a5a');
+}
+
 // ---------------------------------------------------------------- 60-world.js
 /* ==========================================================================
  * 60-world.js \u2014 engine state, the zone list (G.segs), playing ONE level at a
@@ -5658,6 +5697,7 @@ const G = {
   windPush: 0, fx: { night: 0, rain: 0, wind: 0, cave: 0, spell: 0 }, lightning: 0,
   bg: { cur: 'forest', prev: null, mix: 1 },
   interactTarget: null, hitList: null, activeList: null, gateCooldown: 0, god: false,
+  stash: emptyStash(), shop: null, towns: [], curBoss: null,
 };
 
 function emit(evt) { G.events.push(evt); }
@@ -5713,7 +5753,7 @@ function buildSegs(zones) {
   return segs;
 }
 
-function segById(id) { return G.segs.find((s) => s.zone.id === id) || null; }
+function segById(id) { return G.segs.find((s) => s.zone.id === id) || (G.towns || []).find((s) => s.zone.id === id) || null; }
 
 /* ---------------- level geometry + runtime ---------------- */
 function getEntry(seg) {
@@ -5736,6 +5776,7 @@ function makeRuntime(seg, geo) {
     walls: new Set(), boss: null, objectiveDone: false, forge: null, crown: null, warned: false,
     crumbleIdx: new Set(),
   };
+  rt.breakables = makeBreakables(geo); rt.drops = []; rt.npcs = makeTownNpcs(geo);
   rt.dummies = rt.props.filter((p) => p.type === 'dummy').map((p) => ({ x: p.x, y: p.y, wob: 0, hits: 0, ref: {} }));
   makeHazards(geo, rt, 0);
   for (const z of geo.hazards || []) if (z.type === 'crumble') for (let c = z.c0; c < z.c0 + z.n; c++) rt.crumbleIdx.add(z.row * geo.len + c);
@@ -5817,6 +5858,7 @@ function hittables() {
       });
     }
     out.push(...hazardHittables(entry.rt));
+    out.push(...breakableHittables(entry.rt));
   }
   if (G.fight && G.fight.boss) out.push(...bossHittables(G.fight.boss));
   G.hitList = out;
@@ -5825,6 +5867,10 @@ function hittables() {
 
 /* ---------------- entering / leaving a level ---------------- */
 function levelCardFor(seg) {
+  if (isTown(seg)) {
+    const T = seg.town;
+    return { t: 0, len: 220, top: 'REST STOP \u00b7 ' + TOWN_KIND_NAME[T.kind].toUpperCase(), title: T.name, sub: 'Sharpen your weapon at the smith, stock up at the merchant', goal: 'Walk east to leave', mods: '', color: '#c8a060', cleared: false };
+  }
   const ch = seg.challenge || {};
   const goal = ch.type === 'nodamage' ? 'Challenge: take no damage' : ch.type === 'allcoins' ? 'Challenge: collect every coin' : ch.type === 'speed' ? 'Challenge: beat par ' + fmtTime(ch.par || 60) : '';
   const what = { applied: 'Reach the exit', response: 'Hunt the Ghosting Ghost', interview: 'Defeat the boss: ' + ((BOSS_INFO[seg.boss] || {}).name || ''), offer: 'Claim the crown', rejected: 'Forge your armour at the anvil' }[seg.milestone];
@@ -5853,11 +5899,17 @@ function enterLevel(seg) {
   Sound.setWarp(false);
   G.message = null; G.bossCard = null; G.hitstop = 0; G.windPush = 0; G.lightning = 0;
   for (const k of MODIFIER_IDS) G.mods[k] = seg.mods.has(k);
-  G.fx.night = G.mods.night ? 1 : 0; G.fx.rain = G.mods.rain ? 1 : 0; G.fx.cave = seg.biome === 'caves' ? 0.5 : 0; G.fx.spell = 0;
+  G.fx.night = G.mods.night ? 1 : 0; G.fx.rain = G.mods.rain ? 1 : 0; G.fx.cave = seg.biome === 'caves' && !isTown(seg) ? 0.5 : 0; G.fx.spell = 0;
+  G.shop = null;
   G.bg = { cur: seg.biome, prev: null, mix: 1 };
   G.state = 'play'; G.paused = false; G.autoPaused = false;
   G.fade = { t: 0, len: 36, color: '#000000', peak: 0 };
   G.card = levelCardFor(seg);
+  if (isTown(seg)) {
+    Sound.sfx('menuSelect');
+    emit({ type: 'townEntered', townId: seg.zone.id, name: seg.town.name, kind: seg.town.kind });
+    return;
+  }
   if (seg.mods.has('lowgrav')) showMessage(MOD_INFO.lowgrav.line, 260);
   else if (G.entry.geo.stacks && seg.seq <= 3) showMessage('Tip: Down + Jump drops you through a thin platform.', 220);
   Sound.sfx('menuSelect');
@@ -5871,7 +5923,7 @@ function exitLevel(reason, quiet) {
   if (G.fight) endFight(false);
   if (G.spell) endSpell(false);
   G.level = null; G.entry = null; G.run = null; G.fight = null; G.lockHero = false;
-  G.spell = null; G.ripple = null; G.bossRefill = null; G.interactTarget = null; G.hitList = null;
+  G.spell = null; G.ripple = null; G.bossRefill = null; G.interactTarget = null; G.hitList = null; G.shop = null;
   G.cache.clear();
   emit({ type: 'levelExited', zoneId: id, reason: reason === 'complete' ? 'complete' : 'map' });
   void quiet;
@@ -6016,6 +6068,7 @@ function updateCoins(rt, seg) {
     if (Math.abs(hx - c.x) < 9 && Math.abs(hy - c.y) < 13) {
       c.taken = true;
       if (G.run && G.run.seg === seg && !G.run.cleared) G.run.coins++;
+      addCoins(1); // every coin also goes in the purse (spent at town merchants)
       Sound.sfx('coin');
       sparks(c.x, c.y, 5, ['#fff4b0', '#f0c040', '#ffffff'], 1.2);
     }
@@ -6040,6 +6093,8 @@ function updateEntry(entry) {
   for (const dm of rt.dummies) dm.wob *= 0.88;
   updateHazards(entry);
   updateCoins(rt, seg);
+  updateDrops(rt);
+  if (isTown(seg)) updateTown(entry);
 
   // props: checkpoint flags
   for (const p of rt.props) {
@@ -6081,7 +6136,7 @@ function updateEntry(entry) {
   if (G.lockHero) return; // the results screen is up: no more clears
   // exits
   const hx = h.x + h.w / 2;
-  if (geo.exitX != null && G.run && !G.run.cleared && hx > geo.exitX && h.dead === 0) {
+  if (geo.exitX != null && G.run && !G.run.cleared && !isTown(seg) && hx > geo.exitX && h.dead === 0) {
     const ms = seg.milestone;
     if (ms === 'applied' || ((ms === 'response' || ms === 'interview') && rt.objectiveDone)) clearZone(seg, 'exit');
     else if (ms === 'rejected' && !rt.warned) { rt.warned = true; showMessage('Tip: use the anvil (Up or E) to forge your armour and clear this level.', 260); }
@@ -6128,6 +6183,8 @@ function findInteract() {
   for (const p of entry.rt.props) {
     if (p.type === 'sign') consider('sign', p.x, p.y, 14, { text: p.text });
     else if (p.type === 'anvil' && G.run && !G.run.cleared && !entry.rt.forge) consider('anvil', p.x, p.y, 18, { entry });
+    else if (p.type === 'smithAnvil') consider('smith', p.x, p.y, 22);
+    else if (p.type === 'stall') consider('merchant', p.x, p.y, 24);
   }
   return best;
 }
@@ -6137,6 +6194,8 @@ function doInteract(t) {
   switch (t.type) {
     case 'sign': showMessage(t.text, 300); Sound.sfx('menuMove'); break;
     case 'anvil': t.entry.rt.forge = { t: 0 }; h.vx = 0; break;
+    case 'smith': openShop('smith'); break;
+    case 'merchant': openShop('merchant'); break;
     default: break;
   }
 }
@@ -6146,6 +6205,7 @@ function applyWorld(zones) {
   const prevIds = new Set(G.segs.map((s) => s.zone.id));
   const hadWorld = G.worldSet;
   G.segs = buildSegs(zones);
+  G.towns = buildTowns(G.segs);
   G.worldSet = true;
   // the level being played keeps its geometry; it only takes the app's fresh zone record
   if (G.level) {
@@ -6178,7 +6238,15 @@ const CHALLENGE_LINE = { nodamage: 'Take no damage', allcoins: 'Collect every co
 function mapNodeY(i) { return Math.round(70 + Math.sin(i * 1.15 + 0.5) * 17 + Math.sin(i * 0.37) * 5); }
 
 function buildMapNodes() {
-  const nodes = G.segs.map((seg, i) => ({ id: seg.zone.id, seg, x: MAP_X0 + i * MAP_DX, y: mapNodeY(i), biome: seg.biome }));
+  // levels in order, with a rest stop (town, inn, farm or camp) after every 5th one (66-town.js)
+  const townAfter = new Map((G.towns || []).map((t) => [t.idx, t]));
+  const nodes = [];
+  for (const seg of G.segs) {
+    nodes.push({ id: seg.zone.id, seg, biome: seg.biome });
+    const t = townAfter.get(seg.idx);
+    if (t) nodes.push({ id: t.zone.id, seg: t, town: true, biome: t.biome });
+  }
+  nodes.forEach((nd, i) => { nd.x = MAP_X0 + i * MAP_DX; nd.y = mapNodeY(i); });
   const n = nodes.length;
   const last = n ? nodes[n - 1].biome : 'forest';
   nodes.push({ id: '__gate', gate: true, x: MAP_X0 + n * MAP_DX, y: mapNodeY(n), biome: last });
@@ -6475,6 +6543,11 @@ function drawMapNode(g, nd, i, ox) {
     g.drawImage(Spr.mapSign.r, x + 9, iy - 15);
     return;
   }
+  if (nd.town) {
+    drawMapTownIcon(g, nd.seg.town.kind, x, iy);
+    drawText(g, 'REST', x, y + 7, sel ? '#fff0a0' : '#e8d0a0', { align: 'center', outline: '#140c1c' });
+    return;
+  }
   const seg = nd.seg;
   switch (seg.milestone) {
     case 'applied': {
@@ -6513,7 +6586,7 @@ function drawMapNode(g, nd, i, ox) {
     g.globalAlpha = 1;
   }
   if (zoneHasStar(seg)) g.drawImage(Spr.star.r, x - 13, iy - 23);
-  drawText(g, String(i + 1), x, y + 7, sel ? '#fff0a0' : '#e8e0c8', { align: 'center', outline: '#140c1c' });
+  drawText(g, String(seg.idx + 1), x, y + 7, sel ? '#fff0a0' : '#e8e0c8', { align: 'center', outline: '#140c1c' });
 }
 
 function drawMapHero(g, ox) {
@@ -6568,10 +6641,11 @@ function renderMap(g) {
   // top bar
   g.fillStyle = 'rgba(10,8,24,0.78)'; g.fillRect(0, 0, W, 12);
   drawText(g, 'WORLD MAP', 5, 3, '#fff0a0', { outline: '#140c1c' });
-  const levels = nodes.length - 1;
-  const done = nodes.filter((nd) => nd.seg && zoneIsCleared(nd.seg)).length;
+  const levels = G.segs.length;
+  const done = nodes.filter((nd) => nd.seg && !nd.town && zoneIsCleared(nd.seg)).length;
   const sel = nodes[m.sel];
-  drawText(g, levels ? (sel.gate ? 'THE GATE' : 'LEVEL ' + (m.sel + 1) + ' / ' + levels) + '   ' + done + ' CLEARED' : 'NO LEVELS YET', W / 2, 3, '#e0d8f8', { align: 'center', outline: '#140c1c' });
+  const where = sel.gate ? 'THE GATE' : sel.town ? fitText(sel.seg.town.name.toUpperCase(), 120, 'small') : 'LEVEL ' + (sel.seg.idx + 1) + ' / ' + levels;
+  drawText(g, levels ? where + '   ' + done + ' CLEARED' : 'NO LEVELS YET', W / 2, 3, '#e0d8f8', { align: 'center', outline: '#140c1c' });
   drawText(g, '\u2190\u2192 CHOOSE  ENTER PLAY', W - 5, 3, '#b8b0d8', { align: 'right', outline: '#140c1c' });
   drawMapCard(g, sel);
   if (m.banner) {
@@ -6599,6 +6673,7 @@ function drawMapCard(g, nd) {
     drawText(g, 'ENTER: open the Job Board', bx + 10, by + 47, '#7af8ff');
     return;
   }
+  if (nd.town) { drawMapTownCard(g, nd.seg); return; }
   const seg = nd.seg, z = seg.zone, ex = seg.extras || { hazards: [], foes: [], elite: 0 };
   panel(g, bx, by, bw, bh, '#1e1830', seg.color);
   g.fillStyle = seg.color; g.fillRect(bx + 1, by + 1, 3, bh - 2);
@@ -7144,7 +7219,7 @@ function drawShop(g) {
     if (it) { g.drawImage(itemIcon(it.id).c, x + 1, hy + 1); if (it.n > 1) drawText(g, String(it.n), x + 12, hy + 7, '#ffffff', { align: 'right', outline: '#140c1c' }); }
   }
   if (s.noteT > 0) drawText(g, fitText(s.note, pw - 104, 'small'), px + 100, hy + 4, s.noteGood ? '#a0ffa0' : '#ff9a9a');
-  else drawText(g, s.kind === 'smith' ? '< > choose   X confirm   ESC leave' : 'UP/DOWN choose   X buy   ESC leave', px + 100, hy + 4, '#6a6488');
+  else drawText(g, s.kind === 'smith' ? '< > choose   C confirm   ESC leave' : 'UP/DOWN choose   C buy   ESC leave', px + 100, hy + 4, '#6a6488');
 }
 
 /* ---------------- the map: town nodes and their card ---------------- */
@@ -7354,6 +7429,7 @@ function drawProps(g, entry, cx, cy, front) {
   for (const p of rt.props) {
     const x = Math.round(p.x - cx), y = Math.round(p.y - cy);
     if (x < -80 || x > W + 80) continue;
+    if (p.town) { if (!front) drawTownProp(g, p, x, y, rt); continue; } // town buildings (66-town.js)
     switch (p.type) {
       case 'waystone':
         if (front) break;
@@ -7543,6 +7619,10 @@ function drawParticles(g, cx, cy) {
       g.globalAlpha = Math.min(1, a * 2);
       drawText(g, p.text, x, y, p.c, { align: 'center', outline: '#140c1c', font: p.big ? 'big' : 'small' });
       g.globalAlpha = 1;
+    } else if (p.ring) {
+      g.globalAlpha = a; g.strokeStyle = p.c; g.lineWidth = 1;
+      g.beginPath(); g.arc(x + 0.5, y + 0.5, Math.max(1, p.r), 0, Math.PI * 2); g.stroke();
+      g.globalAlpha = 1;
     } else if (p.ghost) {
       const set = buildHeroSprites(p.ghost.cls);
       g.globalAlpha = a * 0.45;
@@ -7560,6 +7640,7 @@ function drawParticles(g, cx, cy) {
 function updateParticles() {
   for (const p of G.particles) {
     p.x += p.vx; p.y += p.vy; p.vy += p.g || 0; p.life--;
+    if (p.vr) p.r += p.vr;
   }
   G.particles = G.particles.filter((p) => p.life > 0);
   if (G.particles.length > 500) G.particles.splice(0, G.particles.length - 500);
@@ -7654,6 +7735,7 @@ function renderWorld(g) {
   }
   for (const e of list) drawHazardsBack(g, e, cx, cy);
   for (const e of list) drawProps(g, e, cx, cy, false);
+  for (const e of list) drawBreakables(g, e.rt, cx, cy, e.seg.biome);
   // moving platforms (lily pads are drawn with the hazards)
   for (const e of list) for (const m of e.rt.movers) {
     if (m.type === 'lily') continue;
@@ -7674,13 +7756,17 @@ function renderWorld(g) {
     if (x < -8 || x > W + 8) continue;
     g.drawImage(Spr.coin[cf].r, x - 4, y - 4);
   }
-  for (const e of list) for (const en of e.rt.enemies) drawEnemy(g, en, cx, cy);
+  for (const e of list) drawDrops(g, e.rt, cx, cy);
+  for (const e of list) drawTownNpcs(g, e.rt, cx, cy);
+  for (const e of list) for (const en of e.rt.enemies) { drawEnemy(g, en, cx, cy); drawEnemyHp(g, en, cx, cy); }
   for (const e of list) if (e.rt.boss) drawBoss(g, e.rt.boss, cx, cy);
   drawHero(g, cx, cy);
+  if (G.hero && G.hero.dead === 0) drawBuffFx(g, G.hero, Math.round(G.hero.x - 11 - cx), Math.round(G.hero.y - 13 - cy));
   for (const e of list) drawHazardsFront(g, e, cx, cy);
   for (const p of G.projectiles) drawProjectile(g, p, cx, cy);
   drawParticles(g, cx, cy);
   for (const e of list) drawProps(g, e, cx, cy, true);
+  for (const e of list) drawTownBubbles(g, e.rt, cx, cy);
   drawAmbient(g);
   drawRain(g);
   drawSpell(g, cx, cy);
@@ -7691,7 +7777,7 @@ function renderWorld(g) {
   // interact prompt
   if (G.interactTarget && G.hero && G.hero.dead === 0 && G.state === 'play') {
     const t = G.interactTarget, x = Math.round(t.x - cx), y = Math.round(G.hero.y - cy - 16 + Math.sin(G.t * 0.15) * 1.5);
-    const label = { sign: 'READ', anvil: 'FORGE' }[t.type] || 'USE';
+    const label = { sign: 'READ', anvil: 'FORGE', smith: 'SHARPEN', merchant: 'TRADE' }[t.type] || 'USE';
     const tw = textWidth(label, 'small') + 12;
     const px = clamp(Math.round(G.hero.x + G.hero.w / 2 - cx) - tw / 2, 2, W - tw - 2);
     const d = painter(g);
@@ -7775,8 +7861,8 @@ function renderHUD(g) {
   const full = Math.floor(h.hearts);
   for (let i = 0; i < h.maxHearts; i++) g.drawImage(Spr.heart[i < full ? 0 : 2].r, 5 + i * 10, 5);
   let y = 16;
-  // coins this level + challenge
-  if (G.run) {
+  // coins this level + challenge (not in towns)
+  if (G.run && !isTown(G.run.seg)) {
     g.drawImage(Spr.coin[0].r, 5, y);
     drawText(g, G.run.coins + '/' + G.run.coinsTotal, 15, y + 1, '#fff4b0', { outline: '#140c1c' });
     y += 10;
@@ -7856,8 +7942,11 @@ function renderHUD(g) {
     d.r(bx, by, fw, 5, k >= 1 ? '#e83a5a' : '#ff7a9a'); d.r(bx, by, fw, 1, '#ffd0d8');
   }
 
-  // message box
-  drawMessageBox(g, b || G.bossRefill ? H - 32 : H - 8);
+  // purse (coins, scrap) and the 1-4 hotbar (58-economy.js)
+  drawPurse(g);
+  drawHotbar(g);
+  // message box (above the hotbar)
+  drawMessageBox(g, b || G.bossRefill ? H - 32 : H - 22);
 
   // level name card
   if (G.card) {
@@ -7908,9 +7997,9 @@ const CONTROLS_LINES = [
   ['C / J', 'Attack'],
   ['\u2191 / \u2193 + C', 'Attack up / down (in the air: bounce off foes)'],
   ['Z / K', 'Class special (your evade)'],
-  ['\u2191 / E', 'Use: signs, the forge anvil'],
-  ['ESC', 'Pause'],
-  ['M', 'Mute'],
+  ['\u2191 / E', 'Use: signs, anvils, the merchant'],
+  ['1 - 4', 'Use a hotbar item'],
+  ['ESC / M', 'Pause / mute'],
 ];
 const CLASS_TIPS = {
   knight: 'KNIGHT: wide sword slash. Hold Z to raise your shield: each block uses a guard pip, and they refill after 1 s. Lose all three and your guard breaks!',
@@ -8243,6 +8332,8 @@ const KEYMAP = {
   KeyC: 'attack', KeyJ: 'attack', KeyZ: 'special', KeyK: 'special',
   KeyE: 'interact', Escape: 'pause', KeyM: 'mute', Enter: 'start', NumpadEnter: 'start',
   KeyQ: 'quit', Backspace: 'quit',
+  // the 1-4 hotbar (user request 2026-12-18)
+  Digit1: 'item1', Digit2: 'item2', Digit3: 'item3', Digit4: 'item4', Numpad1: 'item1', Numpad2: 'item2', Numpad3: 'item3', Numpad4: 'item4',
 };
 const KEY_FALLBACK = { ' ': 'Space', Spacebar: 'Space', Esc: 'Escape', Left: 'ArrowLeft', Right: 'ArrowRight', Up: 'ArrowUp', Down: 'ArrowDown' };
 
@@ -8346,6 +8437,7 @@ function pickMusic() {
   if (G.fight && G.fight.boss && !G.fight.boss.dying && G.fight.boss.state !== 'hidden' && !(I && I.t < I.roarAt)) return 'boss';
   if (seg.milestone === 'offer' && G.entry && G.hero && G.hero.x > G.entry.geo.castleFrom) return 'finale';
   if (seg.milestone === 'rejected') return 'forge';
+  if (isTown(seg)) return 'map';
   return seg.biome || 'forest';
 }
 
@@ -8410,6 +8502,12 @@ function update() {
     return done();
   }
 
+  // the blacksmith's or merchant's menu: it takes the keys (Esc closes it); the town keeps moving
+  if (G.shop && G.state === 'play') {
+    updateShop(P);
+    stepLevel(NO_INPUT);
+    return done();
+  }
   // playing a level
   if (P.pause) {
     G.paused = true; Sound.setDuck(true); Sound.sfx('pause');
@@ -8435,6 +8533,8 @@ function stepLevel(inp) {
     doInteract(G.interactTarget);
     inp.pressed.up = false; inp.pressed.interact = false;
   }
+  // the 1-4 hotbar
+  if (live) for (let i = 0; i < HOTBAR_SLOTS; i++) if (inp.pressed['item' + (i + 1)]) useItem(i);
   updateHero(inp);
   if (!G.entry) return; // the hero's step can end the level (never today, but stay safe)
   updateEntry(entry);
@@ -8508,7 +8608,7 @@ function render() {
     if (G.state === 'results') {
       renderResults(g);
       if (!G.results || G.results.delay <= 0) drawParticles(g, Math.round(G.cam.x), Math.round(G.cam.y));
-    } else renderHUD(g);
+    } else { renderHUD(g); drawShop(g); }
   } else { g.fillStyle = '#07050d'; g.fillRect(0, 0, W, H); }
   if (G.paused || G.autoPaused) renderPause(g);
   renderFade(g);
@@ -8681,6 +8781,7 @@ function freshState() {
     windPush: 0, fx: { night: 0, rain: 0, wind: 0, cave: 0, spell: 0 }, lightning: 0,
     bg: { cur: 'forest', prev: null, mix: 1 },
     interactTarget: null, hitList: null, activeList: null, gateCooldown: 0, god: false,
+    stash: emptyStash(), shop: null, towns: [], curBoss: null,
   };
 }
 
@@ -8710,6 +8811,10 @@ window.JQGame = {
   showRewards: (r) => showRewardsImpl(r),
   toMap: () => toMapImpl(),
   playZone: (zoneId) => playZoneImpl(zoneId),
+  // the economy (user request 2026-12-18): the app saves the stash and hands it back after loading.
+  // The engine reports every change with a { type: 'stash', stash } event.
+  setStash: (s) => { G.stash = cleanStash(s); },
+  getStash: () => JSON.parse(JSON.stringify(G.stash)),
 };
 
 // Optional test hooks for renderer/game/dev.html (only when window.JQ_DEV is set before loading).
@@ -8720,6 +8825,18 @@ if (window.JQ_DEV) {
     // a hero frame (32x32, facing right) and the hero's hurtbox, for checking hitboxes against the art
     heroFrame(cls, pose) { const c = makeCanvas(32, 32); drawHeroFrame(ctx2d(c), cls, pose, 0); return c; },
     hurtBox: () => (G.hero ? heroHurtBox(G.hero) : null),
+    // economy and towns
+    ITEMS, SMITHS, MERCHANTS, smithCost,
+    // the sprite sheet (for docs such as the enemy guide)
+    Spr, ENEMY_DEFS, PROJ_SIZE, REFLECTABLE, BREAKABLE, itemIcon, breakableSprite,
+    give(o) { o = o || {}; if (o.scrap) G.stash.scrap += o.scrap; if (o.coins) G.stash.coins += o.coins; stashChanged(); return JSON.parse(JSON.stringify(G.stash)); },
+    fillHotbar() { G.stash.hotbar = [{ id: 'potion', n: 3 }, { id: 'bomb', n: 5 }, { id: 'tonic', n: 2 }, { id: 'ward', n: 2 }]; stashChanged(); },
+    setItem(slot, id, n) { G.stash.hotbar[slot] = id ? { id, n: n || 1 } : null; stashChanged(); },
+    resetStash() { G.stash = emptyStash(); stashChanged(); },
+    towns: () => G.towns.map((t) => ({ id: t.zone.id, name: t.town.name, kind: t.town.kind, afterLevel: t.idx + 1, smith: SMITHS[t.town.smith].name, merchant: MERCHANTS[t.town.merchant].name, villagers: t.town.villagers.slice() })),
+    gotoTown(k) { const t = G.towns[k || 0]; if (t) playZoneImpl(t.zone.id); return !!t; },
+    openShop(kind) { if (G.level && G.level.town) { openShop(kind); return true; } return false; },
+    useItem: (slot) => useItem(slot),
     gotoZone(i) { const seg = G.segs[i]; if (seg) playZoneImpl(seg.zone.id); },
     // run n fixed updates immediately and draw once (lets tests run while the page is throttled)
     step(n) { for (let i = 0; i < (n || 1); i++) { update(); Sound.tick(); } render(); return G.t; },

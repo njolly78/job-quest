@@ -21,7 +21,10 @@ function makeBoss(id, arena, round) {
     case 'ghost': Object.assign(b, { w: 24, h: 24, hp: 5, x: arena.spotX - 12, y: arena.spotY - 12, state: 'hidden', alpha: 0, intro: 0 }); break;
     default: break;
   }
-  if (b.heads) { b.hp = b.heads.reduce((s, hd) => s + hd.hp, 0); }
+  // health grows 10% a level like the other enemies (user request 2026-12-18)
+  const sc = hpScale(G.level ? G.level.seq : 0);
+  if (b.heads) { for (const hd of b.heads) { hd.hp = hd.maxHp = Math.round(hd.maxHp * sc); } b.hp = b.heads.reduce((s, hd) => s + hd.hp, 0); }
+  else b.hp = Math.round(b.hp * sc);
   b.maxHp = b.heads ? b.heads.reduce((s, hd) => s + hd.maxHp, 0) : b.hp;
   return b;
 }

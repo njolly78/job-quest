@@ -21,6 +21,8 @@ It renders at 320×180 and is integer-scaled with letterboxing onto the app's `<
 | `src/40-plan.js` | `planZone` and the deterministic level generator (one level per zone, hazard sections, stacked platforms, the checkpoint flag outside each boss arena), plus `verifyJumpPhysics` and `verifyLevelGeo`. |
 | `src/50-entities.js` | Hero movement and class kits, damage/respawn rules, projectiles, enemy AI and drawing. |
 | `src/55-bosses.js` | Boss state machines (Imp, Hydra, Golem, Dragon, Lich, hunt Ghost). |
+| `src/58-economy.js` | The economy: breakable vases, crates, boxes and barrels with a drop table (scrap 50%, coin 30%, heart 20%), the saved stash (purse coins, scrap, blacksmith upgrades, the 1–4 hotbar), consumable items and their effects (potion, elixir, swift tonic, whetstone, iron ward, bomb), enemy health scaling (+10% per level), enemy health bars. |
+| `src/66-town.js` | Rest stops after every 5th level (town, inn, farm, camp): layout and buildings, 2–5 villagers with up to 8 speech-bubble lines each, 5 blacksmiths and 5 merchants, the shop menus, the map's town node and card. |
 | `src/56-hazards.js` | Biome hazards (stalactites, crumbling ledges, rolling logs, quicksand, ice, geysers, lily pads, lightning, blades, lava…): placement, update, collision, drawing. |
 | `src/60-world.js` | Levels: zones → levels (`buildSegs`), entering and leaving a level, runtime state, fights (boss full reset on death), clears, interactions, `setWorld` handling. |
 | `src/65-map.js` | The World Map: terrain, path, level nodes, info card, hero walking between nodes, "New level unlocked!", the gate to the Job Board. |
@@ -49,6 +51,8 @@ showRewards({ firstClear, xp, breakdown: [{ label, xp }], relic: { id, name, rar
 toMap()                           // leave the level (or the results screen) and show the World Map
 playZone(zoneId)                  // enter that level from anywhere; false for an unknown id
 setAudio({ muted, musicVolume, sfxVolume })   // volumes 0..1
+setStash({ coins, scrap, smith, hotbar })     // the economy from the save (hotbar: 4 × null | { id, n }); call after load
+getStash()                                    // a copy of the current stash
 focus()                           // give keyboard focus back to the canvas
 destroy()                         // stops the loop and audio, removes every listener, resets all state
 ```
@@ -64,6 +68,8 @@ destroy()                         // stops the loop and audio, removes every lis
 { type: 'mapOpened' }                   // the World Map is showing
 { type: 'gateInteract' }                // chose the gate at the end of the map (at most once per second)
 { type: 'zoneEntered', zoneId }
+{ type: 'townEntered', townId, name, kind }   // a rest stop ('town'|'inn'|'farm'|'camp'); leaving sends levelExited
+{ type: 'stash', stash }                // coins, scrap, smith upgrades or the hotbar changed: save it (setStash shape)
 { type: 'levelExited', zoneId, reason } // reason: 'map' (left early) or 'complete'
 { type: 'zoneCleared', zoneId, firstClear, time, coins, coinsTotal, damageTaken, challengeMet, newBestTime }
 { type: 'resultsClosed', zoneId }       // the player closed the Level Complete screen
@@ -79,7 +85,22 @@ remembers the clear locally so the same run is not reported twice.
 
 After `zoneCleared` the Level Complete screen tallies coins, time, damage and the challenge. If `showRewards`
 has not arrived within 1.5 s the screen goes on without the rewards panel and adds it when it arrives.
-Enter/Space/X/click closes it (`levelExited` reason `'complete'`, then `resultsClosed`, then `mapOpened`).
+Enter/Space/X/C/click closes it (`levelExited` reason `'complete'`, then `resultsClosed`, then `mapOpened`).
+
+### The economy and towns (2026-12-18)
+
+- **Breakables** sit on flat ground about every 7–19 tiles (vase and box break in 1 hit, crate and barrel in 2). Each drops
+  scrap (50%), a coin (30%) or a heart (20%). Drops pop out and drift to the hero.
+- **Coins**: every coin picked up also goes into the purse (`stash.coins`); level coin counts and challenges are unchanged.
+- **Scrap** buys blacksmith sharpening: +1 damage on every hit (melee and shots), costing 10 scrap, then 15, 20, ...
+- **Hotbar** keys 1–4 use items (stacks of up to 9): Health Potion (+2 hearts), Grand Elixir (all hearts), Swift Tonic
+  (+35% speed for 15 s), Whetstone (+1 damage for 20 s), Iron Ward (5 s, nothing hurts you), Bomb (thrown, 4 damage in a
+  blast, breaks enemy shots). Potions do nothing at full hearts.
+- **Enemy and boss health** is multiplied by 1 + 0.1 × level number (`seq`), rounded. Hurt enemies show a health bar.
+- **Rest stops**: one after every 5th level on the map (town, inn, farm, camp in turn). 2–5 villagers walk about and say one
+  of their lines when you come near (not interactive). Use ↑/E at the anvil for the blacksmith and at the stall for the
+  merchant (5 variants each, different names, looks, lines and stock/prices). Walk off the east edge to return to the map.
+  Towns are not zones: they are built from the level list (`id` `__town_<k>`) and are never cleared or saved.
 
 ### Zone fields the engine reads
 
@@ -120,7 +141,7 @@ Cleared zones can be replayed freely (the keep doesn't lock); rewards are the ap
 
 ## Controls and rules
 
-←/→ or A/D move · X/Space/W jump (hold for higher; ↑ doesn't jump) · hold ↓ on the ground to duck · ↓ + Jump drop through a
+1–4 use hotbar items · ←/→ or A/D move · X/Space/W jump (hold for higher; ↑ doesn't jump) · hold ↓ on the ground to duck · ↓ + Jump drop through a
 thin or moving platform (the only way to drop) · C/J attack (hold ↑ or, in the air, ↓ to aim) · Z/K special · ↑/E use (signs, the anvil) · Esc pause (also sends `menu`);
 paused in a level, Q/Backspace or the button returns to the map · M mute. On the map: ←/→ choose, Enter/Space/X
 play. Losing keyboard focus freezes the game with "click the game to continue"; that is not an explicit pause,

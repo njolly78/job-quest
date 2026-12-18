@@ -92,7 +92,7 @@ function useItem(slot) {
     case 'whetstone': h.whetT = BUFF_LEN.whetstone; Sound.sfx('sword'); floatText(cx, h.y - 12, '+1 DAMAGE', '#ffd060'); sparks(cx + h.face * 6, h.y + 6, 8, ['#ffffff', '#ffd060']); break;
     case 'ward': h.wardT = BUFF_LEN.ward; Sound.sfx('block'); floatText(cx, h.y - 12, 'WARDED', '#9ad8ff'); break;
     case 'bomb':
-      spawnProj({ friendly: true, kind: 'bomb', x: cx + h.face * 6, y: h.y + 4, w: 7, h: 7, vx: 2.4 * h.face + h.vx * 0.3, vy: -3.1, grav: 0.2, dmg: 4, life: 90 });
+      spawnProj({ friendly: true, kind: 'bomb', x: cx + h.face * 6, y: h.y + 4, w: 7, h: 7, vx: 1.7 * h.face + h.vx * 0.3, vy: -2.3, grav: 0.2, dmg: 4, life: 90 }); // a low lob: lands ~3 tiles out
       Sound.sfx('throw');
       break;
     default: used = false;
@@ -113,7 +113,7 @@ function tickBuffs(h) {
 
 /** A thrown bomb goes off: damage everything in the blast and break enemy shots in it. */
 function explodeBomb(x, y, dmg) {
-  const box = { x: x - 26, y: y - 24, w: 52, h: 42 };
+  const box = { x: x - 30, y: y - 26, w: 60, h: 44 }; // catches foes from just in front of the hero to ~5 tiles out
   breakShots(box);
   for (const t of hittables()) {
     if (!rectsOverlap(box, t.box)) continue;
@@ -121,7 +121,7 @@ function explodeBomb(x, y, dmg) {
   }
   sparks(x, y, 22, ['#ffffff', '#fff0a0', '#ffa030', '#ff5a1a'], 3.2);
   puff(x, y, 12, '#6a6470', 2.6, 1.2);
-  for (let i = 0; i < 4; i++) G.particles.push({ ring: true, x, y, r: 4 + i * 5, vr: 1.6, life: 14, max: 14, c: i % 2 ? '#ffd060' : '#ffffff' });
+  for (let i = 0; i < 3; i++) G.particles.push({ ring: true, x, y, vx: 0, vy: 0, r: 4 + i * 6, vr: 1.8, life: 14, max: 14, c: i % 2 ? '#ffd060' : '#ffffff' });
   Sound.sfx('shock'); Sound.sfx('shatter');
   shake(5); hitstop(3);
 }
@@ -397,4 +397,14 @@ function drawBuffFx(g, h, x, y) {
     g.beginPath(); g.ellipse(x + 16.5, y + 21.5, 13, 15, 0, 0, Math.PI * 2); g.stroke();
     g.fillStyle = 'rgba(150,210,255,0.12)'; g.fill();
   }
+}
+
+/** A small health bar over a hurt enemy (health grows with the level, so show how much is left). */
+function drawEnemyHp(g, e, ox, oy) {
+  if (e.dead || e.hp >= e.maxHp || e.maxHp <= 1 || e.hp <= 0) return;
+  if ((e.type === 'ghost' || e.type === 'warlock') && e.alpha < 0.6) return;
+  const x = Math.round(e.x + e.w / 2 - ox) - 7, y = Math.round(e.y - oy) - 6;
+  if (x < -20 || x > W + 20) return;
+  const d = painter(g), w = 14, f = Math.max(1, Math.round((w * e.hp) / e.maxHp));
+  d.r(x - 1, y - 1, w + 2, 4, '#140c1c'); d.r(x, y, w, 2, '#4a2030'); d.r(x, y, f, 2, e.elite ? '#ffb040' : '#e83a5a');
 }

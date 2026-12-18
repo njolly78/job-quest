@@ -74,6 +74,7 @@ Each scout also runs up to 6 web searches at $10 per 1,000 searches (about $0.01
 | Attack | C or J |
 | Attack upward / downward | hold ↑, or ↓ in mid-air, then C (the down attack bounces off foes) |
 | Special move (also your dodge) | Z or K |
+| Use a hotbar item | 1, 2, 3, 4 |
 | Talk / use (signs, anvil) | ↑ or E |
 | Choose a level on the world map | ← → (↑ ↓ where the path turns) |
 | Enter a level | Enter, Space or X |

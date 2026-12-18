@@ -728,6 +728,13 @@ function updateProjectiles() {
       p.x += p.vx; p.y += p.vy;
     }
     const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+    if (p.kind === 'bomb') {
+      // the hotbar bomb: a lit fuse, and it goes off on the ground, a wall, a foe, or when the fuse runs out
+      if (p.t % 3 === 0) G.particles.push({ x: cx + 2, y: p.y - 1, vx: (Math.random() - 0.5) * 0.4, vy: -0.4, life: 10, max: 10, c: Math.random() < 0.5 ? '#ffd060' : '#ff6a2a', s: 1, g: 0 });
+      const boom = --p.life <= 0 || tileAtPx(cx, p.y + p.h) === 1 || tileAtPx(cx + Math.sign(p.vx) * 4, cy) === 1 || hittables().some((t) => rectsOverlap(p, t.box));
+      if (boom) { p.dead = true; explodeBomb(cx, cy, p.dmg); }
+      continue;
+    }
     if (--p.life <= 0) {
       p.dead = true;
       if (p.kind === 'fire') sparks(cx, cy, 6, ['#ffa030', '#ff5a1a']);
@@ -773,6 +780,7 @@ function drawProjectile(g, p, ox, oy) {
   const right = p.vx >= 0;
   const blit = (spr, dx, dy) => g.drawImage(right ? spr.r : spr.l, x + (dx || 0), y + (dy || 0));
   const d = painter(g);
+  if (p.kind === 'bomb') { g.drawImage(itemIcon('bomb').c, x - 1, y - 3); return; }
   if (p.warn > 0) {
     // ground marker for a telegraphed drop
     const mx = x + Math.round(p.w / 2), my = Math.round(p.markY - oy);
@@ -793,7 +801,7 @@ function drawProjectile(g, p, ox, oy) {
     }
     case 'dagger': { const sp = Spr.dagger[Math.floor(p.t / 3) % 4]; g.drawImage(sp.r, x + Math.round((p.w - sp.w) / 2), y + Math.round((p.h - sp.h) / 2)); break; }
     case 'fire': blit(Spr.fireball[Math.floor(p.t / 4) % 2], -1, -1); break;
-    case 'stamp': blit(Spr.stamp, -1, 0); break;
+    case 'stamp': g.drawImage(Spr.stamp.r, x - 1, y); break; // never mirrored: it reads "NO" both ways (user report 2026-12-18)
     case 'coin': g.drawImage(Spr.badCoin[Math.floor(p.t / 4) % 2].r, x - 1, y - 1); break;
     case 'ring': blit(Spr.ringWave, -1, -1); break;
     case 'question': g.drawImage(Spr.question.r, x - 1, y - 1); break;
