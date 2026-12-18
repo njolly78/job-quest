@@ -23,6 +23,8 @@ You only see the SmartScreen warning the first time.
 2. Give your hero a name and choose a class (Knight, Ranger, Rogue, Wizard or Monk). Each class plays differently.
 3. Fill in **What jobs are you hunting?**: the roles you want, your level, location, remote/hybrid/on-site, skills, minimum salary, and anything to avoid. Claude uses these settings to search. You can change them any time with **Edit hero sheet**.
 
+To change hero or save later, click **Main menu** in the top right. It saves first, then shows the save slots.
+
 ## 3. Add your Claude API key (for job search, resume and cover letters)
 
 The search and writing tools run on your own Anthropic API account (the Claude Console, which is separate from the claude.ai chat site). You pay Anthropic directly for what you use (pay-as-you-go). If you have a Claude Max, Ultra or Team plan, check claude.ai: those plans include monthly API credits you may be able to claim for your Console account.

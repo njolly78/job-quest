@@ -414,6 +414,8 @@
       relics: h('b'),
       status: h('div.save-status', { role: 'status' }),
       saveBtn: h('button.btn', { type: 'button', title: 'Save now (Ctrl+S)', on: { click: manualSave } }, UI.icon('save'), 'Save'),
+      // back to the save slots to change hero or save (user request 2026-12-18); it saves first
+      menuBtn: h('button.btn', { type: 'button', title: 'Save, then go back to the save slots to pick another hero or save', on: { click: toMainMenu } }, UI.icon('home'), 'Main menu'),
     };
     UI.replace(bar,
       h('div.hero-chip', art, h('div', topEls.name, topEls.sub)),
@@ -422,8 +424,16 @@
         h('span.top-stat.streak', { title: 'Days in a row with at least one deed' }, UI.icon('flame'), h('span', topEls.streak, topEls.streakLabel)),
         h('span.top-stat', { title: 'Relics found' }, UI.icon('gem', '', 'var(--rare)'), h('span', topEls.relics, ' relics'))),
       h('div.spacer'),
-      h('div.save-box', topEls.status, topEls.saveBtn));
+      h('div.save-box', topEls.status, topEls.saveBtn, topEls.menuBtn));
   }
+
+  /** Save, then show the save slots. If the save fails, stay here so nothing is lost. */
+  async function toMainMenu() {
+    const ok = await App.saveNow();
+    if (!ok) { UI.toast('Could not save, so you are staying in this game. Try Save again first.', { kind: 'error' }); return; }
+    showSlots();
+  }
+  App.toMainMenu = toMainMenu;
 
   async function manualSave() {
     const ok = await App.saveNow();

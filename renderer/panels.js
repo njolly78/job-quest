@@ -1142,7 +1142,7 @@
           h('button.btn.btn-primary', { type: 'button', on: { click: () => a.manualSave() } }, UI.icon('save'), 'Save now'),
           h('button.btn', {
             type: 'button',
-            on: { click: async () => { await a.saveNow(); a.showSlots(); } },
+            on: { click: () => a.toMainMenu() },
           }, 'Switch hero / slot')),
         h('div.section-title', 'Backups'),
         list,
