@@ -26,7 +26,9 @@ function makeBoss(id, arena, round) {
   return b;
 }
 
-function bossSet(b, state, st) { b.state = state; b.st = st || 0; }
+// every state change is a new move: the shots and contact of one move take at most one heart (hurtHero opts.move)
+function bossSet(b, state, st) { b.state = state; b.st = st || 0; b.moveN = (b.moveN || 0) + 1; }
+function bossMoveKey(b) { return 'b' + b.id + ':' + (b.moveN || 0); }
 
 function bossTakeDamage(b, dmg) {
   b.hp = Math.max(0, b.hp - dmg);
@@ -91,7 +93,8 @@ function bossHittables(b) {
 function bossContacts(b) {
   if (b.dead || b.dying || b.state === 'intro' || b.state === 'hidden') return [];
   switch (b.id) {
-    case 'hydra': return [{ x: b.x + 6, y: b.y + 8, w: b.w - 8, h: b.h - 8 }].concat(b.heads.filter((hd) => hd.alive).map((hd) => ({ x: hd.x + 2, y: hd.y + 2, w: hd.w - 4, h: hd.h - 4 })));
+    // each head's bite (wind, lunge, hold, pull back) is one move: one heart at most (user report 2026-12-18)
+    case 'hydra': return [{ x: b.x + 6, y: b.y + 8, w: b.w - 8, h: b.h - 8 }].concat(b.heads.filter((hd) => hd.alive).map((hd) => ({ x: hd.x + 2, y: hd.y + 2, w: hd.w - 4, h: hd.h - 4, move: hd.state !== 'idle' ? hd.move : null })));
     case 'golem': return b.state === 'stun' ? [] : [{ x: b.x + 4, y: b.y + 6, w: b.w - 8, h: b.h - 6 }];
     case 'ghost': return b.alpha > 0.6 && b.state !== 'fade' ? [{ x: b.x + 3, y: b.y + 3, w: b.w - 6, h: b.h - 6 }] : [];
     case 'imp': return b.alpha > 0.5 ? [{ x: b.x + 1, y: b.y + 2, w: b.w - 2, h: b.h - 2 }] : [];
@@ -358,7 +361,7 @@ function updateBoss(b) {
   // contact damage
   if (h.dead === 0) {
     for (const box of bossContacts(b)) {
-      if (rectsOverlap(box, h)) { const r = hurtHero(1, box.x + box.w / 2); if (r === 'blocked' && b.id === 'imp') { b.vx = -b.vx; } break; }
+      if (rectsOverlap(box, heroHurtBox(h))) { const r = hurtHero(1, box.x + box.w / 2, { move: box.move !== undefined ? box.move : bossMoveKey(b) }); if (r === 'blocked' && b.id === 'imp') { b.vx = -b.vx; } break; }
     }
   }
 }
@@ -382,12 +385,14 @@ function updateHydraHeads(b, active) {
     if (free.length) {
       const alive = b.heads.filter((x) => x.alive);
       if (free.length === alive.length && alive.length >= 2 && Math.random() < 0.28) {
-        // Revision 2: the panel answers in turn: every head spits, one after another
-        alive.forEach((x, k) => { x.state = 'spit'; x.st = 34 + k * 16; });
+        // Revision 2: the panel answers in turn: every head spits, one after another (one move: one heart at most)
+        const key = 'hyq' + (b.moveSeq = (b.moveSeq || 0) + 1);
+        alive.forEach((x, k) => { x.state = 'spit'; x.st = 34 + k * 16; x.move = key; });
         floatText(b.x + b.w / 2, b.y - 30, 'PANEL Q&A!', '#bfe8ff');
         b.cd += alive.length * 16;
       } else {
         const hd = free[Math.floor(Math.random() * free.length)];
+        hd.move = 'hy' + (b.moveSeq = (b.moveSeq || 0) + 1);
         if (Math.random() < 0.55) { hd.state = 'wind'; hd.st = 30; }
         else { hd.state = 'spit'; hd.st = 26; }
       }
@@ -413,7 +418,7 @@ function updateHydraHeads(b, active) {
         hd.open = hd.st < 12; hd.x = lerp(hd.x, hd.rx, 0.1); hd.y = lerp(hd.y, hd.ry + bob, 0.1);
         if (hd.st === 10) {
           const sx = hd.x, sy = hd.y + 7, d = Math.hypot(hx - sx, hy - sy) || 1;
-          spawnProj({ friendly: false, kind: 'question', x: sx, y: sy, vx: ((hx - sx) / d) * 1.8, vy: ((hy - sy) / d) * 1.8, dmg: 1, life: 170, ghostly: true });
+          spawnProj({ friendly: false, kind: 'question', x: sx, y: sy, vx: ((hx - sx) / d) * 1.8, vy: ((hy - sy) / d) * 1.8, dmg: 1, life: 170, ghostly: true, move: hd.move });
           Sound.sfx('spit');
         }
         if (--hd.st <= 0) hd.state = 'idle';

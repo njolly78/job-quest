@@ -84,10 +84,26 @@ function moveY(e, dy, useMovers) {
 }
 
 /* ---------------- hero ---------------- */
-// The knight's guard (SPEC 7.1, reworked 2026-12-18): 3 pips, one used per blocked hit; 2 s after the last block
+// The knight's guard (SPEC 7.1, reworked 2026-12-18): 3 pips, one used per blocked attack; 1 s after the last block
 // they refill at 1 per second. Using the last pip breaks the guard.
 const GUARD_MAX = 3;
-const GUARD_REGEN_WAIT = 120; // 2 s after the last blocked hit before a pip comes back
+const GUARD_REGEN_WAIT = 60;  // 1 s after the last blocked hit before a pip comes back (was 2 s; user 2026-12-18)
+// One attack, one heart (user 2026-12-18): a move that touches the hero again and again (a hydra head's bite and
+// hold, a volley of shots from one move) takes at most one heart or one guard pip. Callers pass opts.move, a key
+// for that one move; the key is remembered for MOVE_MEMORY frames.
+const MOVE_MEMORY = 180;
+const BLOCK_COOL = 30; // after a counted block, touches in the next 0.5 s are absorbed for free
+
+// The box that takes hits (user report 2026-12-18: a shot passed through the wizard's head). The collision box
+// (h.y) stops at the neck; each class's head is drawn above it, so hits count from HEAD_TOP px above the box: the
+// top of the helmet, hood or headband, or the wizard's hat band (the hat's tip and the knight's plume don't count).
+// Ducking (hold Down on the ground) lowers the head DUCK_DROP px, and the box with it, so shots at head height pass.
+const HEAD_TOP = { knight: -5, ranger: -6, rogue: -6, wizard: -7, monk: -5 };
+const DUCK_DROP = 5;
+function heroHurtBox(h) {
+  const top = (HEAD_TOP[h.cls] || -5) + (h.duck ? DUCK_DROP : 0);
+  return { x: h.x, y: h.y + top, w: h.w, h: h.h - top };
+}
 const GUARD_REGEN_STEP = 60;  // then 1 pip per second
 const GUARD_STAGGER = 60;     // 1 s stagger on a guard break
 const GUARD_COOLDOWN = 240;   // stagger + 3 s before the shield can be raised again
@@ -99,7 +115,7 @@ function makeHero(cls, x, y) {
     coyote: 0, jumpBuf: 0, airJumps: 0, hearts: def.hearts, maxHearts: def.hearts,
     inv: 0, hurtT: 0, atkT: 0, atkLen: 1, atkKind: '', atkCd: 0, spCd: 0, combo: 0, comboT: 0, punchLanded: false,
     blocking: false, dashT: 0, blinkT: 0, gliding: false, flipT: 0, flipLen: 18, flipDir: 1, hitIds: new Set(),
-    evadeT: 0, backflip: 0, flipVx: 0, volleyAt: 0, pogoT: 0, stagger: 0, shieldCd: 0, guard: GUARD_MAX, guardWait: 0, guardRegen: 0, blockCool: 0, flashT: 0,
+    evadeT: 0, duck: false, speedT: 0, whetT: 0, wardT: 0, movesHit: new Map(), backflip: 0, flipVx: 0, volleyAt: 0, pogoT: 0, stagger: 0, shieldCd: 0, guard: GUARD_MAX, guardWait: 0, guardRegen: 0, blockCool: 0, flashT: 0,
     dropT: 0, slowT: 0, sinkT: 0, surface: null,
     animT: 0, dead: 0, runDust: 0, safe: { x, y }, wasGround: false, fallPeak: 0,
   };
@@ -133,7 +149,8 @@ function updateHero(inp) {
   if (h.atkT > 0) h.atkT--;
   if (h.stagger > 0) h.stagger--;
   if (h.shieldCd > 0) h.shieldCd--;
-  // guard pips refill: wait 2 s after the last blocked hit, then 1 per second (also while knocked away)
+  tickBuffs(h);
+  // guard pips refill: wait 1 s after the last blocked hit, then 1 per second (also while knocked away)
   if (h.guard < GUARD_MAX) {
     if (h.guardWait > 0) h.guardWait--;
     else if (++h.guardRegen >= GUARD_REGEN_STEP) { h.guard++; h.guardRegen = 0; }
@@ -149,6 +166,10 @@ function updateHero(inp) {
 
   // ---- knight block (hold special); not while staggered or while the shield is knocked away
   h.blocking = h.cls === 'knight' && ctrl && inp.held.special && h.atkT === 0 && h.shieldCd === 0;
+  // ---- duck: hold Down on the ground (user request 2026-12-18). Stops you; you can still turn around.
+  const wasDuck = h.duck;
+  h.duck = ctrl && h.onGround && inp.held.down && !h.blocking && h.atkT === 0 && h.dropT === 0;
+  if (h.duck && !wasDuck) puff(h.x + h.w / 2, h.y + h.h, 3, '#e8e0d0', 1.2, 0.2);
   if (h.stagger > 0 && h.animT % 9 === 0) G.particles.push({ x: h.x + h.w / 2 + (Math.random() - 0.5) * 10, y: h.y - 2, vx: 0, vy: -0.3, life: 14, max: 14, c: '#fff0a0', s: 1, g: 0 });
 
   // ---- monk dash kick (overrides movement)
@@ -182,14 +203,15 @@ function updateHero(inp) {
     if (h.flipLen - h.flipT === h.volleyAt && h.volleyAt > 0) { fireVolley(h); h.volleyAt = 0; }
     if (h.onGround && h.backflip < h.flipLen - 4) h.backflip = 0;
   } else {
-    const maxSp = def.speed * (h.blocking ? 0.5 : 1) * (h.slowT > 0 ? 0.55 : 1) * (sand ? 0.4 : 1);
+    const maxSp = def.speed * (h.speedT > 0 ? 1.35 : 1) * (h.blocking ? 0.5 : 1) * (h.slowT > 0 ? 0.55 : 1) * (sand ? 0.4 : 1);
     const acc = (h.onGround ? PHYS.accel : PHYS.airAccel) * (ice ? 0.3 : sand ? 0.6 : 1);
-    if (move) {
+    if (move && !h.duck) {
       const v = h.vx * move; // speed along the input direction
       if (v < maxSp) h.vx = move * Math.min(maxSp, v + acc);
       else h.vx = move * Math.max(maxSp, v - (ice ? 0.04 : 0.3)); // bleed off extra speed (after a dash/knockback)
       if (h.atkT === 0 || h.cls === 'ranger' || h.cls === 'wizard') { if (!h.blocking || h.face === 0) h.face = move; }
     } else {
+      if (move && h.duck) h.face = move;
       const fr = h.onGround ? (ice ? 0.04 : PHYS.friction) : PHYS.friction * 0.5;
       h.vx = Math.abs(h.vx) <= fr ? 0 : h.vx - Math.sign(h.vx) * fr;
     }
@@ -351,7 +373,8 @@ function handleAttack(h, inp) {
     if (h.atkKind === 'slash' && el >= 5 && el <= 12) {
       meleeHit(h.face > 0 ? { x: h.x + h.w - 2, y: h.y - 8, w: 26, h: 28 } : { x: h.x - 24, y: h.y - 8, w: 26, h: 28 }, 2, 3.2, true);
     } else if (h.atkKind === 'stab' && el >= 2 && el <= 6) {
-      meleeHit(h.face > 0 ? { x: h.x + h.w, y: h.y + 5, w: 16, h: 9 } : { x: h.x - 16, y: h.y + 5, w: 16, h: 9 }, 1, 1.5, false);
+      // the rogue's reach is 10% longer (user request 2026-12-18): 16 -> 18 px
+      meleeHit(h.face > 0 ? { x: h.x + h.w, y: h.y + 5, w: 18, h: 9 } : { x: h.x - 18, y: h.y + 5, w: 18, h: 9 }, 1, 1.5, false);
     } else if (h.atkKind.startsWith('punch') && el >= 2 && el <= 6) {
       const upper = h.atkKind === 'punch3';
       const box = upper ? { x: h.face > 0 ? h.x + h.w - 4 : h.x - 12, y: h.y - 10, w: 16, h: 24 } : { x: h.face > 0 ? h.x + h.w : h.x - 15, y: h.y + 3, w: 15, h: 10 };
@@ -360,13 +383,13 @@ function handleAttack(h, inp) {
       // the arc sweeps from behind, over the helmet, to the front: it also catches what the hop rises past
       meleeHit({ x: h.x - 11, y: h.y - 24, w: h.w + 22, h: 36 }, 2, 2.4, true);
     } else if (h.atkKind === 'ustab' && el >= 1 && el <= 6) {
-      meleeHit({ x: h.x - 4 + h.face * 3, y: h.y - 25, w: h.w + 8, h: 33 }, 1, 1.5, false);
+      meleeHit({ x: h.x - 4 + h.face * 3, y: h.y - 28, w: h.w + 8, h: 36 }, 1, 1.5, false);
     } else if (h.atkKind === 'upalm' && el >= 2 && el <= 7) {
       meleeHit({ x: h.x - 4 + h.face * 3, y: h.y - 26, w: h.w + 8, h: 30 }, 2, 3.5, true);
     } else if (h.atkKind === 'dslash' && el >= 3 && !h.onGround) {
       if (meleeHit({ x: h.x - 4, y: h.y + h.h - 4, w: h.w + 8, h: 19 }, 2, 1.5, true)) pogo(h);
     } else if (h.atkKind === 'dstab' && el >= 2 && !h.onGround) {
-      if (meleeHit({ x: h.x - 2, y: h.y + h.h - 4, w: h.w + 4, h: 16 }, 1, 1.2, false)) pogo(h);
+      if (meleeHit({ x: h.x - 2, y: h.y + h.h - 4, w: h.w + 4, h: 18 }, 1, 1.2, false)) pogo(h);
     } else if (h.atkKind === 'dive' && el >= 1 && !h.onGround) {
       if (meleeHit({ x: h.x - 3, y: h.y + h.h - 6, w: h.w + 6, h: 14 }, 2, 2, true)) pogo(h);
     }
@@ -441,12 +464,14 @@ function blink(h) {
 /** Apply a melee hitbox to every hittable thing (each once per swing). */
 function meleeHit(box, dmg, kb, heavy) {
   const h = G.hero;
-  let any = breakShots(box) > 0; // a swing breaks enemy shots it touches (and a down strike bounces off them)
+  // enemy shots (user request 2026-12-18): the rogue's blade breaks them, the monk's punches deflect them, the knight's
+  // sword passes through. Touching one counts as a hit, so a down strike bounces off it.
+  let any = h.cls === 'rogue' ? breakShots(box) > 0 : h.cls === 'monk' ? deflectShots(box, h.face) > 0 : false;
   for (const t of hittables()) {
     if (h.hitIds.has(t.ref)) continue;
     if (!rectsOverlap(box, t.box)) continue;
     h.hitIds.add(t.ref);
-    const res = t.hit(dmg, h.face, kb, heavy, { melee: true, fromAbove: h.y + h.h <= t.box.y + 6 });
+    const res = t.hit(dmg + dmgBonus(), h.face, kb, heavy, { melee: true, fromAbove: h.y + h.h <= t.box.y + 6 });
     if (res !== false) {
       any = true;
       const sx = clamp(h.face > 0 ? box.x + box.w - 4 : box.x + 4, t.box.x, t.box.x + t.box.w);
@@ -484,6 +509,7 @@ function heroPose(h) {
     }
   }
   if (h.flipT > 0) return 'flip0';
+  if (h.duck && h.onGround) return 'duck';
   if (!h.onGround) { if (h.gliding) return 'glide'; return h.vy < 0 ? 'jump' : 'fall'; }
   if (Math.abs(h.vx) > 0.3) return 'run' + (Math.floor(h.animT / 6) % 4);
   return 'idle' + (Math.floor(h.animT / 16) % 4);
@@ -508,12 +534,29 @@ function hurtHero(dmg, fromX, opts) {
   if (h.inv > 0 || h.evadeT > 0 || h.dashT > 0 || G.god) return false;
   if (G.fight && G.fight.intro) return false; // the boss intro cinematic: no damage
   const cx = h.x + h.w / 2;
+  // one attack, one heart: a move that already took a heart or a guard pip does nothing more
+  const move = opts.move || null;
+  if (move) {
+    if (h.movesHit.size > 24) for (const [k, t] of h.movesHit) if (G.t - t > MOVE_MEMORY) h.movesHit.delete(k);
+    const at = h.movesHit.get(move);
+    if (at != null && G.t - at <= MOVE_MEMORY) return h.blocking && opts.blockable !== false && sign(fromX - cx) === h.face ? 'blocked' : false;
+  }
+  if (h.wardT > 0 && !opts.slow) {
+    // the Iron Ward: nothing gets through (one spark and clink per touch, not every frame)
+    if (move) h.movesHit.set(move, G.t);
+    if (h.blockCool > 0) return 'blocked';
+    h.blockCool = BLOCK_COOL;
+    sparks(cx - (fromX < cx ? 6 : -6), h.y + 8, 5, ['#ffffff', '#9ad8ff']);
+    Sound.sfx('clink');
+    return 'blocked';
+  }
   const dir = fromX < cx ? 1 : -1; // direction to push the hero
   if (h.blocking && opts.blockable !== false && sign(fromX - cx) === h.face) {
     sparks(cx + h.face * 9, h.y + 8, 6, ['#ffffff', '#c8d0e0', '#f0c040']);
     h.vx = dir * 0.8;
     if (h.blockCool > 0) return 'blocked'; // the same hit touching again: absorbed, not counted
-    h.blockCool = 10;
+    h.blockCool = BLOCK_COOL;
+    if (move) h.movesHit.set(move, G.t);
     h.guard = Math.max(0, h.guard - 1); h.guardWait = GUARD_REGEN_WAIT; h.guardRegen = 0;
     if (h.guard <= 0) guardBreak(h, dir); // the hit that empties the guard is still blocked; the stagger follows
     else Sound.sfx(h.guard === 1 ? 'crack' : 'block');
@@ -525,6 +568,8 @@ function hurtHero(dmg, fromX, opts) {
     Sound.sfx('web');
     return 'slowed';
   }
+  dmg = Math.min(dmg, 1); // one attack never takes more than one heart
+  if (move) h.movesHit.set(move, G.t);
   h.hearts = Math.max(0, h.hearts - dmg);
   if (G.run) G.run.damage += dmg;
   h.inv = 80; h.hurtT = 18;
@@ -588,10 +633,36 @@ const PROJ_SIZE = {
 };
 // projectiles the knight's shield turns back
 const REFLECTABLE = new Set(['stamp', 'coin', 'ring', 'question', 'typing', 'skull', 'orb', 'dfire', 'gunk', 'jargon', 'receipt', 'envelope', 'rune', 'spark']);
-// enemy shots the hero's attacks break (user request 2026-12-18); explosions and ground shockwaves can't be broken
+// enemy shots that can be broken or deflected (user request 2026-12-18): the rogue's blade breaks them, the monk's
+// punches send them back, the knight's sword and ranged shots pass through them. Explosions and shockwaves can't be.
 const BREAKABLE = new Set([...REFLECTABLE, 'web', 'rock']);
 
-/** Break every enemy shot touching `box` (a swing, or one of the hero's own shots), with sparks where they meet.
+/** Send an enemy shot back the way it came, as the hero's (the knight's shield, the monk's punches). */
+function reflectShot(p, face) {
+  p.orbit = null; p.homing = 0; p.fade = 0; p.warn = 0; p.move = null;
+  p.friendly = true; p.vx = p.vx ? -p.vx * 1.3 : face * 2.5; if (Math.abs(p.vx) < 1.2) p.vx = face * 2.5;
+  p.vy = -Math.abs(p.vy) * 0.5; p.grav = 0; p.dmg = Math.max(1, p.dmg || 1); p.life = 60;
+}
+
+/** The monk's punches deflect enemy shots they touch (user request 2026-12-18): back the way they came,
+ *  away from the monk. Returns how many. */
+function deflectShots(box, face) {
+  const h = G.hero, hx = h.x + h.w / 2;
+  let n = 0;
+  for (const p of G.projectiles) {
+    if (p.dead || p.friendly || p.warn > 0 || !BREAKABLE.has(p.kind) || !rectsOverlap(box, p)) continue;
+    const away = Math.sign(p.x + p.w / 2 - hx) || face;
+    reflectShot(p, away);
+    p.vx = away * Math.max(Math.abs(p.vx), 2.5);
+    const ix = (Math.max(box.x, p.x) + Math.min(box.x + box.w, p.x + p.w)) / 2, iy = (Math.max(box.y, p.y) + Math.min(box.y + box.h, p.y + p.h)) / 2;
+    sparks(ix, iy, 6, ['#ffffff', '#ffd060', '#ffb060'], 1.8);
+    n++;
+  }
+  if (n) { Sound.sfx('block'); hitstop(2); }
+  return n;
+}
+
+/** Break every enemy shot touching `box` (the rogue's blade, or a bomb's blast), with sparks where they meet.
  *  Returns how many broke. */
 function breakShots(box) {
   let n = 0;
@@ -613,6 +684,7 @@ function spawnProj(p) {
   p.h = p.h || sz[1];
   p.x -= p.w / 2; p.y -= p.h / 2;
   p.t = 0;
+  if (!p.friendly && p.move == null && G.curBoss) p.move = bossMoveKey(G.curBoss);
   G.projectiles.push(p);
   return p;
 }
@@ -677,26 +749,20 @@ function updateProjectiles() {
     }
     if (p.fade && p.life < p.fade * 0.5) continue; // faded out: harmless
     if (p.friendly) {
-      if (breakShots(p)) { p.dead = true; continue; } // the hero's shot and the enemy's cancel out where they meet
       for (const t of hittables()) {
         if (p.dead) break;
         if (p.hitRefs && p.hitRefs.has(t.ref)) continue;
         if (!rectsOverlap(p, t.box)) continue;
-        const res = t.hit(p.dmg, Math.sign(p.vx) || 1, p.kind === 'fire' ? 2 : 1, p.dmg >= 2, { fromAbove: p.vy > 1.5 });
+        const res = t.hit(p.dmg + dmgBonus(), Math.sign(p.vx) || 1, p.kind === 'fire' ? 2 : 1, p.dmg >= 2, { fromAbove: p.vy > 1.5 });
         if (res === false) continue;
         if (p.kind === 'fire') { sparks(cx, cy, 10, ['#ffa030', '#ff5a1a', '#fff0a0'], 2.5); hitstop(3); }
         else sparks(cx, cy, 4);
         p.dead = true;
       }
-    } else if (h && h.dead === 0 && rectsOverlap(p, h)) {
+    } else if (h && h.dead === 0 && rectsOverlap(p, heroHurtBox(h))) {
       if (p.kind === 'web') { const r = hurtHero(0, cx, { slow: 90 }); if (r) p.dead = true; continue; }
-      const r = hurtHero(p.dmg || 1, cx, { blockable: REFLECTABLE.has(p.kind) });
-      if (r === 'blocked') {
-        // knight's shield reflects the projectile back
-        p.orbit = null; p.homing = 0; p.fade = 0;
-        p.friendly = true; p.vx = p.vx ? -p.vx * 1.3 : h.face * 2.5; if (Math.abs(p.vx) < 1.2) p.vx = h.face * 2.5;
-        p.vy = -Math.abs(p.vy) * 0.5; p.grav = 0; p.dmg = Math.max(1, p.dmg || 1); p.life = 60;
-      } else if (r) p.dead = p.kind === 'shock' || p.kind === 'boom' ? p.dead : true;
+      const r = hurtHero(p.dmg || 1, cx, { blockable: REFLECTABLE.has(p.kind), move: p.move });
+      if (r === 'blocked' && (h.blocking || REFLECTABLE.has(p.kind))) reflectShot(p, h.face); // the knight's shield (or the ward) sends it back else if (r) p.dead = p.kind === 'shock' || p.kind === 'boom' ? p.dead : true;
     }
   }
   G.projectiles = G.projectiles.filter((p) => !p.dead);
@@ -774,6 +840,7 @@ const ENEMY_DEFS = {
   mimic: { w: 16, h: 12, hp: 3 },
   warlock: { w: 14, h: 20, hp: 3, fly: true },
 };
+const MELEE_MIN_KB = 1.8; // knockback floor for melee hits: walkers slide ~11 px, fliers shift ~5 px
 const WALKERS = new Set(['slime', 'bot', 'goblin', 'keeper', 'intern', 'mimic']);
 const BUZZWORDS = ['SYNERGY!', 'ROCKSTAR!', 'NINJA!', 'LEVERAGE!', 'DISRUPT!', 'CIRCLE BACK!', 'BANDWIDTH!', 'PIVOT!', 'GO-GETTER!', '10X!'];
 
@@ -784,7 +851,8 @@ function makeEnemy(def, ox) {
   const x = ox + def.x - w / 2, y = D.fly ? def.y - hh / 2 : def.y - hh;
   const seq = G.level ? G.level.seq || 0 : 0;
   const ramp = 1.15 - 0.3 * clamp(seq / 12, 0, 1); // fire a little faster in later levels
-  const hp = D.hp + (elite ? (def.type === 'warlock' ? 1 : 1 + (seq >= 14 ? 1 : 0)) : 0);
+  // health grows 10% a level (user request 2026-12-18; hpScale in 58-economy.js), rounded
+  const hp = Math.round((D.hp + (elite ? (def.type === 'warlock' ? 1 : 1 + (seq >= 14 ? 1 : 0)) : 0)) * hpScale(seq));
   return {
     type: def.type, w, h: hh, x, y, vx: 0, vy: 0, face: -1, hp, maxHp: hp, elite, seq, cdMul: (elite ? 0.75 : 1) * ramp,
     t: Math.floor(Math.random() * 200), state: 'idle', st: 0, st2: 0, flash: 0, dead: false,
@@ -815,6 +883,7 @@ function enemyHit(e, dmg, dir, kb, heavy, info) {
     return true;
   }
   if (e.type === 'mimic' && (e.state === 'closed' || e.state === 'idle')) { e.state = 'twitch'; e.st = 14; }
+  if (info.melee) kb = Math.max(kb, MELEE_MIN_KB); // every melee hit pushes a little (user request 2026-12-18)
   e.hp -= dmg; e.flash = 8;
   floatText(e.x + e.w / 2, e.y - 2, dmg, '#ffffff');
   if (WALKERS.has(e.type)) { e.vx = dir * kb * 0.8; e.vy = e.type === 'mimic' ? 0 : -1.2; e.st = 10; }
@@ -1039,7 +1108,7 @@ function updateEnemy(e) {
       } else if (e.state === 'strike') {
         e.vx = 0;
         const box = { x: e.face > 0 ? e.x + e.w - 2 : e.x - 20, y: e.y - 2, w: 22, h: e.h + 2 };
-        if (h.dead === 0 && rectsOverlap(box, h)) hurtHero(1, ex);
+        if (h.dead === 0 && rectsOverlap(box, heroHurtBox(h))) hurtHero(1, ex);
         if (--e.st <= 0) { e.state = 'recover'; e.st = 54; }
       } else if (e.state === 'recover') {
         e.vx *= 0.8;
@@ -1153,7 +1222,7 @@ function updateEnemy(e) {
     default: break;
   }
   // contact damage
-  if (enemyHarmful(e) && h.dead === 0 && rectsOverlap(e, h)) {
+  if (enemyHarmful(e) && h.dead === 0 && rectsOverlap(e, heroHurtBox(h))) {
     const r = hurtHero(1, ex);
     if (r === 'blocked') {
       e.vx = -Math.sign(dx) * 2.5; e.st = 12;

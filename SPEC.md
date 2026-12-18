@@ -132,7 +132,7 @@ The app owns XP, relics, loot popups and saving. The engine never writes saves. 
 
 With zero zones the world is just the campfire, a short meadow, and the locked gate.
 
-Controls (engine): ←/→ or A/D move, W/Space jump (↑ removed from jumping in Revision 2, see 7.12), X or J attack, Z or K special, ↑ or E interact (waystones, gate, campfire), Esc pause/menu, M mute. Show a controls hint on the title screen and pause screen.
+Controls (engine): ←/→ or A/D move, X/Space/W jump (↑ removed from jumping in Revision 2, see 7.12; X jumps and C attacks since 7.14), C or J attack, hold ↓ on the ground to duck, Z or K special, ↑ or E interact (waystones, gate, campfire), Esc pause/menu, M mute. Show a controls hint on the title screen and pause screen.
 
 ---
 
@@ -306,7 +306,7 @@ Fairness rules for everything below: every threat is telegraphed (wind-up pose, 
 - App: core.js `C.MODIFIER_NAME.lowgrav` → "Reorg Warlock", plus any tooltip text that says "Low gravity".
 
 ### 7.9 Drop down through platforms (ENGINE + app help text)
-- Standing on a thin one-way platform (tile type 2, `geo.plat`) or a moving platform: **↓ + Jump** drops the hero through it. That is the only trigger: holding ↓ alone does nothing (user decision, 2026-12-18). Solid ground never drops.
+- Standing on a thin one-way platform (tile type 2, `geo.plat`) or a moving platform: **↓ + Jump** drops the hero through it. That is the only trigger: holding ↓ alone ducks (7.14) and never drops (user decision, 2026-12-18). Solid ground never drops.
 - The hero ignores that platform's top for about 12 frames so they fall cleanly, and can still land on a lower platform after that. Coyote time doesn't fire a jump off a platform you just dropped through.
 - Visual and sound: a small dust puff and a soft "fwip" SFX.
 - Every class can do it. It doesn't use the double jump, the glide or a cooldown. The knight can drop while shielding.
@@ -343,3 +343,8 @@ Fairness rules for everything below: every threat is telegraphed (wind-up pose, 
 - Night and cave darkness is 30% darker away from light (what shows through is cut to 70%); light sources are unchanged.
 - Class special cooldowns +50%: ranger 1.2 → 1.8 s, rogue dagger 0.4 → 0.6 s, wizard blink 0.75 → ~1.1 s, monk dash 0.67 → 1 s. The knight's shield has no cooldown (its guard pips, 7.1).
 - The rogue's thrown dagger flies flat at mid-body height with a taller hitbox, so it hits short enemies (slimes, mimics) as reliably as the wizard's fireball.
+### 7.14 Hurtbox, duck and key layout — user requests 2026-12-18
+- **Hurtbox covers the head.** The collision box stops at the neck, so a shot could pass through a drawn head. Hits now count from the top of each class's head (helmet, hood, headband, or the wizard's hat band): 5–7 px above the collision box (`HEAD_TOP` in 50-entities.js). The wizard's hat tip and the knight's plume still don't count. Used for shots, enemy and boss contact and hazards (`heroHurtBox`).
+- **Duck:** hold ↓ on the ground. Every class has a crouch pose (body 5 px lower, knees forward, weapon low). You stop but can turn. The hurtbox drops 5 px, so shots at head height pass over; shots at chest height still hit. Attacking stands you up; ↓ + Jump on a thin platform still drops through.
+- **Keys:** X jumps and C attacks. Space and W still jump, J still attacks, Z/K stay the special. Pause card, app key strip, dev page and READMEs list the new keys.
+

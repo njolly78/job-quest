@@ -720,21 +720,22 @@ function renderHUD(g) {
 /* ---------------- menus / overlays ---------------- */
 const CONTROLS_LINES = [
   ['← → / A D', 'Move'],
-  ['SPACE / W', 'Jump (hold for higher)'],
+  ['X / SPACE / W', 'Jump (hold for higher)'],
+  ['↓', 'Duck: shots pass over your head'],
   ['↓ + JUMP', 'Drop down through a thin platform'],
-  ['X / J', 'Attack'],
-  ['↑ / ↓ + X', 'Attack up / down (in the air: bounce off foes)'],
+  ['C / J', 'Attack'],
+  ['↑ / ↓ + C', 'Attack up / down (in the air: bounce off foes)'],
   ['Z / K', 'Class special (your evade)'],
   ['↑ / E', 'Use: signs, the forge anvil'],
   ['ESC', 'Pause'],
   ['M', 'Mute'],
 ];
 const CLASS_TIPS = {
-  knight: 'KNIGHT: wide sword slash. Hold Z to raise your shield. Three blocked hits in 3 s break your guard!',
+  knight: 'KNIGHT: wide sword slash. Hold Z to raise your shield: each block uses a guard pip, and they refill after 1 s. Lose all three and your guard breaks!',
   ranger: 'RANGER: arrows hit from afar. Z: flip volley - flip the way you hold (back if none), invulnerable, firing three arrows.',
   rogue: 'ROGUE: quick stabs. Jump again in mid-air for a shadow flip (invulnerable). Z throws a dagger.',
   wizard: 'WIZARD: fireballs hit hard. Z blinks forward (invulnerable). Hold jump while falling to glide.',
-  monk: 'MONK: press X three times for a combo. Z is a dash kick: invulnerable while dashing.',
+  monk: 'MONK: press C three times for a combo. Z is a dash kick: invulnerable while dashing.',
 };
 
 /** Pause screen. In a level it offers Resume and Return to map (Q / Backspace or click). */
@@ -754,11 +755,11 @@ function renderPause(g) {
     lines.forEach(([k, v], i) => { drawText(g, k, 150, 40 + i * 11, '#fff0a0', { align: 'right' }); drawText(g, v, 160, 40 + i * 11, '#d8d0ff'); });
   } else {
     CONTROLS_LINES.forEach(([k, v], i) => {
-      drawText(g, k, 120, 36 + i * 9, '#fff0a0', { align: 'right' });
-      drawText(g, v, 130, 36 + i * 9, '#d8d0ff');
+      drawText(g, k, 120, 33 + i * 8, '#fff0a0', { align: 'right' });
+      drawText(g, v, 130, 33 + i * 8, '#d8d0ff');
     });
     const tip = wrapText(CLASS_TIPS[G.hero ? G.hero.cls : G.heroInfo.cls] || '', 280, 'small');
-    tip.forEach((ln, i) => drawText(g, ln, W / 2, 120 + i * 8, '#7af8ff', { align: 'center' }));
+    tip.forEach((ln, i) => drawText(g, ln, W / 2, 117 + i * 8, '#7af8ff', { align: 'center' }));
   }
   const btns = pauseButtons();
   for (const b of btns) {

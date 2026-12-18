@@ -6,8 +6,9 @@
 const KEYMAP = {
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
   ArrowUp: 'up', ArrowDown: 'down', KeyS: 'down',
-  KeyW: 'jump', Space: 'jump',
-  KeyX: 'attack', KeyJ: 'attack', KeyZ: 'special', KeyK: 'special',
+  // X jumps and C attacks (user request 2026-12-18); W/Space still jump, J/K are the left-hand spares
+  KeyX: 'jump', KeyW: 'jump', Space: 'jump',
+  KeyC: 'attack', KeyJ: 'attack', KeyZ: 'special', KeyK: 'special',
   KeyE: 'interact', Escape: 'pause', KeyM: 'mute', Enter: 'start', NumpadEnter: 'start',
   KeyQ: 'quit', Backspace: 'quit',
 };
@@ -484,6 +485,9 @@ if (window.JQ_DEV) {
   window.JQGameDev = {
     G, Sound, verifyJumpPhysics, verifyLevelGeo, zoneLengthFor, parFor, planExtras, BIOMES, BOSS_INFO, HAZARD_INFO, ENEMY_INFO, BIOME_HAZARDS, BIOME_FOES, NEW_FOES,
     tileAt: (x, y) => tileAtPx(x, y),
+    // a hero frame (32x32, facing right) and the hero's hurtbox, for checking hitboxes against the art
+    heroFrame(cls, pose) { const c = makeCanvas(32, 32); drawHeroFrame(ctx2d(c), cls, pose, 0); return c; },
+    hurtBox: () => (G.hero ? heroHurtBox(G.hero) : null),
     gotoZone(i) { const seg = G.segs[i]; if (seg) playZoneImpl(seg.zone.id); },
     // run n fixed updates immediately and draw once (lets tests run while the page is throttled)
     step(n) { for (let i = 0; i < (n || 1); i++) { update(); Sound.tick(); } render(); return G.t; },

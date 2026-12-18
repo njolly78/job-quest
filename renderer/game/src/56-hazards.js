@@ -78,7 +78,7 @@ function updateHazards(entry) {
   if (!rt.hazards || !rt.hazards.length) return;
   const hx = h.x + h.w / 2, hy = h.y + h.h / 2, feet = h.y + h.h;
   const live = h.dead === 0;
-  const hurtBox = (box, fromX, blockable) => (live && rectsOverlap(box, h) ? hurtHero(1, fromX, { blockable: !!blockable }) : false);
+  const hurtBox = (box, fromX, blockable) => (live && rectsOverlap(box, heroHurtBox(h)) ? hurtHero(1, fromX, { blockable: !!blockable }) : false);
   rt.platShake.clear();
   for (const z of rt.hazards) {
     z.t++;

@@ -120,8 +120,8 @@ Cleared zones can be replayed freely (the keep doesn't lock); rewards are the ap
 
 ## Controls and rules
 
-←/→ or A/D move · W/Space jump (hold for higher; ↑ doesn't jump) · ↓ + Jump drop through a thin or moving platform (the
-only way to drop) · X/J attack (hold ↑ or, in the air, ↓ to aim) · Z/K special · ↑/E use (signs, the anvil) · Esc pause (also sends `menu`);
+←/→ or A/D move · X/Space/W jump (hold for higher; ↑ doesn't jump) · hold ↓ on the ground to duck · ↓ + Jump drop through a
+thin or moving platform (the only way to drop) · C/J attack (hold ↑ or, in the air, ↓ to aim) · Z/K special · ↑/E use (signs, the anvil) · Esc pause (also sends `menu`);
 paused in a level, Q/Backspace or the button returns to the map · M mute. On the map: ←/→ choose, Enter/Space/X
 play. Losing keyboard focus freezes the game with "click the game to continue"; that is not an explicit pause,
 so `isPaused()` stays false.

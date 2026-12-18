@@ -41,6 +41,8 @@ const HERO_POSES = {
   uatk: { by: 0, lb: [-2, 0], lf: [2, 1], ab: 'down', af: 'high', w: 'up' },
   // the monk's dive: body high, front leg driven straight down, back knee tucked
   stomp: { by: -3, lb: [-2, 6], lf: [0, 0], ab: 'up', af: 'fwd', w: 'run', stomp: true },
+  // duck (hold Down on the ground): the body drops 5 px onto spread feet, weapon held low
+  duck: { by: 5, lb: [-3, 0], lf: [3, 0], ab: 'down', af: 'fwd', w: 'rest', duck: true },
 };
 
 function drawHeroFrame(g, cls, poseName, tick) {
@@ -69,6 +71,12 @@ function drawHeroFrame(g, cls, poseName, tick) {
   const leg = (x, lift, col, colD, boot, bootD, kick) => {
     if (kick) { // horizontal kick
       d.r(x, legTop, 9, 3, col); d.r(x, legTop + 2, 9, 1, colD); d.r(x + 8, legTop - 1, 3, 4, boot); d.r(x + 8, legTop + 2, 3, 1, bootD);
+      return;
+    }
+    if (pose.duck) {
+      // crouched: the thigh juts forward as a knee above the boot
+      d.r(x + 1, 27, 4, 2, col); d.r(x + 1, 28, 4, 1, colD);
+      d.r(x, 29, 4, 1, boot); d.r(x, 30, 4, 1, bootD);
       return;
     }
     const bot = 30 - lift;

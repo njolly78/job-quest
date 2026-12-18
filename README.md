@@ -68,10 +68,11 @@ Each scout also runs up to 6 web searches at $10 per 1,000 searches (about $0.01
 | Action | Keys |
 |---|---|
 | Move | ← → or A D |
-| Jump | W or Space |
+| Jump | X, Space or W |
+| Duck (shots at head height pass over you) | hold ↓ on the ground |
 | Drop down through a platform | ↓ + Jump |
-| Attack | X or J |
-| Attack upward / downward | hold ↑, or ↓ in mid-air, then X (the down attack bounces off foes) |
+| Attack | C or J |
+| Attack upward / downward | hold ↑, or ↓ in mid-air, then C (the down attack bounces off foes) |
 | Special move (also your dodge) | Z or K |
 | Talk / use (signs, anvil) | ↑ or E |
 | Choose a level on the world map | ← → (↑ ↓ where the path turns) |

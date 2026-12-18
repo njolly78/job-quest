@@ -422,7 +422,7 @@ function updateEntry(entry) {
     const b = rt.boss;
     if (b.id === 'ghost') {
       if (!G.fight && b.state !== 'hidden') startFight(seg, entry);
-      if (!G.fight) updateBoss(b); // hidden: waits for the hero to come close
+      if (!G.fight) { G.curBoss = b; updateBoss(b); G.curBoss = null; } // hidden: waits for the hero to come close
     } else if (!G.fight && !G.lockHero) {
       // as soon as the hero is fully through the door (so the gate can close behind them)
       const A = rt.arena, hx = h.x + h.w / 2;
@@ -430,7 +430,7 @@ function updateEntry(entry) {
     }
     if (G.fight && G.fight.entry === entry) {
       if (G.fight.intro) updateBossIntro(G.fight);
-      updateBoss(b);
+      G.curBoss = b; updateBoss(b); G.curBoss = null; // shots fired now belong to the boss's current move
       if (b.id !== 'ghost' && cleared && !b.dead) {
         // optional rematch in cleared levels: leaving the arena ends it
         const hx = h.x + h.w / 2;
