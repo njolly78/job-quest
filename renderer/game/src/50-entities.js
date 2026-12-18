@@ -14,6 +14,7 @@ const CLASS_DEFS = {
 // the rogue's hit and run (user request 2026-12-18): a blade hit that lands lets the rogue slip past for a moment
 // (touching an enemy doesn't hurt) and shoves the enemy about a tile away; a forward swing from behind is a backstab
 const ROGUE_SLIP = 12, ROGUE_KB = 3, BACKSTAB_MUL = 2;
+const BAT_GLIDE = 1.2; // the most a patrolling bat moves toward its path in a frame
 // a monk punch that hits nothing recovers slower (user request 2026-12-18): the next punch waits MONK_WHIFF_CD frames
 // from the start of the missed one (a connecting punch can follow after 8), so mashing at the air is ~3 punches/s, not 7
 const MONK_WHIFF_CD = 20;
@@ -928,6 +929,7 @@ const ENEMY_DEFS = {
   mimic: { w: 16, h: 12, hp: 3 },
   warlock: { w: 14, h: 20, hp: 3, fly: true },
 };
+const FLIER_KB = 0.75, FLIER_KB_DECAY = 0.75; // a flier's knockback: first-frame speed per kb, then it eases off
 const MELEE_MIN_KB = 1.8; // knockback floor for melee hits: walkers slide ~11 px, fliers shift ~5 px
 const WALKERS = new Set(['slime', 'bot', 'goblin', 'keeper', 'intern', 'mimic']);
 const BUZZWORDS = ['SYNERGY!', 'ROCKSTAR!', 'NINJA!', 'LEVERAGE!', 'DISRUPT!', 'CIRCLE BACK!', 'BANDWIDTH!', 'PIVOT!', 'GO-GETTER!', '10X!'];
@@ -975,7 +977,8 @@ function enemyHit(e, dmg, dir, kb, heavy, info) {
   e.hp -= dmg; e.flash = 8;
   floatText(e.x + e.w / 2, e.y - 2, dmg, '#ffffff');
   if (WALKERS.has(e.type)) { e.vx = dir * kb * 0.8; e.vy = e.type === 'mimic' ? 0 : -1.2; e.st = 10; }
-  else if (e.type !== 'spider' && e.type !== 'warlock') e.x += dir * kb * 3;
+  // fliers slide back over a few frames (about 3 x kb in all) instead of jumping there at once (user report 2026-12-18)
+  else if (e.type !== 'spider' && e.type !== 'warlock') e.kvx = (e.kvx || 0) + dir * kb * FLIER_KB;
   Sound.sfx('hit');
   if (e.hp <= 0) {
     e.dead = true;
@@ -1059,6 +1062,7 @@ function updateEnemy(e) {
   e.t++;
   if (e.flash > 0) e.flash--;
   if (e.warn > 0) e.warn--;
+  if (e.kvx) { e.x += e.kvx; e.kvx *= FLIER_KB_DECAY; if (Math.abs(e.kvx) < 0.05) e.kvx = 0; }
   const h = G.hero;
   const hx = h.x + h.w / 2, hy = h.y + h.h / 2;
   const ex = e.x + e.w / 2, ey = e.y + e.h / 2;
@@ -1133,10 +1137,15 @@ function updateEnemy(e) {
         if (--e.st <= 0 || e.y < e.home.y - 4) { e.state = 'return'; }
       } else if (e.state === 'return') {
         e.y += (e.home.y - e.y) * 0.05; e.x += Math.sign(e.home.x - e.x) * 0.6;
-        if (Math.abs(e.y - e.home.y) < 2) { e.state = 'fly'; e.home.x = e.x; }
+        // back to patrolling: centre the patrol so its path passes where the bat is now (no jump)
+        if (Math.abs(e.y - e.home.y) < 2) { e.state = 'fly'; e.home.x = e.x - Math.sin(e.t * 0.02) * 36; }
       } else {
-        e.x = e.home.x + Math.sin(e.t * 0.02) * 36;
-        e.y = e.home.y + Math.sin(e.t * 0.09) * 8;
+        // glide along the patrol path rather than being put on it each frame: after a swoop or a knockback the bat
+        // flies back to it instead of teleporting there (user report 2026-12-18). The path itself moves at most
+        // 0.72 px a frame each way, so these caps leave normal flight unchanged.
+        const tx = e.home.x + Math.sin(e.t * 0.02) * 36, ty = e.home.y + Math.sin(e.t * 0.09) * 8;
+        if (Math.abs(e.kvx || 0) < 0.3) e.x += clamp(tx - e.x, -BAT_GLIDE, BAT_GLIDE); // let a knockback show first
+        e.y += clamp(ty - e.y, -BAT_GLIDE, BAT_GLIDE);
         e.face = Math.cos(e.t * 0.02) > 0 ? 1 : -1;
         // jargon bomb when passing over the hero (telegraphed: the bat flashes and shouts, then drops it)
         if (e.bombT > 0) {
