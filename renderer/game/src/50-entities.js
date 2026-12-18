@@ -341,10 +341,35 @@ function finishHero(h) {
   return h;
 }
 
+/* The flip volley aims (user report 2026-12-18: fired from high in the flip, the old level fan of three flew over
+ * ground enemies; 3 of 15 arrows hit from a ground flip, 0 of 15 from an air flip). The three arrows fly side by
+ * side at the nearest foe ahead (enemies and the boss, within VOLLEY_RANGE and a forward cone), so a hit is usually
+ * all three. With no foe ahead they fan forward and down onto the ground a few tiles out. */
+const VOLLEY_SPEED = 5.6, VOLLEY_RANGE = 210, VOLLEY_GAP = 3, VOLLEY_SPREAD = 0.008, VOLLEY_SPREAD_FREE = 0.2, VOLLEY_FREE_ANGLE = 0.35;
+
+function volleyTarget(h, sx, sy) {
+  const boxes = [];
+  if (G.entry) for (const e of G.entry.rt.enemies) if (!e.dead && e.hp > 0) boxes.push(e);
+  if (G.fight && G.fight.boss && G.fight.boss.state !== 'intro') for (const t of bossHittables(G.fight.boss)) boxes.push(t.box);
+  let best = null, bd = Infinity;
+  for (const b of boxes) {
+    const fx = (b.x + b.w / 2 - sx) * h.face, ty = b.y + b.h / 2 - sy; // fx: distance ahead
+    if (fx < 4 || fx > VOLLEY_RANGE || Math.abs(ty) > fx * 1.5 + 16) continue;
+    const d = Math.hypot(fx, ty);
+    if (d < bd) { bd = d; best = Math.atan2(ty, fx); }
+  }
+  return best;
+}
+
 function fireVolley(h) {
-  const cx = h.x + h.w / 2;
+  const cx = h.x + h.w / 2, sx = cx + h.face * 8, sy = h.y + 7;
   Sound.sfx('volley');
-  for (const vy of [-1.3, 0, 1.3]) spawnProj({ friendly: true, kind: 'arrow', x: cx + h.face * 8, y: h.y + 7, vx: 5.6 * h.face, vy, dmg: 1, life: 40 });
+  const aim = volleyTarget(h, sx, sy);
+  const a = aim == null ? VOLLEY_FREE_ANGLE : clamp(aim, -1.2, 1.2), spread = aim == null ? VOLLEY_SPREAD_FREE : VOLLEY_SPREAD;
+  for (const k of [-1, 0, 1]) {
+    const ang = a + k * spread, ox = -Math.sin(a) * k * VOLLEY_GAP * h.face, oy = Math.cos(a) * k * VOLLEY_GAP;
+    spawnProj({ friendly: true, kind: 'arrow', x: sx + ox, y: sy + oy, vx: Math.cos(ang) * VOLLEY_SPEED * h.face, vy: Math.sin(ang) * VOLLEY_SPEED, dmg: 1, life: 40 });
+  }
 }
 
 function handleAttack(h, inp) {
