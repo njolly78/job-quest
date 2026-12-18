@@ -2944,6 +2944,11 @@ const CLASS_DEFS = {
 // the rogue's hit and run (user request 2026-12-18): a blade hit that lands lets the rogue slip past for a moment
 // (touching an enemy doesn't hurt) and shoves the enemy about a tile away; a forward swing from behind is a backstab
 const ROGUE_SLIP = 12, ROGUE_KB = 3, BACKSTAB_MUL = 2;
+// Two bosses are weak to arrows and fireballs: +1 damage a hit (user request 2026-12-18). Measured with a bot, the ranger
+// and wizard took about twice as long as the melee classes on the Technical Golem (only hurt while stunned, a short
+// window) and the wizard on the Panel Hydra. The other bosses were even or favoured shots already (the dragon and the
+// lich float out of melee reach), so they have no weakness. The flip volley's arrows never get it (6 a volley was too much).
+const BOSS_WEAK_TO = { golem: ['arrow', 'fire'], hydra: ['arrow', 'fire'] }, BOSS_SHOT_BONUS = 1;
 const BAT_GLIDE = 1.2; // the most a patrolling bat moves toward its path in a frame
 // a monk punch that hits nothing recovers slower (user request 2026-12-18): the next punch waits MONK_WHIFF_CD frames
 // from the start of the missed one (a connecting punch can follow after 8), so mashing at the air is ~3 punches/s, not 7
@@ -3298,7 +3303,7 @@ function fireVolley(h) {
   const a = aim == null ? VOLLEY_FREE_ANGLE : clamp(aim, -1.2, 1.2), spread = aim == null ? VOLLEY_SPREAD_FREE : VOLLEY_SPREAD;
   for (const k of [-1, 0, 1]) {
     const ang = a + k * spread, ox = -Math.sin(a) * k * VOLLEY_GAP * h.face, oy = Math.cos(a) * k * VOLLEY_GAP;
-    spawnProj({ friendly: true, kind: 'arrow', x: sx + ox, y: sy + oy, vx: Math.cos(ang) * VOLLEY_SPEED * h.face, vy: Math.sin(ang) * VOLLEY_SPEED, dmg: 1, life: 40 });
+    spawnProj({ friendly: true, kind: 'arrow', volley: true, x: sx + ox, y: sy + oy, vx: Math.cos(ang) * VOLLEY_SPEED * h.face, vy: Math.sin(ang) * VOLLEY_SPEED, dmg: 1, life: 40 });
   }
 }
 
@@ -3794,7 +3799,10 @@ function updateProjectiles() {
         if (p.dead) break;
         if (p.hitRefs && p.hitRefs.has(t.ref)) continue;
         if (!rectsOverlap(p, t.box)) continue;
-        const res = t.hit(p.dmg + dmgBonus(), Math.sign(p.vx) || 1, p.kind === 'fire' ? 2 : 1, p.dmg >= 2, { fromAbove: p.vy > 1.5 });
+        // a boss's weakness to arrows and fireballs (the first weak hit of a fight says so)
+        const weak = t.boss && (BOSS_WEAK_TO[t.boss.id] || '').includes(p.kind) && !p.volley ? BOSS_SHOT_BONUS : 0;
+        if (weak && !t.boss.weakShown) { t.boss.weakShown = true; floatText(t.box.x + t.box.w / 2, t.box.y - 14, 'WEAK SPOT!', '#7af8ff', true); }
+        const res = t.hit(p.dmg + dmgBonus() + weak, Math.sign(p.vx) || 1, p.kind === 'fire' ? 2 : 1, p.dmg >= 2, { fromAbove: p.vy > 1.5 });
         if (res === false) continue;
         // the burst centres on what it hit, so an enemy right behind is caught too
         if (p.kind === 'fire') { sparks(cx, cy, 10, ['#ffa030', '#ff5a1a', '#fff0a0'], 2.5); hitstop(3); fireBurst(t.box.x + t.box.w / 2, t.box.y + t.box.h / 2, t.ref); }
@@ -4411,7 +4419,7 @@ function bossHittables(b) {
   if (b.state === 'intro') return [{ ref: b.ref, box: b, hit: () => { sparks(b.x + b.w / 2, b.y + b.h / 2, 3, ['#ffffff']); return true; } }];
   if (b.id === 'hydra') {
     return b.heads.filter((hd) => hd.alive).map((hd) => ({
-      ref: hd.ref, box: { x: hd.x, y: hd.y, w: hd.w, h: hd.h },
+      ref: hd.ref, boss: b, box: { x: hd.x, y: hd.y, w: hd.w, h: hd.h },
       hit: (dmg) => {
         hd.hp = Math.max(0, hd.hp - dmg); hd.flash = 8; b.flash = 4;
         b.hp = b.heads.reduce((s, x) => s + x.hp, 0);
@@ -4427,7 +4435,7 @@ function bossHittables(b) {
   }
   if (b.id === 'ghost' && (b.alpha < 0.6 || b.state === 'fade' || b.state === 'gone')) return [];
   return [{
-    ref: b.ref, box: b,
+    ref: b.ref, boss: b, box: b,
     hit: (dmg) => {
       if (b.id === 'golem' && b.state !== 'stun') {
         Sound.sfx('clink'); sparks(b.x + b.w / 2, b.y + 20, 4, ['#ffffff', '#c8c8d0']);

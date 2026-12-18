@@ -197,6 +197,7 @@ module.exports = {
       tips: [
         'Beat all three heads (each shows its health pips). The body can\'t be hurt, but touching it, or a head, costs a heart.',
         'Hit a head while it holds after a lunge.',
+        'Weak to arrows and fireballs: they do +1 damage to a head ("WEAK SPOT!"; not the ranger\'s flip volley).',
       ],
     },
     {
@@ -212,6 +213,7 @@ module.exports = {
       tips: [
         'It only takes damage while stunned (otherwise "CLINK"), and it doesn\'t hurt to touch while stunned.',
         'Jump the shockwaves: no shield stops them. Step off the marked spots.',
+        'Weak to arrows and fireballs: while it is stunned they do +1 damage ("WEAK SPOT!"; not the ranger\'s flip volley).',
       ],
     },
     {

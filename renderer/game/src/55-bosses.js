@@ -56,7 +56,7 @@ function bossHittables(b) {
   if (b.state === 'intro') return [{ ref: b.ref, box: b, hit: () => { sparks(b.x + b.w / 2, b.y + b.h / 2, 3, ['#ffffff']); return true; } }];
   if (b.id === 'hydra') {
     return b.heads.filter((hd) => hd.alive).map((hd) => ({
-      ref: hd.ref, box: { x: hd.x, y: hd.y, w: hd.w, h: hd.h },
+      ref: hd.ref, boss: b, box: { x: hd.x, y: hd.y, w: hd.w, h: hd.h },
       hit: (dmg) => {
         hd.hp = Math.max(0, hd.hp - dmg); hd.flash = 8; b.flash = 4;
         b.hp = b.heads.reduce((s, x) => s + x.hp, 0);
@@ -72,7 +72,7 @@ function bossHittables(b) {
   }
   if (b.id === 'ghost' && (b.alpha < 0.6 || b.state === 'fade' || b.state === 'gone')) return [];
   return [{
-    ref: b.ref, box: b,
+    ref: b.ref, boss: b, box: b,
     hit: (dmg) => {
       if (b.id === 'golem' && b.state !== 'stun') {
         Sound.sfx('clink'); sparks(b.x + b.w / 2, b.y + 20, 4, ['#ffffff', '#c8c8d0']);
