@@ -529,7 +529,9 @@ function meleeHit(box, dmg, kb, heavy) {
     if (res !== false) {
       any = true;
       if (back) { floatText(t.box.x + t.box.w / 2, t.box.y - 12, 'BACKSTAB!', '#ffd060'); Sound.sfx('kill'); hitstop(4); }
-      if (h.cls === 'rogue' && t.face) h.slipT = ROGUE_SLIP; // hit and run: slip past for a moment
+      // hit and run: slip past for a moment. Bosses too (user report 2026-12-18: the Panel Hydra was nearly
+      // impossible for the rogue, whose short swing has to touch a head to hit it)
+      if (h.cls === 'rogue') h.slipT = ROGUE_SLIP;
       const sx = clamp(h.face > 0 ? box.x + box.w - 4 : box.x + 4, t.box.x, t.box.x + t.box.w);
       sparks(sx, box.y + box.h / 2, heavy ? 8 : 5);
       if (heavy) hitstop(4); else hitstop(2);

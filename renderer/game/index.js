@@ -3459,7 +3459,9 @@ function meleeHit(box, dmg, kb, heavy) {
     if (res !== false) {
       any = true;
       if (back) { floatText(t.box.x + t.box.w / 2, t.box.y - 12, 'BACKSTAB!', '#ffd060'); Sound.sfx('kill'); hitstop(4); }
-      if (h.cls === 'rogue' && t.face) h.slipT = ROGUE_SLIP; // hit and run: slip past for a moment
+      // hit and run: slip past for a moment. Bosses too (user report 2026-12-18: the Panel Hydra was nearly
+      // impossible for the rogue, whose short swing has to touch a head to hit it)
+      if (h.cls === 'rogue') h.slipT = ROGUE_SLIP;
       const sx = clamp(h.face > 0 ? box.x + box.w - 4 : box.x + 4, t.box.x, t.box.x + t.box.w);
       sparks(sx, box.y + box.h / 2, heavy ? 8 : 5);
       if (heavy) hitstop(4); else hitstop(2);
@@ -4327,7 +4329,8 @@ function makeBoss(id, arena, round) {
     case 'imp': Object.assign(b, { w: 14, h: 18, hp: 14, x: ax1 - 50, y: fy - 22 }); break;
     case 'hydra': {
       Object.assign(b, { w: 44, h: 36, x: ax1 - 52, y: fy - 36 });
-      const bx = b.x + 10, rests = [[bx - 46, fy - 30], [bx - 58, fy - 62], [bx - 34, fy - 94]];
+      // the low head rests within reach of a swing from the ground (was fy - 30: only the knight's tall slash reached it)
+      const bx = b.x + 10, rests = [[bx - 46, fy - 25], [bx - 58, fy - 62], [bx - 34, fy - 94]];
       b.heads = rests.map(([rx, ry], i) => ({ i, hp: 5, maxHp: 5, alive: true, rx, ry, x: rx, y: ry, state: 'idle', st: 0, open: false, flash: 0, ref: {}, w: 18, h: 14 }));
       b.cd = 60;
       break;
@@ -4678,8 +4681,8 @@ function updateBoss(b) {
   // keep inside arena horizontally
   if (A.ax0 != null && b.id !== 'ghost') b.x = clamp(b.x, A.ax0 - 20, A.ax1 + 20 - b.w);
 
-  // contact damage
-  if (h.dead === 0) {
+  // contact damage (not while the rogue slips past after a hit, or the knight's shield charge rushes in, as with enemies)
+  if (h.dead === 0 && h.slipT === 0 && h.chargeT === 0) {
     for (const box of bossContacts(b)) {
       if (rectsOverlap(box, heroHurtBox(h))) { const r = hurtHero(1, box.x + box.w / 2, { move: box.move !== undefined ? box.move : bossMoveKey(b) }); if (r === 'blocked' && b.id === 'imp') { b.vx = -b.vx; } break; }
     }
@@ -4695,6 +4698,10 @@ function appearNear(b) {
   bossSet(b, 'appear');
   Sound.sfx('boo');
 }
+
+/** How far a hydra head's lunge reaches from where it rests (user request 2026-12-18): a ranger or wizard who keeps
+ *  back, about the arena's left 80 px, is out of reach of the bites and only has the spit shots to dodge. */
+const HYDRA_REACH = 100;
 
 function updateHydraHeads(b, active) {
   const h = G.hero;
@@ -4727,7 +4734,7 @@ function updateHydraHeads(b, active) {
       case 'idle': hd.x = lerp(hd.x, hd.rx, 0.1); hd.y = lerp(hd.y, hd.ry + bob, 0.1); hd.open = false; break;
       case 'wind':
         hd.x = lerp(hd.x, hd.rx + 10, 0.1); hd.y = lerp(hd.y, hd.ry - 6, 0.1); hd.open = b.t % 8 < 4;
-        if (--hd.st <= 0) { hd.state = 'lunge'; hd.st = 16; hd.tx = clamp(hx - 9, A.ax0 + 4, A.ax1 - 30); hd.ty = clamp(hy - 7, A.floorY - 70, A.floorY - 18); Sound.sfx('roar'); }
+        if (--hd.st <= 0) { hd.state = 'lunge'; hd.st = 16; hd.tx = clamp(hx - 9, Math.max(A.ax0 + 4, hd.rx - HYDRA_REACH), A.ax1 - 30); hd.ty = clamp(hy - 7, A.floorY - 70, A.floorY - 18); Sound.sfx('roar'); }
         break;
       case 'lunge':
         hd.x = lerp(hd.x, hd.tx, 0.25); hd.y = lerp(hd.y, hd.ty, 0.25); hd.open = true;
