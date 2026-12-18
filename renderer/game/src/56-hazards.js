@@ -85,7 +85,7 @@ function updateHazards(entry) {
     switch (z.type) {
       case 'dropper': {
         if (z.state === 'hang') {
-          if (live && Math.abs(hx - z.x) < 22 && hy > z.top) { z.state = 'shake'; z.st = 36; if (onScreen(z.x)) Sound.sfx('rumble'); }
+          if (live && Math.abs(hx - z.x) < 22 && hy > z.top) { z.state = 'shake'; z.st = DROPPER_SHAKE; if (onScreen(z.x)) Sound.sfx('rumble'); }
         } else if (z.state === 'shake') {
           if (z.st % 5 === 0) G.particles.push({ x: z.x + (Math.random() - 0.5) * 8, y: z.top + 4, vx: 0, vy: 0.8, life: 40, max: 40, c: z.look === 'icicle' ? '#e0f0ff' : '#b8a890', s: 1, g: 0.05 });
           if (--z.st <= 0) { z.state = 'fall'; z.fy = z.top; z.vy = 0; }
@@ -114,15 +114,15 @@ function updateHazards(entry) {
       case 'roller': {
         // rumble, then roll a log / snowball down the slope toward the hero
         if (live && hx < z.x - 20 && hx > z.x - 280 && Math.abs(feet - z.y) < 120) {
-          z.cd--;
-          if (z.cd === 40 && onScreen(z.x, 80)) Sound.sfx('rumble');
-          if (z.cd < 40 && z.cd % 5 === 0) puff(z.x + (Math.random() - 0.5) * 12, z.y, 1, z.look === 'snowball' ? '#ffffff' : '#c8b8a0', 1, 0.6);
+          z.cd--; z.armed = true;
+          if (z.cd === ROLLER_WARN && onScreen(z.x, 80)) Sound.sfx('rumble');
+          if (z.cd < ROLLER_WARN && z.cd % 5 === 0) puff(z.x + (Math.random() - 0.5) * 12, z.y, 1, z.look === 'snowball' ? '#ffffff' : '#c8b8a0', 1, 0.6);
           if (z.cd <= 0) {
             const r = z.look === 'snowball' ? 4 : 6;
             z.items.push({ x: z.x, y: z.y - r, vx: -1.1, vy: 0, r, d: 0, ref: {}, dead: false });
             z.cd = z.period || 200;
           }
-        } else if (z.cd < 60) z.cd = 60;
+        } else { z.armed = false; if (z.cd < ROLLER_WARN + 20) z.cd = ROLLER_WARN + 20; }
         for (const it of z.items) {
           if (it.dead) continue;
           it.vy = Math.min(it.vy + 0.3 * gm, 5);
@@ -177,8 +177,8 @@ function updateHazards(entry) {
       }
       case 'geyser': {
         const p = (G.t + z.phase) % 200;
-        if (p === 95 && onScreen(z.x)) Sound.sfx('hiss');
-        if (p >= 95 && p < 145 && p % 6 === 0) G.particles.push({ x: z.x + (Math.random() - 0.5) * 8, y: z.y - 3, vx: 0, vy: -0.6, life: 20, max: 20, c: '#8ae06a', s: 2, g: 0 });
+        if (p === 80 && onScreen(z.x)) Sound.sfx('hiss');
+        if (p >= 80 && p < 145 && p % 6 === 0) G.particles.push({ x: z.x + (Math.random() - 0.5) * 8, y: z.y - 3, vx: 0, vy: -0.6, life: 20, max: 20, c: '#8ae06a', s: 2, g: 0 });
         if (p === 145 && onScreen(z.x)) Sound.sfx('gas');
         if (p >= 145) {
           hurtBox({ x: z.x - 7, y: z.y - 64, w: 14, h: 64 }, z.x, false);
@@ -217,14 +217,15 @@ function updateHazards(entry) {
       }
       case 'spikes': {
         const p = (G.t + z.phase) % 170;
-        if (p === 80 && onScreen(z.x0)) Sound.sfx('click');
+        if ((p === 70 || p === 100) && onScreen(z.x0)) Sound.sfx('click');
         if (p === 120 && onScreen(z.x0)) Sound.sfx('spikes');
         if (p >= 120) hurtBox({ x: z.x0 + 1, y: z.y - 7, w: z.x1 - z.x0 - 2, h: 7 }, (z.x0 + z.x1) / 2, false);
         break;
       }
       case 'flamejet': {
         const p = (G.t + z.phase) % 180;
-        if (p >= 90 && p < 130 && p % 8 === 0) G.particles.push({ x: z.x - 3, y: z.y - 8, vx: -0.4, vy: -0.3, life: 20, max: 20, c: '#8a8090', s: 2, g: -0.01 });
+        if (p >= 75 && p < 130 && p % 8 === 0) G.particles.push({ x: z.x - 3, y: z.y - 8, vx: -0.4, vy: -0.3, life: 20, max: 20, c: '#8a8090', s: 2, g: -0.01 });
+        if (p >= 105 && p < 130 && p % 4 === 0) G.particles.push({ x: z.x - 5, y: z.y - 9, vx: -0.6 - Math.random() * 0.4, vy: (Math.random() - 0.5) * 0.4, life: 10, max: 10, c: '#ffb040', s: 1, g: 0 });
         if (p === 130 && onScreen(z.x)) Sound.sfx('flame');
         if (p >= 130) hurtBox({ x: z.x - z.len, y: z.y - 13, w: z.len, h: 11 }, z.x, false);
         break;
@@ -239,7 +240,9 @@ function updateHazards(entry) {
       }
       case 'lava': {
         const p = (G.t + z.phase) % 150;
-        if (p === 70 && onScreen(z.x0)) Sound.sfx('blub');
+        if ((p === 50 || p === 85) && onScreen(z.x0)) Sound.sfx('blub');
+        if (p >= 50 && p < 110 && p % Math.max(2, 9 - Math.floor((p - 50) / 10)) === 0 && onScreen(z.x0))
+          G.particles.push({ x: z.x0 + 4 + Math.random() * (z.x1 - z.x0 - 8), y: z.surf - 1, vx: (Math.random() - 0.5) * 0.3, vy: -0.6 - Math.random() * 0.6, life: 22, max: 22, c: Math.random() < 0.5 ? '#ffd060' : '#ff8a2a', s: 1, g: 0 });
         if (p >= 110) {
           const hgt = Math.min(40, (p - 110) * 4, (150 - p) * 4);
           hurtBox({ x: z.x0 + 4, y: z.surf - hgt, w: z.x1 - z.x0 - 8, h: hgt }, (z.x0 + z.x1) / 2, false);
@@ -252,6 +255,9 @@ function updateHazards(entry) {
     }
   }
 }
+
+const DROPPER_SHAKE = 50; // stalactites, icicles, rubble shake this long before they fall (was 36)
+const ROLLER_WARN = 60;    // logs and snowballs rumble this long before they roll (was 40)
 
 function lavaBurn(z) {
   const h = G.hero;
@@ -276,6 +282,13 @@ function drawHazardsBack(g, entry, cx, cy) {
         if (z.look === 'stalactite') { d.ellipse(x, ty - 6, 14, 7, '#2e2a40'); d.ellipse(x - 2, ty - 8, 10, 4, '#3e3a52'); }
         else if (z.look === 'icicle') { d.r(x - 14, ty - 6, 28, 6, '#6a86b0'); d.r(x - 14, ty - 6, 28, 2, '#f4f8ff'); }
         else { d.r(x - 16, ty - 8, 32, 8, '#8a7a6a'); d.r(x - 16, ty - 8, 32, 2, '#a8988a'); d.r(x - 18, ty - 8, 4, 40, '#8a7a6a'); }
+        if (z.state === 'shake') {
+          // where it will land: a mark on the ground that flashes faster as it comes loose
+          const gy = Math.round(z.y - cy), fast = z.st < DROPPER_SHAKE / 2;
+          if ((fast ? z.st % 6 : z.st % 10) < (fast ? 3 : 5)) { d.r(x - 6, gy - 1, 13, 1, '#ff6a4a'); d.r(x - 4, gy - 2, 9, 1, '#ffb0a0'); }
+          // the "!" sits at head height over the mark, inside the hero's light in a dark cave
+          if (fast && z.st % 10 < 5) drawText(g, '!', x, gy - 44, '#fff0a0', { align: 'center', outline: '#140c1c' });
+        }
         if (z.state === 'hang' || z.state === 'shake') {
           const jig = z.state === 'shake' ? (z.st % 4 < 2 ? 1 : -1) : 0;
           const spr = z.look === 'icicle' ? Spr.icicle : z.look === 'rubble' ? Spr.rubble : Spr.stalactite;
@@ -304,7 +317,8 @@ function drawHazardsBack(g, entry, cx, cy) {
       case 'roller': {
         const x = Math.round(z.x - cx), y = Math.round(z.y - cy);
         if (x < -30 || x > W + 30) break;
-        const jig = z.cd < 40 && z.cd % 4 < 2 ? 1 : 0;
+        const jig = z.armed && z.cd < ROLLER_WARN && z.cd % 4 < 2 ? 1 : 0;
+        if (z.armed && z.cd < ROLLER_WARN / 2 && z.cd % 10 < 5) drawText(g, '!', x + 2, y - 30, '#fff0a0', { align: 'center', outline: '#140c1c' });
         if (z.look === 'snowball') { d.ellipse(x + 4 + jig, y - 5, 10, 5, '#ffffff'); d.ellipse(x + 2 + jig, y - 6, 7, 3, '#e0ecf8'); }
         else { for (let i = 0; i < 3; i++) { d.disk(x + 6 + jig - i * 3, y - 5 - i * 5, 5, '#8a5a33'); d.disk(x + 6 + jig - i * 3, y - 5 - i * 5, 2, '#c8a070'); } }
         break;
@@ -350,9 +364,15 @@ function drawHazardsBack(g, entry, cx, cy) {
       case 'geyser': {
         const x = Math.round(z.x - cx), y = Math.round(z.y - cy);
         if (x < -20 || x > W + 20) break;
-        g.drawImage(Spr.vent.r, x - 8, y - 5);
         const p = (G.t + z.phase) % 200;
-        if (p >= 95 && p < 145 && p % 10 < 5) d.r(x - 3, y - 6, 6, 1, '#9af07a');
+        const warn = p >= 80 && p < 145;
+        // the vent rattles as the pressure builds; the last moments show a faint column where the gas will rise
+        g.drawImage(Spr.vent.r, x - 8 + (warn && p >= 110 && p % 4 < 2 ? 1 : 0), y - 5);
+        if (warn && p % 10 < 5) d.r(x - 3, y - 6, 6, 1, '#9af07a');
+        if (p >= 118 && p < 145) {
+          g.globalAlpha = p % 8 < 4 ? 0.28 : 0.14; d.r(x - 6, y - 64, 12, 59, '#9af07a'); g.globalAlpha = 1;
+          if (p >= 125 && p % 10 < 5) drawText(g, '!', x, y - 74, '#fff0a0', { align: 'center', outline: '#140c1c' });
+        }
         break;
       }
       case 'lily': {
@@ -383,10 +403,12 @@ function drawHazardsBack(g, entry, cx, cy) {
         const x0 = Math.round(z.x0 - cx), y = Math.round(z.y - cy);
         if (x0 > W + 10 || x0 + 40 < 0) break;
         const p = (G.t + z.phase) % 170;
-        const up = p >= 120 ? 8 : p >= 80 ? 2 : 0;
+        // tips peek out 0.8 s before they strike, then rattle and the holes flash in the last third of a second
+        const up = p >= 120 ? 8 : p >= 100 ? (p % 4 < 2 ? 3 : 2) : p >= 70 ? 2 : 0;
         // a steel plate with holes stays visible while the spikes are down; the tips peek out before they strike
         d.r(x0, y - 2, z.x1 - z.x0, 2, '#3a3448'); d.r(x0, y - 2, z.x1 - z.x0, 1, '#7a748a');
-        for (let x = x0 + 2; x < x0 + z.x1 - z.x0 - 1; x += 4) d.p(x, y - 1, up ? '#ff6a4a' : '#140c1c');
+        for (let x = x0 + 2; x < x0 + z.x1 - z.x0 - 1; x += 4) d.p(x, y - 1, up ? (p >= 100 && p < 120 && p % 6 < 3 ? '#ffffff' : '#ff6a4a') : '#140c1c');
+        if (p >= 100 && p < 120 && p % 10 < 5) drawText(g, '!', x0 + Math.round((z.x1 - z.x0) / 2), y - 16, '#fff0a0', { align: 'center', outline: '#140c1c' });
         if (up) for (let x = x0 + 1; x < x0 + z.x1 - z.x0 - 1; x += 4) { d.tri(x, y - 1, x + 1.5, y - 1 - up, x + 3, y - 1, '#d8d0c8'); d.r(x + 1, y - up, 1, Math.max(1, up - 2), '#ffffff'); }
         break;
       }
@@ -395,7 +417,15 @@ function drawHazardsBack(g, entry, cx, cy) {
         if (x < -40 || x > W + 20) break;
         g.drawImage(Spr.nozzle.r, x - 6, y - 14);
         const p = (G.t + z.phase) % 180;
-        if (p >= 90 && p < 130 && p % 8 < 4) d.r(x - 7, y - 10, 2, 3, '#ff8a2a');
+        if (p >= 75 && p < 130) {
+          // the nozzle glows hotter and hotter; the last moments show how far the flame will reach
+          const k = (p - 75) / 55, r = 1 + Math.round(k * 2);
+          if (p % 8 < 5 || k > 0.6) d.disk(x - 6, y - 9, r, k > 0.6 ? '#ffd060' : '#ff8a2a');
+          if (p >= 105) {
+            g.globalAlpha = p % 8 < 4 ? 0.3 : 0.15; d.r(x - z.len, y - 11, z.len - 4, 7, '#ff8a2a'); g.globalAlpha = 1;
+            if (p >= 112 && p % 10 < 5) drawText(g, '!', x - Math.round(z.len / 2), y - 24, '#fff0a0', { align: 'center', outline: '#140c1c' });
+          }
+        }
         break;
       }
       case 'blade': {
@@ -412,7 +442,18 @@ function drawHazardsBack(g, entry, cx, cy) {
         d.r(x0, y, w, depth, '#e8501a'); d.r(x0, y, w, 2, '#ffd060');
         for (let i = 0; i < 3; i++) { const bx = x0 + ((i * 11 + Math.floor(G.t / 5)) % w); d.p(bx, y + 3 + (i % 2), '#ff9a2a'); }
         const p = (G.t + z.phase) % 150;
-        if (p >= 70 && p < 110 && p % 6 < 3) d.disk(x0 + 6 + ((p * 3) % (w - 12)), y + 1, 2, '#ffd060');
+        if (p >= 50 && p < 110) {
+          // a second before it erupts: the surface swells, glows and bubbles harder, then flashes
+          const k = (p - 50) / 60, swell = Math.round(k * 3);
+          d.r(x0 + 2, y - swell, w - 4, swell + 1, '#ff7a2a');
+          d.r(x0 + 2, y - swell, w - 4, 1, p >= 95 && p % 6 < 3 ? '#ffffff' : '#ffd060');
+          const n = 1 + Math.floor(k * 4);
+          for (let i = 0; i < n; i++) {
+            const bx = x0 + 5 + ((i * 13 + Math.floor(p / 3) * (i + 1)) % Math.max(1, w - 10));
+            d.disk(bx, y - swell, 1 + ((p + i * 5) % 10 < 5 ? 1 : 0) + (k > 0.65 ? 1 : 0), '#ffd060');
+          }
+          if (p >= 95 && p % 10 < 5) drawText(g, '!', x0 + Math.round(w / 2), y - 18, '#fff0a0', { align: 'center', outline: '#3a0a00' });
+        }
         break;
       }
       default: break;
