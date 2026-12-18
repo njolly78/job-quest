@@ -1,0 +1,340 @@
+# Job Quest — build spec
+
+A standalone Windows desktop game (Electron, NSIS installer) that turns a job search into a 16-bit fantasy side scroller. Built for one friend who is not on Claude. US job market. Desktop only (keyboard + mouse, no touch).
+
+Two builders work in parallel on separate files. **Never edit a file owned by the other builder.** The integrator (lead) joins the work, tests and packages.
+
+| Owner | Files |
+|---|---|
+| ENGINE builder | `renderer/game/**` only (engine, sprites, levels, enemies, bosses, audio, `renderer/game/dev.html` test harness) |
+| APP builder | everything else: `package.json`, `main/**`, `renderer/index.html`, `renderer/app.css`, `renderer/app.js` (and any other `renderer/*.js` outside `game/`), `renderer/dev-mock.js`, `build/` assets, `README.md` |
+
+Plain JavaScript (no TypeScript, no bundler, no framework) in the renderer: classic `<script>` tags, readable unminified code. The main process may use CommonJS + npm packages.
+
+---
+
+## 1. Product decisions (settled with the user — do not change)
+
+- **Core loop: apply first, then play.** Real-world milestones unlock game content. Playing never replaces applying.
+- **Revision 2 (§7) replaces the continuous world below with separate levels picked from a world map.**
+- **Endless world (superseded by §7):** one continuous left-to-right world. Every logged real milestone appends a new **zone** to the right end. Free roam back through old zones. A **campfire** at the start of the newest uncleared zone is where each session starts. A **waystone** at every zone's start; interacting with any waystone opens a fast-travel menu (in-canvas) listing every zone.
+- **World edge:** a locked gate with a job-board signpost: "Send an application to open the path." Interacting fires `gateInteract` (the app opens the Job Board).
+- **Zone variety (keep it fresh):**
+  - The **milestone** sets what happens in the zone:
+    - `applied` → **Run**: platforming + enemies, exit at the end.
+    - `response` (heard back) → **Hunt**: a hidden mini-boss "Ghosting Ghost" somewhere in the zone; defeating it opens the exit.
+    - `interview` → **Boss keep**: platforming lead-in, then a boss arena. Boss by interview round (escalating roster, see §4).
+    - `offer` → **Golden castle finale**: celebratory, light enemies, fanfare, crown pedestal at the end.
+    - `rejected` → **Forge / training grounds**: short zone with training dummies and an anvil; always gives a "forged" relic (handled by the app).
+  - The **company** gives the zone its name and banners: e.g. "Brightwater Labs — Forest of Applications". Banner colour derived from a hash of the company name.
+  - The **biome** rotates so neighbouring zones never match: forest, caves, desert, snow peaks, swamp, sky islands, autumn ruins.
+  - **Modifiers** (0 on the first 2 zones, then 0–2 random): night (lantern light radius around hero), rain, wind gusts (periodic horizontal push), moving platforms, low gravity.
+  - **Enemies** (job-search monsters, biome-weighted): ATS Slime (patrols), Ghosting Ghost (floats, fades in/out), Auto-Reject Bot (walks, fires a "NO" stamp projectile), Buzzword Bat (swoops in sine waves), Lowball Goblin (hops, throws coins that hurt).
+  - **Mini-challenge** per zone (one of: no damage, all coins, beat par time) → bonus relic roll when met on that zone's first clear.
+- **Classes (distinct kits):**
+  | Class | Hearts | Speed | Attack (X / J) | Special (Z / K) | Passive |
+  |---|---|---|---|---|---|
+  | Knight | 6 | slow | wide sword slash, 2 dmg | hold: shield block (frontal damage blocked, move at half speed; guard breaks after 3 blocks in 3 s, see §7) | knockback resistant |
+  | Ranger | 4 | fast | arrow, long range, 1 dmg, slow fire rate (~2.3 shots/s, user decision 2026-12-18) | triple-arrow volley (cooldown) | — |
+  | Rogue | 4 | fastest | quick dagger stab, 1 dmg | throw dagger (short cooldown) | double jump |
+  | Wizard | 4 | medium | fireball, 2 dmg, slower shot | blink: teleport ~3.5 tiles forward | glide: hold jump while falling |
+  | Monk | 5 | fast | 3-hit punch combo | dash kick (invulnerable, damages) | — |
+- **Difficulty: forgiving.** Unlimited lives. Losing all hearts → respawn at last checkpoint/waystone with full hearts. Falling in a pit → lose 1 heart, respawn at last safe ground. Nothing is ever lost.
+- **Zone rewards: first clear only.** Real milestones give their XP when logged (app). First clear of a zone gives bonus XP + a relic roll (boss zones roll epic+). Replays are just for fun.
+- **Art:** SNES-style 16-bit. Internal canvas **320×180**, scaled up by an integer factor, `image-rendering: pixelated`. All sprites and backgrounds drawn in code (pixel `fillRect` or sprite-string arrays + palettes). Characterful sprites with 2–4 frame animations, parallax backgrounds (3+ layers), dithered sky bands.
+- **Sound:** generated chiptune via WebAudio: SFX (jump, hit, hurt, coin, attack per class, boss roar, level up, loot) **and** a looping music theme per biome + boss theme + finale fanfare. Mute and volume controls.
+- **App UI around the game:** "retro game, clean app": pixel art only inside the game screen; job board, quest log, etc. are a clean modern UI that's easy to read.
+- **Job search:** the friend's **own Anthropic API key** (entered in Settings, encrypted on disk with Electron `safeStorage`, never shipped in the build). Search only works once a key is added; without one, the board shows setup steps and a manual "add a posting" form.
+- **Claude features:** find + rank jobs (web search), tailor resume, write cover letter, track applications. Resume loaded from **.docx or .pdf**. Tailored resume and cover letter export as **.docx**.
+- **Models:** default `claude-sonnet-5-5`; Settings switch to `claude-opus-5-5` for higher quality at higher cost. Show a cost estimate in Settings: Sonnet 5.5 $2 / $10 per million input / output tokens; Opus 5.5 $4 / $20; web search $10 per 1,000 searches (about $0.01 each). Show "about $0.05–0.20 per job scout" type estimates, labelled as estimates.
+- **Bounties:** the player writes their own (e.g. "$5 coffee per interview"). A bounty can name a **sponsor** (a friend who pays). When earned, "Copy claim message" puts a ready message on the clipboard, with proof (company, milestone, date), for the player to send to the sponsor. No networking/sharing.
+- **Saves:** local only. 3 save slots. Autosave after every milestone, zone clear, deed, bounty change and settings change. Manual **Save** button. Rolling backups (last 5) per slot. Export / Import save file (file dialogs).
+- **Packaging:** Electron + electron-builder **NSIS installer** (Start-menu shortcut, uninstaller). Unsigned (SmartScreen will warn: "More info" → "Run anyway"; document this in README).
+- **Progression carried over from the old web tracker:** XP + levels + titles, relic vault (20 relics), daily streak, small deeds (networking, follow-up, interview prep, tailoring a resume).
+
+---
+
+## 2. Data model (save file) — shared contract
+
+One JSON file per slot: `%APPDATA%/Job Quest/saves/slot{1..3}.json`, backups in `saves/backups/slot{n}-{timestamp}.json` (keep newest 5). Written atomically (write temp, rename).
+
+```js
+{
+  version: 1,
+  createdAt, updatedAt,               // ms timestamps
+  hero: {
+    name, cls,                        // cls: 'knight'|'ranger'|'rogue'|'wizard'|'monk'
+    search: { roles, level, location, workStyle, skills, minSalary, avoid },
+    // level: 'entry'|'mid'|'senior'|'any'; workStyle: 'remote'|'hybrid'|'onsite'|'any'
+  },
+  resume: { fileName, text, loadedAt } | null,
+  board: [ Posting ],                 // scouted or manually added postings
+  quests: [ Quest ],
+  deeds: [ Deed ],                    // source of truth for XP, streak, relics
+  zones: [ Zone ],                    // the world, in order
+  bounties: [ Bounty ],
+  claims: [ Claim ],
+  settings: { model: 'claude-sonnet-5-5'|'claude-opus-5-5', muted: false, musicVolume: 0.5, sfxVolume: 0.7 }
+}
+// API key is NOT in the save. It lives in %APPDATA%/Job Quest/secrets.bin via safeStorage.
+
+Posting = { id, title, company, location, url, salary, summary, posted, match /*0-100*/, why /*one line*/, source:'claude'|'manual', foundAt, status:'open'|'accepted'|'dismissed' }
+Quest   = { id, postingId|null, company, role, url, stage:'accepted'|'applied'|'response'|'interview'|'offer'|'rejected', rounds /*interviews so far*/, contacts, notes, createdAt, updatedAt,
+            history: [{ stage, at }], docs: [{ kind:'resume'|'cover', fileName, at }] }
+Deed    = { id, type, at, questId, xp, drop /*relic id or ''*/, note }
+            // types: apply, response, interview, offer, rejected, network, followup, prep, tailor, clear, challenge
+Zone    = { id, seq, questId, company, milestone:'applied'|'response'|'interview'|'offer'|'rejected', round, seed,
+            biome, modifiers:[...], challenge:{ type:'nodamage'|'allcoins'|'speed', par /*seconds, speed only*/ }, boss /*boss id or null*/,
+            cleared:false, firstClearAt:null, bestTime:null }
+Bounty  = { id, title, reward, sponsor /*'' if self*/, type:'interview'|'apply'|'response'|'network'|'offer'|'streak', count, repeat, createdAt }
+Claim   = { id, bountyId, n, at, status:'claimed'|'delivered' }
+```
+
+---
+
+## 3. Engine ↔ app contract (renderer)
+
+The engine is loaded by `renderer/index.html` via `<script src="game/….js">` tags (ENGINE builder lists the exact files in `renderer/game/README.md`; the APP builder includes `game/index.js`, which must load the rest or be the single bundle of plain scripts — ENGINE builder: make `renderer/game/index.js` the **only** script the app needs to include, e.g. by keeping everything in a few files concatenated into it, or by having index.js define everything). It exposes one global:
+
+```js
+window.JQGame = {
+  // Pure helper the APP calls when a milestone is logged, to design the new zone.
+  // prevZones: existing zones (to avoid repeating the neighbour's biome, ramp modifiers).
+  // Returns { biome, modifiers, challenge, boss, seed } — deterministic given seed.
+  planZone({ milestone, round, company, seq, seed, prevZones }),
+
+  // Draws a class preview sprite (idle animation frame t) onto a given canvas, scaled to fit, for character creation.
+  drawHeroPreview(canvas, cls, t),
+
+  // Mount on the app's <canvas>. Engine owns the loop, keyboard input while the canvas has focus, audio.
+  mount(canvas, { onEvent }),
+
+  setHero({ name, cls, level }),     // level = hero XP level, shown on HUD
+  setWorld(zones),                   // full zone list (call after load and after every change)
+  start(),                           // title screen → 'Press Start' → spawns at the campfire
+  pause(), resume(), isPaused(),
+  setAudio({ muted, musicVolume, sfxVolume }),
+  focus(),                           // give keyboard focus back to the canvas
+  destroy()
+};
+
+// Events the engine sends through onEvent(evt):
+{ type:'ready' }
+{ type:'started' }
+{ type:'gateInteract' }                                   // player used the locked gate at the world edge
+{ type:'zoneEntered', zoneId }
+{ type:'zoneCleared', zoneId, firstClear, time /*s*/, coins, coinsTotal, damageTaken, challengeMet }
+{ type:'bossDefeated', zoneId, boss }
+{ type:'menu' }                                           // Esc pressed: app may show its menu / pause
+```
+
+The app owns XP, relics, loot popups and saving. The engine never writes saves. After a `zoneCleared` the app updates the zone (`cleared`, `bestTime`) and calls `setWorld(zones)`.
+
+With zero zones the world is just the campfire, a short meadow, and the locked gate.
+
+Controls (engine): ←/→ or A/D move, ↑/W/Space jump, X or J attack, Z or K special, ↑ or E interact (waystones, gate, campfire), Esc pause/menu, M mute. Show a controls hint on the title screen and pause screen.
+
+---
+
+## 4. Engine details (ENGINE builder)
+
+- Fixed-timestep loop (60 updates/s), render at rAF. Integer-scaled canvas; letterbox the remainder.
+- Tile 16px. Each zone is 80–140 tiles long, generated deterministically from `zone.seed` (mulberry32 or similar). Ground heights, pits (≤2 tiles wide, always jumpable by the slowest class), one-way platforms, coins, enemies, checkpoints (waystone at zone start, flag mid-zone), exit arch at zone end with the company banner.
+- World = concatenation of zones (plus a starting meadow at x=0 and the locked gate after the last zone). Only generate/hold geometry for the zones near the camera.
+- Boss roster by interview round: 1 Phone Screen Imp (fast, teleports, small), 2 Panel Hydra (3 heads, each must be hit), 3 Technical Golem (slow, ground-pound shockwaves, weak-point when it stuns), 4 Hiring Manager Dragon (flies, fireball arcs), 5+ Final Round Lich (summons slimes, projectile rings; scale HP by round beyond 5). Each has an HP bar and name card on entry, and a distinct attack pattern. The Ghosting Ghost hunt mini-boss: hides, appears near the player, fades out when hit.
+- HUD: hearts, coins this zone, zone name card on entry, challenge goal (small), boss HP bar.
+- Modifiers implemented as described in §1 (night = dark overlay with a light circle around hero and torches).
+- Particles (dust on landing, hit sparks, coin sparkles), screen shake on boss hits, hit-stop on heavy hits.
+- Title screen: "JOB QUEST" logo in pixel letters, hero sprite, parallax, "Press Start" (Enter/Space/click).
+- Audio: WebAudio square/triangle/noise channels. One looping theme per biome (short 8–16 bar loops are fine), boss theme, finale fanfare. Start audio only after the first key press/click.
+- `renderer/game/dev.html`: standalone harness that mounts the engine with sample zones (one of each milestone, several biomes/modifiers) and logs events — so the engine can be tested in a plain browser with no Electron.
+- Performance: must run smoothly in a 1280×720 window on a modest laptop.
+
+---
+
+## 5. App details (APP builder)
+
+### Main process (`main/`)
+- `main.js`: BrowserWindow 1280×800 (min 960×640), `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, preload. Dark title bar. Block navigation; open external links only via `shell.openExternal` for `https:` URLs. No remote content in the renderer (CSP: `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:`).
+- `preload.js`: `contextBridge.exposeInMainWorld('jq', {...})` with small, validated IPC methods:
+  - saves: `listSlots()`, `load(slot)`, `save(slot, data)`, `listBackups(slot)`, `restoreBackup(slot, name)`, `exportSave(slot)` (save dialog), `importSave(slot)` (open dialog, validate JSON shape).
+  - settings/key: `hasApiKey()`, `setApiKey(key)` (validated `sk-ant-` prefix, stored via `safeStorage.encryptString`), `clearApiKey()`, `testApiKey()` (cheap call: `client.models.list()`).
+  - claude: `scoutJobs({search, knownUrls, model})`, `tailorResume({resumeText, posting, model})`, `coverLetter({resumeText, posting, heroName, model})` — all run in main, return plain JSON, report progress via an event channel (`onClaudeProgress`).
+  - files: `pickResume()` → `{fileName, text}` (mammoth for .docx, pdf-parse for .pdf), `saveDocx({suggestedName, doc})` (build with the `docx` npm package, save dialog), `openExternal(url)`, `copyText(text)` (Electron clipboard).
+- `claude.js` — Anthropic TypeScript/JS SDK `@anthropic-ai/sdk` (load the `claude-api` skill before writing this file and follow it; never guess SDK usage):
+  - Client: `new Anthropic({ apiKey })` with the decrypted key.
+  - **Scout:** step 1 `messages.create` with `tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 6, user_location: {type:'approximate', country:'US', ...} }]`, prompt built from `hero.search` (never send the hero name or resume), asking for real, currently open US postings with direct links, skipping `knownUrls`. Handle `pause_turn` by continuing. Step 2 `messages.parse` (no tools) with a zod schema via `output_config.format` to turn step 1's text into `{ jobs: [{title, company, location, url, salary, summary, posted, match, why}] }`, `match` 0–100 scored against the search settings. Keep only `https://` URLs. Up to 10 jobs.
+  - **Tailor resume:** structured output (zod) `{ name, contact, summary, skills:[...], experience:[{title, org, dates, bullets:[...]}], education:[...], extras:[...] }` from the real resume text + posting. Instruct: never invent experience, employers, dates, degrees or metrics; only reorder, rephrase and emphasise what's in the resume.
+  - **Cover letter:** structured `{ greeting, paragraphs:[...], signoff }`, under 350 words, truthful to the resume.
+  - Models: `claude-sonnet-5-5` default, `claude-opus-5-5` option. Adaptive thinking (omit `thinking`). Effort: `medium` for scout, `high` for writing. Enable server-side refusal fallbacks as the skill describes (`fallbacks: "default"` with its beta). Always check `stop_reason` (refusal, max_tokens) before reading content. Typed error handling (auth, rate limit, credit balance too low, connection) mapped to friendly messages.
+- `saves.js`: atomic writes, backups rotation, schema check + migration hook on `version`.
+
+### Renderer (`renderer/index.html`, `app.css`, `app.js`)
+- Layout: top bar (hero name, class icon, level + title, XP bar, streak, Save button with "Saved 12s ago", slot name). Main area: game canvas (16:9) on the left/top; a side panel with tabs on the right (stacks below the game under ~1100px wide): **Job Board, Quests, Deeds, Bounties, Vault, Resume Forge, Settings**. Clean modern UI (e.g. Inter/system font, generous spacing, a dark theme that frames the game well). Keyboard focus returns to the game when the canvas is clicked; typing in panels never moves the hero.
+- First run: slot picker → **character creation**: name, class cards (live `JQGame.drawHeroPreview` animation + stat bars + kit description), search settings (roles, level, location, remote/hybrid/on-site, skills, min salary, avoid). Editable later from Settings ("Edit hero sheet").
+- **Job Board:** "Scout with Claude" (disabled with a setup link when no key), progress text while it runs, result cards (title, company, location, salary, match % bar, why, "Open posting", Accept quest, Not for me). Manual "Add a posting" form. Note that postings can close; check before applying.
+- **Quests:** each quest card shows stage track (accepted → applied → heard back → interview (n) → offer / rejected), dates, contacts, notes, posting link, buttons for the next real milestones. Logging a milestone: adds Deed (XP per table below), calls `JQGame.planZone` and appends a Zone, autosaves, toast "New zone unlocked: {company} — {zone name}", `JQGame.setWorld`. Accepting a quest gives no zone; **applied** is the first zone.
+- **Deeds:** quick buttons (reached out +15, followed up +5, interview prep +15, tailored a resume +10), streak calendar strip, chronicle list with "Strike" (delete deed).
+- XP table: apply 20, response 40, interview 80, offer 300, rejected 25, network 15, followup 5, prep 15, tailor 10, zone first clear 20 + coins (cap 50) + 40 if boss zone, challenge bonus 25. Levels: need 100×level XP to go from level→level+1. Titles: Squire of the Search, Wandering Applicant, Pathfinder, Knight Errant, Guild Ranger, Banner Knight, Champion of the Realm, Hero of the Realm.
+- Relics (20) and drop rules carried over exactly from the old tracker (see `legacy/index.html` ITEMS, roll()): commons–legendary + 3 "forged" from rejections; interview → rare+, offer → legendary crown, rejection → forged; zone first clear → 60% roll (boss zones epic+); challenge met → guaranteed roll. Loot popup (HTML dialog) with the relic drawn as pixel art or the legacy SVG icons.
+- **Bounties:** create/edit/delete (title, reward, sponsor optional, trigger type, count, repeats). Progress bars; "Claim" → Claim record; for sponsor bounties also "Copy claim message", e.g. "Hey {sponsor}! Job Quest bounty earned: '{title}' — {reward}. Proof: interview with {company} on {date}. 🎉" (plain text), and "Mark delivered".
+- **Resume Forge:** load resume (.docx/.pdf), shows extracted text (editable). Pick a quest → "Tailor resume" / "Write cover letter" → preview → "Save as .docx". Records doc on the quest and offers +10 XP "tailor" deed.
+- **Settings:** API key (paste, test, clear; link to console.anthropic.com and a 3-step guide), model choice with cost estimates, audio (mute, music, sfx), saves (3 slots, Save now, backups list + restore, export, import), edit hero sheet.
+- Autosave rules in §1. "Saved" indicator. Never lose data on crash: save is atomic.
+- `renderer/dev-mock.js`: if `window.jq` is missing (plain browser), define a mock using localStorage and canned Claude responses so the whole renderer can be tested in a normal browser. index.html loads it first; it does nothing inside Electron.
+- Escape every string from postings/Claude/user before inserting as HTML (or use textContent).
+
+### Packaging
+- `package.json` scripts: `start` (electron .), `dist` (electron-builder --win nsis). electron-builder config: appId `com.jobquest.game`, productName "Job Quest", NSIS with Start-menu + desktop shortcut, `oneClick: false`, `allowToChangeInstallationDirectory: true`. App icon: generate a 256×256 pixel-art icon PNG/ICO into `build/` with a small node script (no network assets).
+- `README.md`: how to install, SmartScreen note, getting an Anthropic API key (console.anthropic.com → API keys; pay-as-you-go), controls, where saves live.
+
+---
+
+## 6. Definition of done (per builder)
+- ENGINE: `renderer/game/dev.html` opened in a browser shows title → world with sample zones; all 5 classes playable; every milestone type, biome, modifier, enemy and boss appears; events fire; no console errors.
+- APP: `renderer/index.html` opened in a plain browser (via dev-mock) runs the full flow with a stub `JQGame` if the engine isn't there yet (guard every call with `window.JQGame?.`); `npm start` launches Electron; `npm run dist` builds the installer. No console errors.
+
+---
+
+## 7. Revision 2 (play-test feedback, 2026-12-18) — overrides anything above it contradicts
+
+### 7.1 Knight guard break (ENGINE)
+- Track blocked hits. **3 blocked hits within any 3-second window → guard break.**
+- Guard break: the shield is knocked away, the knight is **staggered for 1.0 s** (can't move, attack or block; dizzy stars over the helmet, white flash, small knockback), then **can't raise the shield for 3 s** more (shield icon greyed with a cooldown ring).
+- Telegraph it: 3 small shield pips above the knight while blocking; each blocked hit cracks one; pips recover one at a time as hits drop out of the 3-second window. A "crack" SFX on each block after the first, a heavier "break" SFX on guard break.
+- The third hit itself is still blocked; the stagger starts after it. Boss attacks and projectiles count; contact damage from walking into an enemy counts.
+
+### 7.2 Separate levels + world map (ENGINE, app wiring)
+- **No more continuous world.** Each zone is a **separate level**. Same per-zone generation, rules and content as before (milestone type, company banners, biome, modifiers, enemies, bosses, mini-challenge), but each is played on its own from its left edge to its exit.
+- **World Map screen** (in canvas, SNES overworld style): after the title screen, and whenever a level ends or is left.
+  - Every zone is a node along a winding path in zone order, over biome-tinted terrain that matches each node's biome. Many zones → the map scrolls or pages smoothly; it must stay readable with 50+ zones.
+  - Node icon by milestone: applied = flag, response = ghost, interview = tower with the boss's face, offer = golden castle, rejected = anvil. A cleared node shows a gold marker; a met challenge shows a star.
+  - The hero sprite stands on the selected node and walks between nodes (←/→ or A/D, ↑/↓ where the path turns). Enter / Space / X enters the level.
+  - An info card for the selected node: company, level name, kind, biome, modifiers, challenge, boss, cleared or not, best time, coins best.
+  - The path ends at the **locked gate** node with the signpost "Send an application to open the path." Selecting it fires `gateInteract`.
+  - The cursor starts on the newest uncleared level (or the last level if all are cleared). A campfire decorates the start of the map.
+  - When `setWorld` adds a zone while the map is showing, the new node appears with a short "New level unlocked!" animation and the cursor moves to it.
+- **Inside a level:** hearts start full; checkpoint flags work as before; waystones and the in-level fast-travel menu are removed (the map replaces them). Pause screen (Esc) offers Resume and **Return to map** (Q or Backspace, or clicking it). Dying respawns at the last checkpoint as before.
+
+### 7.3 Level complete screen (ENGINE + APP)
+- When a level is completed, the engine emits `zoneCleared` (unchanged fields) and shows a **"LEVEL COMPLETE!"** congratulations screen in pixel style over the level: fanfare, a big banner with the company name and level name, then animated tallies one after another — coins collected (x of total, coin-count-up SFX), time (vs par if a speed challenge), damage taken, challenge met or missed (star stamp) — then the **rewards panel**.
+- The rewards panel shows what the app sends via `JQGame.showRewards(r)`:
+  `r = { firstClear, xp, breakdown:[{label, xp}], relic:{id, name, rarity} | null, levelUp:{level, title} | null, totalXp }`
+  - e.g. breakdown: "Level clear +20", "Coins +14", "Boss defeated +40", "Challenge met +25". Count the XP up line by line; if a relic was found, reveal it (pixel icon by rarity colour, name); if the hero levelled up, a "LEVEL UP! Level 6 · Banner Knight" flourish.
+  - Replays: the app sends `{firstClear:false, xp:0, breakdown:[], relic:null, levelUp:null}` → the panel says "Replay — no new rewards" plus "New best time!" if the engine sees one.
+  - If `showRewards` hasn't arrived within 1.5 s of the tallies finishing, show the screen without the rewards panel (and add it if it arrives later).
+- "Press Enter to continue" (Enter / Space / X / click) → back to the World Map with the node now marked cleared. Emit `resultsClosed`.
+- The **app no longer shows its HTML loot popup for zone clears or challenges**: the relic appears on this screen instead. Milestone loot popups (logged from Quests) stay as they are.
+
+### 7.4 Contract changes (§3 additions)
+New engine API:
+```js
+JQGame.showRewards(r)      // see 7.3; ignored if no results screen is showing for that zone
+JQGame.toMap()             // leave the current level (if any) and show the World Map
+JQGame.playZone(zoneId)    // enter that level directly (from the title, map or another level)
+```
+New / changed events:
+```js
+{ type:'mapOpened' }
+{ type:'zoneEntered', zoneId }           // now: a level was entered from the map or playZone
+{ type:'levelExited', zoneId, reason:'map'|'complete' }
+{ type:'zoneCleared', zoneId, firstClear, time, coins, coinsTotal, damageTaken, challengeMet, newBestTime }
+{ type:'resultsClosed', zoneId }
+{ type:'gateInteract' }                  // now: the gate node on the map was selected
+```
+`firstClear` is decided by the zone's `cleared` flag as last given in `setWorld`.
+
+### 7.5 App changes (APP)
+- On `zoneCleared`: compute rewards exactly as now (first clear 20 + coins capped 50 + 40 boss zone + 25 challenge, relic rolls as now), record deeds, update the zone, autosave, `setWorld`, then call `JQGame.showRewards(...)` with the breakdown, relic `{id, name, rarity}` from the deed drops (pick the best one if two dropped; the rest still go into the vault), `levelUp` if the hero's level rose, and `totalXp`. No HTML loot popup for these.
+- Replace the "Now in…" strip with: "World map" / "Playing: {company} — {level name}" / "Level complete".
+- In the Quests panel, list each quest's levels (zones) with a **Play** button → `JQGame.playZone(zoneId)` and focus the game; show cleared ✓, challenge ★ and best time.
+- The pause strip (on `menu`) gets **Return to map** → `JQGame.toMap()`.
+- `gateInteract` → open the Job Board (as now).
+
+### 7.6 Every class gets a way to avoid damage (ENGINE, app text)
+| Class | Evade | Details |
+|---|---|---|
+| Knight | Shield (Z/K, hold) | as before + guard break (7.1) |
+| Wizard | Blink (Z/K) | as before; invulnerable during the blink (about 0.2 s) |
+| Monk | Dash kick (Z/K) | as before; invulnerable while dashing |
+| Rogue | **Shadow flip** = the mid-air second jump | the double jump becomes a smoke-puff flip with **0.35 s of invulnerability**; still one per airtime |
+| Ranger | **Flip volley** (Z/K) — replaces the plain volley | leap **~3 tiles toward the held direction, or backward when no direction is held** (user decision 2026-12-18), in an arc, **invulnerable for the flip (about 0.4 s)**, and fire the triple-arrow volley forward at the top of the flip; cooldown about 1.8 s (was 1.2 s; see 7.13); can't backflip into a pit edge without warning (it's a normal jump arc, so pits still apply) |
+- Invulnerable frames show a clear visual (afterimage / smoke / flash) so the player learns the timing.
+- The app's class cards and tooltips (core.js CLASSES text) must describe each class's evade.
+
+### 7.7 More projectiles, enemy variety, environmental hazards (ENGINE)
+Fairness rules for everything below: every threat is telegraphed (wind-up pose, flash, shake, dust, warning marker) and dodgeable by the slowest class; the knight's shield blocks frontal projectiles; difficulty ramps gently with zone `seq` and boss round; difficulty stays forgiving (§1).
+
+**More projectiles from existing enemies**
+- ATS Slime: occasionally spits a gunk blob in a short arc.
+- Buzzword Bat: drops "jargon" bombs when passing over the hero (small burst on impact).
+- Ghosting Ghost: tosses a slow "read receipt" orb that homes weakly, then fades.
+- Auto-Reject Bot and Lowball Goblin: as now, plus a 2-shot burst in later zones.
+- Every boss gains one extra projectile pattern (e.g. Imp: fan of 5 sparks; Hydra: heads fire in sequence; Golem: falling rocks after a ground pound; Dragon: strafing fireball rain; Lich: rotating orb ring that expands).
+
+**New enemies** (biome-weighted, mixed into the tables)
+- Spam Wisp: hovers at range, fires a 3-envelope spread every ~2.5 s.
+- Gatekeeper: shielded guard that blocks frontal hits; vulnerable from behind, from above, or right after its telegraphed overhead strike.
+- Unpaid Intern Imps: tiny fast hoppers in packs of 3, 1 HP each.
+- Red Tape Spider: drops from the ceiling on a thread (caves, ruins, keeps); shoots a web that slows the hero briefly.
+- Job Scam Mimic: looks like a coin chest; twitches when you get close, then bites. Gives a coin burst when defeated.
+- **Elite variants** from zone seq 6 on (about 25% of enemies, more later): gold-trimmed palette swap with a title ("Senior ATS Slime"), +1–2 HP, faster fire rate, slightly bigger.
+
+**Environmental hazards by biome** (each level draws 1–3 from its biome, placed by the seeded generator)
+- Caves: **falling stalactites** (shake and dust sprinkle, then drop when the hero passes beneath; shatter on impact) and crumbling ledges.
+- Forest: rolling logs down slopes; thorn bushes (touch damage).
+- Desert: quicksand (slow sink, jump out) and dust devils (push the hero sideways, carry projectiles).
+- Snow peaks: falling icicles, slippery ice floors, rolling snowballs that grow.
+- Swamp: poison gas geysers (timed bursts) and sinking lily-pad platforms.
+- Sky islands: lightning strikes (warning marker on the ground first) and crumbling cloud platforms.
+- Autumn ruins: collapsing pillars / falling rubble and pop-up spike traps.
+- Interview keeps (any biome): wall flame jets on a timer; swinging blades in later rounds.
+- Forge (rejected): ember drips and a lava trough with timed hops.
+- The map info card lists the level's hazards and its new enemies.
+- Update dev.html with presets for each hazard and each new enemy, and an "elite" toggle.
+
+### 7.8 Low gravity comes from an enemy: the Reorg Warlock (ENGINE + app text) — replaces the global low-gravity modifier
+- Low gravity is no longer a level-wide condition with no cause. The modifier id `lowgrav` stays in saved data for compatibility, but it now means **"a Reorg Warlock haunts this level"** (display name "Reorg Warlock"). Old saves with `lowgrav` get warlocks, not permanent low gravity.
+- **Reorg Warlock** (new enemy, any biome; 1–2 per level when the modifier is present, from the middle of the level on):
+  - A robed caster in a purple-and-grey corporate-wizard palette, floating on a perch, holding a staff topped with an org-chart rune.
+  - **Gravity spell:** a telegraphed cast (about 1 s: raises the staff, runes circle it, rising chant SFX), then a purple ripple spreads across the screen. For about 6 s, gravity is light: the jump-height factor from the earlier request (about 1.4×, gravity factor about 0.72), with slower falls, floating dust and debris, a faint purple tint, and the music filtered or pitched slightly. Enemies, coins in motion and projectiles float too.
+  - The spell recasts every 8–10 s while the warlock is alive and on screen or near it. It ends at once, with a "snap back" whoosh, when the warlock is defeated.
+  - **The warlock itself:** 3 HP (elite 4). After each hit it blinks to a new perch nearby. Its only direct attack is a slow drifting rune orb. It's meant to be chased down, not to be a damage race.
+- **Level design rule:** every required jump and every coin must be reachable with **normal gravity**. The level generator's reachability checks use normal gravity only (in 40-plan, remove the low-gravity gap/step allowance). The spell changes how jumps and dodges feel and is a reason to deal with the warlock; it is never needed to finish a level or meet a challenge.
+- **HUD:** while the spell is active, a feather icon with a draining timer ring sits in the modifier icon row. The intro card says "A Reorg Warlock bends gravity here. Defeat it to set things right." The map info card lists "Reorg Warlock (bends gravity)".
+- This supersedes the earlier "first-jump sparkle" note; the cast and ripple do that job.
+- App: core.js `C.MODIFIER_NAME.lowgrav` → "Reorg Warlock", plus any tooltip text that says "Low gravity".
+
+### 7.9 Drop down through platforms (ENGINE + app help text)
+- Standing on a thin one-way platform (tile type 2, `geo.plat`) or a moving platform: **↓ + Jump** drops the hero through it. That is the only trigger: holding ↓ alone does nothing (user decision, 2026-12-18). Solid ground never drops.
+- The hero ignores that platform's top for about 12 frames so they fall cleanly, and can still land on a lower platform after that. Coyote time doesn't fire a jump off a platform you just dropped through.
+- Visual and sound: a small dust puff and a soft "fwip" SFX.
+- Every class can do it. It doesn't use the double jump, the glide or a cooldown. The knight can drop while shielding.
+- No conflict with the down attack (↓ + attack in the air, 7.12): dropping is ↓ + Jump while standing.
+- Level design: a few levels may place coins or a shortcut under stacked platforms to teach it, but nothing required may depend on dropping down unless an obvious way back up exists.
+- App: add "↓ + Jump: drop down through a platform" to every controls list (pause card, help panel, class cards if they list controls).
+
+### 7.10 Boss health resets when the hero dies (ENGINE) — overrides the old "keep remaining HP" rule
+- When the hero dies (hearts reach 0) during a boss fight, the boss returns to **full health** and its starting state: phase 1, all Hydra heads back, summons cleared, and the Ghosting Ghost hidden again. In code: the death path (respawnAtCheckpoint → endFight) builds a fresh boss instead of calling resetBossKeepHp.
+- Leaving the arena without dying (where that is possible) keeps the old behaviour: the boss keeps its remaining HP. Only a death resets it.
+- To keep it forgiving: every boss arena has a checkpoint flag right outside its door, the hero respawns there with full hearts, and the walk back to the arena takes a few seconds, not a re-run of the level.
+- During the respawn fade, the boss's health bar refills, with the message "{Boss name} regains its strength."
+- Mid-fight deaths aren't counted against anything except the level's "take no damage" challenge, as before.
+- dev.html: a "die now" button in the boss presets to test it.
+
+### 7.11 Boss fight intro (ENGINE) — user request 2026-12-18
+- Every keep boss (Imp, Hydra, Golem, Dragon, Lich) opens with a 3–5 s cinematic. As soon as the hero is fully through the arena door: the hero walks in on its own (~1 s), the gate slams shut behind them (dust, rumble, small shake), the boss name card slides in and the boss health bar fills, the boss **roars** (white flash, expanding rings, strong camera shake that settles), then **FIGHT!** and control returns. Letterbox bars frame it.
+- No control and no damage during the intro; enemy projectiles are cleared when it starts. Boss music starts with the roar.
+- Length: about 4.3 s the first time per visit to the level, 3 s on a retry after a death in that fight.
+- In a cleared keep (replay) the gate doesn't close, as before; the rest of the intro still plays.
+- The Ghosting Ghost hunt has no arena or gate, so it keeps its name card only.
+
+### 7.12 Up and down attacks (ENGINE + app help text) — approved by the user 2026-12-18
+- **↑ + attack** strikes upward. ↑ is also a jump key, so from the ground this happens in a hop. Knight: an overhead arc (2 dmg). Rogue: an upward stab. Monk: the uppercut. Ranger: an arrow straight up. Wizard: a fireball straight up.
+- **↓ + attack in mid-air** strikes downward. Melee (knight, rogue, monk dive kick) **bounces** the hero up off whatever it hits, so bounces can chain; the rogue gets its shadow flip back. Ranger and wizard shoot straight down and get a small upward kick (slows the fall, can't hover).
+- Downward hits count as "from above", so they get past the Gatekeeper's shield.
+- ↓ + attack on the ground is a normal attack; ↓ + Jump still drops through platforms.
+
+### 7.13 Balance changes — user requests 2026-12-18
+- Class special cooldowns +50%: ranger 1.2 → 1.8 s, rogue dagger 0.4 → 0.6 s, wizard blink 0.75 → ~1.1 s, monk dash 0.67 → 1 s. The knight's shield has no cooldown (guard break unchanged).
+- The rogue's thrown dagger flies flat at mid-body height with a taller hitbox, so it hits short enemies (slimes, mimics) as reliably as the wizard's fireball.

@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Job Quest</title>
+<meta name="claude:search" content="A fantasy role-playing game that turns a job search into a quest. Each application is a quest that earns XP, levels and collectable relics, and rejections forge armour instead of costing anything. A bounty board lists real rewards, such as gift cards for landing interviews, that can be claimed. Looks like an illustrated adventure map with a knight walking a path toward a castle.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#eef2e6,#0c1c17);--ink:light-dark(#14251f,#e5eee1);--muted:light-dark(#4f6159,#9db1a6);
+--card:light-dark(#ffffff,#13291f);--line:light-dark(#d3dccb,#24443a);
+--forest:#133a2e;--deep:#0a2219;--accent:#ff5a36;--gold:#f2c230;
+--common:#7d8f84;--uncommon:#2f9a5f;--rare:#2f7fe0;--epic:#b545d0;--legendary:#e89a12;--forged:#d4552b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Cinzel,Georgia,serif;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,50px);font-weight:800}
+h2{font-size:clamp(24px,3vw,32px);font-weight:800;margin-bottom:6px}
+.band{padding-block:clamp(24px,4vw,52px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--forest);color:#eef2e6;padding-bottom:18px}
+header .wrap{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:end;justify-content:space-between}
+.who{display:flex;flex-direction:column;gap:6px}
+.who input{background:transparent;border:0;border-bottom:2px dashed #ffffff40;color:#eef2e6;font:600 20px Cinzel,serif;padding:4px 0;width:min(320px,80vw)}
+.who input:focus{outline:none;border-bottom-color:var(--gold)}
+.title{color:var(--gold);font-weight:700}
+.stats{display:flex;flex-wrap:wrap;gap:10px 26px}
+.stat b{display:block;font:800 30px Cinzel,serif;color:#fff}
+.stat span{font-size:14px;color:#c9d8cf}
+.xpbar{height:14px;background:#ffffff1f;border-radius:8px;overflow:hidden;width:min(360px,86vw)}
+.xpbar i{display:block;height:100%;background:linear-gradient(90deg,#f2c230,#ff8a3c);border-radius:8px;transition:width .6s}
+.scene{display:block;width:100%;height:auto;aspect-ratio:3/1;max-height:440px;background:#245c43}.status{font-size:14px;color:var(--muted);margin:0 0 10px}
+.deeds{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;margin-top:14px}
+button{font:inherit;cursor:pointer;border-radius:10px;min-height:44px;padding:8px 14px;border:2px solid var(--line);background:var(--card);color:var(--ink)}
+button:hover{border-color:var(--accent)}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+.deed{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;font-weight:700}
+.deed small{font-weight:500;color:var(--accent);white-space:nowrap}
+.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+.primary:hover{filter:brightness(1.07);border-color:var(--accent)}
+form.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;align-items:end;margin-top:12px;padding:16px;border-radius:14px;background:var(--card);border:2px solid var(--line)}
+label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--muted)}
+label.chk{flex-direction:row;align-items:center;gap:8px;min-height:44px;color:var(--ink);font-size:16px}
+input,select{font:inherit;font-size:16px;padding:9px 10px;border-radius:8px;border:2px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--accent)}
+.cols{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:clamp(20px,3vw,40px)}
+@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
+.quests{display:grid;gap:10px;margin-top:14px}
+.quest{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;gap:8px}
+.quest.fallen{opacity:.72}
+.qtop{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}
+.qtop strong{font-size:19px}
+.qtop a{color:inherit}
+.chip{display:inline-block;font-size:13px;font-weight:700;padding:2px 10px;border-radius:20px;color:#fff;background:var(--common)}
+.steps{display:flex;gap:4px}
+.steps i{flex:1;height:6px;border-radius:3px;background:var(--line)}
+.steps i.on{background:var(--accent)}
+.qbtn{display:flex;flex-wrap:wrap;gap:8px}
+.qbtn button{min-height:40px;padding:6px 12px;font-size:15px}
+.ghost{background:transparent;border-color:transparent;color:var(--muted);text-decoration:underline}
+.empty{padding:22px;border:2px dashed var(--line);border-radius:14px;color:var(--muted);text-align:center}
+.bounty{background:var(--forest);color:#eef2e6;border-radius:16px;padding:16px;display:grid;gap:8px;margin-top:12px}
+.bounty h3{font-size:20px;color:#fff}
+.bounty .rw{color:var(--gold);font-weight:700;font-size:18px}
+.prog{height:10px;background:#ffffff22;border-radius:6px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--gold)}
+.bounty .meta{font-size:14px;color:#c9d8cf}
+.bounty button{background:var(--gold);border-color:var(--gold);color:#1a1405;font-weight:700}
+.bounty .tag{font-size:14px;background:#ffffff1a;padding:4px 10px;border-radius:8px;display:inline-block;margin:2px 4px 2px 0}
+.vault{background:var(--deep);color:#e5eee1}
+.vault .status{color:#9db1a6}
+.relics{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px;margin-top:16px}
+.relic{border-radius:14px;padding:12px 10px;text-align:center;background:#ffffff0d;border:2px solid #ffffff14;position:relative}
+.relic svg{width:58px;height:58px;display:block;margin:0 auto 6px}
+.relic b{display:block;font-size:15px;line-height:1.2}
+.relic span{font-size:13px;opacity:.8;text-transform:capitalize}
+.relic.locked svg{opacity:.18;filter:grayscale(1)}
+.relic.locked b{opacity:.4}
+.relic em{position:absolute;top:6px;right:8px;font-style:normal;font-size:13px;font-weight:700;background:#ffffff22;padding:0 7px;border-radius:10px}
+.log{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:4px}
+.log li{display:flex;gap:10px;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:16px}
+.log li span{color:var(--muted);font-size:14px;white-space:nowrap}
+.log li button{min-height:36px;padding:2px 10px;font-size:14px}
+details.gm{margin-top:18px;border:2px dashed var(--line);border-radius:14px;padding:12px 16px}
+details.gm summary{cursor:pointer;font-weight:700;min-height:32px}
+dialog{border:0;border-radius:22px;padding:0;max-width:min(380px,92vw);background:var(--deep);color:#eef2e6;text-align:center}
+dialog::backdrop{background:#000a}
+dialog .in{padding:28px 24px 22px}
+dialog svg{width:130px;height:130px}
+dialog h3{font-size:26px;margin:8px 0 4px}
+dialog p{margin:6px 0 16px;color:#c9d8cf}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--accent);color:#fff;font-weight:700;padding:12px 20px;border-radius:30px;box-shadow:0 8px 24px #0005;opacity:0;pointer-events:none;transition:opacity .3s;z-index:9}
+.toast.on{opacity:1}
+footer{background:var(--forest);color:#c9d8cf;font-size:14px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<symbol id="i-coin" viewBox="0 0 64 64"><ellipse cx="32" cy="35" rx="22" ry="22" fill="#000" opacity=".25"/><circle cx="32" cy="31" r="22" fill="currentColor"/><circle cx="32" cy="31" r="16" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="3"/><path d="M27 22h10v18H27z" fill="#fff" opacity=".55"/><path d="M14 24a20 20 0 0 1 14-13" stroke="#fff" stroke-width="3" fill="none" opacity=".7"/></symbol>
+<symbol id="i-feather" viewBox="0 0 64 64"><path d="M12 54C18 30 34 12 54 8c-2 20-16 38-38 44z" fill="currentColor"/><path d="M12 54L46 18" stroke="#fff" stroke-width="2.5" opacity=".7"/><path d="M30 30l10 4M24 38l10 4M36 22l8 3" stroke="#000" stroke-opacity=".25" stroke-width="2"/></symbol>
+<symbol id="i-scroll" viewBox="0 0 64 64"><rect x="14" y="12" width="36" height="40" rx="4" fill="currentColor"/><rect x="10" y="8" width="44" height="10" rx="5" fill="currentColor"/><rect x="10" y="8" width="44" height="10" rx="5" fill="#fff" opacity=".3"/><rect x="10" y="46" width="44" height="10" rx="5" fill="#000" opacity=".25"/><path d="M20 26h24M20 32h24M20 38h16" stroke="#fff" stroke-width="2.5" opacity=".7"/></symbol>
+<symbol id="i-lantern" viewBox="0 0 64 64"><path d="M26 6h12v6H26z" fill="currentColor"/><path d="M20 14h24l-3 38H23z" fill="currentColor"/><path d="M25 20h14l-2 26H27z" fill="#ffe680"/><ellipse cx="32" cy="34" rx="4" ry="7" fill="#fff"/><rect x="16" y="50" width="32" height="6" rx="3" fill="#000" opacity=".3"/></symbol>
+<symbol id="i-key" viewBox="0 0 64 64"><circle cx="20" cy="22" r="12" fill="none" stroke="currentColor" stroke-width="7"/><path d="M28 30l24 24M42 44l6-6M48 50l6-6" stroke="currentColor" stroke-width="7" stroke-linecap="round"/><circle cx="17" cy="19" r="3" fill="#fff" opacity=".6"/></symbol>
+<symbol id="i-potion" viewBox="0 0 64 64"><rect x="26" y="4" width="12" height="8" rx="2" fill="#8a6a44"/><path d="M27 12h10v10c10 4 15 12 15 20a20 20 0 0 1-40 0c0-8 5-16 15-20z" fill="currentColor"/><path d="M14 42a18 18 0 0 0 36 0z" fill="#000" opacity=".2"/><ellipse cx="24" cy="36" rx="3" ry="6" fill="#fff" opacity=".6"/></symbol>
+<symbol id="i-compass" viewBox="0 0 64 64"><circle cx="32" cy="32" r="24" fill="currentColor"/><circle cx="32" cy="32" r="18" fill="#fff" opacity=".85"/><path d="M32 16l5 16h-10z" fill="#d43a2a"/><path d="M32 48l-5-16h10z" fill="#333"/><circle cx="32" cy="32" r="3" fill="currentColor"/></symbol>
+<symbol id="i-ring" viewBox="0 0 64 64"><circle cx="32" cy="40" r="17" fill="none" stroke="currentColor" stroke-width="7"/><path d="M22 10h20l6 10-16 12-16-12z" fill="currentColor"/><path d="M22 10h20l-10 22z" fill="#fff" opacity=".45"/></symbol>
+<symbol id="i-gem" viewBox="0 0 64 64"><path d="M16 10h32l12 16-28 32L4 26z" fill="currentColor"/><path d="M4 26h56L32 58z" fill="#000" opacity=".22"/><path d="M16 10l8 16 8-16 8 16 8-16" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="2"/><path d="M18 14l-6 10h10z" fill="#fff" opacity=".6"/></symbol>
+<symbol id="i-shield" viewBox="0 0 64 64"><path d="M32 4l24 8v18c0 16-10 26-24 32C18 56 8 46 8 30V12z" fill="currentColor"/><path d="M32 4v58C18 56 8 46 8 30V12z" fill="#fff" opacity=".22"/><path d="M32 18v28M20 30h24" stroke="#fff" stroke-width="5" opacity=".8"/></symbol>
+<symbol id="i-egg" viewBox="0 0 64 64"><path d="M32 4c14 0 24 22 24 36a24 20 0 0 1-48 0C8 26 18 4 32 4z" fill="currentColor"/><path d="M12 36c8-4 14 4 20 0s12-6 20 0" stroke="#fff" stroke-width="3" fill="none" opacity=".6"/><path d="M18 46c6-3 10 2 14 0s10-4 14 0" stroke="#000" stroke-width="3" fill="none" opacity=".25"/><ellipse cx="24" cy="20" rx="4" ry="7" fill="#fff" opacity=".55"/></symbol>
+<symbol id="i-sword" viewBox="0 0 64 64"><path d="M50 4l10 0 0 10-28 28-10-10z" fill="currentColor"/><path d="M50 4l10 0-33 33-5-5z" fill="#fff" opacity=".45"/><path d="M14 30l20 20-4 4-20-20z" fill="#8a6a44"/><path d="M20 44l-12 12" stroke="#5a4028" stroke-width="7" stroke-linecap="round"/></symbol>
+<symbol id="i-crown" viewBox="0 0 64 64"><path d="M6 20l14 12 12-20 12 20 14-12-6 32H12z" fill="currentColor"/><rect x="12" y="46" width="40" height="8" fill="#000" opacity=".25"/><circle cx="32" cy="38" r="5" fill="#d43a2a"/><circle cx="18" cy="40" r="3" fill="#2f7fe0"/><circle cx="46" cy="40" r="3" fill="#2f9a5f"/><path d="M10 26l10 8" stroke="#fff" stroke-width="2" opacity=".6"/></symbol>
+<symbol id="i-scale" viewBox="0 0 64 64"><path d="M32 4c16 8 24 22 22 38-6 10-14 16-22 18-8-2-16-8-22-18C8 26 16 12 32 4z" fill="currentColor"/><path d="M18 22c8 6 20 6 28 0M14 34c10 7 26 7 36 0M18 46c8 5 20 5 28 0" stroke="#000" stroke-opacity=".3" stroke-width="3" fill="none"/><path d="M32 4C22 12 16 22 14 32" stroke="#fff" stroke-width="3" opacity=".55" fill="none"/></symbol>
+</defs>
+</svg>
+
+<header class="band">
+ <div class="wrap">
+  <div class="who">
+   <h1>The Job Quest</h1>
+   <label for="heroName" style="color:#c9d8cf">Hero name</label>
+   <input id="heroName" maxlength="40" placeholder="Name your hero" autocomplete="off">
+   <div><span class="title" id="lvlTitle">Squire of the Search</span> · <span id="lvlNum">Level 1</span></div>
+   <div class="xpbar" aria-label="Progress to next level"><i id="xpFill" style="width:0"></i></div>
+   <span id="xpText" style="font-size:14px;color:#c9d8cf">0 / 100 XP to the next level</span>
+  </div>
+  <div class="stats">
+   <div class="stat"><b id="sApps">0</b><span>quests begun</span></div>
+   <div class="stat"><b id="sInts">0</b><span>interviews</span></div>
+   <div class="stat"><b id="sStreak">0</b><span>day streak</span></div>
+   <div class="stat"><b id="sRelics">0</b><span>relics found</span></div>
+  </div>
+ </div>
+</header>
+
+<svg class="scene" id="scene" viewBox="0 0 1200 400" preserveAspectRatio="xMidYMid slice" role="img" aria-label="The road to the next level: your hero walks a path toward a castle">
+ <defs>
+  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d5a5a"/><stop offset="1" stop-color="#f3b27a"/></linearGradient>
+  <linearGradient id="far" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fa3a0"/><stop offset="1" stop-color="#a9c2b5"/></linearGradient>
+ </defs>
+ <rect width="1200" height="400" fill="url(#sky)"/>
+ <circle cx="250" cy="120" r="46" fill="#ffe2a8"/><circle cx="250" cy="120" r="70" fill="#ffe2a8" opacity=".25"/>
+ <path d="M0 230 L120 150 L210 200 L330 110 L460 210 L560 140 L690 220 L820 120 L960 200 L1080 130 L1200 190 V400 H0z" fill="url(#far)" opacity=".8"/>
+ <path d="M330 110l-30 26 18-6 12 14 10-14 18 6z M820 120l-28 24 16-6 12 12 10-12 16 6z" fill="#eef2e6" opacity=".8"/>
+ <path d="M0 290 C160 230 300 270 440 250 S760 200 900 220 S1100 170 1200 200 V400 H0z" fill="#3f7a5c"/>
+ <path d="M0 320 C200 280 360 320 520 300 S860 260 1000 250 S1140 230 1200 240 V400 H0z" fill="#245c43"/>
+ <g fill="#173f2f"><path d="M90 330l18-50 18 50zM120 336l14-38 14 38zM560 300l16-46 16 46zM590 306l12-34 12 34zM880 262l14-40 14 40zM300 318l12-34 12 34z"/></g>
+ <path d="M960 168 C1000 140 1110 140 1150 175 L1200 200 V260 H920z" fill="#2c6b4d"/>
+ <g transform="translate(1040 70)">
+  <rect x="0" y="40" width="90" height="70" fill="#d8d3c4"/><rect x="45" y="40" width="45" height="70" fill="#b9b3a2"/>
+  <rect x="-14" y="18" width="30" height="92" fill="#e4dfd1"/><rect x="74" y="18" width="30" height="92" fill="#c2bcab"/>
+  <path d="M-18 18l19-26 19 26zM70 18l19-26 19 26z" fill="#ff5a36"/>
+  <path d="M30 110v-30a15 15 0 0 1 30 0v30z" fill="#4b3a2a"/>
+  <path d="M1-8v-22" stroke="#4b3a2a" stroke-width="3"/><path d="M1-30l22 6-22 6z" fill="#f2c230"/>
+  <rect x="-6" y="40" width="8" height="12" fill="#ffe680"/><rect x="86" y="40" width="8" height="12" fill="#ffe680"/>
+ </g>
+ <path id="road" d="M40 395 C230 340 160 300 380 300 S640 330 760 280 S930 200 1080 180" fill="none" stroke="#e6d3a8" stroke-width="22" stroke-linecap="round"/>
+ <path d="M40 395 C230 340 160 300 380 300 S640 330 760 280 S930 200 1080 180" fill="none" stroke="#c9b282" stroke-width="3" stroke-dasharray="4 14"/>
+ <g id="marks"></g>
+ <g id="hero">
+  <ellipse cx="0" cy="2" rx="18" ry="5" fill="#000" opacity=".3"/>
+  <path d="M-12 0l3-26h18l3 26z" fill="#ff5a36"/>
+  <rect x="-8" y="-40" width="16" height="18" rx="3" fill="#c9d1d6"/><rect x="0" y="-40" width="8" height="18" rx="3" fill="#9ea9b0"/>
+  <circle cx="0" cy="-48" r="10" fill="#d8dee2"/><rect x="-8" y="-50" width="16" height="3" fill="#333"/>
+  <path d="M0-58q8-12 16-6" stroke="#f2c230" stroke-width="4" fill="none"/>
+  <path d="M14-34v-40" stroke="#5a4028" stroke-width="3"/><path d="M14-74l26 8-26 8z" fill="#f2c230"/>
+  <path d="M-12-30q-10 6-6 18" stroke="#c9d1d6" stroke-width="5" fill="none"/>
+ </g>
+ <text id="castleLbl" x="1085" y="215" text-anchor="middle" font-family="Cinzel,serif" font-weight="800" font-size="22" fill="#fff" stroke="#0a2219" stroke-width="5" paint-order="stroke">Level 2</text>
+</svg>
+
+<main>
+<section class="band">
+ <div class="wrap">
+  <p class="status" id="status">Opening the chronicle…</p>
+  <h2>Do a deed</h2>
+  <p style="margin:0;color:var(--muted)">Every action earns XP and a chance at a relic. Small steps count.</p>
+  <div class="deeds" id="deeds"></div>
+  <form class="row" id="questForm">
+   <label>Company<input id="qCompany" required maxlength="80" placeholder="Brightwater Labs"></label>
+   <label>Role<input id="qRole" maxlength="80" placeholder="Junior analyst"></label>
+   <label>Job link (optional)<input id="qLink" type="url" maxlength="400" placeholder="https://…"></label>
+   <label class="chk"><input type="checkbox" id="qTailor"> Tailored my resume (+10)</label>
+   <button class="primary" type="submit" id="qSubmit">Begin quest · sent application (+20)</button>
+  </form>
+ </div>
+</section>
+
+<section class="band" style="padding-top:0">
+ <div class="wrap cols">
+  <div>
+   <h2>Quest log</h2>
+   <p style="margin:0;color:var(--muted)">Move each application along as it happens. A rejection still earns XP and forges a rare piece of armour.</p>
+   <div class="quests" id="quests"></div>
+  </div>
+  <div>
+   <h2>Bounty board</h2>
+   <p style="margin:0;color:var(--muted)">Real rewards from the Guild Master. Earn one, claim it, and it gets delivered.</p>
+   <div id="bounties"></div>
+   <details class="gm" id="gm">
+    <summary>Guild Master: post a bounty</summary>
+    <form class="row" id="bForm" style="border:0;padding:8px 0;background:none">
+     <label>Bounty name<input id="bTitle" required maxlength="60" placeholder="Into the dragon's den"></label>
+     <label>Reward<input id="bReward" required maxlength="60" placeholder="$5 gift card"></label>
+     <label>For every<select id="bType">
+      <option value="interview">interview landed</option><option value="apply">application sent</option>
+      <option value="response">reply heard back</option><option value="network">person reached out to</option>
+      <option value="offer">offer won</option><option value="streak">day of streak</option></select></label>
+     <label>How many<input id="bCount" type="number" min="1" max="500" value="1"></label>
+     <label class="chk"><input type="checkbox" id="bRepeat" checked> Repeats each time</label>
+     <button class="primary" type="submit">Post bounty</button>
+    </form>
+    <p class="status" id="gmNote" style="margin:0"></p>
+   </details>
+  </div>
+ </div>
+</section>
+
+<section class="band vault">
+ <div class="wrap">
+  <h2>Relic vault</h2>
+  <p class="status" id="vaultNote">Relics drop from deeds. Interviews always drop something rare or better.</p>
+  <div class="relics" id="relics"></div>
+ </div>
+</section>
+
+<section class="band">
+ <div class="wrap">
+  <h2>Chronicle</h2>
+  <p style="margin:0;color:var(--muted)">Logged something by mistake? Strike it from the record.</p>
+  <ul class="log" id="log"></ul>
+ </div>
+</section>
+</main>
+
+<footer class="band"><div class="wrap">Progress saves to this page, so the Guild Master sees the same chronicle and bounties.</div></footer>
+
+<dialog id="loot"><div class="in">
+ <div style="font-size:14px;letter-spacing:0;color:#c9d8cf" id="lootFrom">Loot!</div>
+ <svg id="lootIcon"><use href="#i-gem"/></svg>
+ <h3 id="lootName">Relic</h3>
+ <span class="chip" id="lootRarity">rare</span>
+ <p id="lootFlavor"></p>
+ <button class="primary" id="lootOk" type="button">Into the vault</button>
+</div></dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const dayKey=t=>{const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+
+const DEEDS={
+ apply:{label:'Sent an application',xp:20,drop:.45},
+ tailor:{label:'Tailored a resume or cover letter',xp:10,drop:.3,quick:1},
+ network:{label:'Reached out to someone',xp:15,drop:.35,quick:1},
+ prep:{label:'Practised for an interview',xp:15,drop:.3,quick:1},
+ followup:{label:'Sent a follow-up',xp:5,drop:.2,quick:1},
+ response:{label:'Heard back',xp:40,drop:.7},
+ interview:{label:'Landed an interview',xp:80,drop:1,min:'rare'},
+ offer:{label:'Won an offer',xp:300,drop:1,min:'legendary'},
+ rejected:{label:'Took a rejection and kept going',xp:25,drop:1,forged:1}
+};
+const RAR=['common','uncommon','rare','epic','legendary'];
+const ITEMS=[
+ {id:'coin',n:'Copper coin of courage',r:'common',i:'coin',f:'Spent on the first step. Always worth it.'},
+ {id:'quill',n:'Quill of first drafts',r:'common',i:'feather',f:'Writes badly so you can edit well.'},
+ {id:'map',n:'Map fragment',r:'common',i:'scroll',f:'One piece of the road. More are out there.'},
+ {id:'lantern',n:"Traveller's lantern",r:'common',i:'lantern',f:'Lights just enough path for today.'},
+ {id:'ikey',n:'Iron key',r:'common',i:'key',f:'Opens a door nobody else bothered to try.'},
+ {id:'nerve',n:'Elixir of nerve',r:'uncommon',i:'potion',f:'Drink before hitting send.'},
+ {id:'compass',n:'Wayfinder compass',r:'uncommon',i:'compass',f:'Points toward work worth doing.'},
+ {id:'signet',n:'Silver signet',r:'uncommon',i:'ring',f:'Seals a message that gets read.'},
+ {id:'referral',n:'Scroll of referral',r:'uncommon',i:'scroll',f:'Someone vouched for you. That matters.'},
+ {id:'sapphire',n:'Sapphire of poise',r:'rare',i:'gem',f:'Stays calm when the hard question comes.'},
+ {id:'owl',n:'Owl feather of insight',r:'rare',i:'feather',f:'You asked the good question at the end.'},
+ {id:'composure',n:'Shield of composure',r:'rare',i:'shield',f:'Small talk bounces right off.'},
+ {id:'gkey',n:'Golden key',r:'rare',i:'key',f:'Opens the second-round door.'},
+ {id:'egg',n:'Dragon egg',r:'epic',i:'egg',f:'Something big is about to hatch.'},
+ {id:'blade',n:'Blade of the final round',r:'epic',i:'sword',f:'Forged for the last conversation.'},
+ {id:'phoenix',n:'Phoenix elixir',r:'epic',i:'potion',f:'Rise again, every single time.'},
+ {id:'crown',n:'Crown of the hired',r:'legendary',i:'crown',f:'The quest is won. Long live the hero.'},
+ {id:'scale',n:'Dragonscale of resolve',r:'forged',i:'scale',f:'Every "no" adds a scale. Nothing gets through.'},
+ {id:'tempered',n:'Tempered shield',r:'forged',i:'shield',f:'Hammered harder each time. Stronger for it.'},
+ {id:'ember',n:'Ember of grit',r:'forged',i:'gem',f:'Still glowing. Still going.'}
+];
+const ITEM=Object.fromEntries(ITEMS.map(x=>[x.id,x]));
+const TITLES=['Squire of the Search','Wandering Applicant','Pathfinder','Knight Errant','Guild Ranger','Banner Knight','Champion of the Realm','Hero of the Realm'];
+const STAGES=['applied','response','interview','offer'];
+const STAGE_LBL={applied:'Applied',response:'Heard back',interview:'Interviewing',offer:'Offer!',fallen:'Fell in battle'};
+const STAGE_CLR={applied:'var(--common)',response:'var(--rare)',interview:'var(--epic)',offer:'var(--legendary)',fallen:'var(--forged)'};
+const TYPE_LBL={interview:['interview','interviews'],apply:['application','applications'],response:['reply','replies'],network:['outreach','outreaches'],offer:['offer','offers'],streak:['streak day','streak days']};
+
+const st={quests:{},deeds:{},bounties:{},claims:{},hero:{}};
+let store=null,ready=false,canGM=true;
+
+// ---- storage: shared db when available, this browser otherwise
+const COLLS=['quests','deeds','bounties','claims','hero'];
+function localStore(){
+ const read=c=>{try{return JSON.parse(localStorage.getItem('jobquest:'+c)||'{}')}catch{return{}}};
+ const subs={};
+ return{
+  local:true,
+  sub(c,cb){subs[c]=cb;cb(read(c),false)},
+  async put(c,id,o){const m=read(c);m[id]=o;try{localStorage.setItem('jobquest:'+c,JSON.stringify(m))}catch{}subs[c]?.(m,false)},
+  async del(c,id){const m=read(c);delete m[id];try{localStorage.setItem('jobquest:'+c,JSON.stringify(m))}catch{}subs[c]?.(m,false)}
+ };
+}
+function dbStore(db){
+ return{
+  local:false,
+  sub(c,cb,err){return db.collection(c).onSnapshot(s=>{const m={};s.docs.forEach(d=>{m[d.id]=d.data()});cb(m,s.metadata.fromCache)},err)},
+  put:(c,id,o)=>db.doc(c+'/'+id).set(o),
+  del:(c,id)=>db.doc(c+'/'+id).delete()
+ };
+}
+function start(s){
+ store=s;let fresh=0,timer=setTimeout(()=>{if(fresh<COLLS.length)status('The chronicle is slow to answer. What you see may be out of date.')},10000);
+ COLLS.forEach(c=>{let got=false;
+  store.sub(c,(m,cache)=>{st[c]=m;if(!cache&&!got){got=true;fresh++;if(fresh===COLLS.length){clearTimeout(timer);status(store.local?'Saving on this device only.':'')}}
+   if(c==='hero'&&document.activeElement!==$('heroName'))$('heroName').value=st.hero.main?.name||'';
+   render()},
+  e=>{clearTimeout(timer);status('Could not reach the saved chronicle ('+e.code+'). Reload to try again.')});
+ });
+ ready=true;render();
+}
+function status(t){$('status').textContent=t;$('status').hidden=!t}
+async function save(c,id,o){
+ try{await store.put(c,id,o);return true}
+ catch(e){toast(e?.code==='invalid_argument'?'You do not have permission to change that.':'Could not save. Try again.');return false}
+}
+
+// ---- derived numbers
+function counts(){
+ const c={};Object.values(st.deeds).forEach(d=>c[d.type]=(c[d.type]||0)+1);return c}
+function xpTotal(){return Object.values(st.deeds).reduce((a,d)=>a+(DEEDS[d.type]?.xp||0),0)}
+function level(xp){let l=1,need=100,base=0;while(xp>=base+need){base+=need;l++;need=100*l}return{l,base,need,into:xp-base}}
+function streaks(){
+ const days=new Set(Object.values(st.deeds).map(d=>dayKey(d.at)));
+ const step=(k,n)=>{const d=new Date(k+'T12:00');d.setDate(d.getDate()+n);return dayKey(d)};
+ let cur=0,k=dayKey(Date.now());if(!days.has(k))k=step(k,-1);
+ while(days.has(k)){cur++;k=step(k,-1)}
+ let best=0;[...days].forEach(d=>{if(!days.has(step(d,-1))){let n=0,x=d;while(days.has(x)){n++;x=step(x,1)}best=Math.max(best,n)}});
+ return{cur,best}}
+function owned(){const o={};Object.values(st.deeds).forEach(d=>{if(d.drop)o[d.drop]=(o[d.drop]||0)+1});return o}
+
+// ---- deeds and loot
+function roll(type){
+ const D=DEEDS[type];if(Math.random()>D.drop)return null;
+ if(D.forged){const f=ITEMS.filter(x=>x.r==='forged');return f[Math.floor(Math.random()*f.length)].id}
+ let r;const x=Math.random();r=x<.6?'common':x<.88?'uncommon':x<.97?'rare':'epic';
+ if(D.min&&RAR.indexOf(r)<RAR.indexOf(D.min))r=D.min;
+ const pool=ITEMS.filter(i=>i.r===r);const have=owned();
+ const fresh=pool.filter(i=>!have[i.id]);const p=fresh.length&&Math.random()<.7?fresh:pool;
+ return p[Math.floor(Math.random()*p.length)].id}
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+async function deed(type,questId,note){
+ if(!ready)return;
+ const before=level(xpTotal()).l;
+ const d={type,at:Date.now(),questId:questId||'',note:note||'',drop:roll(type)||''};
+ const id=uid();
+ if(!await save('deeds',id,d))return;
+ const after=level(xpTotal()).l;
+ toast('+'+DEEDS[type].xp+' XP · '+DEEDS[type].label+(after>before?' · Level '+after+'!':''));
+ if(d.drop)showLoot(d.drop,DEEDS[type].label);
+}
+function showLoot(id,from){
+ const it=ITEM[id];if(!it)return;
+ $('lootFrom').textContent='Loot from: '+from;
+ $('lootIcon').innerHTML='<use href="#i-'+it.i+'"/>';$('lootIcon').style.color='var(--'+it.r+')';
+ $('lootName').textContent=it.n;$('lootRarity').textContent=it.r;$('lootRarity').style.background='var(--'+it.r+')';
+ $('lootFlavor').textContent=it.f;
+ const dl=$('loot');try{dl.open||dl.showModal()}catch{dl.setAttribute('open','')}
+}
+$('lootOk').addEventListener('click',()=>$('loot').close());
+let tt;function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),2600)}
+
+// ---- render
+function render(){
+ const xp=xpTotal(),L=level(xp),c=counts(),S=streaks(),have=owned();
+ $('lvlTitle').textContent=TITLES[Math.min(L.l-1,TITLES.length-1)];
+ $('lvlNum').textContent='Level '+L.l+' · '+xp+' XP';
+ $('xpFill').style.width=(100*L.into/L.need)+'%';
+ $('xpText').textContent=L.into+' / '+L.need+' XP to level '+(L.l+1);
+ $('sApps').textContent=Object.keys(st.quests).length;$('sInts').textContent=c.interview||0;
+ $('sStreak').textContent=S.cur;$('sRelics').textContent=Object.keys(have).length+' / '+ITEMS.length;
+ drawScene(L);
+ $('deeds').innerHTML=Object.entries(DEEDS).filter(([,d])=>d.quick).map(([k,d])=>'<button class="deed" data-deed="'+k+'"'+(ready?'':' disabled')+'>'+esc(d.label)+'<small>+'+d.xp+' XP</small></button>').join('');
+ $('qSubmit').disabled=!ready;
+ renderQuests();renderBounties(c,S);renderRelics(have);renderLog();
+}
+function drawScene(L){
+ const road=$('road'),len=road.getTotalLength(),p=road.getPointAtLength(len*Math.min(.97,.04+.93*L.into/L.need));
+ $('hero').setAttribute('transform','translate('+p.x.toFixed(1)+' '+(p.y-4).toFixed(1)+')');
+ $('castleLbl').textContent='Level '+(L.l+1);
+ $('marks').innerHTML=[.25,.5,.75].map(f=>{const q=road.getPointAtLength(len*(.04+.93*f));const done=L.into/L.need>=f;
+  return '<g transform="translate('+q.x.toFixed(1)+' '+q.y.toFixed(1)+')"><path d="M0 0v-34" stroke="#4b3a2a" stroke-width="3"/><path d="M0-34l18 6-18 6z" fill="'+(done?'#ff5a36':'#eef2e6')+'"/></g>'}).join('');
+}
+function renderQuests(){
+ const list=Object.entries(st.quests).sort((a,b)=>(b[1].updated||0)-(a[1].updated||0));
+ if(!list.length){$('quests').innerHTML='<div class="empty">No quests yet. Send one application and log it above to begin.</div>';return}
+ $('quests').innerHTML=list.map(([id,q])=>{
+  const si=STAGES.indexOf(q.stage),fallen=q.stage==='fallen';
+  const link=/^https:\/\//.test(q.link||'')?' <a href="'+esc(q.link)+'" target="_blank" rel="noopener">posting</a>':'';
+  let btns='';
+  if(!fallen&&q.stage!=='offer'){
+   if(si<1)btns+='<button data-q="'+id+'" data-s="response">Heard back</button>';
+   btns+='<button data-q="'+id+'" data-s="interview">'+(si>=2?'Another interview round':'Landed an interview')+'</button>';
+   if(si>=1)btns+='<button data-q="'+id+'" data-s="offer">Got an offer</button>';
+   btns+='<button data-q="'+id+'" data-s="fallen">Rejected</button>';
+  }
+  btns+='<button class="ghost" data-qdel="'+id+'">Remove</button>';
+  return '<div class="quest'+(fallen?' fallen':'')+'"><div class="qtop"><span><strong>'+esc(q.company)+'</strong> '+(q.role?'· '+esc(q.role):'')+link+'</span><span class="chip" style="background:'+STAGE_CLR[q.stage]+'">'+STAGE_LBL[q.stage]+(q.rounds>1?' · round '+q.rounds:'')+'</span></div>'
+  +'<div class="steps">'+STAGES.map((s,i)=>'<i class="'+(i<=si||fallen&&i<=(q.reached||0)?'on':'')+'"></i>').join('')+'</div>'
+  +'<div class="qbtn">'+btns+'</div></div>'}).join('');
+}
+function earned(b,c,S){
+ const n=b.type==='streak'?S.best:(c[b.type]||0),k=Math.max(1,b.count|0);
+ return{n,k,e:b.repeat?Math.floor(n/k):(n>=k?1:0)}}
+function renderBounties(c,S){
+ const list=Object.entries(st.bounties).sort((a,b)=>(a[1].created||0)-(b[1].created||0));
+ if(!list.length){$('bounties').innerHTML='<div class="empty" style="margin-top:12px">No bounties posted yet. The Guild Master can post real rewards below.</div>';return}
+ $('bounties').innerHTML=list.map(([id,b])=>{
+  const {n,k,e}=earned(b,c,S);
+  const cl=Object.entries(st.claims).filter(([,x])=>x.bountyId===id);
+  const unclaimed=e-cl.length;
+  const toNext=b.repeat?k-(n%k):Math.max(0,k-n);
+  const pct=e&&!b.repeat?100:100*(n%k)/k;
+  const lbl=TYPE_LBL[b.type]||[b.type,b.type];
+  return '<div class="bounty"><div class="qtop"><h3>'+esc(b.title)+'</h3><span class="rw">'+esc(b.reward)+'</span></div>'
+  +'<div class="meta">'+(b.repeat?'For every ':'For reaching ')+k+' '+(k===1?lbl[0]:lbl[1])+(b.type==='streak'?' (best streak)':'')+'</div>'
+  +'<div class="prog"><i style="width:'+pct+'%"></i></div>'
+  +'<div class="meta">'+(e&&!b.repeat?'Earned!':toNext+' more to go')+(b.repeat&&e?' · earned '+e+' so far':'')+'</div>'
+  +(cl.length?'<div>'+cl.sort((a,b)=>a[1].at-b[1].at).map(([cid,x])=>'<span class="tag">'+(x.status==='delivered'?'Delivered':'Claimed, awaiting delivery')+' · '+new Date(x.at).toLocaleDateString()+'</span>'+(x.status!=='delivered'&&canGM?'<button class="ghost" data-deliver="'+cid+'" style="color:#c9d8cf;background:none;border-color:transparent;min-height:36px">Mark delivered</button>':'')).join('')+'</div>':'')
+  +(unclaimed>0?'<button data-claim="'+id+'">Claim reward'+(unclaimed>1?' ('+unclaimed+' waiting)':'')+'</button>':'')
+  +(canGM?'<button class="ghost" data-bdel="'+id+'" style="color:#c9d8cf;justify-self:start;min-height:36px">Take down</button>':'')
+  +'</div>'}).join('');
+}
+function renderRelics(have){
+ const order=[...RAR,'forged'];
+ $('relics').innerHTML=ITEMS.slice().sort((a,b)=>order.indexOf(a.r)-order.indexOf(b.r)).map(it=>{const h=have[it.id];
+  return '<div class="relic'+(h?'':' locked')+'" title="'+esc(h?it.f:'Not yet found')+'">'+(h>1?'<em>×'+h+'</em>':'')+'<svg style="color:var(--'+it.r+')"><use href="#i-'+it.i+'"/></svg><b>'+(h?esc(it.n):'Undiscovered')+'</b><span style="color:var(--'+it.r+')">'+it.r+'</span></div>'}).join('');
+}
+function renderLog(){
+ const list=Object.entries(st.deeds).sort((a,b)=>b[1].at-a[1].at).slice(0,40);
+ if(!list.length){$('log').innerHTML='<li style="color:var(--muted)">Nothing written yet. Your first deed starts the story.</li>';return}
+ $('log').innerHTML=list.map(([id,d])=>{const q=st.quests[d.questId];
+  return '<li><div><b>'+esc(DEEDS[d.type]?.label||d.type)+'</b>'+(q?' · '+esc(q.company):'')+(d.drop&&ITEM[d.drop]?' · found <span style="color:var(--'+ITEM[d.drop].r+');font-size:inherit">'+esc(ITEM[d.drop].n)+'</span>':'')+'<br><span>+'+(DEEDS[d.type]?.xp||0)+' XP · '+new Date(d.at).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+'</span></div><button class="ghost" data-ddel="'+id+'">Strike</button></li>'}).join('');
+}
+
+// ---- events
+document.addEventListener('click',async e=>{
+ const t=e.target.closest('button');if(!t||!ready)return;
+ if(t.dataset.deed)return deed(t.dataset.deed);
+ if(t.dataset.q){
+  const id=t.dataset.q,s=t.dataset.s,q={...st.quests[id]};if(!q.company)return;
+  q.updated=Date.now();
+  if(s==='interview')q.rounds=(q.rounds||0)+1;
+  if(s==='fallen')q.reached=Math.max(0,STAGES.indexOf(q.stage));
+  q.stage=s;
+  if(!await save('quests',id,q))return;
+  return deed(s==='fallen'?'rejected':s,id);
+ }
+ if(t.dataset.qdel){const q=st.quests[t.dataset.qdel];if(t.dataset.armed){store.del('quests',t.dataset.qdel);toast('Quest removed. Its XP stays in the chronicle.')}else{t.dataset.armed=1;t.textContent='Tap again to remove '+(q?.company||'')}return}
+ if(t.dataset.ddel){if(t.dataset.armed){store.del('deeds',t.dataset.ddel);toast('Struck from the record.')}else{t.dataset.armed=1;t.textContent='Sure?'}return}
+ if(t.dataset.claim){const b=st.bounties[t.dataset.claim];
+  if(await save('claims',uid(),{bountyId:t.dataset.claim,at:Date.now(),status:'claimed',reward:b?.reward||''}))toast('Claimed! The Guild Master will deliver: '+(b?.reward||'your reward'));return}
+ if(t.dataset.deliver){const x={...st.claims[t.dataset.deliver],status:'delivered',deliveredAt:Date.now()};save('claims',t.dataset.deliver,x);return}
+ if(t.dataset.bdel){if(t.dataset.armed){try{await store.del('bounties',t.dataset.bdel)}catch{toast('Only the Guild Master can take bounties down.')}}else{t.dataset.armed=1;t.textContent='Tap again to take down'}return}
+});
+$('questForm').addEventListener('submit',async e=>{
+ e.preventDefault();if(!ready)return;
+ const company=$('qCompany').value.trim();if(!company)return;
+ const id=uid(),now=Date.now();
+ const q={company,role:$('qRole').value.trim(),link:$('qLink').value.trim(),stage:'applied',created:now,updated:now,rounds:0};
+ if(!await save('quests',id,q))return;
+ const tail=$('qTailor').checked;
+ e.target.reset();
+ if(tail)await deed('tailor',id);
+ deed('apply',id);
+});
+$('bForm').addEventListener('submit',async e=>{
+ e.preventDefault();if(!ready)return;
+ const b={title:$('bTitle').value.trim(),reward:$('bReward').value.trim(),type:$('bType').value,count:Math.max(1,Math.min(500,+$('bCount').value||1)),repeat:$('bRepeat').checked,created:Date.now()};
+ if(!b.title||!b.reward)return;
+ if(await save('bounties',uid(),b)){e.target.reset();$('bCount').value=1;$('bRepeat').checked=true;toast('Bounty posted.')}
+});
+let nt;$('heroName').addEventListener('input',()=>{clearTimeout(nt);nt=setTimeout(()=>{if(!ready)return;const name=$('heroName').value.trim();if(name!==(st.hero.main?.name||''))save('hero','main',{name})},700)});
+
+render();
+const C=window.claude;
+if(!C?.use){start(localStore())}
+else{
+ C.use('db').then(db=>start(db?dbStore(db):localStore())).catch(()=>start(localStore()));
+ C.use('user').then(async u=>{if(!u)return;try{const v=await u.canEdit();if(v===false){canGM=false;$('gm').hidden=true;render()}}catch{}}).catch(()=>{});
+}
+}
+</script>
+</body>
+</html>

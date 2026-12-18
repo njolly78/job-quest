@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Job Quest — engine dev harness</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; background: #12101c; color: #e8e4f4; }
+  header { padding: 10px 16px; background: #1c1830; border-bottom: 1px solid #2e2850; display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+  header h1 { font-size: 15px; margin: 0; }
+  header small { color: #a8a0c8; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 14px; padding: 14px; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+  #stage { background: #07050d; border: 1px solid #2e2850; border-radius: 6px; aspect-ratio: 16 / 9; width: 100%; max-width: 1280px; }
+  #game { width: 100%; height: 100%; display: block; outline: none; }
+  #game:focus { box-shadow: 0 0 0 2px #7af8ff inset; }
+  .panel { background: #1c1830; border: 1px solid #2e2850; border-radius: 6px; padding: 10px; margin-bottom: 12px; }
+  .panel h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #a8a0c8; margin: 0 0 8px; }
+  button, select { background: #2e2850; color: #fff; border: 1px solid #4a4280; border-radius: 4px; padding: 5px 9px; font: inherit; cursor: pointer; }
+  button:hover { background: #3a3468; }
+  button.on { background: #4a7aa0; border-color: #7af8ff; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 6px; }
+  .classes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .classes button { display: flex; flex-direction: column; align-items: center; padding: 4px; gap: 2px; }
+  .classes canvas { width: 48px; height: 48px; image-rendering: pixelated; }
+  #log { height: 260px; overflow: auto; font: 11px/1.45 ui-monospace, Consolas, monospace; background: #0e0c18; border-radius: 4px; padding: 6px; white-space: pre-wrap; }
+  #log .t { color: #7a72a0; }
+  #out { font: 11px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; color: #c8f0c8; max-height: 220px; overflow: auto; }
+  .help { color: #a8a0c8; font-size: 12px; }
+  kbd { background: #2e2850; border-radius: 3px; padding: 0 4px; font-size: 11px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Job Quest — engine dev harness</h1>
+  <small>Loads <code>index.js</code> exactly as the app does. Click the game to give it keyboard focus.</small>
+</header>
+<main>
+  <section>
+    <div id="stage"><canvas id="game" width="960" height="540"></canvas></div>
+    <p class="help">
+      <kbd>←</kbd><kbd>→</kbd>/<kbd>A</kbd><kbd>D</kbd> move · <kbd>Space</kbd>/<kbd>W</kbd>/<kbd>↑</kbd> jump · <kbd>X</kbd>/<kbd>J</kbd> attack (<kbd>↑</kbd>/<kbd>↓</kbd> to aim) ·
+      <kbd>Z</kbd>/<kbd>K</kbd> special · <kbd>↓</kbd>+<kbd>Space</kbd> drop through · <kbd>↑</kbd>/<kbd>E</kbd> use · <kbd>Esc</kbd> pause (<kbd>Q</kbd> back to map) · <kbd>M</kbd> mute
+    </p>
+  </section>
+  <aside>
+    <div class="panel">
+      <h2>Hero class</h2>
+      <div class="classes" id="classes"></div>
+      <div class="row" style="margin-top:8px">
+        <label>Name <input id="heroName" value="Avery" size="10" style="background:#0e0c18;color:#fff;border:1px solid #4a4280;border-radius:4px;padding:4px"></label>
+        <button id="lvlUp">Level up</button>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>World</h2>
+      <div class="row">
+        <select id="preset">
+          <option value="milestones">Every milestone (applied → offer)</option>
+          <option value="bosses">Interview bosses, rounds 1–6</option>
+          <option value="modifiers">Every modifier</option>
+          <option value="biomes">Every biome</option>
+          <option value="empty">Empty world (gate only)</option>
+          <optgroup label="One level per hazard" id="optHazards"></optgroup>
+          <optgroup label="One level per new enemy" id="optFoes"></optgroup>
+        </select>
+        <button id="load">Load</button>
+        <label><input type="checkbox" id="elite"> Elite enemies</label>
+      </div>
+      <div class="row">
+        <button id="start">start()</button>
+        <button id="pause">pause()</button>
+        <button id="resume">resume()</button>
+        <button id="mute">Mute</button>
+      </div>
+      <div class="row">
+        <select id="zoneSel"></select>
+        <button id="go">playZone()</button>
+        <button id="toMap">toMap()</button>
+        <button id="append">Log milestone</button>
+        <select id="appendMs"><option>applied</option><option>response</option><option>interview</option><option>offer</option><option>rejected</option></select>
+      </div>
+      <div class="row">
+        <button id="clearAll">Mark all cleared</button>
+        <button id="god">God mode</button>
+        <button id="boss">Defeat boss</button>
+        <button id="hurtBoss">Hurt boss</button>
+        <button id="die">Die now</button>
+        <button id="spell">Warlock casts</button>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="sendRewards" checked> Send showRewards (like the app)</label>
+        <label><input type="checkbox" id="slowRewards"> 3 s late</label>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Checks</h2>
+      <div class="row"><button id="det">planZone determinism + biome rule</button><button id="phys">Jump physics</button></div>
+      <div id="out"></div>
+    </div>
+    <div class="panel">
+      <h2>Event log</h2>
+      <div id="log"></div>
+    </div>
+  </aside>
+</main>
+<script>window.JQ_DEV = true;</script>
+<script src="index.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const canvas = $('game');
+  const CLASSES = ['knight', 'ranger', 'rogue', 'wizard', 'monk'];
+  let hero = { name: 'Avery', cls: 'knight', level: 1 };
+  let zones = [];
+  let muted = false;
+
+  function log(obj) {
+    const el = $('log');
+    const line = document.createElement('div');
+    line.innerHTML = '<span class="t">' + new Date().toLocaleTimeString() + '</span> ';
+    line.appendChild(document.createTextNode(JSON.stringify(obj)));
+    el.prepend(line);
+  }
+  function out(text) { $('out').textContent = text; }
+
+  // ---- class picker with live previews
+  const previews = [];
+  CLASSES.forEach((cls) => {
+    const b = document.createElement('button');
+    const c = document.createElement('canvas'); c.width = 96; c.height = 96;
+    b.appendChild(c); b.appendChild(document.createTextNode(cls));
+    b.onclick = () => { hero.cls = cls; JQGame.setHero(hero); syncClassButtons(); JQGame.focus(); };
+    b.dataset.cls = cls;
+    $('classes').appendChild(b);
+    previews.push([c, cls]);
+  });
+  function syncClassButtons() { document.querySelectorAll('#classes button').forEach((b) => b.classList.toggle('on', b.dataset.cls === hero.cls)); }
+  let tick = 0;
+  setInterval(() => { tick++; previews.forEach(([c, cls]) => JQGame.drawHeroPreview(c, cls, tick)); }, 220);
+  syncClassButtons();
+
+  // ---- sample worlds (built with planZone exactly as the app will)
+  const COMPANIES = ['Brightwater Labs', 'Northwind Analytics', 'Copperleaf Health', 'Juniper Robotics', 'Saffron & Sons', 'Atlas Freight', 'Lumen Studio', 'Quillmark', 'Harbor Credit Union', 'Pinecrest Schools'];
+  function build(specs) {
+    const list = [];
+    specs.forEach((s, i) => {
+      const plan = JQGame.planZone({ milestone: s.m, round: s.round || 1, company: s.c, seq: i, prevZones: list });
+      const z = Object.assign({ id: 'z' + i + '-' + Date.now().toString(36), seq: i, questId: 'q' + i, company: s.c, milestone: s.m, round: s.round || 1, cleared: false, firstClearAt: null, bestTime: null }, plan);
+      if (s.biome) z.biome = s.biome;
+      if (s.mods) z.modifiers = s.mods;
+      const ex = Object.assign({}, s.extras || {});
+      if ($('elite').checked) ex.elite = 1;
+      if (Object.keys(ex).length) z.devExtras = ex;
+      list.push(z);
+    });
+    return list;
+  }
+  const PRESETS = {
+    milestones: () => build([
+      { m: 'applied', c: 'Brightwater Labs' }, { m: 'applied', c: 'Northwind Analytics' }, { m: 'response', c: 'Brightwater Labs' },
+      { m: 'interview', c: 'Brightwater Labs', round: 1 }, { m: 'rejected', c: 'Northwind Analytics' }, { m: 'interview', c: 'Brightwater Labs', round: 2 },
+      { m: 'offer', c: 'Brightwater Labs' },
+    ]),
+    bosses: () => build([1, 2, 3, 4, 5, 6].map((r) => ({ m: 'interview', c: COMPANIES[r], round: r }))),
+    modifiers: () => build([
+      { m: 'applied', c: 'Lumen Studio', mods: ['night'] }, { m: 'applied', c: 'Quillmark', mods: ['rain'] },
+      { m: 'applied', c: 'Atlas Freight', mods: ['wind'] }, { m: 'applied', c: 'Juniper Robotics', mods: ['movers'] },
+      { m: 'applied', c: 'Saffron & Sons', mods: ['lowgrav'] }, { m: 'response', c: 'Copperleaf Health', mods: ['night', 'rain'] },
+    ]),
+    biomes: () => build(['forest', 'caves', 'desert', 'snow', 'swamp', 'sky', 'autumn'].map((b, i) => ({ m: i === 3 ? 'response' : 'applied', c: COMPANIES[i], biome: b, mods: [] }))),
+    empty: () => [],
+  };
+  // one level per hazard (in a biome that has it) and per new enemy, pinned with devExtras (JQ_DEV only)
+  const D = window.JQGameDev;
+  const biomeOf = (hz) => Object.keys(D.BIOME_HAZARDS).find((b) => D.BIOME_HAZARDS[b].includes(hz)) || 'caves';
+  Object.keys(D.HAZARD_INFO).forEach((hz) => {
+    PRESETS['hazard:' + hz] = () => build([{ m: 'applied', c: 'Brightwater Labs' }, { m: hz === 'flamejet' || hz === 'blade' ? 'interview' : hz === 'ember' || hz === 'lava' ? 'rejected' : 'applied', c: 'Brightwater Labs', biome: biomeOf(hz), mods: [], extras: { hazards: [hz] } }]);
+    $('optHazards').appendChild(new Option(D.HAZARD_INFO[hz] + ' (' + hz + ')', 'hazard:' + hz));
+  });
+  D.NEW_FOES.concat(['warlock']).forEach((t) => {
+    const b = Object.keys(D.BIOME_FOES).find((k) => D.BIOME_FOES[k].some((e) => e[0] === t)) || 'forest';
+    PRESETS['foe:' + t] = () => build([{ m: 'applied', c: 'Brightwater Labs' }, { m: 'applied', c: 'Northwind Analytics', biome: b, mods: t === 'warlock' ? ['lowgrav'] : [], extras: t === 'warlock' ? { foes: [], warlocks: 2 } : { foes: [t] } }]);
+    $('optFoes').appendChild(new Option(D.ENEMY_INFO[t].name + ' (' + t + ')', 'foe:' + t));
+  });
+
+  function syncZoneSelect() {
+    $('zoneSel').innerHTML = '';
+    zones.forEach((z, i) => {
+      const o = document.createElement('option');
+      o.value = i;
+      o.textContent = (i + 1) + '. ' + z.milestone + (z.milestone === 'interview' ? ' r' + z.round : '') + ' · ' + z.biome + (z.modifiers.length ? ' · ' + z.modifiers.join('+') : '') + (z.cleared ? ' ✓' : '');
+      $('zoneSel').appendChild(o);
+    });
+  }
+  function loadPreset() {
+    zones = PRESETS[$('preset').value]();
+    JQGame.setWorld(zones);
+    syncZoneSelect();
+    log({ setWorld: zones.length + ' zones', biomes: zones.map((z) => z.biome).join(',') });
+  }
+
+  // ---- mount like the app does
+  JQGame.mount(canvas, {
+    onEvent(evt) {
+      log(evt);
+      if (evt.type === 'zoneCleared') {
+        // what the app does: update the zone, hand the world back, then send the rewards
+        const z = zones.find((q) => q.id === evt.zoneId);
+        if (z) {
+          const first = !z.cleared;
+          if (first) { z.cleared = true; z.firstClearAt = Date.now(); }
+          if (evt.challengeMet) z.challengeMet = true;
+          z.bestTime = z.bestTime == null ? evt.time : Math.min(z.bestTime, evt.time);
+          z.bestCoins = Math.max(z.bestCoins || 0, evt.coins);
+          JQGame.setWorld(zones); syncZoneSelect();
+          if ($('sendRewards').checked) {
+            const r = first
+              ? { firstClear: true, xp: 0, breakdown: [{ label: 'Level clear', xp: 20 }, { label: 'Coins', xp: evt.coins }, { label: 'No damage', xp: evt.damageTaken ? 0 : 10 }, { label: 'Challenge met', xp: evt.challengeMet ? 25 : 0 }].filter((b) => b.xp), relic: Math.random() < 0.5 ? { id: 'quill', name: 'Quill of Persuasion', rarity: 'rare' } : null, levelUp: Math.random() < 0.4 ? { level: hero.level + 1, title: 'Seasoned Applicant' } : null }
+              : { firstClear: false, xp: 0, breakdown: [], relic: null, levelUp: null };
+            r.xp = r.breakdown.reduce((a, b) => a + b.xp, 0); r.totalXp = 100 + r.xp;
+            if (r.levelUp) { hero.level = r.levelUp.level; JQGame.setHero(hero); }
+            if ($('slowRewards').checked) setTimeout(() => JQGame.showRewards(r), 3000); else JQGame.showRewards(r);
+          }
+        }
+      }
+      if (evt.type === 'gateInteract') log({ app: 'would open the Job Board now' });
+    },
+  });
+  JQGame.setHero(hero);
+  JQGame.setAudio({ muted: false, musicVolume: 0.5, sfxVolume: 0.7 });
+  loadPreset();
+  JQGame.start();
+  canvas.focus();
+
+  $('load').onclick = () => { loadPreset(); JQGame.focus(); };
+  $('start').onclick = () => { JQGame.start(); JQGame.focus(); };
+  $('pause').onclick = () => { JQGame.pause(); log({ isPaused: JQGame.isPaused() }); };
+  $('resume').onclick = () => { JQGame.resume(); JQGame.focus(); log({ isPaused: JQGame.isPaused() }); };
+  $('mute').onclick = () => { muted = !muted; JQGame.setAudio({ muted }); $('mute').classList.toggle('on', muted); JQGame.focus(); };
+  $('lvlUp').onclick = () => { hero.level++; hero.name = $('heroName').value; JQGame.setHero(hero); JQGame.focus(); };
+  $('heroName').onchange = () => { hero.name = $('heroName').value; JQGame.setHero(hero); };
+  $('go').onclick = () => { const z = zones[Number($('zoneSel').value)]; if (z) log({ playZone: JQGame.playZone(z.id) }); JQGame.focus(); };
+  $('append').onclick = () => {
+    const m = $('appendMs').value;
+    const company = COMPANIES[Math.floor(Math.random() * COMPANIES.length)];
+    const round = m === 'interview' ? 1 + zones.filter((z) => z.milestone === 'interview' && z.company === company).length : 1;
+    const plan = JQGame.planZone({ milestone: m, round, company, seq: zones.length, prevZones: zones });
+    zones.push(Object.assign({ id: 'z' + zones.length + '-' + Date.now().toString(36), seq: zones.length, questId: 'q', company, milestone: m, round, cleared: false, firstClearAt: null, bestTime: null }, plan));
+    JQGame.setWorld(zones); syncZoneSelect();
+    log({ appended: m, company, plan });
+    JQGame.focus();
+  };
+  $('clearAll').onclick = () => { zones.forEach((z) => { z.cleared = true; }); JQGame.setWorld(zones); syncZoneSelect(); JQGame.focus(); };
+  let god = false;
+  $('god').onclick = () => { god = !god; JQGameDev.god(god); $('god').classList.toggle('on', god); JQGame.focus(); };
+  $('boss').onclick = () => { JQGameDev.damageBoss(999); JQGame.focus(); };
+  $('hurtBoss').onclick = () => { JQGameDev.hurtBoss(4); JQGame.focus(); };
+  $('die').onclick = () => { JQGameDev.die(); JQGame.focus(); };
+  $('spell').onclick = () => { if (!JQGameDev.castSpell()) log({ dev: 'no Reorg Warlock alive in this level' }); JQGame.focus(); };
+  $('toMap').onclick = () => { JQGame.toMap(); JQGame.focus(); };
+
+  $('det').onclick = () => {
+    const lines = [];
+    // determinism: same inputs -> same output
+    let ok = true;
+    for (let i = 0; i < 200; i++) {
+      const ms = ['applied', 'response', 'interview', 'offer', 'rejected'][i % 5];
+      const opts = { milestone: ms, round: 1 + (i % 6), company: 'Co ' + i, seq: i % 9, seed: (i * 2654435761) >>> 0, prevZones: zones.slice(0, i % (zones.length + 1)) };
+      const a = JSON.stringify(JQGame.planZone(opts)), b = JSON.stringify(JQGame.planZone(opts));
+      if (a !== b) { ok = false; lines.push('MISMATCH ' + a + ' vs ' + b); break; }
+    }
+    lines.push('determinism (200 cases): ' + (ok ? 'PASS' : 'FAIL'));
+    // biome rule over long random chains
+    let repeats = 0, firstTwoMods = 0, total = 0;
+    for (let run = 0; run < 50; run++) {
+      const chain = [];
+      for (let i = 0; i < 40; i++) {
+        const p = JQGame.planZone({ milestone: ['applied', 'response', 'interview', 'offer', 'rejected'][(run + i) % 5], round: 1 + (i % 5), company: 'Chain' + run, seq: i, prevZones: chain });
+        if (chain.length && chain[chain.length - 1].biome === p.biome) repeats++;
+        if (i < 2 && p.modifiers.length) firstTwoMods++;
+        chain.push(Object.assign({ seq: i }, p)); total++;
+      }
+    }
+    lines.push('neighbour biome repeats in ' + total + ' planned zones: ' + repeats + (repeats ? ' FAIL' : ' PASS'));
+    lines.push('modifiers on first two zones: ' + firstTwoMods + (firstTwoMods ? ' FAIL' : ' PASS'));
+    lines.push('sample: ' + JSON.stringify(JQGame.planZone({ milestone: 'interview', round: 3, company: 'Brightwater Labs', seq: 4, seed: 12345, prevZones: zones })));
+    out(lines.join('\n'));
+  };
+  $('phys').onclick = () => {
+    const r = JQGameDev.verifyJumpPhysics();
+    const lines = ['class:case  reach(px, landing 1 tile up)  apex(px)  need(px)'];
+    for (const k in r) lines.push(k.padEnd(16) + String(r[k].reach).padStart(6) + String(r[k].apex).padStart(8) + String(r[k].need).padStart(8) + (r[k].reach >= r[k].need ? '  OK' : '  TOO SHORT'));
+    out(lines.join('\n'));
+  };
+})();
+</script>
+</body>
+</html>

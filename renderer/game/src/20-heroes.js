@@ -1,0 +1,263 @@
+/* ==========================================================================
+ * 20-heroes.js — the five hero classes, drawn in code as a pixel paper doll
+ * (legs, torso, head, arms + class gear), then auto-outlined and mirrored.
+ * Canvas 32x32, facing right, feet on row 30, body centred on x=16.
+ * ======================================================================== */
+
+const HERO_PAL = {
+  knight: { skin: '#f2c28e', main: '#3a5ad8', mainD: '#263c98', mainL: '#6a8af0', metal: '#c8d0e0', metalD: '#7a84a0', metalL: '#ffffff', boot: '#4a3848', bootD: '#2e2230', accent: '#e03a3a', accentD: '#a02828', gold: '#f0c040', pants: '#8a94b0' },
+  ranger: { skin: '#f2c28e', main: '#4a9a3a', mainD: '#2e6a28', mainL: '#7ac85a', hood: '#2e7a3a', hoodD: '#1e5228', leather: '#8a5a2a', leatherD: '#5e3a1a', boot: '#6a4422', bootD: '#442a14', pants: '#7a6a4a', hair: '#8a4a2a', bow: '#b07a3a', string: '#f0e8d0', accent: '#e8e0c0' },
+  rogue: { skin: '#e8b080', main: '#5a3a8a', mainD: '#3a2460', mainL: '#8060b8', mask: '#2a2238', scarf: '#d83a4a', scarfD: '#982838', boot: '#2a2230', bootD: '#16121c', pants: '#3a3448', metal: '#e0e8f8', metalD: '#8a94b0', belt: '#7a5a3a', eye: '#f8f0a0' },
+  wizard: { skin: '#f2c28e', main: '#3a4ac8', mainD: '#262e88', mainL: '#6a7af0', gold: '#f0c040', goldD: '#b08020', beard: '#f4f4f8', beardD: '#b8b8c8', staff: '#8a5a2a', staffD: '#5a3a1a', gem: '#5af0f8', gemD: '#2aa0c8', boot: '#6a3a2a' },
+  monk: { skin: '#e8a46a', skinD: '#b8783e', skinL: '#f8c890', main: '#f08a2a', mainD: '#b85a14', mainL: '#ffb060', sash: '#2a2a3a', band: '#e03a3a', bandD: '#a02828', wrap: '#f4ecd8', wrapD: '#c8bca0', boot: '#e8a46a' },
+};
+
+/* pose table: by = body y offset; lb/lf = [dx, lift] for back/front leg;
+ * ab/af = arm pose names; w = weapon pose; extra flags for class art */
+const HERO_POSES = {
+  idle0: { by: 0, lb: [0, 0], lf: [0, 0], ab: 'down', af: 'down', w: 'rest' },
+  idle1: { by: 1, lb: [0, 0], lf: [0, 0], ab: 'down', af: 'down', w: 'rest' },
+  idle2: { by: 0, lb: [0, 0], lf: [0, 0], ab: 'down', af: 'down', w: 'rest' },
+  idle3: { by: 0, lb: [0, 0], lf: [0, 0], ab: 'down', af: 'down', w: 'rest', blink: true },
+  run0: { by: 0, lb: [-3, 0], lf: [3, 0], ab: 'fwd', af: 'back', w: 'run' },
+  run1: { by: -1, lb: [0, 2], lf: [0, 0], ab: 'down', af: 'down', w: 'run' },
+  run2: { by: 0, lb: [3, 0], lf: [-3, 0], ab: 'back', af: 'fwd', w: 'run' },
+  run3: { by: -1, lb: [0, 0], lf: [0, 2], ab: 'down', af: 'down', w: 'run' },
+  jump: { by: -1, lb: [-2, 3], lf: [2, 1], ab: 'up', af: 'fwd', w: 'run' },
+  fall: { by: 0, lb: [-3, 1], lf: [3, 0], ab: 'out', af: 'out', w: 'run' },
+  atk0: { by: 0, lb: [-2, 0], lf: [2, 0], ab: 'down', af: 'upback', w: 'windup' },
+  atk1: { by: 0, lb: [-3, 0], lf: [3, 0], ab: 'back', af: 'out', w: 'strike' },
+  sp0: { by: 0, lb: [-2, 0], lf: [2, 0], ab: 'out', af: 'out', w: 'special' },
+  sp1: { by: 0, lb: [-3, 0], lf: [3, 0], ab: 'back', af: 'up', w: 'special2' },
+  hurt: { by: 0, lb: [-2, 1], lf: [2, 0], ab: 'upback', af: 'up', w: 'drop', hurt: true },
+  glide: { by: -1, lb: [-1, 2], lf: [1, 2], ab: 'out', af: 'out', w: 'glide' },
+  kick: { by: 0, lb: [-2, 0], lf: [0, 0], ab: 'back', af: 'fwd', w: 'run', kick: true },
+  punch2: { by: 0, lb: [-2, 0], lf: [2, 0], ab: 'out', af: 'back', w: 'strike' },
+  upper: { by: -2, lb: [-1, 1], lf: [2, 2], ab: 'down', af: 'up', w: 'strike' },
+  flip0: { by: -1, lb: [-1, 3], lf: [1, 3], ab: 'up', af: 'up', w: 'run' },
+};
+
+function drawHeroFrame(g, cls, poseName, tick) {
+  const P = HERO_PAL[cls];
+  const pose = HERO_POSES[poseName] || HERO_POSES.idle0;
+  const d = painter(g);
+  const by = pose.by;
+  const legTop = 25 + by;
+  const tY = 17 + by;          // torso top
+  const hY = 8 + by;           // head top
+  const wave = tick % 2;       // cloth flutter
+
+  // ---- helpers ------------------------------------------------------------
+  const arm = (sx, sy, kind, col, hand) => {
+    // returns hand position
+    switch (kind) {
+      case 'fwd': d.r(sx, sy, 2, 2, col); d.r(sx + 1, sy + 2, 2, 2, col); d.r(sx + 2, sy + 4, 2, 1, hand); return [sx + 3, sy + 4];
+      case 'back': d.r(sx, sy, 2, 2, col); d.r(sx - 1, sy + 2, 2, 2, col); d.r(sx - 2, sy + 4, 2, 1, hand); return [sx - 2, sy + 4];
+      case 'out': d.r(sx, sy, 5, 2, col); d.r(sx + 5, sy, 2, 2, hand); return [sx + 6, sy];
+      case 'up': d.r(sx, sy - 3, 2, 4, col); d.r(sx + 1, sy - 5, 2, 2, hand); return [sx + 2, sy - 5];
+      case 'upback': d.r(sx - 1, sy - 3, 2, 4, col); d.r(sx - 2, sy - 5, 2, 2, hand); return [sx - 2, sy - 5];
+      default: d.r(sx, sy, 2, 5, col); d.r(sx, sy + 5, 2, 1, hand); return [sx + 1, sy + 5];
+    }
+  };
+  const leg = (x, lift, col, colD, boot, bootD, kick) => {
+    if (kick) { // horizontal kick
+      d.r(x, legTop, 9, 3, col); d.r(x, legTop + 2, 9, 1, colD); d.r(x + 8, legTop - 1, 3, 4, boot); d.r(x + 8, legTop + 2, 3, 1, bootD);
+      return;
+    }
+    const bot = 30 - lift;
+    const h = Math.max(2, bot - legTop + 1);
+    d.r(x, legTop, 3, h - 2, col);
+    d.r(x, legTop, 1, h - 2, colD);
+    d.r(x, bot - 1, 4, 2, boot);
+    d.r(x, bot, 4, 1, bootD);
+  };
+  const eye = (x, y) => { if (pose.blink) d.r(x, y + 1, 2, 1, '#2a1a2a'); else { d.r(x, y, 1, 2, '#ffffff'); d.r(x + 1, y, 1, 2, '#1a1020'); } };
+
+  // ---- class art -------------------------------------------------------------
+  if (cls === 'knight') {
+    // shield on back (unless blocking)
+    const blocking = pose.w === 'special' || pose.w === 'special2';
+    if (!blocking) { d.r(7, tY + 1, 6, 8, P.accent); d.r(7, tY + 1, 6, 1, P.gold); d.r(7, tY + 8, 6, 1, P.accentD); d.r(9, tY + 2, 2, 6, P.gold); d.r(8, tY + 4, 4, 1, P.gold); }
+    arm(12, tY + 1, pose.ab, P.metalD, P.metalD);
+    leg(13 + pose.lb[0], pose.lb[1], P.metalD, '#5a6478', P.boot, P.bootD);
+    leg(17 + pose.lf[0], pose.lf[1], P.pants, P.metalD, P.boot, P.bootD, pose.kick);
+    // torso: armour + blue tabard
+    d.r(11, tY, 10, 8, P.metal); d.r(11, tY, 2, 8, P.metalD); d.r(19, tY + 1, 1, 3, P.metalL);
+    d.r(13, tY + 2, 6, 6, P.main); d.r(13, tY + 2, 1, 6, P.mainD); d.r(15, tY + 3, 2, 3, P.gold);
+    d.r(11, tY + 6, 10, 1, '#5a4030'); d.r(16, tY + 6, 2, 1, P.gold);
+    // helmet
+    d.r(11, hY + 1, 10, 8, P.metal); d.r(12, hY, 8, 1, P.metal);
+    d.r(11, hY + 1, 2, 8, P.metalD); d.r(13, hY + 1, 3, 1, P.metalL); d.r(13, hY + 2, 1, 2, P.metalL);
+    d.r(15, hY + 4, 6, 2, '#1a1020'); // visor slit
+    if (!pose.blink) d.r(18, hY + 4, 1, 1, '#7af0ff');
+    d.r(16, hY + 7, 5, 1, P.metalD); d.r(20, hY + 2, 1, 6, P.metalD);
+    // plume
+    d.r(12, hY - 2, 4, 2, P.accent); d.r(9 - wave, hY - 1, 4, 2, P.accent); d.r(7 - wave, hY + 1, 3, 2, P.accentD); d.r(13, hY - 2, 2, 1, '#ff7a6a');
+    // front arm + sword
+    const [hx, hy] = arm(19, tY + 1, pose.af, P.metal, P.metalD);
+    const blade = '#e8eef8', bladeD = '#9aa4b8';
+    if (pose.w === 'rest' || pose.w === 'run' || pose.w === 'drop' || pose.w === 'glide') {
+      d.r(hx, hy - 8, 2, 8, blade); d.r(hx + 1, hy - 8, 1, 8, bladeD); d.r(hx - 1, hy, 4, 1, P.gold); d.r(hx, hy + 1, 2, 2, '#6a4a2a');
+    } else if (pose.w === 'windup') {
+      d.r(hx - 9, hy - 1, 9, 2, blade); d.r(hx - 9, hy, 9, 1, bladeD); d.r(hx, hy - 2, 1, 4, P.gold);
+    } else if (pose.w === 'strike') {
+      d.r(hx + 1, hy, 11, 2, blade); d.r(hx + 1, hy + 1, 11, 1, bladeD); d.r(hx + 12, hy, 1, 1, blade); d.r(hx, hy - 1, 1, 4, P.gold);
+    }
+    if (blocking) { // big shield held in front
+      d.r(21, tY - 3, 6, 13, P.accent); d.r(21, tY - 3, 6, 1, P.gold); d.r(21, tY + 9, 6, 1, P.accentD); d.r(26, tY - 2, 1, 11, P.accentD);
+      d.r(23, tY - 2, 2, 11, P.gold); d.r(21, tY + 2, 6, 2, P.gold); d.r(22, tY - 2, 1, 3, '#ff8a7a');
+    }
+  } else if (cls === 'ranger') {
+    // cloak behind
+    d.r(9 - wave, tY + 1, 4, 9, P.hoodD); d.r(10 - wave, tY + 1, 3, 1, P.hood);
+    // quiver
+    d.r(10, tY - 1, 3, 8, P.leather); d.r(10, tY - 3, 1, 2, P.accent); d.r(12, tY - 3, 1, 2, '#e04040'); d.r(11, tY - 2, 1, 1, P.accent);
+    arm(12, tY + 1, pose.ab, P.mainD, P.skin);
+    leg(13 + pose.lb[0], pose.lb[1], '#5a4a32', '#4a3a24', P.boot, P.bootD);
+    leg(17 + pose.lf[0], pose.lf[1], P.pants, '#5a4a32', P.boot, P.bootD, pose.kick);
+    d.r(12, tY, 8, 8, P.main); d.r(12, tY, 2, 8, P.mainD); d.r(18, tY + 1, 1, 4, P.mainL);
+    d.r(12, tY + 5, 8, 1, P.leather); d.r(16, tY + 5, 2, 1, '#f0c040'); d.r(12, tY + 7, 8, 1, P.mainD);
+    d.r(14, tY, 4, 1, P.mainL); // collar
+    // head: face + hood
+    d.r(12, hY + 1, 9, 8, P.skin);
+    d.r(11, hY, 8, 3, P.hood); d.r(11, hY + 2, 4, 6, P.hood); d.r(12, hY - 1, 6, 1, P.hood); d.r(19, hY + 1, 1, 2, P.hood);
+    d.r(8 - wave, hY + 3, 3, 2, P.hood); d.r(7 - wave, hY + 5, 2, 1, P.hoodD); // hood tip
+    d.r(11, hY + 2, 1, 6, P.hoodD); d.r(15, hY + 2, 4, 1, P.hair);
+    eye(18, hY + 4);
+    d.r(20, hY + 6, 1, 1, '#d89a6a'); d.r(17, hY + 7, 2, 1, '#c07a5a');
+    // bow
+    const [hx, hy] = arm(19, tY + 1, pose.af, P.main, P.skin);
+    if (pose.w === 'strike' || pose.w === 'windup' || pose.w === 'special' || pose.w === 'special2') {
+      const bx = pose.w === 'windup' ? hx : hx + 1, byy = pose.w === 'special2' ? hy + 1 : hy;
+      d.r(bx, byy - 6, 1, 2, P.bow); d.r(bx + 1, byy - 4, 1, 3, P.bow); d.r(bx + 2, byy - 1, 1, 3, P.bow); d.r(bx + 1, byy + 2, 1, 3, P.bow); d.r(bx, byy + 5, 1, 2, P.bow);
+      const pull = pose.w === 'windup' ? -3 : 0;
+      d.line(bx, byy - 6, bx + pull, byy, P.string); d.line(bx + pull, byy, bx, byy + 6, P.string);
+      if (pose.w === 'windup') d.r(bx - 3, byy, 8, 1, '#c8a060');
+    } else {
+      d.r(hx, hy - 6, 1, 2, P.bow); d.r(hx + 1, hy - 4, 1, 3, P.bow); d.r(hx + 2, hy - 1, 1, 3, P.bow); d.r(hx + 1, hy + 2, 1, 2, P.bow); d.r(hx, hy + 4, 1, 2, P.bow);
+      d.line(hx, hy - 6, hx, hy + 5, P.string);
+    }
+  } else if (cls === 'rogue') {
+    // scarf tails flowing behind
+    d.r(7 - wave, hY + 8, 5, 2, P.scarf); d.r(5 - wave * 2, hY + 9 + wave, 3, 2, P.scarfD); d.r(4 - wave, hY + 11, 2, 1, P.scarf);
+    arm(12, tY + 1, pose.ab, P.mainD, P.mask);
+    leg(13 + pose.lb[0], pose.lb[1], '#2a2438', '#1e1a28', P.boot, P.bootD);
+    leg(17 + pose.lf[0], pose.lf[1], P.pants, '#2a2438', P.boot, P.bootD, pose.kick);
+    d.r(12, tY, 8, 8, P.main); d.r(12, tY, 2, 8, P.mainD); d.r(18, tY + 1, 1, 4, P.mainL);
+    d.r(12, tY + 5, 8, 1, P.belt); d.r(13, tY + 6, 2, 2, P.metalD); d.r(15, tY + 1, 1, 4, P.mainD);
+    // hood + mask
+    d.r(11, hY, 10, 9, P.main); d.r(12, hY - 1, 7, 1, P.main); d.r(11, hY, 2, 9, P.mainD); d.r(14, hY, 4, 1, P.mainL);
+    d.r(15, hY + 3, 6, 3, P.skin);                 // eye strip
+    d.r(15, hY + 6, 6, 3, P.mask);                 // mask
+    d.r(11, hY + 8, 10, 2, P.scarf); d.r(11, hY + 9, 10, 1, P.scarfD);
+    if (pose.blink) d.r(18, hY + 4, 2, 1, '#1a1020'); else { d.r(18, hY + 4, 2, 1, P.eye); d.r(19, hY + 4, 1, 1, '#1a1020'); }
+    d.r(16, hY + 3, 4, 1, P.mainD);               // brow
+    const [hx, hy] = arm(19, tY + 1, pose.af, P.main, P.mask);
+    if (pose.w === 'strike') { d.r(hx + 1, hy, 6, 1, P.metal); d.r(hx + 1, hy + 1, 5, 1, P.metalD); d.r(hx, hy - 1, 1, 3, '#c8a040'); }
+    else if (pose.w === 'special2' || pose.w === 'windup') { d.r(hx, hy - 4, 1, 4, P.metal); d.r(hx + 1, hy - 3, 1, 3, P.metalD); }
+    else if (pose.w !== 'special') { d.r(hx, hy + 1, 1, 4, P.metal); d.r(hx + 1, hy + 1, 1, 3, P.metalD); }
+  } else if (cls === 'wizard') {
+    arm(12, tY + 1, pose.ab, P.mainD, P.skin);
+    // robe covers legs: feet peek out according to leg offsets
+    const fb = 13 + pose.lb[0], ff = 17 + pose.lf[0];
+    if (pose.lb[1] < 2) d.r(fb, 29 - pose.lb[1], 4, 2, P.boot);
+    if (pose.lf[1] < 2) d.r(ff, 29 - pose.lf[1], 4, 2, P.boot);
+    const flare = pose.w === 'glide' ? 3 : 0;
+    const hemL = 10 - flare - (pose.lb[0] < 0 ? 1 : 0), hemR = 22 + flare + (pose.lf[0] > 0 ? 1 : 0);
+    for (let y = tY; y <= 28 + (pose.lb[1] > 2 ? -2 : 0); y++) {
+      const t = (y - tY) / (28 - tY);
+      const x0 = Math.round(lerp(12, hemL, t)), x1 = Math.round(lerp(20, hemR, t));
+      d.r(x0, y, x1 - x0, 1, P.main); d.r(x0, y, 2, 1, P.mainD);
+    }
+    d.r(hemL, 28 + (pose.lb[1] > 2 ? -2 : 0), hemR - hemL, 1, P.gold);
+    d.r(16, tY + 2, 1, 10, P.gold); d.r(12, tY + 6, 8, 1, P.goldD);
+    // face + beard
+    d.r(12, hY + 2, 9, 7, P.skin);
+    eye(18, hY + 4);
+    d.r(20, hY + 6, 1, 1, '#d89a6a');
+    d.r(15, hY + 6, 7, 3, P.beard); d.r(15, hY + 9, 6, 2, P.beard); d.r(16, hY + 11, 4, 2, P.beard); d.r(17, hY + 13, 2, 1, P.beardD); d.r(15, hY + 8, 1, 3, P.beardD);
+    d.r(17, hY + 5, 4, 1, P.beard); // moustache
+    // hat: brim + cone bending back
+    d.r(9, hY + 1, 14, 2, P.main); d.r(9, hY + 2, 14, 1, P.mainD);
+    d.r(12, hY - 2, 8, 3, P.main); d.r(12, hY - 2, 8, 1, P.gold);
+    d.r(12, hY - 5, 6, 3, P.main); d.r(11, hY - 7, 4, 2, P.main); d.r(9 - wave, hY - 8, 3, 2, P.main); d.r(8 - wave, hY - 8, 1, 1, P.mainD);
+    d.r(15, hY - 5, 1, 1, P.gold); d.r(13, hY - 4, 1, 1, P.mainL); d.r(12, hY - 2, 1, 3, P.mainD);
+    const [hx, hy] = arm(19, tY + 1, pose.af, P.main, P.skin);
+    // staff
+    if (pose.w === 'strike' || pose.w === 'special' || pose.w === 'special2') {
+      d.r(hx - 4, hy, 10, 1, P.staff); d.r(hx + 6, hy - 1, 2, 3, P.gem); d.r(hx + 7, hy - 1, 1, 1, '#ffffff');
+    } else if (pose.w === 'windup') {
+      d.r(hx, hy - 8, 1, 14, P.staff); d.r(hx - 1, hy - 10, 3, 3, P.gem); d.r(hx, hy - 10, 1, 1, '#ffffff');
+    } else {
+      d.r(hx, hy - 10, 1, 16, P.staff); d.r(hx, hy - 3, 1, 9, P.staffD); d.r(hx - 1, hy - 12, 3, 3, P.gem); d.r(hx - 1, hy - 12, 1, 1, '#ffffff'); d.r(hx + 1, hy - 10, 1, 1, P.gemD);
+    }
+  } else if (cls === 'monk') {
+    // headband tails
+    d.r(8 - wave, hY + 3, 4, 1, P.band); d.r(6 - wave * 2, hY + 4 + wave, 3, 1, P.bandD); d.r(9, hY + 4, 2, 1, P.bandD);
+    arm(12, tY + 1, pose.ab, P.skinD, P.wrapD);
+    leg(13 + pose.lb[0], pose.lb[1], P.mainD, '#94480e', P.wrap, P.wrapD);
+    leg(17 + pose.lf[0], pose.lf[1], P.main, P.mainD, P.wrap, P.wrapD, pose.kick);
+    d.r(12, tY, 8, 8, P.main); d.r(12, tY, 2, 8, P.mainD); d.r(18, tY + 1, 1, 4, P.mainL);
+    d.r(16, tY, 3, 3, P.skin); d.r(17, tY + 3, 1, 1, P.skin); // V neck
+    d.r(12, tY + 5, 8, 2, P.sash); d.r(13, tY + 7, 2, 2, P.sash);
+    // bald head
+    d.r(12, hY + 1, 9, 8, P.skin); d.r(13, hY, 7, 1, P.skin); d.r(12, hY + 1, 2, 7, P.skinD);
+    d.r(14, hY + 1, 3, 1, P.skinL); d.r(15, hY + 2, 1, 1, P.skinL);
+    d.r(12, hY + 2, 9, 1, P.band); d.r(12, hY + 3, 9, 1, P.bandD);
+    d.r(17, hY + 4, 3, 1, '#7a3a1a'); // brow
+    eye(18, hY + 5);
+    d.r(20, hY + 7, 1, 1, P.skinD); d.r(17, hY + 8, 3, 1, '#a0502a');
+    d.r(11, hY + 5, 1, 2, P.skinD); // ear
+    arm(19, tY + 1, pose.af, P.skin, P.wrap);
+  }
+
+  // hurt: little sweat drops / stars
+  if (pose.hurt) { d.r(23, hY, 1, 2, '#ffffff'); d.r(25, hY + 3, 1, 1, '#ffffff'); }
+}
+
+const HERO_FRAME_NAMES = Object.keys(HERO_POSES);
+const HeroSprites = {}; // HeroSprites[cls][pose] = [right, left] (2 flutter variants each: index 0/1)
+const HeroFlash = {};
+
+function buildHeroSprites(cls) {
+  if (HeroSprites[cls]) return HeroSprites[cls];
+  const set = {}, flash = {};
+  for (const name of HERO_FRAME_NAMES) {
+    set[name] = []; flash[name] = [];
+    for (let tick = 0; tick < 2; tick++) {
+      const c = makeCanvas(32, 32);
+      drawHeroFrame(ctx2d(c), cls, name, tick);
+      outlineCanvas(c, '#140c1c');
+      const l = flipCanvas(c);
+      set[name].push([c, l]);
+      flash[name].push([silhouette(c, '#ffffff'), silhouette(l, '#ffffff')]);
+    }
+  }
+  HeroSprites[cls] = set; HeroFlash[cls] = flash;
+  return set;
+}
+
+/** Public preview for character creation. t: integer frame counter or ms. */
+function drawHeroPreviewImpl(canvas, cls, t) {
+  if (!canvas || !canvas.getContext) return;
+  if (!HERO_PAL[cls]) cls = 'knight';
+  const set = buildHeroSprites(cls);
+  // t: an integer is an animation frame counter; a fractional number is time in seconds
+  // (the app passes performance.now() / 1000).
+  const n = Math.abs(Number(t) || 0);
+  const step = Number.isInteger(n) ? n : Math.floor(n * 4);
+  const f = step % 4;
+  const spr = set['idle' + f][Math.floor(step / 2) % 2][0];
+  const g = canvas.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  g.clearRect(0, 0, canvas.width, canvas.height);
+  // crop to the drawn area (rows 0..31, cols 4..28) for a tighter fit
+  const sx = 2, sy = 0, sw = 28, sh = 32;
+  const scale = Math.max(1, Math.floor(Math.min(canvas.width / sw, canvas.height / sh)));
+  const dw = sw * scale, dh = sh * scale;
+  const dx = Math.floor((canvas.width - dw) / 2), dy = Math.floor((canvas.height - dh) / 2);
+  // soft ground shadow
+  g.fillStyle = 'rgba(0,0,0,0.25)';
+  g.fillRect(dx + 8 * scale, dy + 30 * scale, 14 * scale, 2 * scale);
+  g.drawImage(spr, sx, sy, sw, sh, dx, dy, dw, dh);
+}

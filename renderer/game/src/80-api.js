@@ -1,0 +1,523 @@
+/* ==========================================================================
+ * 80-api.js — input, fixed-timestep loop, camera, state machine and the
+ * public window.JQGame API (SPEC §3).
+ * ======================================================================== */
+
+const KEYMAP = {
+  ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
+  ArrowUp: 'up', ArrowDown: 'down', KeyS: 'down',
+  KeyW: 'jump', Space: 'jump',
+  KeyX: 'attack', KeyJ: 'attack', KeyZ: 'special', KeyK: 'special',
+  KeyE: 'interact', Escape: 'pause', KeyM: 'mute', Enter: 'start', NumpadEnter: 'start',
+  KeyQ: 'quit', Backspace: 'quit',
+};
+const KEY_FALLBACK = { ' ': 'Space', Spacebar: 'Space', Esc: 'Escape', Left: 'ArrowLeft', Right: 'ArrowRight', Up: 'ArrowUp', Down: 'ArrowDown' };
+
+const IN = { held: {}, pressed: {} };
+function clearInput() { IN.held = {}; IN.pressed = {}; }
+
+function actionFor(e) {
+  let code = e.code;
+  if (!code || !KEYMAP[code]) {
+    const k = KEY_FALLBACK[e.key] || (e.key && e.key.length === 1 ? 'Key' + e.key.toUpperCase() : e.key);
+    code = k;
+  }
+  return KEYMAP[code] || null;
+}
+
+const H_ = {}; // bound DOM handlers
+
+function onKeyDown(e) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const a = actionFor(e);
+  Sound.unlock();
+  if (!a) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (a === 'mute') {
+    if (!e.repeat) {
+      Sound.toggleMute();
+      // optional event so the app can remember the choice in the save
+      emit(Object.assign({ type: 'audio' }, Sound.volumes)); // delivered by the next update step
+    }
+    return;
+  }
+  if (!e.repeat) IN.pressed[a] = true;
+  IN.held[a] = true;
+}
+function onKeyUp(e) {
+  const a = actionFor(e);
+  if (!a) return;
+  e.preventDefault();
+  IN.held[a] = false;
+}
+function onBlur() {
+  G.focused = false;
+  clearInput();
+  if ((G.state === 'play' || G.state === 'map') && !G.paused) { G.autoPaused = true; Sound.setDuck(true); }
+}
+function onFocus() {
+  G.focused = true;
+  if (G.autoPaused) { G.autoPaused = false; if (!G.paused) Sound.setDuck(false); }
+}
+function canvasPoint(e) {
+  const r = G.canvas.getBoundingClientRect();
+  const dpr = G.canvas.width / Math.max(1, r.width);
+  const px = (e.clientX - r.left) * dpr, py = (e.clientY - r.top) * dpr;
+  const v = G.view || { dx: 0, dy: 0, scale: 1 };
+  return { x: (px - v.dx) / v.scale, y: (py - v.dy) / v.scale };
+}
+function onPointerDown(e) {
+  Sound.unlock();
+  try { G.canvas.focus({ preventScroll: true }); } catch (err) { G.canvas.focus(); }
+  if (G.state === 'title') { if (G.armed) IN.pressed.start = true; return; }
+  const p = canvasPoint(e);
+  if (G.paused) {
+    for (const b of pauseButtons()) {
+      if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) {
+        if (b.id === 'resume') resume(); else toMapImpl();
+        return;
+      }
+    }
+    return;
+  }
+  if (G.autoPaused) return; // this click just gives the game its focus back
+  if (G.state === 'map') mapClick(p);
+  else if (G.state === 'results') IN.pressed.click = true;
+}
+
+/* ---------------- loop ---------------- */
+function frame(now) {
+  if (!G.mounted) return;
+  G.raf = requestAnimationFrame(frame);
+  if (G.last == null) G.last = now;
+  const dt = Math.min(250, now - G.last);
+  G.last = now;
+  G.acc += dt;
+  let steps = 0;
+  while (G.acc >= STEP_MS && steps < 5) {
+    try { update(); } catch (err) { console.error('[JQGame] update error', err); }
+    G.acc -= STEP_MS; steps++;
+  }
+  if (steps >= 5) G.acc = 0;
+  Sound.tick();
+  try { render(); } catch (err) { console.error('[JQGame] render error', err); }
+}
+
+function pickMusic() {
+  if (G.state === 'title') return 'title';
+  if (G.state === 'map') return 'map';
+  const seg = G.level;
+  if (!seg) return 'map';
+  const I = G.fight && G.fight.intro;
+  if (G.fight && G.fight.boss && !G.fight.boss.dying && G.fight.boss.state !== 'hidden' && !(I && I.t < I.roarAt)) return 'boss';
+  if (seg.milestone === 'offer' && G.entry && G.hero && G.hero.x > G.entry.geo.castleFrom) return 'finale';
+  if (seg.milestone === 'rejected') return 'forge';
+  return seg.biome || 'forest';
+}
+
+function approach(v, target, step) { return v < target ? Math.min(target, v + step) : Math.max(target, v - step); }
+
+/** Title → Press Start → the World Map. */
+function beginGame() {
+  G.started = true;
+  Sound.sfx('menuSelect');
+  emit({ type: 'started' });
+  openMap({});
+}
+
+const NO_INPUT = { held: {}, pressed: {} };
+
+function tickCards() {
+  for (const k of ['card', 'bossCard', 'message', 'fightBanner']) { const c = G[k]; if (c) { c.t++; if (c.t >= c.len) G[k] = null; } }
+}
+
+function update() {
+  G.t++;
+  const P = IN.pressed;
+  if (G.gateCooldown > 0) G.gateCooldown--;
+  const done = () => { IN.pressed = {}; flushEvents(); };
+
+  // fades: a fade with a midpoint action (entering a level) freezes everything until it fires
+  if (G.fade) {
+    const f = G.fade;
+    f.t++;
+    if (f.mid && f.t >= (f.peak || 1)) { const cb = f.mid; f.mid = null; cb(); }
+    if (G.fade === f && f.t >= f.len) G.fade = null;
+    if (G.fade && G.fade.mid) return done();
+  }
+
+  if (G.state === 'title') {
+    if (G.armed && (P.start || P.jump || P.attack)) beginGame();
+    else if (P.pause) emit({ type: 'menu' });
+    return done();
+  }
+
+  // pause handling (map and levels)
+  if (G.paused || G.autoPaused) {
+    if (G.paused) {
+      if (P.pause || P.start) resume();
+      else if (P.quit && G.level && G.state === 'play') toMapImpl();
+      if (P.pause || P.start) Sound.sfx('pause');
+    }
+    return done();
+  }
+
+  if (G.state === 'map') {
+    if (P.pause) { G.paused = true; Sound.setDuck(true); Sound.sfx('pause'); emit({ type: 'menu' }); return done(); }
+    updateMap(P);
+    tickCards();
+    Sound.music('map');
+    return done();
+  }
+
+  if (G.state === 'results') {
+    updateResults(P);
+    if (G.state === 'results') stepLevel(NO_INPUT);
+    return done();
+  }
+
+  // playing a level
+  if (P.pause) {
+    G.paused = true; Sound.setDuck(true); Sound.sfx('pause');
+    emit({ type: 'menu' });
+    return done();
+  }
+  stepLevel(IN);
+  return done();
+}
+
+/** One fixed step of the level being played (also runs, without input, under the results screen). */
+function stepLevel(inp) {
+  const entry = G.entry;
+  if (!entry || !G.hero) return;
+  if (G.hitstop > 0) { G.hitstop--; return; }
+  G.hitList = null;
+  G.activeList = activeEntries();
+  updateMovers(entry);
+  const live = G.state === 'play';
+  if (G.fight && G.fight.intro) inp = introInput(G.fight.intro); // boss intro: the hero walks in on its own
+  G.interactTarget = live && G.hero.dead === 0 && G.hero.onGround ? findInteract() : null;
+  if (G.interactTarget && (inp.pressed.interact || inp.pressed.up) && G.hero.dead === 0) {
+    doInteract(G.interactTarget);
+    inp.pressed.up = false; inp.pressed.interact = false;
+  }
+  updateHero(inp);
+  if (!G.entry) return; // the hero's step can end the level (never today, but stay safe)
+  updateEntry(entry);
+  updateSpecials(entry);
+  updateProjectiles();
+  updateParticles();
+
+  // the Reorg Warlock's spell runs out on its own after ~6 s
+  if (G.spell && --G.spell.t <= 0) endSpell(false);
+  if (G.ripple && ++G.ripple.t >= 40) G.ripple = null;
+  if (G.bossRefill && ++G.bossRefill.t >= G.bossRefill.len) G.bossRefill = null;
+
+  // modifiers
+  const seg = G.level;
+  G.fx.night = approach(G.fx.night, G.mods.night ? 1 : 0, 0.02);
+  G.fx.rain = approach(G.fx.rain, G.mods.rain ? 1 : 0, 0.02);
+  G.fx.cave = approach(G.fx.cave || 0, seg.biome === 'caves' ? 0.5 : 0, 0.02);
+  G.fx.spell = approach(G.fx.spell || 0, G.spell ? 1 : 0, 0.05);
+  if (G.mods.wind) {
+    const cyc = Math.floor(G.t / 300), ph = G.t % 300;
+    const dir = hashStr(seg.key + ':' + cyc) & 1 ? 1 : -1;
+    const s = ph >= 170 ? clamp(Math.min((ph - 170) / 20, (300 - ph) / 20), 0, 1) : 0;
+    G.windPush = live ? PHYS.windPush * dir * s : 0;
+    if (ph === 170 && live) { Sound.sfx('wind'); floatText(G.hero.x + G.hero.w / 2, G.hero.y - 16, dir > 0 ? 'GUST →' : '← GUST', '#e0f0ff'); }
+    if (s > 0.3 && G.t % 2 === 0) G.ambient.push({ x: dir > 0 ? -12 : W + 2, y: 10 + Math.random() * 160, vx: dir * (4 + Math.random() * 2), vy: 0, life: 120, c: '#ffffff', s: 1, streak: 8 + Math.floor(Math.random() * 8), wob: 0 });
+  } else G.windPush = 0;
+  // while gravity is light: floating dust and debris
+  if (G.spell && G.t % 5 === 0) G.ambient.push({ x: Math.random() * W, y: H + 2, vx: (Math.random() - 0.5) * 0.2, vy: -0.35 - Math.random() * 0.3, life: 500, c: G.t % 15 === 0 ? '#8a7a6a' : '#d8c8ff', s: G.t % 15 === 0 ? 2 : 1, wob: Math.random() * 6 });
+
+  // ambient particles
+  spawnAmbient(G.ambient, seg.biome, G.t);
+  for (const a of G.ambient) { a.x += a.vx; a.y += a.vy; a.life--; }
+  G.ambient = G.ambient.filter((a) => a.life > 0 && a.x > -40 && a.x < W + 40 && a.y > -20 && a.y < H + 20);
+  if (G.bg.mix < 1) G.bg.mix = Math.min(1, G.bg.mix + 1 / 45);
+
+  updateCamera();
+  updateWeather(Math.round(G.cam.x), Math.round(G.cam.y));
+  if (G.run && !G.run.cleared) G.run.frames++;
+  tickCards();
+  Sound.music(pickMusic());
+}
+
+function updateCamera() {
+  const h = G.hero, c = G.cam;
+  let tx;
+  const b = G.fight && G.fight.boss;
+  const rt = G.fight && G.fight.entry.rt;
+  const hx = h.x + h.w / 2;
+  if (b && b.id !== 'ghost' && rt && rt.arena && hx > rt.arena.ax0 - 8 && hx < rt.arena.ax1 + 8) tx = rt.arena.ax0 - TILE;
+  else {
+    c.look = lerp(c.look, h.face * 34, 0.03);
+    tx = hx - W / 2 + c.look;
+  }
+  tx = clamp(tx, 0, G.world.totalPx - W);
+  c.x += (tx - c.x) * 0.12;
+  if (Math.abs(tx - c.x) < 0.05) c.x = tx;
+  const ty = clamp(h.y + h.h - 122, 0, WORLD_H - H);
+  c.y += (ty - c.y) * 0.08;
+  c.shake = c.shake > 0.25 ? c.shake * 0.86 : 0;
+}
+
+/* ---------------- rendering entry ---------------- */
+function render() {
+  const g = G.bctx;
+  g.imageSmoothingEnabled = false;
+  if (G.state === 'title') renderTitle(g);
+  else if (G.state === 'map') renderMap(g);
+  else if (G.entry && G.hero) {
+    renderWorld(g);
+    if (G.fight && G.fight.intro) drawIntroBars(g, G.fight.intro);
+    if (G.state === 'results') {
+      renderResults(g);
+      if (!G.results || G.results.delay <= 0) drawParticles(g, Math.round(G.cam.x), Math.round(G.cam.y));
+    } else renderHUD(g);
+  } else { g.fillStyle = '#07050d'; g.fillRect(0, 0, W, H); }
+  if (G.paused || G.autoPaused) renderPause(g);
+  renderFade(g);
+  blit();
+}
+
+function resizeBacking() {
+  const c = G.canvas;
+  if (!c) return;
+  const r = c.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  let w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+  if (!w || !h) { w = c.width || W; h = c.height || H; }
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  G.ctx.imageSmoothingEnabled = false;
+}
+
+function blit() {
+  const c = G.canvas, g = G.ctx;
+  const cw = c.width, ch = c.height;
+  let scale = Math.floor(Math.min(cw / W, ch / H));
+  if (scale < 1) scale = Math.min(cw / W, ch / H);
+  const dw = Math.round(W * scale), dh = Math.round(H * scale);
+  const dx = Math.floor((cw - dw) / 2), dy = Math.floor((ch - dh) / 2);
+  G.view = { dx, dy, scale };
+  g.imageSmoothingEnabled = false;
+  g.fillStyle = '#07050d';
+  if (dx > 0) { g.fillRect(0, 0, dx, ch); g.fillRect(dx + dw, 0, cw - dx - dw, ch); }
+  if (dy > 0) { g.fillRect(0, 0, cw, dy); g.fillRect(0, dy + dh, cw, ch - dy - dh); }
+  g.drawImage(G.buf, 0, 0, W, H, dx, dy, dw, dh);
+}
+
+/* ---------------- public API ---------------- */
+function mount(canvas, opts) {
+  if (!canvas || !canvas.getContext) throw new Error('JQGame.mount: a <canvas> element is required');
+  if (G.mounted) unmountDom();
+  G.canvas = canvas;
+  G.ctx = canvas.getContext('2d');
+  G.onEvent = opts && typeof opts.onEvent === 'function' ? opts.onEvent : null;
+  G.buf = makeCanvas(W, H);
+  G.bctx = ctx2d(G.buf);
+  buildMonsterSprites(); buildPropSprites(); buildExtraSprites(); buildHeroSprites(G.heroInfo.cls);
+  if (!canvas.hasAttribute('tabindex')) canvas.tabIndex = 0;
+  canvas.style.imageRendering = 'pixelated';
+  H_.kd = onKeyDown; H_.ku = onKeyUp; H_.bl = onBlur; H_.fo = onFocus; H_.pd = onPointerDown; H_.wb = onBlur;
+  canvas.addEventListener('keydown', H_.kd);
+  canvas.addEventListener('keyup', H_.ku);
+  canvas.addEventListener('blur', H_.bl);
+  canvas.addEventListener('focus', H_.fo);
+  canvas.addEventListener('pointerdown', H_.pd);
+  window.addEventListener('blur', H_.wb);
+  if (typeof ResizeObserver !== 'undefined') { G.ro = new ResizeObserver(() => resizeBacking()); G.ro.observe(canvas); }
+  else { H_.rs = resizeBacking; window.addEventListener('resize', H_.rs); }
+  resizeBacking();
+  if (!G.worldSet) applyWorld(G.zones);
+  G.mounted = true; G.last = null; G.acc = 0;
+  G.focused = document.activeElement === canvas;
+  G.raf = requestAnimationFrame(frame);
+  Promise.resolve().then(() => { emit({ type: 'ready' }); flushEvents(); });
+}
+
+function unmountDom() {
+  const c = G.canvas;
+  if (G.raf) cancelAnimationFrame(G.raf);
+  G.raf = null;
+  if (c) {
+    c.removeEventListener('keydown', H_.kd); c.removeEventListener('keyup', H_.ku);
+    c.removeEventListener('blur', H_.bl); c.removeEventListener('focus', H_.fo);
+    c.removeEventListener('pointerdown', H_.pd);
+  }
+  window.removeEventListener('blur', H_.wb);
+  if (H_.rs) window.removeEventListener('resize', H_.rs);
+  if (G.ro) { G.ro.disconnect(); G.ro = null; }
+  G.mounted = false;
+}
+
+function setHero(o) {
+  o = o || {};
+  const prevLevel = G.heroInfo.level;
+  const cls = CLASS_DEFS[o.cls] ? o.cls : G.heroInfo.cls;
+  G.heroInfo = { name: o.name != null ? String(o.name) : G.heroInfo.name, cls, level: Math.max(1, Math.floor(Number(o.level) || G.heroInfo.level || 1)) };
+  buildHeroSprites(cls);
+  if (G.hero) {
+    if (G.hero.cls !== cls) {
+      const h = G.hero, nh = makeHero(cls, h.x + h.w / 2, h.y + h.h);
+      nh.face = h.face; nh.safe = h.safe; G.hero = nh;
+      puff(nh.x + nh.w / 2, nh.y + 8, 12, '#ffffff', 2, 1);
+    }
+    // inside a level (not on the results screen, which shows its own LEVEL UP)
+    if (G.heroInfo.level > prevLevel && G.state === 'play') {
+      Sound.sfx('levelup');
+      floatText(G.hero.x + G.hero.w / 2, G.hero.y - 14, 'LEVEL UP! LV ' + G.heroInfo.level, '#fff0a0', true);
+      sparks(G.hero.x + G.hero.w / 2, G.hero.y + 8, 16, ['#fff0a0', '#ffffff', '#7af8ff'], 2.5);
+    }
+  } else if (G.heroInfo.level > prevLevel && G.state === 'map' && G.map) {
+    Sound.sfx('levelup');
+    mapSparks(G.map.hx, G.map.hy - 20, 16, ['#fff0a0', '#ffffff', '#7af8ff']);
+  }
+}
+
+function setWorld(zones) {
+  G.zones = Array.isArray(zones) ? zones.filter((z) => z && typeof z === 'object').map((z, i) => Object.assign({}, z, { id: z.id != null ? z.id : 'zone' + i })) : [];
+  // trust the app's cleared flags once it has caught up
+  for (const z of G.zones) if (z.cleared) G.localCleared.delete(z.id);
+  for (const id of [...G.localCleared]) if (!G.zones.some((q) => q.id === id)) G.localCleared.delete(id);
+  for (const id of [...G.localStars]) if (!G.zones.some((q) => q.id === id)) G.localStars.delete(id);
+  applyWorld(G.zones);
+}
+
+function start() {
+  G.armed = true;
+  if (G.state !== 'play' && G.state !== 'map' && G.state !== 'results') G.state = 'title';
+}
+
+/** JQGame.toMap(): leave the current level (if any) and show the World Map. */
+function toMapImpl() {
+  G.paused = false; G.autoPaused = false; Sound.setDuck(false);
+  if (G.state === 'map') return true;
+  if (G.state === 'results') { closeResults(); return true; }
+  if (G.state === 'title') {
+    if (!G.started) { G.started = true; emit({ type: 'started' }); }
+    openMap({});
+    return true;
+  }
+  const id = exitLevel('map');
+  openMap({ focusId: id });
+  Sound.sfx('warp');
+  return true;
+}
+
+/** JQGame.playZone(id): enter that level directly (from the title, the map or another level). */
+function playZoneImpl(zoneId) {
+  const seg = segById(zoneId);
+  if (!seg) return false;
+  if (G.state === 'title' && !G.started) { G.started = true; emit({ type: 'started' }); }
+  if (G.state === 'results' && G.results) {
+    const id = G.results.seg.zone.id;
+    G.results = null;
+    exitLevel('complete');
+    emit({ type: 'resultsClosed', zoneId: id });
+  } else if (G.level) exitLevel('map');
+  G.paused = false; G.autoPaused = false; Sound.setDuck(false);
+  G.fade = null;
+  enterLevel(seg);
+  return true;
+}
+
+function pause() { if ((G.state === 'play' || G.state === 'map') && !G.paused) { G.paused = true; Sound.setDuck(true); } }
+function resume() { G.paused = false; G.autoPaused = false; Sound.setDuck(false); }
+// Only an explicit pause (Esc or pause()) counts. Losing keyboard focus also freezes the game
+// ("click the game to continue"), but that clears itself when the canvas gets focus back.
+function isPaused() { return !!G.paused; }
+function setAudio(o) { Sound.set(o || {}); }
+function focusCanvas() { if (G.canvas) { try { G.canvas.focus({ preventScroll: true }); } catch (e) { G.canvas.focus(); } } }
+
+// Everything a mounted session owns; destroy() puts G back to this so a later mount() starts clean.
+function freshState() {
+  return {
+    canvas: null, ctx: null, buf: null, bctx: null, onEvent: null, mounted: false, raf: null, last: null, acc: 0, view: null, ro: null,
+    zones: [], segs: [], worldSet: false, cache: new Map(), localCleared: new Set(), localStars: new Set(),
+    level: null, entry: null, world: null, map: null, results: null, pendingUnlock: null,
+    heroInfo: { name: 'Hero', cls: 'knight', level: 1 }, hero: null,
+    cam: { x: 0, y: WORLD_H - H, shake: 0, look: 0 },
+    hitstop: 0, particles: [], projectiles: [], ambient: [], rain: [],
+    state: 'title', armed: false, started: false, paused: false, autoPaused: false, focused: false,
+    message: null, card: null, bossCard: null, fightBanner: null, fade: null,
+    events: [], run: null, fight: null, checkpoint: null,
+    mods: { night: false, rain: false, wind: false, movers: false, lowgrav: false },
+    spell: null, ripple: null, bossRefill: null, lockHero: false,
+    windPush: 0, fx: { night: 0, rain: 0, wind: 0, cave: 0, spell: 0 }, lightning: 0,
+    bg: { cur: 'forest', prev: null, mix: 1 },
+    interactTarget: null, hitList: null, activeList: null, gateCooldown: 0, god: false,
+  };
+}
+
+function destroy() {
+  unmountDom();
+  Sound.destroy();
+  clearInput();
+  Object.assign(G, freshState());
+}
+
+window.JQGame = {
+  planZone: (opts) => planZoneImpl(opts),
+  drawHeroPreview: (canvas, cls, t) => drawHeroPreviewImpl(canvas, cls, t),
+  mount,
+  setHero,
+  setWorld,
+  start,
+  pause,
+  resume,
+  isPaused,
+  setAudio,
+  focus: focusCanvas,
+  destroy,
+  // Revision 2 (SPEC 7.4)
+  showRewards: (r) => showRewardsImpl(r),
+  toMap: () => toMapImpl(),
+  playZone: (zoneId) => playZoneImpl(zoneId),
+};
+
+// Optional test hooks for renderer/game/dev.html (only when window.JQ_DEV is set before loading).
+if (window.JQ_DEV) {
+  window.JQGameDev = {
+    G, Sound, verifyJumpPhysics, verifyLevelGeo, zoneLengthFor, parFor, planExtras, BIOMES, BOSS_INFO, HAZARD_INFO, ENEMY_INFO, BIOME_HAZARDS, BIOME_FOES, NEW_FOES,
+    tileAt: (x, y) => tileAtPx(x, y),
+    gotoZone(i) { const seg = G.segs[i]; if (seg) playZoneImpl(seg.zone.id); },
+    // run n fixed updates immediately and draw once (lets tests run while the page is throttled)
+    step(n) { for (let i = 0; i < (n || 1); i++) { update(); Sound.tick(); } render(); return G.t; },
+    gotoX(px) { const h = G.hero; if (!h) return; h.x = px; h.y = 0; h.vy = 0; },
+    toExit() { if (!G.entry) return; const ex = G.entry.geo.exitX; if (ex != null) this.gotoX(ex - 40); },
+    toArena() { const rt = G.entry && G.entry.rt; if (rt && rt.arena && rt.arena.ax0 != null) this.gotoX(rt.arena.ax0 - 3 * TILE); else if (rt && rt.arena) this.gotoX(rt.arena.spotX - 30); },
+    heal() { if (G.hero) G.hero.hearts = G.hero.maxHearts; },
+    god(on) { G.god = on !== false; },
+    die() { const h = G.hero; if (h && h.dead === 0 && G.state === 'play') { h.hearts = 0; if (G.run) G.run.damage++; heroDown(); } },
+    clearNow(how) { if (G.level && G.state === 'play') clearZone(G.level, how || 'exit'); },
+    press(action, frames) { IN.pressed[action] = true; IN.held[action] = true; setTimeout(() => { IN.held[action] = false; }, (frames || 6) * STEP_MS); },
+    hold(action, on) { IN.held[action] = !!on; if (on) IN.pressed[action] = true; },
+    damageBoss(n) { if (G.fight) { const b = G.fight.boss; if (b.heads) b.heads.forEach((hd) => { if (hd.alive) { hd.hp = 0; hd.alive = false; hd.state = 'dead'; } }); b.hp = Math.max(0, b.hp - (n || 999)); if (b.hp <= 0) startBossDeath(b); } },
+    hurtBoss(n) { if (G.fight) { const b = G.fight.boss; if (b.heads) { const hd = b.heads.find((q) => q.alive); if (hd) { hd.hp = Math.max(1, hd.hp - (n || 3)); } b.hp = b.heads.reduce((a, q) => a + q.hp, 0); } else b.hp = Math.max(1, b.hp - (n || 3)); } },
+    // spawn an enemy dx px in front of the hero (on the floor; fliers at mid-body height)
+    spawnEnemy(type, dx, elite) {
+      const h = G.hero; if (!h || !G.entry) return null;
+      const x = h.x + h.w / 2 + (dx || 70) * h.face, fly = (ENEMY_DEFS[type] || {}).fly;
+      const e = makeEnemy({ type, x, y: fly ? h.y + 6 : h.y + h.h, elite: !!elite }, 0);
+      G.entry.rt.enemies.push(e); return e;
+    },
+    skipIntro() { const I = G.fight && G.fight.intro; if (I) { G.fight.boss.intro = 1; I.t = I.len - 1; } },
+    castSpell() { const e = G.entry && G.entry.rt.enemies.find((q) => q.type === 'warlock' && !q.dead); if (e) castGravity(e); return !!e; },
+    state() {
+      const h = G.hero, seg = G.level;
+      return {
+        state: G.state, paused: isPaused(),
+        level: seg ? { id: seg.zone.id, idx: seg.idx, biome: seg.biome, milestone: seg.milestone, mods: [...seg.mods], len: seg.len, hazards: (G.entry.rt.hazards || []).map((z) => z.type), enemies: G.entry.rt.enemies.filter((e) => !e.dead).map((e) => e.type + (e.elite ? '*' : '')) } : null,
+        hero: h ? { x: Math.round(h.x), y: Math.round(h.y), hearts: h.hearts, cls: h.cls, onGround: h.onGround, dead: h.dead } : null,
+        fight: G.fight ? { boss: G.fight.boss.id, hp: G.fight.boss.hp, maxHp: G.fight.boss.maxHp, state: G.fight.boss.state, intro: G.fight.intro ? G.fight.intro.t + '/' + G.fight.intro.len : null } : null,
+        boss: G.entry && G.entry.rt.boss ? { id: G.entry.rt.boss.id, hp: G.entry.rt.boss.hp, maxHp: G.entry.rt.boss.maxHp, state: G.entry.rt.boss.state, dead: G.entry.rt.boss.dead } : null,
+        run: G.run ? { coins: G.run.coins, total: G.run.coinsTotal, dmg: G.run.damage, frames: G.run.frames, cleared: G.run.cleared } : null,
+        map: G.map && G.state === 'map' ? { sel: G.map.sel, nodes: G.map.nodes.length, selId: G.map.nodes[G.map.sel].id, walking: !!G.map.walk } : null,
+        results: G.results ? { phase: G.results.phase, canClose: G.results.canClose, rewards: !!G.results.rewards, noPanel: G.results.noPanel } : null,
+        spell: G.spell ? G.spell.t : 0,
+      };
+    },
+  };
+}

@@ -1,0 +1,470 @@
+/* ==========================================================================
+ * 65-map.js — the World Map (SPEC 7.2): every level is a node on a winding
+ * path over biome-tinted land, in zone order, ending at the locked gate.
+ * The hero walks between nodes; Enter plays the selected level.
+ * ======================================================================== */
+
+const MAP_DX = 60;          // px between nodes
+const MAP_X0 = 52;          // first node
+const MAP_TOP = 16, MAP_BOT = 114; // map area (the info card sits below)
+const MAP_BIOME_NAME = { forest: 'Forest', caves: 'Caves', desert: 'Desert', snow: 'Snow peaks', swamp: 'Swamp', sky: 'Sky islands', autumn: 'Autumn ruins' };
+const MAP_KIND = { applied: 'Run', response: 'Hunt', interview: 'Boss keep', offer: 'Golden castle', rejected: 'Forge' };
+const CHALLENGE_LINE = { nodamage: 'Take no damage', allcoins: 'Collect every coin', speed: 'Beat par' };
+
+function mapNodeY(i) { return Math.round(70 + Math.sin(i * 1.15 + 0.5) * 17 + Math.sin(i * 0.37) * 5); }
+
+function buildMapNodes() {
+  const nodes = G.segs.map((seg, i) => ({ id: seg.zone.id, seg, x: MAP_X0 + i * MAP_DX, y: mapNodeY(i), biome: seg.biome }));
+  const n = nodes.length;
+  const last = n ? nodes[n - 1].biome : 'forest';
+  nodes.push({ id: '__gate', gate: true, x: MAP_X0 + n * MAP_DX, y: mapNodeY(n), biome: last });
+  return nodes;
+}
+
+function mapWidth(nodes) { return nodes[nodes.length - 1].x + 70; }
+
+function mapIndexOf(id) { return G.map ? G.map.nodes.findIndex((nd) => nd.id === id) : -1; }
+
+function defaultMapSel(nodes) {
+  for (let i = nodes.length - 2; i >= 0; i--) if (!zoneIsCleared(nodes[i].seg)) return i; // newest uncleared level
+  return Math.max(0, nodes.length - 2); // all cleared: the last level (or the gate when there are none)
+}
+
+/* ---------------- opening / world changes ---------------- */
+function openMap(opts) {
+  opts = opts || {};
+  const nodes = buildMapNodes();
+  let sel = -1, unlock = null;
+  const old = G.map;
+  G.map = { nodes, sel: 0, hx: 0, hy: 0, face: 1, walk: null, camX: 0, t: 0, unlock: null, stamp: null, banner: null, fx: [], terrain: null, terrainKey: '' };
+  if (opts.focusId) sel = mapIndexOf(opts.focusId);
+  if (G.pendingUnlock) {
+    const k = mapIndexOf(G.pendingUnlock);
+    if (k >= 0) { sel = k; unlock = G.pendingUnlock; }
+    G.pendingUnlock = null;
+  }
+  if (sel < 0 && old && old.nodes[old.sel]) sel = mapIndexOf(old.nodes[old.sel].id);
+  if (sel < 0) sel = defaultMapSel(nodes);
+  const m = G.map;
+  m.sel = sel; m.hx = nodes[sel].x; m.hy = nodes[sel].y;
+  m.camX = mapCamTarget();
+  if (unlock) mapUnlockAnim(unlock);
+  if (opts.stampId && mapIndexOf(opts.stampId) >= 0) m.stamp = { id: opts.stampId, t: 0, star: !!opts.star };
+  G.state = 'map'; G.paused = false; G.autoPaused = false;
+  G.card = null; G.bossCard = null; G.message = null; G.hero = null;
+  G.particles = []; G.projectiles = []; G.ambient = [];
+  G.fade = { t: 0, len: 30, color: '#000000', peak: 0 };
+  emit({ type: 'mapOpened' });
+}
+
+/** setWorld changed the zone list. `fresh`: levels that weren't there before. */
+function mapWorldChanged(fresh) {
+  const newest = fresh.length ? fresh[fresh.length - 1].zone.id : null;
+  if (!G.map) { if (newest && G.started) G.pendingUnlock = newest; return; }
+  const m = G.map;
+  const selId = m.nodes[m.sel] ? m.nodes[m.sel].id : null;
+  m.nodes = buildMapNodes();
+  m.terrain = null;
+  let k = selId ? mapIndexOf(selId) : -1;
+  if (k < 0) k = defaultMapSel(m.nodes);
+  m.sel = k;
+  if (!m.walk) { m.hx = m.nodes[k].x; m.hy = m.nodes[k].y; }
+  if (newest) {
+    if (G.state === 'map') mapUnlockAnim(newest);
+    else G.pendingUnlock = newest;
+  }
+}
+
+function mapUnlockAnim(id) {
+  const m = G.map, k = mapIndexOf(id);
+  if (k < 0) return;
+  m.unlock = { id, t: 0 };
+  const seg = m.nodes[k].seg;
+  m.banner = { t: 0, len: 170, title: 'NEW LEVEL UNLOCKED!', sub: seg ? seg.company + ' - ' + seg.title : '' };
+  Sound.sfx('unlock');
+  mapWalkTo(k);
+}
+
+/* ---------------- movement ---------------- */
+function mapWalkTo(k) {
+  const m = G.map;
+  k = clamp(k, 0, m.nodes.length - 1);
+  if (k === m.sel && !m.walk) return;
+  const to = m.nodes[k];
+  const dist = Math.hypot(to.x - m.hx, to.y - m.hy);
+  m.walk = { fx: m.hx, fy: m.hy, t: 0, len: Math.max(8, Math.round(dist / 2.2)) };
+  if (to.x !== m.hx) m.face = to.x > m.hx ? 1 : -1;
+  m.sel = k;
+  Sound.sfx('menuMove');
+}
+
+/** ↑/↓ follow the path where it turns: go to the neighbour that lies in that direction. */
+function mapVertical(dir) {
+  const m = G.map, cur = m.nodes[m.sel];
+  let best = -1, bestDy = 3;
+  for (const k of [m.sel - 1, m.sel + 1]) {
+    const nd = m.nodes[k];
+    if (!nd) continue;
+    const dy = (nd.y - cur.y) * dir;
+    if (dy > bestDy) { bestDy = dy; best = k; }
+  }
+  if (best >= 0) mapWalkTo(best);
+  else mapWalkTo(m.sel + (dir < 0 ? -1 : 1));
+}
+
+function mapCamTarget() {
+  const m = G.map;
+  return clamp(Math.round(m.hx - W / 2), 0, Math.max(0, mapWidth(m.nodes) - W));
+}
+
+function mapEnter() {
+  const m = G.map, nd = m.nodes[m.sel];
+  if (!nd || m.walk) return;
+  if (nd.gate) {
+    Sound.sfx('gate');
+    showMessage('The gate is locked. Send an application to open the path.', 200);
+    if (G.gateCooldown <= 0) { emit({ type: 'gateInteract' }); G.gateCooldown = 60; }
+    return;
+  }
+  Sound.sfx('menuSelect');
+  const seg = nd.seg;
+  G.fade = { t: 0, len: 40, color: '#000000', peak: 20, mid: () => enterLevel(seg) };
+}
+
+function updateMap(P) {
+  const m = G.map;
+  if (!m) return;
+  m.t++;
+  if (!G.fade || !G.fade.mid) {
+    if (P.right) mapWalkTo(m.sel + 1);
+    else if (P.left) mapWalkTo(m.sel - 1);
+    else if (P.up) mapVertical(-1);
+    else if (P.down) mapVertical(1);
+    if (P.start || P.jump || P.attack || P.interact) mapEnter();
+  }
+  if (m.walk) {
+    const w = m.walk, to = m.nodes[m.sel];
+    w.t++;
+    const k = clamp(w.t / w.len, 0, 1);
+    m.hx = lerp(w.fx, to.x, k); m.hy = lerp(w.fy, to.y, k);
+    if (w.t % 12 === 6) Sound.sfx('mapStep');
+    if (k >= 1) m.walk = null;
+  }
+  const tx = mapCamTarget();
+  m.camX += (tx - m.camX) * 0.14;
+  if (Math.abs(tx - m.camX) < 0.3) m.camX = tx;
+  // effects
+  if (m.unlock) {
+    m.unlock.t++;
+    const nd = m.nodes[mapIndexOf(m.unlock.id)];
+    if (nd && m.unlock.t % 6 === 0 && m.unlock.t < 90) mapSparks(nd.x, nd.y - 8, 4, ['#fff0a0', '#7af8ff', '#ffffff']);
+    if (m.unlock.t > 120) m.unlock = null;
+  }
+  if (m.stamp) {
+    m.stamp.t++;
+    if (m.stamp.t === 24) { Sound.sfx('starStamp'); const nd = m.nodes[mapIndexOf(m.stamp.id)]; if (nd) mapSparks(nd.x + 8, nd.y - 20, 12, ['#fff0a0', '#f0c040', '#ffffff']); }
+    if (m.stamp.t > 90) m.stamp = null;
+  }
+  if (m.banner) { m.banner.t++; if (m.banner.t >= m.banner.len) m.banner = null; }
+  for (const p of m.fx) { p.x += p.vx; p.y += p.vy; p.vy += 0.05; p.life--; }
+  m.fx = m.fx.filter((p) => p.life > 0);
+}
+
+function mapSparks(x, y, n, cols) {
+  const m = G.map;
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, s = 0.6 + Math.random() * 1.4;
+    m.fx.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 0.6, life: 20 + Math.random() * 16, c: cols[i % cols.length] });
+  }
+}
+
+function mapClick(p) {
+  const m = G.map;
+  if (!m || p.y < MAP_TOP || p.y > MAP_BOT + 4) return;
+  const wx = p.x + Math.round(m.camX);
+  let best = -1, bd = 16;
+  m.nodes.forEach((nd, i) => { const d = Math.abs(nd.x - wx); if (d < bd && p.y > nd.y - 26 && p.y < nd.y + 10) { bd = d; best = i; } });
+  if (best < 0) return;
+  if (best === m.sel && !m.walk) mapEnter();
+  else mapWalkTo(best);
+}
+
+/* ---------------- terrain (pre-rendered once per world change) ---------------- */
+function mapBiomeAt(nodes, x) {
+  const i = clamp(Math.round((x - MAP_X0) / MAP_DX), 0, nodes.length - 1);
+  return nodes[i].biome || 'forest';
+}
+
+function buildMapTerrain() {
+  const m = G.map, nodes = m.nodes;
+  const key = nodes.map((nd) => nd.id + ':' + nd.biome).join('|');
+  if (m.terrain && m.terrainKey === key) return m.terrain;
+  const w = mapWidth(nodes);
+  const c = makeCanvas(w, H), g = ctx2d(c), d = painter(g);
+  // sea
+  g.fillStyle = '#2a5896'; g.fillRect(0, 0, w, H);
+  for (let y = 0; y < H; y += 2) for (let x = (y * 7) % 11; x < w; x += 11 + ((x * 13 + y) % 5)) if ((x + y * 3) % 7 < 2) d.r(x, y, 2, 1, '#3a6aa8');
+  const shoreT = (x) => Math.round(30 + Math.sin(x * 0.045) * 4 + Math.sin(x * 0.13 + 1) * 2);
+  const shoreB = (x) => Math.round(106 + Math.sin(x * 0.06 + 2) * 3 + Math.sin(x * 0.17) * 2);
+  // land, one column at a time; neighbouring biomes dither into each other
+  for (let x = 0; x < w; x++) {
+    const rel = (x - MAP_X0) / MAP_DX;
+    const i = clamp(Math.round(rel), 0, nodes.length - 1);
+    const frac = rel - Math.floor(rel);
+    let biome = nodes[i].biome || 'forest';
+    const yT = shoreT(x), yB = shoreB(x);
+    // shallow water rim
+    d.r(x, yT - 2, 1, 2, '#4a86c0'); d.r(x, yB + 4, 1, 2, '#4a86c0');
+    for (let y = yT; y < yB; y++) {
+      let b = biome;
+      // dither band around the midpoint between two nodes
+      if (frac > 0.38 && frac < 0.62 && rel > 0 && rel < nodes.length - 1) {
+        const lo = nodes[Math.floor(rel)].biome, hi = nodes[Math.ceil(rel)].biome;
+        const th = (BAYER4[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
+        b = (frac - 0.38) / 0.24 > th ? hi : lo;
+      }
+      const T = (BIOMES[b] || BIOMES.forest).tile;
+      g.fillStyle = y === yT ? T.topL : (y < yT + 3 ? T.top : ((x * 5 + y * 3) % 23 === 0 ? T.topD : T.top));
+      g.fillRect(x, y, 1, 1);
+    }
+    const T = (BIOMES[biome] || BIOMES.forest).tile;
+    d.r(x, yB, 1, 4, T.fill); d.r(x, yB + 3, 1, 1, T.fillD);
+  }
+  // little landmarks per biome, away from the path
+  const pathY = (x) => {
+    const k = clamp(Math.floor((x - MAP_X0) / MAP_DX), -1, nodes.length - 1);
+    if (k < 0) return nodes[0].y;
+    const a = nodes[k], b = nodes[k + 1] || a;
+    return lerp(a.y, b.y, clamp((x - a.x) / MAP_DX, 0, 1));
+  };
+  const rng = makeRng(hashStr(key) || 7);
+  for (let x = 10; x < w - 10; x += 9 + Math.floor(rng.next() * 8)) {
+    const py = pathY(x);
+    const near = nodes.some((nd) => Math.abs(nd.x - x) < 16);
+    for (const side of [-1, 1]) {
+      if (rng.next() < 0.35) continue;
+      const y = Math.round(py + side * (16 + rng.next() * 14));
+      if (y < shoreT(x) + 8 || y > shoreB(x) - 2 || (near && Math.abs(y - py) < 24)) continue;
+      drawMapLandmark(d, mapBiomeAt(nodes, x), x, y, rng);
+    }
+  }
+  m.terrain = c; m.terrainKey = key;
+  return c;
+}
+
+function drawMapLandmark(d, biome, x, y, rng) {
+  const v = Math.floor(rng.next() * 3);
+  switch (biome) {
+    case 'forest':
+      d.r(x, y - 3, 1, 3, '#5a3a20'); d.disk(x, y - 6, 3 + (v > 1 ? 1 : 0), '#2e8a3a'); d.disk(x - 1, y - 7, 2, '#4ab84a'); d.p(x - 2, y - 8, '#9ae86a');
+      break;
+    case 'caves':
+      d.tri(x - 6, y, x, y - 9 - v, x + 6, y, '#6c7a8e'); d.tri(x - 3, y, x, y - 7 - v, x + 1, y, '#9aaabe'); d.r(x - 1, y - 3, 3, 3, '#140c1c');
+      break;
+    case 'desert':
+      if (v === 0) { d.r(x, y - 7, 2, 7, '#3a8a4a'); d.r(x - 2, y - 5, 2, 2, '#3a8a4a'); d.r(x + 2, y - 4, 2, 2, '#3a8a4a'); }
+      else { d.ellipse(x, y - 1, 6, 2, '#e0b878'); d.r(x - 3, y - 3, 5, 1, '#f8e4a8'); }
+      break;
+    case 'snow':
+      d.tri(x - 6, y, x, y - 10 - v, x + 6, y, '#6a86b0'); d.tri(x - 3, y - 6 - v, x, y - 10 - v, x + 3, y - 6 - v, '#ffffff'); d.r(x - 6, y, 13, 1, '#4e6890');
+      break;
+    case 'swamp':
+      if (v === 0) { d.ellipse(x, y - 1, 5, 2, '#2e4a3e'); d.r(x - 2, y - 2, 3, 1, '#4e6e56'); }
+      else { d.r(x, y - 6, 1, 6, '#5a7a2c'); d.r(x + 2, y - 5, 1, 5, '#4a6a22'); d.r(x, y - 8, 2, 3, '#6a4a2a'); }
+      break;
+    case 'sky':
+      d.ellipse(x, y - 3, 6, 3, '#ffffff'); d.ellipse(x - 3, y - 5, 3, 2, '#ffffff'); d.r(x - 5, y - 1, 11, 1, '#c0d0e8');
+      break;
+    case 'autumn':
+      if (v === 0) { d.r(x - 2, y - 8, 4, 8, '#a8988a'); d.r(x - 3, y - 9, 6, 2, '#c8b8a8'); }
+      else { d.r(x, y - 3, 1, 3, '#5a3a20'); d.disk(x, y - 6, 3, '#d86a2a'); d.p(x - 1, y - 8, '#f0a030'); }
+      break;
+    default: break;
+  }
+}
+
+/* ---------------- drawing ---------------- */
+function drawMapPath(g, a, b, gold, ox) {
+  const dist = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(1, Math.floor(dist / 5));
+  for (let i = 1; i < n; i++) {
+    const k = i / n, x = Math.round(lerp(a.x, b.x, k) - ox), y = Math.round(lerp(a.y, b.y, k) + Math.sin(k * Math.PI) * 3);
+    if (x < -4 || x > W + 4) continue;
+    g.fillStyle = '#3a2a1a'; g.fillRect(x, y + 1, 2, 1);
+    g.fillStyle = gold ? '#ffd060' : '#f4e8c0'; g.fillRect(x, y, 2, 1);
+  }
+}
+
+function drawMapNode(g, nd, i, ox) {
+  const m = G.map;
+  const x = Math.round(nd.x - ox), y = Math.round(nd.y);
+  if (x < -30 || x > W + 30) return;
+  const d = painter(g);
+  const sel = i === m.sel;
+  let bob = 0;
+  if (m.unlock && m.unlock.id === nd.id) { const t = m.unlock.t; bob = t < 60 ? Math.round(Math.abs(Math.sin(t * 0.25)) * (12 - t / 6)) : 0; }
+  // pad
+  d.ellipse(x, y + 3, 10, 3, '#140c1c'); d.ellipse(x, y + 2, 9, 3, sel ? '#fff0a0' : '#c8b890'); d.ellipse(x, y + 1, 7, 2, sel ? '#fff8d0' : '#e0d4b0');
+  if (sel) { const pr = 12 + Math.round(Math.sin(G.t * 0.12) * 1.5); g.strokeStyle = 'rgba(255,240,160,0.8)'; g.beginPath(); g.ellipse(x + 0.5, y + 2.5, pr, pr * 0.4, 0, 0, Math.PI * 2); g.stroke(); }
+  const iy = y + 2 - bob;
+  if (nd.gate) {
+    g.drawImage(Spr.mapGate.r, x - 9, iy - 18);
+    g.drawImage(Spr.mapSign.r, x + 9, iy - 15);
+    return;
+  }
+  const seg = nd.seg;
+  switch (seg.milestone) {
+    case 'applied': {
+      g.drawImage(Spr.mapFlag.r, x - 6, iy - 14);
+      const wav = Math.floor(G.t / 12) % 2;
+      d.r(x - 3, iy - 13, 7 - wav, 4, seg.color); d.r(x - 3, iy - 13, 7 - wav, 1, shade(seg.color, 0.4));
+      break;
+    }
+    case 'response': {
+      const frames = Array.isArray(Spr.ghost) ? Spr.ghost : [Spr.ghost];
+      const spr = frames[Math.floor(G.t / 16) % frames.length];
+      if (spr) g.drawImage(spr.r, x - Math.round(spr.w / 2), iy - spr.h - 2 + Math.round(Math.sin(G.t * 0.08 + i) * 2));
+      break;
+    }
+    case 'interview': {
+      g.drawImage(Spr.mapTower.r, x - 8, iy - 20);
+      const face = Spr.bossFace[seg.boss] || Spr.bossFace.imp;
+      g.drawImage(face.r, x - 3, iy - 13);
+      d.r(x - 1, iy - 23, 1, 3, '#6a4422'); d.r(x, iy - 23, 4, 2, seg.color);
+      break;
+    }
+    case 'offer': g.drawImage(Spr.mapCastle.r, x - 11, iy - 20); break;
+    case 'rejected': g.drawImage(Spr.mapAnvil.r, x - 7, iy - 10); if (G.t % 30 < 3) d.p(x + 5, iy - 12, '#ffd060'); break;
+    default: break;
+  }
+  // cleared marker + challenge star (stamped in after a fresh clear)
+  const stamping = m.stamp && m.stamp.id === nd.id;
+  const cleared = zoneIsCleared(seg);
+  if (cleared && (!stamping || m.stamp.t >= 24)) {
+    const pop = stamping && m.stamp.t < 34 ? 1 : 0;
+    g.drawImage(Spr.medal.r, x + 5 - pop, iy - 24 - pop);
+  } else if (stamping) {
+    const k = m.stamp.t / 24;
+    g.globalAlpha = clamp(k, 0, 1);
+    g.drawImage(Spr.medal.r, x + 5, Math.round(iy - 24 - (1 - k) * 30));
+    g.globalAlpha = 1;
+  }
+  if (zoneHasStar(seg)) g.drawImage(Spr.star.r, x - 13, iy - 23);
+  drawText(g, String(i + 1), x, y + 7, sel ? '#fff0a0' : '#e8e0c8', { align: 'center', outline: '#140c1c' });
+}
+
+function drawMapHero(g, ox) {
+  const m = G.map;
+  const set = buildHeroSprites(G.heroInfo.cls || 'knight');
+  const walking = !!m.walk;
+  const pose = walking ? 'run' + (Math.floor(G.t / 6) % 4) : 'idle' + (Math.floor(G.t / 16) % 4);
+  const fr = set[pose] || set.idle0;
+  const spr = fr[Math.floor(G.t / 8) % 2][m.face > 0 ? 0 : 1];
+  const x = Math.round(m.hx - ox - 15), y = Math.round(m.hy + 6);
+  g.fillStyle = 'rgba(20,12,28,0.45)'; g.fillRect(x - 4, y - 1, 9, 2);
+  g.drawImage(spr, x - 16, y - 31);
+}
+
+function drawMapCampfire(g, ox) {
+  const m = G.map, first = m.nodes[0];
+  const x = Math.round(first.x - 34 - ox), y = Math.round(first.y + 4);
+  if (x < -20 || x > W + 20) return;
+  g.drawImage(Spr.logs.r, x - 9, y - 8);
+  drawFlame(g, x, y - 4, G.t, 1);
+  if (G.t % 10 === 0) mapSmoke(x + ox, y - 14);
+}
+function mapSmoke(x, y) { G.map.fx.push({ x, y, vx: 0.1, vy: -0.45, life: 40, c: '#8a8090', smoke: true }); }
+
+function renderMap(g) {
+  const m = G.map;
+  if (!m) { g.fillStyle = '#07050d'; g.fillRect(0, 0, W, H); return; }
+  const terrain = buildMapTerrain();
+  const ox = Math.round(m.camX);
+  g.drawImage(terrain, ox, 0, W, H, 0, 0, W, H);
+  // sea glints
+  for (let k = 0; k < 14; k++) {
+    const gx = ((k * 97 + Math.floor(G.t / 40) * 31) % (W + 40)) - 20, gy = k % 2 ? 6 + (k * 7) % 18 : 124 + (k * 11) % 40;
+    if ((G.t + k * 13) % 80 < 40) { g.fillStyle = '#7ab0e8'; g.fillRect(gx, gy, 3, 1); }
+  }
+  const nodes = m.nodes;
+  // path: campfire -> nodes -> gate; walked (cleared) stretches are gold
+  drawMapPath(g, { x: nodes[0].x - 34, y: nodes[0].y + 2 }, nodes[0], nodes[0].seg ? zoneIsCleared(nodes[0].seg) : false, ox);
+  for (let i = 0; i < nodes.length - 1; i++) drawMapPath(g, nodes[i], nodes[i + 1], !!(nodes[i].seg && zoneIsCleared(nodes[i].seg) && nodes[i + 1].seg && zoneIsCleared(nodes[i + 1].seg)), ox);
+  drawMapCampfire(g, ox);
+  nodes.forEach((nd, i) => { if (i !== m.sel) drawMapNode(g, nd, i, ox); });
+  drawMapNode(g, nodes[m.sel], m.sel, ox);
+  drawMapHero(g, ox);
+  for (const p of m.fx) {
+    g.globalAlpha = clamp(p.life / 20, 0, 1);
+    g.fillStyle = p.c; g.fillRect(Math.round(p.x - ox), Math.round(p.y), p.smoke ? 2 : 1, p.smoke ? 2 : 1);
+  }
+  g.globalAlpha = 1;
+  // scroll hints
+  if (ox > 2 && G.t % 40 < 26) drawText(g, '←', 3, 62, '#fff0a0', { outline: '#140c1c' });
+  if (ox < mapWidth(nodes) - W - 2 && G.t % 40 < 26) drawText(g, '→', W - 8, 62, '#fff0a0', { outline: '#140c1c' });
+  // top bar
+  g.fillStyle = 'rgba(10,8,24,0.78)'; g.fillRect(0, 0, W, 12);
+  drawText(g, 'WORLD MAP', 5, 3, '#fff0a0', { outline: '#140c1c' });
+  const levels = nodes.length - 1;
+  const done = nodes.filter((nd) => nd.seg && zoneIsCleared(nd.seg)).length;
+  const sel = nodes[m.sel];
+  drawText(g, levels ? (sel.gate ? 'THE GATE' : 'LEVEL ' + (m.sel + 1) + ' / ' + levels) + '   ' + done + ' CLEARED' : 'NO LEVELS YET', W / 2, 3, '#e0d8f8', { align: 'center', outline: '#140c1c' });
+  drawText(g, '←→ CHOOSE  ENTER PLAY', W - 5, 3, '#b8b0d8', { align: 'right', outline: '#140c1c' });
+  drawMapCard(g, sel);
+  if (m.banner) {
+    const b = m.banner, k = clamp(Math.min(b.t / 10, (b.len - b.t) / 14), 0, 1);
+    const y = Math.round(18 + (1 - k) * -30);
+    g.globalAlpha = k;
+    panel(g, 40, y, W - 80, 24, '#1e1830', '#fff0a0');
+    drawText(g, b.title, W / 2, y + 4, '#fff0a0', { align: 'center', font: 'big', outline: '#3a2008' });
+    drawText(g, fitText(b.sub, W - 96, 'small'), W / 2, y + 15, '#ffffff', { align: 'center' });
+    g.globalAlpha = 1;
+  }
+  drawMessageBox(g, MAP_BOT - 4);
+}
+
+function drawMapCard(g, nd) {
+  const bx = 4, by = 117, bw = W - 8, bh = 60;
+  if (!nd) return;
+  if (nd.gate) {
+    panel(g, bx, by, bw, bh, '#1e1830', '#c8a060');
+    g.fillStyle = '#c8a060'; g.fillRect(bx + 1, by + 1, 3, bh - 2);
+    drawText(g, "THE WORLD'S EDGE", bx + 10, by + 5, '#e8d0a0');
+    drawText(g, 'The locked gate', bx + 10, by + 13, '#ffffff', { font: 'big' });
+    drawText(g, 'Send an application to open the path.', bx + 10, by + 26, '#fff0a0');
+    drawText(g, 'Every real milestone you log adds a new level to this map.', bx + 10, by + 35, '#b8b0d8');
+    drawText(g, 'ENTER: open the Job Board', bx + 10, by + 47, '#7af8ff');
+    return;
+  }
+  const seg = nd.seg, z = seg.zone, ex = seg.extras || { hazards: [], foes: [], elite: 0 };
+  panel(g, bx, by, bw, bh, '#1e1830', seg.color);
+  g.fillStyle = seg.color; g.fillRect(bx + 1, by + 1, 3, bh - 2);
+  const L = bx + 10, R = bx + bw - 6, colW = 196;
+  drawText(g, fitText('LEVEL ' + (seg.idx + 1) + ' · ' + seg.company.toUpperCase(), colW, 'small'), L, by + 4, shade(seg.color, 0.5));
+  drawText(g, fitText(seg.title, colW, 'big'), L, by + 11, '#ffffff', { font: 'big' });
+  let kind = MAP_KIND[seg.milestone] + ' · ' + (MAP_BIOME_NAME[seg.biome] || seg.biome);
+  if (seg.milestone === 'interview') kind += ' · Round ' + seg.round + ': ' + ((BOSS_INFO[seg.boss] || {}).name || '');
+  if (seg.milestone === 'response') kind += ' · Ghosting Ghost';
+  drawText(g, fitText(kind, colW, 'small'), L, by + 21, '#fff0a0');
+  const mods = [...seg.mods].map((k) => (MOD_INFO[k] || {}).card || (MOD_INFO[k] || {}).name || k);
+  drawText(g, fitText(mods.length ? mods.join(', ') : 'No modifiers', colW, 'small'), L, by + 29, mods.length ? '#d8c8ff' : '#8a84a0');
+  const ch = seg.challenge || {};
+  const chTxt = 'Challenge: ' + (CHALLENGE_LINE[ch.type] || 'none') + (ch.type === 'speed' ? ' ' + fmtTime(ch.par || 0) : '');
+  const star = zoneHasStar(seg);
+  drawText(g, fitText(chTxt, colW, 'small'), L, by + 37, star ? '#f0d070' : '#b8b0d8');
+  const hz = (ex.hazards || []).map((t) => HAZARD_INFO[t]).filter(Boolean);
+  drawText(g, fitText(hz.length ? 'Hazards: ' + hz.join(', ') : 'Hazards: none', colW, 'small'), L, by + 45, '#ffb898');
+  const foes = (ex.foes || []).map((t) => (ENEMY_INFO[t] || {}).name).filter(Boolean);
+  if (ex.elite > 0) foes.push('elite foes');
+  drawText(g, fitText(foes.length ? 'New foes: ' + foes.join(', ') : 'Foes: the usual', colW, 'small'), L, by + 53, '#a8e8c8');
+  // right column: progress
+  const cleared = zoneIsCleared(seg);
+  drawText(g, cleared ? 'CLEARED' : 'NOT CLEARED', R, by + 4, cleared ? '#a0ffa0' : '#a8a0c0', { align: 'right' });
+  if (cleared) g.drawImage(Spr.medal.r, R - textWidth('CLEARED', 'small') - 12, by + 2);
+  const best = Number(z.bestTime);
+  drawText(g, 'BEST TIME ' + (best > 0 ? fmtTime(best) : '--:--'), R, by + 21, '#ffffff', { align: 'right' });
+  const tot = Number(z.coinsTotal) || 0;
+  drawText(g, 'BEST COINS ' + (Number(z.bestCoins) || 0) + (tot ? '/' + tot : ''), R, by + 29, '#fff4b0', { align: 'right' });
+  g.drawImage((star ? Spr.star : Spr.starDim).r, R - 7, by + 36);
+  drawText(g, star ? 'STAR EARNED' : 'NO STAR YET', R - 10, by + 37, star ? '#f0d070' : '#8a84a0', { align: 'right' });
+  if (!G.map.walk && G.t % 50 < 34) drawText(g, 'ENTER: PLAY', R, by + 53, '#7af8ff', { align: 'right' });
+}

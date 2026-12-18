@@ -1,0 +1,169 @@
+# Job Quest — game engine (`renderer/game/`)
+
+A 16-bit style side-scroller drawn entirely in code (no image, font or sound files, no network).
+It renders at 320×180 and is integer-scaled with letterboxing onto the app's `<canvas>`.
+
+## Files
+
+| File | What it is |
+| --- | --- |
+| `index.js` | **The only file the app includes.** Built bundle that defines `window.JQGame` synchronously when it loads. Plain ES2019 script, no modules, works under `file://`. Committed — do not edit by hand. |
+| `build.js` | `node renderer/game/build.js` concatenates `src/*.js` (in name order) into one IIFE (`'use strict'`) and escapes every non-ASCII character as `\uXXXX`, so the bundle works whatever charset it is served with. |
+| `src/00-core.js` | Constants (320×180, 16 px tiles, 14 rows), physics constants, seeded RNG (mulberry32 + FNV hash), colour and canvas helpers, Bayer dithering, banner colour from company name. |
+| `src/01-font.js` | Two pixel fonts (5×7 and 3×5) and the text renderer (outline, align, wrap, fit). |
+| `src/10-audio.js` | WebAudio chiptune: pulse/triangle/noise voices, ~45 SFX, procedurally composed looping themes (title, 7 biomes, boss, forge, golden-castle finale) and a one-shot fanfare. Starts only after the first key press or click. |
+| `src/20-heroes.js` | The 5 hero classes as paper-doll pixel art (idle, run, jump, fall, attacks, specials, hurt, glide, kick…), plus `drawHeroPreview`. |
+| `src/21-monsters.js` | Enemies (ATS Slime, Ghosting Ghost, Auto-Reject Bot, Buzzword Bat, Lowball Goblin), the 5 interview bosses, the hunt ghost, projectiles. |
+| `src/22-props.js` | Exit arch, portcullis, start post, signs, dummies, anvil, forge, pedestal + crown, torches, hearts, class icons; animated flames and banners. |
+| `src/23-sprites2.js` | Revision 2 sprites: the new enemies, hazard parts, World Map icons (flag, tower, castle, anvil, gate, sign), stars, medal, boss faces, modifier icons, shield icons. |
+| `src/30-biomes.js` | 7 biomes (forest, caves, desert, snow, swamp, sky, autumn): palettes, enemy weights, ambient particles, decorations; tilesets; boss names; zone titles. |
+| `src/31-layers.js` | Dithered skies and 3 parallax layers per biome, the golden-castle backdrop, ambient particles. |
+| `src/40-plan.js` | `planZone` and the deterministic level generator (one level per zone, hazard sections, stacked platforms, the checkpoint flag outside each boss arena), plus `verifyJumpPhysics` and `verifyLevelGeo`. |
+| `src/50-entities.js` | Hero movement and class kits, damage/respawn rules, projectiles, enemy AI and drawing. |
+| `src/55-bosses.js` | Boss state machines (Imp, Hydra, Golem, Dragon, Lich, hunt Ghost). |
+| `src/56-hazards.js` | Biome hazards (stalactites, crumbling ledges, rolling logs, quicksand, ice, geysers, lily pads, lightning, blades, lava…): placement, update, collision, drawing. |
+| `src/60-world.js` | Levels: zones → levels (`buildSegs`), entering and leaving a level, runtime state, fights (boss full reset on death), clears, interactions, `setWorld` handling. |
+| `src/65-map.js` | The World Map: terrain, path, level nodes, info card, hero walking between nodes, "New level unlocked!", the gate to the Job Board. |
+| `src/70-render.js` | All drawing inside a level: parallax, tiles, props, hazards, night lighting, rain, the Reorg Warlock's spell, HUD, name cards, pause and title screens. |
+| `src/75-results.js` | The Level Complete screen: tallies, the rewards panel (from `showRewards`), relic reveal, level up. |
+| `src/80-api.js` | Keyboard input, fixed 60 Hz loop and state machine (title → map → level → results), camera, music choice, and the public `window.JQGame` API. |
+| `dev.html` | Stand-alone test harness (see below). |
+
+After changing anything in `src/`, run `node renderer/game/build.js` and commit the new `index.js`.
+
+## API (`window.JQGame`)
+
+```js
+planZone({ milestone, round, company, seq, seed, prevZones })
+  // -> { biome, modifiers, challenge, boss, seed, name }   (pure, deterministic)
+drawHeroPreview(canvas, cls, t)   // idle animation; t = integer frame counter, or seconds (fractional)
+mount(canvas, { onEvent })        // engine owns the loop, keyboard (only while the canvas has focus) and audio
+setHero({ name, cls, level })     // class change swaps the hero in place; a higher level plays a level-up flourish
+setWorld(zones)                   // full zone list; call after load and after every change
+start()                           // title screen shows "Press Start"; Enter/Space/click opens the World Map
+pause(), resume(), isPaused()
+showRewards({ firstClear, xp, breakdown: [{ label, xp }], relic: { id, name, rarity } | null,
+              levelUp: { level, title } | null, totalXp })
+                                  // fills the Level Complete screen's rewards panel (call it from zoneCleared)
+toMap()                           // leave the level (or the results screen) and show the World Map
+playZone(zoneId)                  // enter that level from anywhere; false for an unknown id
+setAudio({ muted, musicVolume, sfxVolume })   // volumes 0..1
+focus()                           // give keyboard focus back to the canvas
+destroy()                         // stops the loop and audio, removes every listener, resets all state
+```
+
+`mount → destroy → mount` on the same canvas is supported (the app does this when switching save slots).
+`drawHeroPreview` only uses a per-class sprite cache; it never touches the mounted game.
+
+### Events (`onEvent(evt)`)
+
+```js
+{ type: 'ready' }                       // after mount (next microtask)
+{ type: 'started' }                     // player pressed start on the title screen
+{ type: 'mapOpened' }                   // the World Map is showing
+{ type: 'gateInteract' }                // chose the gate at the end of the map (at most once per second)
+{ type: 'zoneEntered', zoneId }
+{ type: 'levelExited', zoneId, reason } // reason: 'map' (left early) or 'complete'
+{ type: 'zoneCleared', zoneId, firstClear, time, coins, coinsTotal, damageTaken, challengeMet, newBestTime }
+{ type: 'resultsClosed', zoneId }       // the player closed the Level Complete screen
+{ type: 'bossDefeated', zoneId, boss }  // boss: 'imp'|'hydra'|'golem'|'dragon'|'lich', or 'ghost' for a hunt
+{ type: 'menu' }                        // Esc: the game is now paused
+{ type: 'audio', muted, musicVolume, sfxVolume }   // optional: player pressed M
+```
+
+Events are queued and delivered after each update step, so handlers may call `setWorld`, `setHero`, etc. directly.
+The engine never saves anything. `zoneCleared.firstClear` is true when the zone was not already `cleared`;
+replays report `firstClear: false`. Until the app writes `cleared: true` back through `setWorld`, the engine
+remembers the clear locally so the same run is not reported twice.
+
+After `zoneCleared` the Level Complete screen tallies coins, time, damage and the challenge. If `showRewards`
+has not arrived within 1.5 s the screen goes on without the rewards panel and adds it when it arrives.
+Enter/Space/X/click closes it (`levelExited` reason `'complete'`, then `resultsClosed`, then `mapOpened`).
+
+### Zone fields the engine reads
+
+`id, seq, company, milestone ('applied'|'response'|'interview'|'offer'|'rejected'), round, seed, biome,
+modifiers, challenge {type, par}, boss, cleared, challengeMet, bestTime, bestCoins` (the last three only for the
+map's info card and star). Missing `biome`, `seed` or `modifiers` are planned on the fly
+(deterministically) so older or hand-made saves still load.
+
+## How `planZone` decides
+
+Everything comes from one seeded RNG (`seed`, or a hash of `company|milestone|round|seq` when no seed is given),
+so the same inputs always give the same zone. `prevZones` is sorted by `seq`; the last one is "the neighbour".
+
+* **Biome:** any of the 7 except the neighbour's biome, preferring biomes not used in the last 3 zones.
+* **Modifiers:** none for the first two zones. After that 0, 1 or 2 from night, rain, wind, movers, lowgrav,
+  ramping slowly towards more over the next 8 zones; offer and rejected zones get at most 1; caves never get
+  rain or wind; the neighbour's modifiers are avoided when possible.
+* **Challenge:** no-damage, all-coins or par-time, never the same type as the neighbour; rejected zones never get
+  no-damage. Par = knight's non-stop run time × 1.6 + slack per zone type, rounded up to 5 s.
+* **Boss:** interview → by round (1 Phone Screen Imp, 2 Panel Hydra, 3 Technical Golem, 4 Hiring Manager Dragon,
+  5+ Final Round Lich, HP +5 per round past 5); response → `'ghost'` (the Ghosting Ghost hunt); otherwise `null`.
+* **name:** an engine-side title such as "Dunes of Applications" or "Keep of the Panel Hydra" (extra field;
+  the app may ignore it).
+
+Zone layouts are generated from `zone.seed`: 80 tiles (forge) up to 140 tiles. Pits are at most 2 tiles wide.
+
+## Zone types
+
+| Milestone | Zone | Clears when |
+| --- | --- | --- |
+| applied | a run to the exit arch with the company banner | reaching the arch |
+| response | haunted hunt: the Ghosting Ghost hides, appears near you, fades when hit; the exit is barred until it is caught | ghost caught, then the arch |
+| interview | boss keep: the arena locks, boss name card + HP bar; dying resets the boss to full health (respawn at the flag outside the door); leaving without dying keeps its HP | boss defeated, then the arch |
+| offer | golden castle finale, coin shower, crown on a pedestal, fanfare + fireworks | touching the pedestal |
+| rejected | training grounds with dummies, a forge and an anvil | using the anvil ("ARMOUR FORGED!") |
+
+Cleared zones can be replayed freely (the keep doesn't lock); rewards are the app's job (first clear only).
+
+## Controls and rules
+
+←/→ or A/D move · ↑/W/Space jump (hold for higher) · ↓ + Jump drop through a thin or moving platform (the
+only way to drop) · X/J attack (hold ↑ or, in the air, ↓ to aim) · Z/K special · ↑/E use (signs, the anvil) · Esc pause (also sends `menu`);
+paused in a level, Q/Backspace or the button returns to the map · M mute. On the map: ←/→ choose, Enter/Space/X
+play. Losing keyboard focus freezes the game with "click the game to continue"; that is not an explicit pause,
+so `isPaused()` stays false.
+
+Forgiving rules: unlimited lives; a pit costs one heart and returns you to the last safe ground; losing all hearts
+respawns you at the last flag with full hearts; flags refill hearts.
+
+| Class | Hearts | Speed (px/frame) | Attack | Special (Z) |
+| --- | --- | --- | --- | --- |
+| Knight | 6 | 1.4 | wide sword slash, 2 dmg | hold: shield, blocks and reflects frontal hits, half speed; knockback resistant. Three blocked hits within 3 s break the guard: 1 s stagger, then no shield for 3 s |
+| Ranger | 4 | 1.9 | arrow, 1 dmg, long range, ~2.3 shots/s | flip volley: flips ~3 tiles toward the held direction (backward if none), invulnerable, fires three arrows at the top (1.8 s cooldown); in the air, a plain volley |
+| Rogue | 4 | 2.2 | dagger stab, 1 dmg; double jump is an invulnerable shadow flip | thrown dagger, flies flat at body height (0.6 s cooldown) |
+| Wizard | 4 | 1.6 | fireball, 2 dmg | invulnerable blink 3.5 tiles (~1.1 s cooldown); hold jump while falling to glide |
+| Monk | 5 | 1.9 | 3-hit combo (third hit 2 dmg) | invulnerable dash kick, 2 dmg (1 s cooldown) |
+
+Aimed attacks (every class): ↑ + attack strikes upward (from the ground in a hop, since ↑ also jumps);
+↓ + attack in mid-air strikes downward. Knight, rogue and monk (dive kick) bounce off what they hit and can
+chain bounces; the ranger and wizard shoot straight down and get a small upward kick. Downward hits count as
+"from above" (they get past the Gatekeeper's shield).
+
+Boss keeps open with a 3–5 s intro: the hero walks in, the gate slams, the boss roars and the camera shakes,
+then FIGHT! (about 4.3 s, or 3 s on a retry after a death; no control and no damage until then).
+
+The Reorg Warlock (only in levels with the `lowgrav` modifier) casts light gravity for ~6 s; hitting it while
+casting, or defeating it, ends the spell early. The HUD feather glows with a draining ring while it lasts.
+
+Physics: gravity 0.3, jump 5.9 (apex 55 px), platforms ≤ 3 tiles up, steps ≤ 2 tiles. Knight jump reach over a
+pit (landing one tile higher): 50 px normal, 38 px into a wind gust, 95 px under the warlock's spell; a 2-tile pit needs
+22 px. `JQGameDev.verifyJumpPhysics()` (dev only) recomputes this for every class.
+
+## Testing
+
+* **Plain browser:** open `renderer/game/dev.html` (works from `file://`). If a browser blocks local scripts,
+  serve the renderer folder with `node scripts/preview.js` and open `http://127.0.0.1:5178/game/dev.html`.
+* The harness mounts the engine exactly like the app, logs every event, and has: a class picker with live
+  `drawHeroPreview` canvases, world presets (every milestone; interview rounds 1–6; every modifier; every biome;
+  empty world; one level per hazard; one level per new enemy), an "Elite enemies" toggle,
+  start/pause/resume/mute, "Log milestone" (appends a planned zone like the app does), `playZone()`, `toMap()`,
+  "Mark all cleared", god mode, "Defeat boss", "Hurt boss", "Die now", "Warlock casts", a planZone determinism +
+  biome check, and the jump-physics table. It answers `zoneCleared` the way the app does (marks the zone cleared,
+  calls `setWorld`, then `showRewards` with a sample breakdown, sometimes a relic or a level up; untick "Send
+  showRewards" or tick "3 s late" to test the waiting screen).
+* Dev hooks exist only when `window.JQ_DEV = true` is set before `index.js` loads (`window.JQGameDev`:
+  `step(n)`, `gotoZone(i)`, `gotoX(px)`, `toExit()`, `toArena()`, `god()`, `die()`, `clearNow()`, `damageBoss()`,
+  `hurtBoss()`, `skipIntro()`, `spawnEnemy(type, dx)`, `castSpell()`, `hold()`, `state()`, `tileAt()`, …). The app never sets it; the browser preview of the
+  whole app sets it when opened as `http://127.0.0.1:5178/?dev`.

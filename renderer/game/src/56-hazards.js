@@ -1,0 +1,512 @@
+/* ==========================================================================
+ * 56-hazards.js — environmental hazards by biome (SPEC 7.7). Every hazard is
+ * telegraphed (shake, dust, glow, markers), sits on flat ground the generator
+ * built for it (never next to a required jump), and can be waited out or
+ * jumped by the slowest class.
+ * ======================================================================== */
+
+/** Build the runtime state for a level's hazards. Lily pads also join rt.movers. */
+function makeHazards(geo, rt, ox) {
+  rt.platOff = new Set(); rt.platShake = new Set();
+  rt.hazards = (geo.hazards || []).map((z) => {
+    const o = Object.assign({}, z, { st: 0, state: 'idle', cd: 60 + ((z.phase || 0) % 60), items: [], t: 0 });
+    for (const k of ['x', 'x0', 'x1', 'ax']) if (o[k] != null) o[k] += ox;
+    if (o.type === 'dropper') o.state = 'hang';
+    if (o.type === 'crumble') o.state = 'solid';
+    if (o.type === 'lily') {
+      const m = { type: 'lily', x: o.x, y: o.y, bx: o.x, by: o.y, w: o.w, h: 4, dx: 0, dy: 0, load: 0, sunk: false, back: 0 };
+      rt.movers.push(m); o.pad = m;
+    }
+    return o;
+  });
+}
+
+function levelHazards() {
+  const entry = G.level && G.cache.get(G.level.key);
+  return entry ? entry.rt.hazards || [] : [];
+}
+
+/** Surface under the hero's feet: 'ice', 'sand' or null. */
+function hazardSurfaceAt(h) {
+  const fx = h.x + h.w / 2, fy = h.y + h.h;
+  for (const z of levelHazards()) {
+    if ((z.type === 'ice' || z.type === 'quicksand') && fx >= z.x0 && fx <= z.x1 && Math.abs(fy - z.y) < 3) return z.type === 'ice' ? 'ice' : 'sand';
+  }
+  return null;
+}
+
+/** Don't remember a respawn point in or right next to a damaging hazard. */
+function hazardUnsafeAt(x) {
+  for (const z of levelHazards()) {
+    switch (z.type) {
+      case 'quicksand': case 'lava': case 'thorns': case 'spikes': if (x > z.x0 - 18 && x < z.x1 + 18) return true; break;
+      case 'devil': if (x > z.x0 - 28 && x < z.x1 + 28) return true; break;
+      case 'geyser': case 'dropper': case 'ember': if (Math.abs(x - z.x) < 22) return true; break;
+      case 'flamejet': if (x > z.x - 40 && x < z.x + 4) return true; break;
+      case 'blade': if (Math.abs(x - z.ax) < 90) return true; break;
+      default: break;
+    }
+  }
+  return false;
+}
+
+/** Hazards the hero can hit (rolling logs/snowballs break). */
+function hazardHittables(rt) {
+  const out = [];
+  for (const z of rt.hazards || []) {
+    if (z.type !== 'roller') continue;
+    for (const it of z.items) {
+      if (it.dead) continue;
+      out.push({ ref: it.ref, box: { x: it.x - it.r, y: it.y - it.r, w: it.r * 2, h: it.r * 2 }, hit: () => { breakRoller(z, it); return true; } });
+    }
+  }
+  return out;
+}
+
+function breakRoller(z, it) {
+  it.dead = true;
+  const snow = z.look === 'snowball';
+  puff(it.x, it.y, 10, snow ? '#ffffff' : '#a87a4a', 2.4, 1);
+  sparks(it.x, it.y, 5, snow ? ['#ffffff', '#c8e8ff'] : ['#d8a870', '#6a4a2a'], 1.8);
+  Sound.sfx('shatter');
+}
+
+function onScreen(x, pad) { return x > G.cam.x - (pad || 40) && x < G.cam.x + W + (pad || 40); }
+
+function updateHazards(entry) {
+  const rt = entry.rt, h = G.hero, gm = gravityMul();
+  if (!rt.hazards || !rt.hazards.length) return;
+  const hx = h.x + h.w / 2, hy = h.y + h.h / 2, feet = h.y + h.h;
+  const live = h.dead === 0;
+  const hurtBox = (box, fromX, blockable) => (live && rectsOverlap(box, h) ? hurtHero(1, fromX, { blockable: !!blockable }) : false);
+  rt.platShake.clear();
+  for (const z of rt.hazards) {
+    z.t++;
+    switch (z.type) {
+      case 'dropper': {
+        if (z.state === 'hang') {
+          if (live && Math.abs(hx - z.x) < 22 && hy > z.top) { z.state = 'shake'; z.st = 36; if (onScreen(z.x)) Sound.sfx('rumble'); }
+        } else if (z.state === 'shake') {
+          if (z.st % 5 === 0) G.particles.push({ x: z.x + (Math.random() - 0.5) * 8, y: z.top + 4, vx: 0, vy: 0.8, life: 40, max: 40, c: z.look === 'icicle' ? '#e0f0ff' : '#b8a890', s: 1, g: 0.05 });
+          if (--z.st <= 0) { z.state = 'fall'; z.fy = z.top; z.vy = 0; }
+        } else if (z.state === 'fall') {
+          z.vy = Math.min(z.vy + 0.32 * gm, 6); z.fy += z.vy;
+          hurtBox({ x: z.x - 4, y: z.fy, w: 8, h: 14 }, z.x, false);
+          if (z.fy + 14 >= z.y) {
+            const col = z.look === 'icicle' ? ['#ffffff', '#c8e8ff'] : z.look === 'rubble' ? ['#c8b8a8', '#7a6a5a'] : ['#9aaabe', '#6c7a8e'];
+            sparks(z.x, z.y - 2, 10, col, 2); puff(z.x, z.y, 6, col[1], 2, 0.8);
+            if (onScreen(z.x)) Sound.sfx('shatter');
+            z.state = 'gone'; z.st = 300;
+          }
+        } else if (z.state === 'gone' && --z.st <= 0) z.state = 'hang';
+        break;
+      }
+      case 'ember': {
+        const p = (G.t + z.phase) % 160;
+        if (p === 50) { z.fy = z.top + 10; z.vy = 0; z.falling = true; }
+        if (z.falling) {
+          z.vy = Math.min(z.vy + 0.25 * gm, 5); z.fy += z.vy;
+          hurtBox({ x: z.x - 3, y: z.fy - 4, w: 7, h: 9 }, z.x, false);
+          if (z.fy >= z.y - 2) { z.falling = false; sparks(z.x, z.y - 2, 8, ['#ffd060', '#ff8a2a', '#e8501a'], 1.6); puff(z.x, z.y - 2, 3, '#6a6a6a', 1, 0.8); if (onScreen(z.x)) Sound.sfx('sizzle'); }
+        }
+        break;
+      }
+      case 'roller': {
+        // rumble, then roll a log / snowball down the slope toward the hero
+        if (live && hx < z.x - 20 && hx > z.x - 280 && Math.abs(feet - z.y) < 120) {
+          z.cd--;
+          if (z.cd === 40 && onScreen(z.x, 80)) Sound.sfx('rumble');
+          if (z.cd < 40 && z.cd % 5 === 0) puff(z.x + (Math.random() - 0.5) * 12, z.y, 1, z.look === 'snowball' ? '#ffffff' : '#c8b8a0', 1, 0.6);
+          if (z.cd <= 0) {
+            const r = z.look === 'snowball' ? 4 : 6;
+            z.items.push({ x: z.x, y: z.y - r, vx: -1.1, vy: 0, r, d: 0, ref: {}, dead: false });
+            z.cd = z.period || 200;
+          }
+        } else if (z.cd < 60) z.cd = 60;
+        for (const it of z.items) {
+          if (it.dead) continue;
+          it.vy = Math.min(it.vy + 0.3 * gm, 5);
+          it.x += it.vx; it.y += it.vy; it.d += Math.abs(it.vx);
+          if (z.look === 'snowball') { const nr = 4 + Math.min(5, it.d / 40); it.y -= nr - it.r; it.r = nr; }
+          // ground
+          const t = tileAtPx(it.x, it.y + it.r);
+          if (t === 1) { it.y = Math.floor((it.y + it.r) / TILE) * TILE - it.r; if (it.vy > 1.5) { it.vy = -it.vy * 0.25; } else it.vy = 0; }
+          if (tileAtPx(it.x - it.r - 1, it.y) === 1 || it.y > WORLD_H + 20 || it.d > 320) { it.dead = true; if (it.y < WORLD_H) breakRoller(z, it); continue; }
+          const r = hurtBox({ x: it.x - it.r + 1, y: it.y - it.r + 1, w: it.r * 2 - 2, h: it.r * 2 - 2 }, it.x, true);
+          if (r === 'blocked') breakRoller(z, it);
+        }
+        if (z.items.length > 6) z.items = z.items.filter((it) => !it.dead);
+        break;
+      }
+      case 'crumble': {
+        const x0 = z.c0 * TILE, x1 = (z.c0 + z.n) * TILE, top = z.row * TILE;
+        const idx = (c) => z.row * entry.geo.len + c;
+        if (z.state === 'solid') {
+          if (live && h.onGround && Math.abs(feet - top) < 1 && h.x + h.w > x0 && h.x < x1) { z.state = 'shake'; z.st = 30; Sound.sfx('crumble'); }
+        } else if (z.state === 'shake') {
+          for (let c = z.c0; c < z.c0 + z.n; c++) rt.platShake.add(idx(c));
+          if (z.st % 4 === 0) G.particles.push({ x: x0 + Math.random() * (x1 - x0), y: top + 8, vx: 0, vy: 0.6, life: 26, max: 26, c: z.look === 'cloud' ? '#ffffff' : '#7a7a90', s: 1, g: 0.05 });
+          if (--z.st <= 0) {
+            z.state = 'gone'; z.st = 240;
+            for (let c = z.c0; c < z.c0 + z.n; c++) rt.platOff.add(idx(c));
+            for (let i = 0; i < 10; i++) G.particles.push({ x: x0 + Math.random() * (x1 - x0), y: top + Math.random() * 8, vx: (Math.random() - 0.5) * 0.6, vy: 0.5 + Math.random(), life: 40, max: 40, c: z.look === 'cloud' ? '#f4f8ff' : '#5a5a70', s: 2, g: 0.12 });
+          }
+        } else if (z.state === 'gone' && --z.st <= 0) {
+          z.state = 'solid';
+          for (let c = z.c0; c < z.c0 + z.n; c++) rt.platOff.delete(idx(c));
+          puff((x0 + x1) / 2, top + 4, 6, z.look === 'cloud' ? '#ffffff' : '#9a9ab0', 3, 0.3);
+        }
+        break;
+      }
+      case 'thorns':
+        hurtBox({ x: z.x0 + 2, y: z.y - 7, w: z.x1 - z.x0 - 4, h: 7 }, (z.x0 + z.x1) / 2, false);
+        break;
+      case 'devil': {
+        const k = 0.5 - 0.5 * Math.cos(G.t * 0.012 + (z.phase || 0) * 0.05);
+        const nx = z.x0 + (z.x1 - z.x0) * k;
+        z.dir = nx >= (z.cx || nx) ? 1 : -1; z.cx = nx;
+        const box = { x: nx - 8, y: z.y - 44, w: 16, h: 44 };
+        if (live && rectsOverlap(box, h)) {
+          h.push = z.dir * 0.9;
+          if (!h.onGround) h.vy -= 0.12 * gm;
+          if (!z.inside) { z.inside = true; Sound.sfx('wind'); }
+        } else z.inside = false;
+        for (const p of G.projectiles) if (!p.warn && rectsOverlap(p, box)) { p.vy -= 0.12; p.vx += z.dir * 0.06; }
+        if (G.t % 6 === 0 && onScreen(nx)) G.particles.push({ x: nx + (Math.random() - 0.5) * 14, y: z.y - Math.random() * 6, vx: z.dir * 0.4, vy: -0.8, life: 30, max: 30, c: '#e0c080', s: 1, g: -0.01 });
+        break;
+      }
+      case 'geyser': {
+        const p = (G.t + z.phase) % 200;
+        if (p === 95 && onScreen(z.x)) Sound.sfx('hiss');
+        if (p >= 95 && p < 145 && p % 6 === 0) G.particles.push({ x: z.x + (Math.random() - 0.5) * 8, y: z.y - 3, vx: 0, vy: -0.6, life: 20, max: 20, c: '#8ae06a', s: 2, g: 0 });
+        if (p === 145 && onScreen(z.x)) Sound.sfx('gas');
+        if (p >= 145) {
+          hurtBox({ x: z.x - 7, y: z.y - 64, w: 14, h: 64 }, z.x, false);
+          if (p % 3 === 0) G.particles.push({ x: z.x + (Math.random() - 0.5) * 14, y: z.y - 8 - Math.random() * 56, vx: (Math.random() - 0.5) * 0.4, vy: -0.7, life: 24, max: 24, c: Math.random() < 0.5 ? '#9af07a' : '#6ac85a', s: 3, g: 0 });
+        }
+        break;
+      }
+      case 'lily': {
+        const m = z.pad;
+        const prevY = m.y;
+        if (m.sunk) {
+          if (--m.back <= 0) { m.sunk = false; m.y = m.by; m.load = 0; puff(m.x + m.w / 2, m.by, 6, '#8ac8a0', 2, 0.4); }
+        } else if (live && h.onMover === m) {
+          m.load++;
+          if (m.load > 20) { m.y += 0.5; if (m.load % 8 === 0) puff(m.x + Math.random() * m.w, m.y + 2, 1, '#bfe0d0', 0.6, 0.4); }
+          if (m.load === 21) Sound.sfx('blub');
+        } else {
+          m.load = Math.max(0, m.load - 2);
+          m.y = Math.max(m.by, m.y - 0.3);
+        }
+        if (!m.sunk && m.y > m.by + 26) { m.sunk = true; m.back = 150; if (h.onMover === m) { h.onMover = null; h.onGround = false; } }
+        m.dy = m.y - prevY; m.dx = 0;
+        break;
+      }
+      case 'lightning': {
+        const inside = live && hx > z.x0 - 24 && hx < z.x1 + 24;
+        if (z.bolt > 0) {
+          z.bolt--;
+          hurtBox({ x: z.mx - 6, y: 0, w: 12, h: z.y }, z.mx, false);
+        } else if (z.st > 0) {
+          if (--z.st === 0) { z.bolt = 10; Sound.sfx('zap'); shake(2); G.lightning = Math.max(G.lightning, 4); sparks(z.mx, z.y - 2, 12, ['#ffffff', '#fff0a0', '#7af8ff'], 2.4); }
+        } else if (inside) {
+          if (--z.cd <= 0) { z.mx = clamp(hx, z.x0 + 8, z.x1 - 8); z.st = 60; z.cd = z.period || 160; Sound.sfx('crackle'); }
+        } else if (z.cd < 40) z.cd = 40;
+        break;
+      }
+      case 'spikes': {
+        const p = (G.t + z.phase) % 170;
+        if (p === 80 && onScreen(z.x0)) Sound.sfx('click');
+        if (p === 120 && onScreen(z.x0)) Sound.sfx('spikes');
+        if (p >= 120) hurtBox({ x: z.x0 + 1, y: z.y - 7, w: z.x1 - z.x0 - 2, h: 7 }, (z.x0 + z.x1) / 2, false);
+        break;
+      }
+      case 'flamejet': {
+        const p = (G.t + z.phase) % 180;
+        if (p >= 90 && p < 130 && p % 8 === 0) G.particles.push({ x: z.x - 3, y: z.y - 8, vx: -0.4, vy: -0.3, life: 20, max: 20, c: '#8a8090', s: 2, g: -0.01 });
+        if (p === 130 && onScreen(z.x)) Sound.sfx('flame');
+        if (p >= 130) hurtBox({ x: z.x - z.len, y: z.y - 13, w: z.len, h: 11 }, z.x, false);
+        break;
+      }
+      case 'blade': {
+        const th = Math.sin(G.t * 0.04 + z.phase) * 1.05;
+        z.th = th; z.bx = z.ax + Math.sin(th) * z.len; z.by = z.ay + Math.cos(th) * z.len;
+        if (Math.abs(th) < 0.05 && Math.abs(z.lastTh || 1) >= 0.05 && onScreen(z.ax)) Sound.sfx('swoosh');
+        z.lastTh = th;
+        hurtBox({ x: z.bx - 7, y: z.by - 5, w: 14, h: 10 }, z.bx, false);
+        break;
+      }
+      case 'lava': {
+        const p = (G.t + z.phase) % 150;
+        if (p === 70 && onScreen(z.x0)) Sound.sfx('blub');
+        if (p >= 110) {
+          const hgt = Math.min(40, (p - 110) * 4, (150 - p) * 4);
+          hurtBox({ x: z.x0 + 4, y: z.surf - hgt, w: z.x1 - z.x0 - 8, h: hgt }, (z.x0 + z.x1) / 2, false);
+        }
+        // touching the lava itself: like a pit, minus a heart and back to safe ground
+        if (live && feet > z.surf + 2 && h.x + h.w > z.x0 + 2 && h.x < z.x1 - 2 && G.hero.inv <= 0 && !G.lockHero) lavaBurn(z);
+        break;
+      }
+      default: break;
+    }
+  }
+}
+
+function lavaBurn(z) {
+  const h = G.hero;
+  sparks(h.x + h.w / 2, z.surf, 12, ['#ffd060', '#ff8a2a', '#e8501a'], 2.4);
+  Sound.sfx('sizzle');
+  if (G.god) { h.vy = -5; return; }
+  pitFall();
+}
+
+/* ---------------- drawing ---------------- */
+function drawHazardsBack(g, entry, cx, cy) {
+  const rt = entry.rt;
+  if (!rt.hazards) return;
+  const d = painter(g);
+  for (const z of rt.hazards) {
+    switch (z.type) {
+      case 'dropper': {
+        const x = Math.round(z.x - cx);
+        if (x < -30 || x > W + 30) break;
+        // what it hangs from: a cave ceiling rock, an ice ledge, a broken arch beam
+        const ty = Math.round(z.top - cy);
+        if (z.look === 'stalactite') { d.ellipse(x, ty - 6, 14, 7, '#2e2a40'); d.ellipse(x - 2, ty - 8, 10, 4, '#3e3a52'); }
+        else if (z.look === 'icicle') { d.r(x - 14, ty - 6, 28, 6, '#6a86b0'); d.r(x - 14, ty - 6, 28, 2, '#f4f8ff'); }
+        else { d.r(x - 16, ty - 8, 32, 8, '#8a7a6a'); d.r(x - 16, ty - 8, 32, 2, '#a8988a'); d.r(x - 18, ty - 8, 4, 40, '#8a7a6a'); }
+        if (z.state === 'hang' || z.state === 'shake') {
+          const jig = z.state === 'shake' ? (z.st % 4 < 2 ? 1 : -1) : 0;
+          const spr = z.look === 'icicle' ? Spr.icicle : z.look === 'rubble' ? Spr.rubble : Spr.stalactite;
+          g.drawImage(spr.r, x - Math.floor(spr.w / 2) + jig, ty - 1);
+        } else if (z.state === 'gone' && z.st < 60) {
+          g.globalAlpha = 1 - z.st / 60;
+          const spr = z.look === 'icicle' ? Spr.icicle : z.look === 'rubble' ? Spr.rubble : Spr.stalactite;
+          g.drawImage(spr.r, x - Math.floor(spr.w / 2), ty - 1); g.globalAlpha = 1;
+        }
+        break;
+      }
+      case 'ember': {
+        const x = Math.round(z.x - cx), ty = Math.round(z.top - cy);
+        if (x < -20 || x > W + 20) break;
+        d.r(x - 1, -2, 3, ty + 2, '#3a3040');
+        g.drawImage(Spr.pipe.r, x - 6, ty);
+        const p = (G.t + z.phase) % 160;
+        if (p < 50) {
+          // a glowing drop forms at the pipe mouth, and the landing spot glows
+          const r = 1 + Math.floor(p / 17);
+          d.disk(x, ty + 11 + r, r, p % 8 < 4 ? '#ffd060' : '#ff8a2a');
+          if (p > 14) { g.globalAlpha = 0.35 + 0.35 * Math.sin(G.t * 0.4); d.r(x - 5, Math.round(z.y - cy) - 2, 11, 2, '#ff8a2a'); g.globalAlpha = 1; }
+        }
+        break;
+      }
+      case 'roller': {
+        const x = Math.round(z.x - cx), y = Math.round(z.y - cy);
+        if (x < -30 || x > W + 30) break;
+        const jig = z.cd < 40 && z.cd % 4 < 2 ? 1 : 0;
+        if (z.look === 'snowball') { d.ellipse(x + 4 + jig, y - 5, 10, 5, '#ffffff'); d.ellipse(x + 2 + jig, y - 6, 7, 3, '#e0ecf8'); }
+        else { for (let i = 0; i < 3; i++) { d.disk(x + 6 + jig - i * 3, y - 5 - i * 5, 5, '#8a5a33'); d.disk(x + 6 + jig - i * 3, y - 5 - i * 5, 2, '#c8a070'); } }
+        break;
+      }
+      case 'crumble': {
+        // cracks over the crumbling tiles (the tiles themselves are drawn by drawSegTiles)
+        if (z.state === 'gone') break;
+        const x0 = Math.round(z.c0 * TILE - cx), y = Math.round(z.row * TILE - cy) + (z.state === 'shake' && z.st % 4 < 2 ? 1 : 0);
+        for (let i = 0; i < z.n; i++) { d.line(x0 + i * 16 + 3, y + 1, x0 + i * 16 + 7, y + 5, z.look === 'cloud' ? '#a8b8d0' : '#2a2a3a'); d.line(x0 + i * 16 + 7, y + 5, x0 + i * 16 + 12, y + 2, z.look === 'cloud' ? '#a8b8d0' : '#2a2a3a'); }
+        break;
+      }
+      case 'thorns': {
+        for (let x = z.x0; x < z.x1; x += 16) { const sx = Math.round(x - cx); if (sx > -20 && sx < W + 20) g.drawImage(Spr.thorns.r, sx, Math.round(z.y - cy) - 9); }
+        break;
+      }
+      case 'quicksand': {
+        const x0 = Math.round(z.x0 - cx), y = Math.round(z.y - cy);
+        if (x0 > W || x0 + (z.x1 - z.x0) < 0) break;
+        const w = z.x1 - z.x0;
+        d.r(x0, y, w, 6, '#b8904a'); d.r(x0, y, w, 1, '#d8b060');
+        for (let i = 0; i < w; i += 5) d.p(x0 + ((i + Math.floor(G.t / 6)) % w), y + 2 + (i % 3), '#8a6a32');
+        break;
+      }
+      case 'ice': {
+        const x0 = Math.round(z.x0 - cx), y = Math.round(z.y - cy);
+        if (x0 > W || x0 + (z.x1 - z.x0) < 0) break;
+        const w = z.x1 - z.x0;
+        g.globalAlpha = 0.85; d.r(x0, y - 1, w, 4, '#c8e8ff'); g.globalAlpha = 1;
+        d.r(x0, y - 1, w, 1, '#ffffff');
+        for (let i = 6; i < w; i += 14) d.r(x0 + i, y, 4, 1, '#ffffff');
+        break;
+      }
+      case 'geyser': {
+        const x = Math.round(z.x - cx), y = Math.round(z.y - cy);
+        if (x < -20 || x > W + 20) break;
+        g.drawImage(Spr.vent.r, x - 8, y - 5);
+        const p = (G.t + z.phase) % 200;
+        if (p >= 95 && p < 145 && p % 10 < 5) d.r(x - 3, y - 6, 6, 1, '#9af07a');
+        break;
+      }
+      case 'lily': {
+        const [a, b] = z.water;
+        const x0 = Math.round(a * TILE - cx), y = Math.round(z.y - cy) + 4;
+        if (x0 < -40 || x0 > W + 10) break;
+        g.globalAlpha = 0.8; d.r(x0, y, (b - a + 1) * TILE, H - y + 4, '#2e5a4a'); g.globalAlpha = 1;
+        d.r(x0, y, (b - a + 1) * TILE, 1, '#6aa88a');
+        for (let i = 0; i < (b - a + 1) * TILE; i += 7) d.p(x0 + ((i + Math.floor(G.t / 8)) % ((b - a + 1) * TILE)), y + 1, '#8ac8a8');
+        break;
+      }
+      case 'lightning': {
+        const x0 = Math.round(z.x0 - cx), x1 = Math.round(z.x1 - cx), cyy = Math.round(z.y - 124 - cy);
+        if (x1 < 0 || x0 > W) break;
+        // the storm cloud over the stretch flickers while it charges
+        const warn = z.st > 0;
+        for (let x = x0; x < x1; x += 10) { d.ellipse(x + 5, cyy + Math.round(Math.sin((x + G.t) * 0.05) * 2), 9, 5, warn && G.t % 6 < 3 ? '#6a6a88' : '#4a4a62'); }
+        if (warn) {
+          const mx = Math.round(z.mx - cx), my = Math.round(z.y - cy);
+          const r = 3 + ((60 - z.st) % 15) / 2;
+          d.r(mx - r, my - 1, r * 2 + 1, 1, z.st % 8 < 4 ? '#fff0a0' : '#ffffff');
+          d.r(mx - 1, my - 4, 3, 3, '#fff0a0');
+          if (z.st % 10 < 5) drawText(g, '!', mx, my - 14, '#fff0a0', { align: 'center', outline: '#140c1c' });
+        }
+        break;
+      }
+      case 'spikes': {
+        const x0 = Math.round(z.x0 - cx), y = Math.round(z.y - cy);
+        if (x0 > W + 10 || x0 + 40 < 0) break;
+        const p = (G.t + z.phase) % 170;
+        const up = p >= 120 ? 8 : p >= 80 ? 2 : 0;
+        d.r(x0, y - 1, z.x1 - z.x0, 1, '#4a3a2a');
+        if (up) for (let x = x0 + 1; x < x0 + z.x1 - z.x0 - 1; x += 4) { d.tri(x, y - 1, x + 1.5, y - 1 - up, x + 3, y - 1, '#d8d0c8'); d.r(x + 1, y - up, 1, Math.max(1, up - 2), '#ffffff'); }
+        break;
+      }
+      case 'flamejet': {
+        const x = Math.round(z.x - cx), y = Math.round(z.y - cy);
+        if (x < -40 || x > W + 20) break;
+        g.drawImage(Spr.nozzle.r, x - 6, y - 14);
+        const p = (G.t + z.phase) % 180;
+        if (p >= 90 && p < 130 && p % 8 < 4) d.r(x - 7, y - 10, 2, 3, '#ff8a2a');
+        break;
+      }
+      case 'blade': {
+        const x = Math.round(z.ax - cx), y = Math.round(z.ay - cy);
+        if (x < -120 || x > W + 120) break;
+        d.r(x - 10, -2, 20, y + 4, 'rgba(0,0,0,0)');
+        d.r(x - 1, -2, 3, y + 2, '#3a3448'); d.r(x - 5, y - 3, 11, 5, '#5a5468');
+        break;
+      }
+      case 'lava': {
+        const x0 = Math.round(z.x0 - cx), y = Math.round(z.surf - cy);
+        if (x0 > W + 10 || x0 + 40 < 0) break;
+        const w = z.x1 - z.x0, depth = Math.round(z.y - z.surf);
+        d.r(x0, y, w, depth, '#e8501a'); d.r(x0, y, w, 2, '#ffd060');
+        for (let i = 0; i < 3; i++) { const bx = x0 + ((i * 11 + Math.floor(G.t / 5)) % w); d.p(bx, y + 3 + (i % 2), '#ff9a2a'); }
+        const p = (G.t + z.phase) % 150;
+        if (p >= 70 && p < 110 && p % 6 < 3) d.disk(x0 + 6 + ((p * 3) % (w - 12)), y + 1, 2, '#ffd060');
+        break;
+      }
+      default: break;
+    }
+  }
+}
+
+function drawHazardsFront(g, entry, cx, cy) {
+  const rt = entry.rt;
+  if (!rt.hazards) return;
+  const d = painter(g);
+  for (const z of rt.hazards) {
+    switch (z.type) {
+      case 'dropper': {
+        if (z.state !== 'fall') break;
+        const spr = z.look === 'icicle' ? Spr.icicle : z.look === 'rubble' ? Spr.rubble : Spr.stalactite;
+        g.drawImage(spr.r, Math.round(z.x - cx) - Math.floor(spr.w / 2), Math.round(z.fy - cy));
+        break;
+      }
+      case 'ember':
+        if (z.falling) g.drawImage(Spr.ember[Math.floor(G.t / 4) % 2].r, Math.round(z.x - cx) - 3, Math.round(z.fy - cy) - 5);
+        break;
+      case 'roller':
+        for (const it of z.items) {
+          if (it.dead) continue;
+          const x = Math.round(it.x - cx), y = Math.round(it.y - cy), r = Math.round(it.r);
+          if (x < -20 || x > W + 20) continue;
+          if (z.look === 'snowball') { d.disk(x, y, r, '#ffffff'); d.disk(x + 1, y + 1, Math.max(1, r - 2), '#e0ecf8'); d.p(x - Math.round(r / 2), y - Math.round(r / 2), '#ffffff'); }
+          else {
+            d.disk(x, y, r, '#6a4226'); d.disk(x, y, r - 1, '#8a5a33');
+            const a = -it.d / r;
+            d.r(x + Math.round(Math.cos(a) * (r - 3)), y + Math.round(Math.sin(a) * (r - 3)), 2, 2, '#c8a070');
+            d.r(x - Math.round(Math.cos(a) * (r - 3)), y - Math.round(Math.sin(a) * (r - 3)), 2, 2, '#c8a070');
+          }
+        }
+        break;
+      case 'lily': {
+        const m = z.pad;
+        if (m.sunk) break;
+        const x = Math.round(m.x - cx), y = Math.round(m.y - cy);
+        if (x < -30 || x > W + 10) break;
+        g.drawImage(Spr.lily.r, x - 1, y - 2);
+        break;
+      }
+      case 'devil': {
+        const x = Math.round(z.cx - cx), y = Math.round(z.y - cy);
+        if (x < -30 || x > W + 30) break;
+        g.globalAlpha = 0.7;
+        for (let k = 0; k < 9; k++) {
+          const yy = y - 4 - k * 5, wob = Math.round(Math.sin(G.t * 0.25 + k * 0.9) * (2 + k * 0.4));
+          d.ellipse(x + wob, yy, 3 + Math.round(k * 0.7), 2, k % 2 ? '#e0c080' : '#c8a060');
+        }
+        g.globalAlpha = 1;
+        break;
+      }
+      case 'geyser': {
+        const p = (G.t + z.phase) % 200;
+        if (p < 145) break;
+        const x = Math.round(z.x - cx), y = Math.round(z.y - cy);
+        const k = Math.min(1, (p - 145) / 8, (200 - p) / 8);
+        const hgt = Math.round(64 * k);
+        g.globalAlpha = 0.75;
+        d.r(x - 6, y - hgt, 12, hgt, '#6ac85a'); d.r(x - 4, y - hgt, 8, hgt, '#9af07a');
+        g.globalAlpha = 1;
+        break;
+      }
+      case 'lightning': {
+        if (!(z.bolt > 0)) break;
+        const mx = Math.round(z.mx - cx), y1 = Math.round(z.y - cy), y0 = Math.round(z.y - 120 - cy);
+        let px = mx, py = y0;
+        g.fillStyle = z.bolt % 2 ? '#ffffff' : '#fff0a0';
+        for (let i = 1; i <= 8; i++) {
+          const ny = y0 + ((y1 - y0) * i) / 8, nx = mx + (i < 8 ? (((i * 37 + z.bolt * 13) % 9) - 4) : 0);
+          const steps = Math.ceil(Math.abs(ny - py));
+          for (let s = 0; s < steps; s++) g.fillRect(Math.round(lerp(px, nx, s / steps)) - 1, Math.round(lerp(py, ny, s / steps)), 3, 1);
+          px = nx; py = ny;
+        }
+        break;
+      }
+      case 'flamejet': {
+        const p = (G.t + z.phase) % 180;
+        if (p < 130) break;
+        const x = Math.round(z.x - cx), y = Math.round(z.y - cy);
+        const k = Math.min(1, (p - 130) / 6, (180 - p) / 6), len = Math.round(z.len * k);
+        const f = Math.floor(G.t / 3) % 2;
+        d.r(x - len, y - 12 + f, len, 9, '#e8501a'); d.r(x - len + 3, y - 10 + f, len - 3, 5, '#ff9a2a'); d.r(x - Math.round(len * 0.6), y - 9, Math.round(len * 0.6), 3, '#fff0a0');
+        break;
+      }
+      case 'blade': {
+        if (z.bx == null) break;
+        const ax = Math.round(z.ax - cx), ay = Math.round(z.ay - cy), bx = Math.round(z.bx - cx), by = Math.round(z.by - cy);
+        if (Math.max(ax, bx) < -20 || Math.min(ax, bx) > W + 20) break;
+        for (let i = 1; i < 10; i++) d.r(Math.round(lerp(ax, bx, i / 10)), Math.round(lerp(ay, by, i / 10)), 2, 2, '#8a84a0');
+        g.save(); g.translate(bx, by); g.rotate(-z.th); g.drawImage(Spr.blade.r, -9, -6); g.restore();
+        break;
+      }
+      case 'lava': {
+        const p = (G.t + z.phase) % 150;
+        if (p < 110) break;
+        const hgt = Math.min(40, (p - 110) * 4, (150 - p) * 4);
+        const x0 = Math.round(z.x0 - cx), y = Math.round(z.surf - cy);
+        d.r(x0 + 5, y - hgt, z.x1 - z.x0 - 10, hgt, '#e8501a'); d.r(x0 + 8, y - hgt, z.x1 - z.x0 - 16, hgt, '#ffb040');
+        d.disk(x0 + Math.round((z.x1 - z.x0) / 2), y - hgt, 6, '#ffd060');
+        break;
+      }
+      default: break;
+    }
+  }
+}

@@ -1,0 +1,521 @@
+/* ==========================================================================
+ * 60-world.js — engine state, the zone list (G.segs), playing ONE level at a
+ * time (SPEC 7.2), tile queries, fights, clears and interactions.
+ * The World Map lives in 65-map.js, the LEVEL COMPLETE screen in 75-results.js.
+ * ======================================================================== */
+
+const G = {
+  canvas: null, ctx: null, buf: null, bctx: null, onEvent: null, mounted: false,
+  zones: [], segs: [], worldSet: false, cache: new Map(), localCleared: new Set(), localStars: new Set(),
+  level: null, entry: null, world: null, map: null, results: null, pendingUnlock: null,
+  heroInfo: { name: 'Hero', cls: 'knight', level: 1 }, hero: null,
+  cam: { x: 0, y: WORLD_H - H, shake: 0, look: 0 },
+  t: 0, hitstop: 0, particles: [], projectiles: [], ambient: [], rain: [],
+  state: 'title', armed: false, started: false, paused: false, autoPaused: false, focused: false,
+  message: null, card: null, bossCard: null, fade: null,
+  events: [], run: null, fight: null, checkpoint: null,
+  mods: { night: false, rain: false, wind: false, movers: false, lowgrav: false },
+  spell: null, ripple: null, bossRefill: null, lockHero: false,
+  windPush: 0, fx: { night: 0, rain: 0, wind: 0, cave: 0, spell: 0 }, lightning: 0,
+  bg: { cur: 'forest', prev: null, mix: 1 },
+  interactTarget: null, hitList: null, activeList: null, gateCooldown: 0, god: false,
+};
+
+function emit(evt) { G.events.push(evt); }
+function flushEvents() {
+  if (!G.events.length) return;
+  const list = G.events; G.events = [];
+  for (const e of list) {
+    if (typeof G.onEvent === 'function') { try { G.onEvent(e); } catch (err) { console.error('[JQGame] onEvent handler threw', err); } }
+  }
+}
+
+function showMessage(text, frames) { G.message = { text: String(text), t: 0, len: frames || 220 }; }
+
+function zoneIsCleared(seg) { return !!(seg && seg.zone && (seg.zone.cleared || G.localCleared.has(seg.zone.id))); }
+function zoneHasStar(seg) { return !!(seg && seg.zone && (seg.zone.challengeMet || G.localStars.has(seg.zone.id))); }
+
+/* ---------------- the zone list ---------------- */
+/** Turn the app's zones into level descriptors (each level starts at x = 0). */
+function buildSegs(zones) {
+  const segs = [];
+  const planned = [];
+  zones.forEach((z, i) => {
+    const ms = MILESTONES.includes(z.milestone) ? z.milestone : 'applied';
+    let biome = BIOMES[z.biome] ? z.biome : null;
+    let seed = Number.isFinite(Number(z.seed)) && Number(z.seed) !== 0 ? Number(z.seed) >>> 0 : null;
+    let modifiers = Array.isArray(z.modifiers) ? z.modifiers.filter((m) => MODIFIER_IDS.includes(m)) : null;
+    let boss = z.boss || null;
+    const seq = Number.isFinite(Number(z.seq)) ? Math.max(0, Math.floor(Number(z.seq))) : i;
+    if (!biome || seed == null || !modifiers) {
+      // tolerate zones that were saved without a plan
+      const p = planZoneImpl({ milestone: ms, round: z.round, company: z.company, seq, seed: seed == null ? undefined : seed, prevZones: planned });
+      biome = biome || p.biome; seed = seed == null ? p.seed : seed; modifiers = modifiers || p.modifiers; boss = boss || p.boss;
+    }
+    if (ms === 'interview' && !BOSS_INFO[boss]) boss = bossForRound(z.round);
+    if (ms === 'response') boss = 'ghost';
+    if (ms !== 'interview' && ms !== 'response') boss = null;
+    planned.push({ biome, seq, modifiers, challenge: z.challenge });
+    const len = zoneLengthFor(ms, seed);
+    const company = String(z.company || 'Unknown Guild');
+    const round = Math.max(1, Math.floor(Number(z.round) || 1));
+    const mods = new Set(modifiers);
+    const force = window.JQ_DEV && z.devExtras && typeof z.devExtras === 'object' ? z.devExtras : undefined;
+    segs.push({
+      kind: 'zone', zone: z, idx: i, x0: 0, len, biome, milestone: ms, seed, mods, boss, round, company, seq,
+      color: bannerColor(company), title: zoneTitle(ms, biome, seed, boss),
+      challenge: z.challenge && z.challenge.type ? z.challenge : { type: 'nodamage' },
+      extras: planExtras(ms, biome, seed, seq, round, mods, force),
+      key: 'z|' + z.id + '|' + seed + '|' + ms + '|' + boss + '|' + (force ? JSON.stringify(force) : ''),
+    });
+  });
+  return segs;
+}
+
+function segById(id) { return G.segs.find((s) => s.zone.id === id) || null; }
+
+/* ---------------- level geometry + runtime ---------------- */
+function getEntry(seg) {
+  let e = G.cache.get(seg.key);
+  if (e) { e.seg = seg; return e; }
+  const geo = generateGeo(seg);
+  e = { seg, geo, rt: null };
+  e.rt = makeRuntime(seg, geo);
+  G.cache.set(seg.key, e);
+  return e;
+}
+
+function makeRuntime(seg, geo) {
+  const rt = {
+    enemies: geo.enemies.map((d) => makeEnemy(d, 0)),
+    coins: geo.coins.map((c) => ({ x: c.x, y: c.y, taken: false })),
+    movers: geo.movers.map((m) => ({ bx: m.x, by: m.y, x: m.x, y: m.y, w: m.w, h: 8, axis: m.axis, range: m.range, speed: m.speed, phase: m.phase, dx: 0, dy: 0 })),
+    props: geo.props.map((p) => Object.assign({}, p, { on: false, t: 0, ref: {} })),
+    torches: geo.torches.map((t) => ({ x: t.x, y: t.y })),
+    walls: new Set(), boss: null, objectiveDone: false, forge: null, crown: null, warned: false,
+    crumbleIdx: new Set(),
+  };
+  rt.dummies = rt.props.filter((p) => p.type === 'dummy').map((p) => ({ x: p.x, y: p.y, wob: 0, hits: 0, ref: {} }));
+  makeHazards(geo, rt, 0);
+  for (const z of geo.hazards || []) if (z.type === 'crumble') for (let c = z.c0; c < z.c0 + z.n; c++) rt.crumbleIdx.add(z.row * geo.len + c);
+  if (geo.arena) {
+    rt.arena = { ax0: (geo.arena.wallL + 1) * TILE, ax1: geo.arena.wallR * TILE, floorY: geo.arena.floorY, wallL: geo.arena.wallL, wallR: geo.arena.wallR };
+    rt.boss = makeBoss(seg.boss, rt.arena, seg.round);
+  }
+  if (geo.hunt) {
+    rt.arena = { ax0: null, ax1: null, floorY: WORLD_H, spotX: geo.hunt.x, spotY: geo.hunt.y };
+    rt.boss = makeBoss('ghost', rt.arena, 1);
+  }
+  return rt;
+}
+
+/** Keep the boss's remaining HP but put it back at its start (the hero left the arena alive). */
+function resetBossKeepHp(rt) {
+  const old = rt.boss;
+  if (!old || old.dead) return;
+  const b = makeBoss(old.id, rt.arena, old.round);
+  if (old.heads) b.heads.forEach((hd, i) => { hd.hp = old.heads[i].hp; hd.alive = old.heads[i].alive; if (!hd.alive) hd.state = 'dead'; });
+  b.hp = old.hp;
+  if (b.id === 'ghost') { b.state = 'hidden'; b.alpha = 0; }
+  rt.boss = b;
+  rt.enemies = rt.enemies.filter((e) => !e.summoned);
+}
+
+/** The hero died in the fight (SPEC 7.10): a fresh boss at full health in its starting state. */
+function resetBossFull(rt) {
+  const old = rt.boss;
+  if (!old || old.dead) return;
+  rt.boss = makeBoss(old.id, rt.arena, old.round); // phase 1, every Hydra head back, the ghost hidden again
+  rt.enemies = rt.enemies.filter((e) => !e.summoned);
+}
+
+/* ---------------- tile queries ---------------- */
+function tileAtPx(px, py) {
+  const entry = G.entry;
+  if (!entry) return 0;
+  const geo = entry.geo;
+  if (px < 0 || px >= geo.len * TILE) return 1;
+  if (py >= WORLD_H) return 0;
+  const c = Math.floor(px / TILE);
+  const ty = Math.max(0, Math.floor(py / TILE));
+  if (entry.rt.walls.size && entry.rt.walls.has(c)) return 1;
+  const hh = geo.heights[c];
+  if (hh && ty >= ROWS - hh) return 1;
+  if (py >= 0) { const i = ty * geo.len + c; if (geo.plat[i] && !entry.rt.platOff.has(i)) return 2; }
+  return 0;
+}
+
+/** Top of the solid ground in the column under x (px), or null over a pit. */
+function groundYAt(x) {
+  const entry = G.entry;
+  if (!entry) return null;
+  const c = Math.floor(x / TILE);
+  if (c < 0 || c >= entry.geo.len) return null;
+  const hh = entry.geo.heights[c];
+  return hh ? surfY(hh) : null;
+}
+
+function activeEntries() { return G.entry ? [G.entry] : []; }
+
+function activeMovers() { return G.entry ? G.entry.rt.movers : []; }
+
+function hittables() {
+  if (G.hitList) return G.hitList;
+  const out = [];
+  const camL = G.cam.x - 40, camR = G.cam.x + W + 40;
+  const entry = G.entry;
+  if (entry) {
+    for (const e of entry.rt.enemies) {
+      if (e.dead || e.x + e.w < camL || e.x > camR) continue;
+      out.push({ ref: e.ref, box: e, hit: (d, dir, kb, heavy, info) => enemyHit(e, d, dir, kb, heavy, info) });
+    }
+    for (const dm of entry.rt.dummies) {
+      out.push({
+        ref: dm.ref, box: { x: dm.x - 6, y: dm.y - 24, w: 12, h: 24 },
+        hit: (d, dir) => { dm.wob = 16 * dir; dm.hits++; floatText(dm.x, dm.y - 30, d, '#fff0a0'); Sound.sfx('dummy'); puff(dm.x, dm.y - 14, 3, '#e0c880', 1.5, 1); return true; },
+      });
+    }
+    out.push(...hazardHittables(entry.rt));
+  }
+  if (G.fight && G.fight.boss) out.push(...bossHittables(G.fight.boss));
+  G.hitList = out;
+  return out;
+}
+
+/* ---------------- entering / leaving a level ---------------- */
+function levelCardFor(seg) {
+  const ch = seg.challenge || {};
+  const goal = ch.type === 'nodamage' ? 'Challenge: take no damage' : ch.type === 'allcoins' ? 'Challenge: collect every coin' : ch.type === 'speed' ? 'Challenge: beat par ' + fmtTime(ch.par || 60) : '';
+  const what = { applied: 'Reach the exit', response: 'Hunt the Ghosting Ghost', interview: 'Defeat the boss: ' + ((BOSS_INFO[seg.boss] || {}).name || ''), offer: 'Claim the crown', rejected: 'Forge your armour at the anvil' }[seg.milestone];
+  const mods = [...seg.mods].map((m) => (MOD_INFO[m] || {}).name || m);
+  return { t: 0, len: 260, top: seg.company, title: seg.title, sub: what, goal, mods: mods.join(' · '), color: seg.color, cleared: zoneIsCleared(seg) };
+}
+
+function enterLevel(seg) {
+  if (!seg) return;
+  if (G.level) exitLevel('map', true);
+  G.results = null;
+  G.cache.clear();
+  G.level = seg;
+  G.world = { segs: [seg], totalT: seg.len, totalPx: seg.len * TILE };
+  G.entry = getEntry(seg);
+  const entry = G.entry;
+  G.run = { seg, zoneId: seg.zone.id, frames: 0, coins: 0, coinsTotal: entry.rt.coins.length, damage: 0, cleared: false };
+  const sp = entry.geo.checkpoints.find((k) => k.kind === 'start') || { x: 2 * TILE + 8, y: surfY(3) };
+  G.hero = makeHero(G.heroInfo.cls, sp.x + 14, sp.y); // hearts start full in every level
+  G.hero.safe = { x: sp.x + 14, y: sp.y };
+  G.checkpoint = { x: sp.x, y: sp.y };
+  G.cam.x = clamp(G.hero.x - W / 2, 0, G.world.totalPx - W);
+  G.cam.y = WORLD_H - H; G.cam.shake = 0; G.cam.look = 0;
+  G.particles = []; G.projectiles = []; G.ambient = []; G.rain = [];
+  G.fight = null; G.spell = null; G.ripple = null; G.bossRefill = null; G.lockHero = false;
+  Sound.setWarp(false);
+  G.message = null; G.bossCard = null; G.hitstop = 0; G.windPush = 0; G.lightning = 0;
+  for (const k of MODIFIER_IDS) G.mods[k] = seg.mods.has(k);
+  G.fx.night = G.mods.night ? 1 : 0; G.fx.rain = G.mods.rain ? 1 : 0; G.fx.cave = seg.biome === 'caves' ? 0.5 : 0; G.fx.spell = 0;
+  G.bg = { cur: seg.biome, prev: null, mix: 1 };
+  G.state = 'play'; G.paused = false; G.autoPaused = false;
+  G.fade = { t: 0, len: 36, color: '#000000', peak: 0 };
+  G.card = levelCardFor(seg);
+  if (seg.mods.has('lowgrav')) showMessage(MOD_INFO.lowgrav.line, 260);
+  else if (G.entry.geo.stacks && seg.seq <= 3) showMessage('Tip: Down + Jump drops you through a thin platform.', 220);
+  Sound.sfx('menuSelect');
+  emit({ type: 'zoneEntered', zoneId: seg.zone.id });
+}
+
+/** Leave the current level (if any). quiet = no map follows (playZone into another level). */
+function exitLevel(reason, quiet) {
+  if (!G.level) return null;
+  const id = G.level.zone.id;
+  if (G.fight) endFight(false);
+  if (G.spell) endSpell(false);
+  G.level = null; G.entry = null; G.run = null; G.fight = null; G.lockHero = false;
+  G.spell = null; G.ripple = null; G.bossRefill = null; G.interactTarget = null; G.hitList = null;
+  G.cache.clear();
+  emit({ type: 'levelExited', zoneId: id, reason: reason === 'complete' ? 'complete' : 'map' });
+  void quiet;
+  return id;
+}
+
+/* ---------------- fights ---------------- */
+/**
+ * Start a boss fight. Keep bosses open with a short cinematic (user request 2026-12-18): the hero walks in on
+ * its own, the gate slams shut, the boss roars and the screen shakes, then FIGHT! The hero can't be hurt and
+ * has no control until then. About 4.3 s the first time in a visit, 3 s on a retry after a death.
+ */
+function startFight(seg, entry) {
+  const b = entry.rt.boss;
+  if (!b || b.dead) return;
+  G.fight = { seg, entry, boss: b, intro: null };
+  const info = BOSS_INFO[b.id] || BOSS_INFO.imp;
+  if (b.id === 'ghost') { G.bossCard = { t: 0, len: 170, name: info.name, sub: info.sub, round: null }; return; }
+  const A = entry.rt.arena;
+  const again = !!entry.rt.introSeen;
+  entry.rt.introSeen = true;
+  const I = again
+    ? { t: 0, len: 180, gateAt: 28, cardAt: 38, roarAt: 66, fightAt: 165 }
+    : { t: 0, len: 260, gateAt: 52, cardAt: 72, roarAt: 118, fightAt: 242 };
+  I.lock = !zoneIsCleared(seg); // replays of a cleared keep don't lock it
+  I.walkTo = A.ax0 + (again ? 2.5 : 3.5) * TILE;
+  G.fight.intro = I;
+  b.state = 'intro'; b.intro = I.len; // the boss leaves its intro pose exactly when control returns
+  for (const p of G.projectiles) if (!p.friendly) p.dead = true;
+  G.fightBanner = null; G.card = null; G.message = null; // the stage is the boss's
+}
+
+/** One frame of the boss intro cinematic. */
+function updateBossIntro(f) {
+  const I = f.intro, b = f.boss, A = f.entry.rt.arena;
+  I.t++;
+  if (I.t === I.gateAt) {
+    if (I.lock) {
+      Sound.sfx('gate'); Sound.sfx('rumble'); shake(4);
+      puff(A.ax0 - TILE / 2, A.floorY - 2, 12, '#c8b8a0', 2.2, 0.8);
+    }
+    const h = G.hero; if (h) h.face = b.x + b.w / 2 > h.x + h.w / 2 ? 1 : -1;
+  }
+  if (I.t === I.cardAt) {
+    const info = BOSS_INFO[b.id] || BOSS_INFO.imp;
+    G.bossCard = { t: 0, len: I.fightAt - I.cardAt, name: info.name, sub: info.sub, round: f.seg.round }; // gone before FIGHT!
+  }
+  if (I.t === I.roarAt) { Sound.sfx('roar'); b.flash = 14; G.lightning = Math.max(G.lightning || 0, 0.35); }
+  if (I.t >= I.roarAt && I.t < I.roarAt + 64) shake(1.5 + 6 * (1 - (I.t - I.roarAt) / 64));
+  if (I.t === I.fightAt) { G.fightBanner = { t: 0, len: 56 }; Sound.sfx('swoosh'); Sound.sfx('menuSelect'); }
+  if (I.t >= I.len) f.intro = null;
+}
+
+/** What the hero "presses" during the intro: walk in to the spot, then stand. */
+function introInput(I) {
+  const h = G.hero;
+  return { held: { right: h.x + h.w / 2 < I.walkTo - 1 }, pressed: {} };
+}
+
+/** End the current fight. defeated: the boss is beaten. died: the hero fell (full reset, SPEC 7.10). */
+function endFight(defeated, died) {
+  if (!G.fight) return;
+  const rt = G.fight.entry.rt;
+  if (!defeated) { if (died) resetBossFull(rt); else resetBossKeepHp(rt); }
+  G.fight = null;
+}
+
+function onBossDefeated(b) {
+  const f = G.fight;
+  const seg = f ? f.seg : G.level;
+  if (!seg || !G.entry) return;
+  const entry = G.entry;
+  entry.rt.objectiveDone = true;
+  for (const e of entry.rt.enemies) if (e.summoned && !e.dead) { e.dead = true; puff(e.x + e.w / 2, e.y + e.h / 2, 6, '#ffffff', 2, 1); }
+  G.fight = null;
+  emit({ type: 'bossDefeated', zoneId: seg.zone.id, boss: b.id });
+  Sound.music('fanfare');
+  floatText(b.x + b.w / 2, b.y - 10, b.id === 'ghost' ? 'GHOST BUSTED!' : 'VICTORY!', '#fff0a0', true);
+  if (!zoneIsCleared(seg)) { Sound.sfx('portcullis'); showMessage(b.id === 'ghost' ? 'The Ghosting Ghost is gone. The exit is open!' : 'The keep is yours. The exit is open!', 200); }
+}
+
+/* ---------------- clears ---------------- */
+function clearZone(seg, how) {
+  const run = G.run;
+  if (!run || run.cleared || run.seg !== seg) return;
+  run.cleared = true;
+  const first = !zoneIsCleared(seg);
+  G.localCleared.add(seg.zone.id);
+  const time = Math.round((run.frames / 60) * 10) / 10;
+  const ch = seg.challenge || {};
+  let met = false;
+  if (ch.type === 'nodamage') met = run.damage === 0;
+  else if (ch.type === 'allcoins') met = run.coins >= run.coinsTotal;
+  else if (ch.type === 'speed') met = time <= (ch.par || 0);
+  if (met) G.localStars.add(seg.zone.id);
+  const prevBest = Number(seg.zone.bestTime);
+  const newBestTime = !(Number.isFinite(prevBest) && prevBest > 0) || time < prevBest;
+  G.lockHero = true;
+  startResults({ seg, how, first, time, coins: run.coins, coinsTotal: run.coinsTotal, damage: run.damage, challenge: ch, met, newBestTime, hadBest: Number.isFinite(prevBest) && prevBest > 0 });
+  emit({ type: 'zoneCleared', zoneId: seg.zone.id, firstClear: first, time, coins: run.coins, coinsTotal: run.coinsTotal, damageTaken: run.damage, challengeMet: met, newBestTime });
+}
+
+/* ---------------- per-frame level update ---------------- */
+function updateMovers(entry) {
+  for (const m of entry.rt.movers) {
+    if (m.type === 'lily') continue; // lily pads are driven by 56-hazards
+    const ox = m.x, oy = m.y;
+    const s = Math.sin(G.t * m.speed + m.phase);
+    if (m.axis === 'x') m.x = m.bx + s * m.range;
+    else m.y = m.by - (0.5 - 0.5 * Math.cos(G.t * m.speed + m.phase)) * m.range;
+    m.dx = m.x - ox; m.dy = m.y - oy;
+  }
+}
+
+function heroNear(x, y, rx, ry) {
+  const h = G.hero;
+  return Math.abs(h.x + h.w / 2 - x) <= rx && Math.abs(h.y + h.h - y) <= ry;
+}
+
+function setCheckpoint(x, y) { G.checkpoint = { x, y }; }
+
+function updateCoins(rt, seg) {
+  const h = G.hero, camL = G.cam.x - 60, camR = G.cam.x + W + 60;
+  const hx = h.x + h.w / 2, hy = h.y + h.h / 2;
+  for (const c of rt.coins) {
+    if (c.taken) continue;
+    if (c.vx != null) {
+      // a loose coin (the Job Scam Mimic's burst): pops out, bounces, then flies to the hero
+      c.magnet = (c.magnet || 0) + 1;
+      if (c.magnet > 24 && h.dead === 0) {
+        const dx = hx - c.x, dy = hy - c.y, d = Math.hypot(dx, dy) || 1, sp = Math.min(6, 1 + (c.magnet - 24) * 0.12);
+        c.vx = (dx / d) * sp; c.vy = (dy / d) * sp;
+        c.x += c.vx; c.y += c.vy;
+      } else {
+        c.vy = Math.min(c.vy + gravityNow(), 4);
+        c.x += c.vx;
+        if (tileAtPx(c.x, c.y) === 1) { c.x -= c.vx; c.vx = -c.vx * 0.5; }
+        c.y += c.vy;
+        if (c.vy > 0 && tileAtPx(c.x, c.y + 4) === 1) { c.y = Math.floor((c.y + 4) / TILE) * TILE - 4; c.vy = -c.vy * 0.45; c.vx *= 0.7; }
+      }
+    } else if (c.x < camL || c.x > camR) continue;
+    if (Math.abs(hx - c.x) < 9 && Math.abs(hy - c.y) < 13) {
+      c.taken = true;
+      if (G.run && G.run.seg === seg && !G.run.cleared) G.run.coins++;
+      Sound.sfx('coin');
+      sparks(c.x, c.y, 5, ['#fff4b0', '#f0c040', '#ffffff'], 1.2);
+    }
+  }
+}
+
+function updateEntry(entry) {
+  const rt = entry.rt, seg = entry.seg, geo = entry.geo, h = G.hero;
+  const camL = G.cam.x - 60, camR = G.cam.x + W + 60;
+  const cleared = zoneIsCleared(seg);
+
+  // dynamic walls
+  rt.walls.clear();
+  if (geo.arena && rt.boss) {
+    if (!cleared && !rt.boss.dead) rt.walls.add(geo.arena.wallR);
+    const I = G.fight && G.fight.entry === entry ? G.fight.intro : null;
+    if (!cleared && G.fight && G.fight.entry === entry && (!I || I.t >= I.gateAt)) rt.walls.add(geo.arena.wallL);
+  }
+  if (geo.hunt && !cleared && !rt.objectiveDone) rt.walls.add(Math.floor(geo.exitX / TILE));
+
+  for (const e of rt.enemies) if (!e.dead && e.x + e.w > camL && e.x < camR) updateEnemy(e);
+  for (const dm of rt.dummies) dm.wob *= 0.88;
+  updateHazards(entry);
+  updateCoins(rt, seg);
+
+  // props: checkpoint flags
+  for (const p of rt.props) {
+    p.t++;
+    if (p.type === 'flag' && heroNear(p.x, p.y, 12, 40) && h.dead === 0) {
+      if (!p.on) {
+        p.on = true; p.raise = 0; Sound.sfx('checkpoint');
+        sparks(p.x, p.y - 28, 10, ['#fff0a0', '#ffffff', seg.color || '#e03a3a']); floatText(p.x, p.y - 40, 'CHECKPOINT', '#fff0a0');
+        // forgiving: a new checkpoint also refills hearts
+        if (h.hearts < h.maxHearts) { h.hearts = h.maxHearts; Sound.sfx('rest'); floatText(p.x, p.y - 50, 'HEARTS RESTORED', '#ff9aaa'); }
+      }
+      setCheckpoint(p.x, p.y);
+    }
+    if (p.raise != null && p.raise < 1) p.raise = Math.min(1, p.raise + 0.04);
+  }
+
+  // boss / hunt
+  if (rt.boss && !rt.boss.dead) {
+    const b = rt.boss;
+    if (b.id === 'ghost') {
+      if (!G.fight && b.state !== 'hidden') startFight(seg, entry);
+      if (!G.fight) updateBoss(b); // hidden: waits for the hero to come close
+    } else if (!G.fight && !G.lockHero) {
+      // as soon as the hero is fully through the door (so the gate can close behind them)
+      const A = rt.arena, hx = h.x + h.w / 2;
+      if (h.x >= A.ax0 + 1 && hx < A.ax1 - TILE && h.dead === 0) startFight(seg, entry);
+    }
+    if (G.fight && G.fight.entry === entry) {
+      if (G.fight.intro) updateBossIntro(G.fight);
+      updateBoss(b);
+      if (b.id !== 'ghost' && cleared && !b.dead) {
+        // optional rematch in cleared levels: leaving the arena ends it
+        const hx = h.x + h.w / 2;
+        if (hx < rt.arena.ax0 - 8 || hx > rt.arena.ax1 + 8) endFight(false);
+      }
+    }
+  }
+
+  if (G.lockHero) return; // the results screen is up: no more clears
+  // exits
+  const hx = h.x + h.w / 2;
+  if (geo.exitX != null && G.run && !G.run.cleared && hx > geo.exitX && h.dead === 0) {
+    const ms = seg.milestone;
+    if (ms === 'applied' || ((ms === 'response' || ms === 'interview') && rt.objectiveDone)) clearZone(seg, 'exit');
+    else if (ms === 'rejected' && !rt.warned) { rt.warned = true; showMessage('Tip: use the anvil (Up or E) to forge your armour and clear this level.', 260); }
+  }
+  // offer pedestal
+  if (geo.special.pedestal && G.run && !G.run.cleared) {
+    const px = geo.special.pedestal.x;
+    // generous: touching the pedestal or passing over it (even mid-jump) claims the crown
+    const dx = Math.abs(hx - px), above = geo.special.pedestal.y - (h.y + h.h);
+    if (h.dead === 0 && dx <= 16 && above >= -4 && above <= 90) { rt.crown = { t: 0 }; clearZone(seg, 'crown'); }
+  }
+  void cleared;
+}
+
+/** Crown fireworks and the forge hammering keep running under the results screen. */
+function updateSpecials(entry) {
+  const rt = entry.rt, seg = entry.seg, geo = entry.geo;
+  if (rt.crown) {
+    rt.crown.t++;
+    if (rt.crown.t % 12 === 0 && rt.crown.t < 240) {
+      const px = geo.special.pedestal.x;
+      sparks(px + (Math.random() - 0.5) * 140, geo.special.pedestal.y - 60 - Math.random() * 60, 18, ['#ff6a6a', '#fff0a0', '#7af8ff', '#a0ff8a', '#ffffff'], 2.5);
+    }
+  }
+  if (rt.forge) {
+    rt.forge.t++;
+    const ax = geo.special.anvil.x, ay = geo.special.anvil.y - 14;
+    if (rt.forge.t % 30 === 1 && rt.forge.t < 90) { Sound.sfx('forge'); sparks(ax, ay, 16, ['#ffffff', '#ffd060', '#ff8a2a'], 3); shake(2); }
+    if (rt.forge.t === 100) { floatText(ax, ay - 20, 'FORGED!', '#ffd060', true); clearZone(seg, 'forge'); }
+    if (rt.forge.t > 120) rt.forge = null;
+  }
+}
+
+/* ---------------- interaction (signs, the forge anvil) ---------------- */
+function findInteract() {
+  const h = G.hero, hx = h.x + h.w / 2, hy = h.y + h.h;
+  let best = null, bd = 1e9;
+  const consider = (type, x, y, rx, extra) => {
+    const d = Math.abs(hx - x);
+    if (d <= rx && Math.abs(hy - y) < 40 && d < bd) { bd = d; best = Object.assign({ type, x, y }, extra || {}); }
+  };
+  const entry = G.entry;
+  if (!entry) return null;
+  for (const p of entry.rt.props) {
+    if (p.type === 'sign') consider('sign', p.x, p.y, 14, { text: p.text });
+    else if (p.type === 'anvil' && G.run && !G.run.cleared && !entry.rt.forge) consider('anvil', p.x, p.y, 18, { entry });
+  }
+  return best;
+}
+
+function doInteract(t) {
+  const h = G.hero;
+  switch (t.type) {
+    case 'sign': showMessage(t.text, 300); Sound.sfx('menuMove'); break;
+    case 'anvil': t.entry.rt.forge = { t: 0 }; h.vx = 0; break;
+    default: break;
+  }
+}
+
+/* ---------------- setWorld ---------------- */
+function applyWorld(zones) {
+  const prevIds = new Set(G.segs.map((s) => s.zone.id));
+  const hadWorld = G.worldSet;
+  G.segs = buildSegs(zones);
+  G.worldSet = true;
+  // the level being played keeps its geometry; it only takes the app's fresh zone record
+  if (G.level) {
+    const s = segById(G.level.zone.id);
+    if (s) { G.level.zone = s.zone; G.level.idx = s.idx; }
+    else if (G.state === 'play') {
+      exitLevel('map');
+      openMap({});
+      showMessage('That level is no longer on the map.', 200);
+    }
+  }
+  const fresh = hadWorld ? G.segs.filter((s) => !prevIds.has(s.zone.id)) : [];
+  mapWorldChanged(fresh);
+}

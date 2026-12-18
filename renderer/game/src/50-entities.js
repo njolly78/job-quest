@@ -1,0 +1,1193 @@
+/* ==========================================================================
+ * 50-entities.js — hero classes + kits, projectiles, enemies, particles.
+ * Entity positions are the top-left of the hitbox in world px.
+ * ======================================================================== */
+
+const CLASS_DEFS = {
+  knight: { name: 'Knight', hearts: 6, speed: 1.4 },
+  ranger: { name: 'Ranger', hearts: 4, speed: 1.9 },
+  rogue: { name: 'Rogue', hearts: 4, speed: 2.2 },
+  wizard: { name: 'Wizard', hearts: 4, speed: 1.6 },
+  monk: { name: 'Monk', hearts: 5, speed: 1.9 },
+};
+// +50% on 2026-12-18 (user request): ranger 72, rogue 24, wizard 45, monk 40 before
+const SPECIAL_CD = { knight: 0, ranger: 108, rogue: 36, wizard: 68, monk: 60 };
+
+/* ---------------- particles ---------------- */
+function puff(x, y, n, col, spread, up) {
+  for (let i = 0; i < n; i++) {
+    G.particles.push({ x, y, vx: (Math.random() - 0.5) * (spread || 1.6), vy: -Math.random() * (up || 0.8), life: 18 + Math.random() * 10, max: 28, c: col || '#e8e0d0', s: Math.random() < 0.4 ? 2 : 1, g: 0.02 });
+  }
+}
+function sparks(x, y, n, cols, speed) {
+  cols = cols || ['#ffffff', '#fff0a0', '#ffc040'];
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, s = (speed || 2) * (0.4 + Math.random());
+    G.particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 0.5, life: 14 + Math.random() * 12, max: 26, c: cols[i % cols.length], s: 1, g: 0.08 });
+  }
+}
+function floatText(x, y, text, col, big) {
+  G.particles.push({ x, y, vx: 0, vy: -0.6, life: 50, max: 50, text: String(text), c: col || '#ffffff', big: !!big, g: 0.01 });
+}
+function shake(amount) { G.cam.shake = Math.max(G.cam.shake, amount); }
+function hitstop(frames) { G.hitstop = Math.max(G.hitstop, frames); }
+
+/* ---------------- collision helpers ---------------- */
+function boxSolid(x, y, w, h) {
+  // true if the box overlaps any solid (type 1) tile
+  for (let px = x; px < x + w; px += 8) {
+    for (let py = y; py < y + h; py += 8) if (tileAtPx(px, py) === 1) return true;
+    if (tileAtPx(px, y + h - 1) === 1) return true;
+  }
+  for (let py = y; py < y + h; py += 8) if (tileAtPx(x + w - 1, py) === 1) return true;
+  return tileAtPx(x + w - 1, y + h - 1) === 1;
+}
+
+function moveX(e, dx) {
+  if (!dx) return false;
+  e.x += dx;
+  const ys = [e.y + 1, e.y + e.h / 2, e.y + e.h - 2];
+  if (dx > 0) {
+    const rx = e.x + e.w;
+    for (const y of ys) if (tileAtPx(rx - 0.01, y) === 1) { e.x = Math.floor((rx - 0.01) / TILE) * TILE - e.w; return true; }
+  } else {
+    for (const y of ys) if (tileAtPx(e.x, y) === 1) { e.x = (Math.floor(e.x / TILE) + 1) * TILE; return true; }
+  }
+  return false;
+}
+
+function moveY(e, dy, useMovers) {
+  const prevBottom = e.y + e.h;
+  const oneWay = !(e.dropT > 0); // the hero is dropping through a platform (SPEC 7.9)
+  e.y += dy;
+  e.onGround = false;
+  const xs = [e.x + 1, e.x + e.w / 2, e.x + e.w - 1];
+  if (dy >= 0) {
+    const by = e.y + e.h;
+    for (const x of xs) {
+      const t = tileAtPx(x, by - 0.01);
+      const top = Math.floor((by - 0.01) / TILE) * TILE;
+      if (t === 1 || (oneWay && t === 2 && prevBottom <= top + 0.5)) { e.y = top - e.h; e.vy = 0; e.onGround = true; e.onMover = null; return; }
+    }
+    if (useMovers && oneWay) {
+      for (const m of activeMovers()) {
+        if (m.sunk) continue;
+        if (e.x + e.w > m.x && e.x < m.x + m.w && prevBottom <= m.y + 1.5 && e.y + e.h >= m.y) {
+          e.y = m.y - e.h; e.vy = 0; e.onGround = true; e.onMover = m; return;
+        }
+      }
+    }
+    e.onMover = null;
+  } else {
+    for (const x of xs) if (tileAtPx(x, e.y) === 1) { e.y = (Math.floor(e.y / TILE) + 1) * TILE; e.vy = 0; return; }
+  }
+}
+
+/* ---------------- hero ---------------- */
+const GUARD_WINDOW = 180;   // 3 s: blocked hits counted for the knight's guard break (SPEC 7.1)
+const GUARD_STAGGER = 60;   // 1 s stagger
+const GUARD_COOLDOWN = 240; // stagger + 3 s before the shield can be raised again
+
+function makeHero(cls, x, y) {
+  const def = CLASS_DEFS[cls] || CLASS_DEFS.knight;
+  return {
+    cls, x: x - 5, y: y - 18, w: 10, h: 18, vx: 0, vy: 0, face: 1, onGround: false, onMover: null,
+    coyote: 0, jumpBuf: 0, airJumps: 0, hearts: def.hearts, maxHearts: def.hearts,
+    inv: 0, hurtT: 0, atkT: 0, atkLen: 1, atkKind: '', atkCd: 0, spCd: 0, combo: 0, comboT: 0,
+    blocking: false, dashT: 0, blinkT: 0, gliding: false, flipT: 0, flipLen: 18, flipDir: 1, hitIds: new Set(),
+    evadeT: 0, backflip: 0, flipVx: 0, volleyAt: 0, pogoT: 0, stagger: 0, shieldCd: 0, blockHits: [], blockCool: 0, flashT: 0,
+    dropT: 0, slowT: 0, sinkT: 0, surface: null,
+    animT: 0, dead: 0, runDust: 0, safe: { x, y }, wasGround: false, fallPeak: 0,
+  };
+}
+
+function heroCenter() { const h = G.hero; return { x: h.x + h.w / 2, y: h.y + h.h / 2 }; }
+
+/** Gravity right now: light while a Reorg Warlock's spell is active (SPEC 7.8). */
+function gravityMul() { return G.spell ? PHYS.lowGrav : 1; }
+function gravityNow() { return PHYS.g * gravityMul(); }
+
+/** Is the hero standing on something thin it can drop through (one-way tile or moving platform)? */
+function onThinFloor(h) {
+  if (!h.onGround) return false;
+  if (h.onMover) return true;
+  const fy = h.y + h.h + 1;
+  const a = tileAtPx(h.x + 1, fy), b = tileAtPx(h.x + h.w - 1, fy);
+  return a !== 1 && b !== 1 && (a === 2 || b === 2);
+}
+
+function updateHero(inp) {
+  const h = G.hero;
+  if (h.dead > 0) {
+    h.dead--;
+    if (h.dead === 0) respawnAtCheckpoint();
+    return;
+  }
+  const def = CLASS_DEFS[h.cls];
+  const grav = gravityNow();
+  for (const k of ['inv', 'hurtT', 'atkCd', 'spCd', 'comboT', 'coyote', 'jumpBuf', 'flipT', 'blinkT', 'evadeT', 'flashT', 'dropT', 'slowT', 'blockCool', 'pogoT']) if (h[k] > 0) h[k]--;
+  if (h.atkT > 0) h.atkT--;
+  if (h.stagger > 0) h.stagger--;
+  if (h.shieldCd > 0) h.shieldCd--;
+  if (h.blockHits.length && G.t - h.blockHits[0] >= GUARD_WINDOW) h.blockHits = h.blockHits.filter((t) => G.t - t < GUARD_WINDOW);
+  h.animT++;
+  const ctrl = h.hurtT <= 8 && h.stagger === 0;
+  const move = ctrl ? (inp.held.right ? 1 : 0) - (inp.held.left ? 1 : 0) : 0;
+  const jumpPressed = ctrl && (inp.pressed.jump || (inp.pressed.up && !G.interactTarget));
+  const jumpHeld = inp.held.jump || inp.held.up;
+  h.surface = h.onGround ? hazardSurfaceAt(h) : null;
+  const sand = h.surface === 'sand', ice = h.surface === 'ice';
+
+  // ---- knight block (hold special); not while staggered or while the shield is knocked away
+  h.blocking = h.cls === 'knight' && ctrl && inp.held.special && h.atkT === 0 && h.shieldCd === 0;
+  if (h.stagger > 0 && h.animT % 9 === 0) G.particles.push({ x: h.x + h.w / 2 + (Math.random() - 0.5) * 10, y: h.y - 2, vx: 0, vy: -0.3, life: 14, max: 14, c: '#fff0a0', s: 1, g: 0 });
+
+  // ---- monk dash kick (overrides movement)
+  if (h.dashT > 0) {
+    h.dashT--;
+    h.vx = 5 * h.face; h.vy = 0;
+    if (h.animT % 2 === 0) G.particles.push({ x: h.x + h.w / 2, y: h.y + 8, vx: 0, vy: 0, life: 10, max: 10, ghost: { cls: h.cls, pose: 'kick', face: h.face }, gx: h.x, gy: h.y });
+    meleeHit({ x: h.face > 0 ? h.x : h.x - 12, y: h.y + 4, w: h.w + 12, h: 12 }, 2, 3, true);
+    const hit = moveX(h, h.vx);
+    if (hit) h.dashT = 0;
+    moveY(h, 0.01, true);
+    return finishHero(h, inp);
+  }
+
+  // ---- drop down through a one-way or moving platform (SPEC 7.9): Down + Jump only
+  const thin = onThinFloor(h);
+  let dropped = false;
+  if (ctrl && thin && inp.held.down && jumpPressed) {
+    h.dropT = PHYS.dropFrames; h.onGround = false; h.onMover = null; h.coyote = 0; h.jumpBuf = 0;
+    h.y += 1; h.vy = Math.max(h.vy, 0.6);
+    puff(h.x + h.w / 2, h.y + h.h, 5, '#e8e0d0', 1.6, 0.2);
+    Sound.sfx('fwip');
+    dropped = true;
+  }
+
+  // ---- horizontal movement
+  if (h.backflip > 0) {
+    // ranger flip: committed leap (toward the held direction, or backward), facing as it started
+    h.backflip--;
+    h.vx = h.flipVx;
+    if (h.flipLen - h.flipT === h.volleyAt && h.volleyAt > 0) { fireVolley(h); h.volleyAt = 0; }
+    if (h.onGround && h.backflip < h.flipLen - 4) h.backflip = 0;
+  } else {
+    const maxSp = def.speed * (h.blocking ? 0.5 : 1) * (h.slowT > 0 ? 0.55 : 1) * (sand ? 0.4 : 1);
+    const acc = (h.onGround ? PHYS.accel : PHYS.airAccel) * (ice ? 0.3 : sand ? 0.6 : 1);
+    if (move) {
+      const v = h.vx * move; // speed along the input direction
+      if (v < maxSp) h.vx = move * Math.min(maxSp, v + acc);
+      else h.vx = move * Math.max(maxSp, v - (ice ? 0.04 : 0.3)); // bleed off extra speed (after a dash/knockback)
+      if (h.atkT === 0 || h.cls === 'ranger' || h.cls === 'wizard') { if (!h.blocking || h.face === 0) h.face = move; }
+    } else {
+      const fr = h.onGround ? (ice ? 0.04 : PHYS.friction) : PHYS.friction * 0.5;
+      h.vx = Math.abs(h.vx) <= fr ? 0 : h.vx - Math.sign(h.vx) * fr;
+    }
+  }
+
+  // ---- jumping
+  if (jumpPressed && !dropped) h.jumpBuf = PHYS.buffer;
+  if (!dropped && h.jumpBuf > 0 && (h.onGround || h.coyote > 0) && h.dropT === 0) {
+    h.vy = -PHYS.jumpV * (sand ? 0.85 : 1) * (h.slowT > 0 ? 0.9 : 1); h.onGround = false; h.onMover = null; h.coyote = 0; h.jumpBuf = 0;
+    h.sinkT = 0;
+    Sound.sfx('jump');
+    puff(h.x + h.w / 2, h.y + h.h, 4, sand ? '#e8c880' : '#e8e0d0', 1.2, 0.4);
+  } else if (!dropped && jumpPressed && h.cls === 'rogue' && h.airJumps > 0 && !h.onGround && h.coyote === 0) {
+    // shadow flip: the rogue's mid-air second jump, 0.35 s of invulnerability (SPEC 7.6)
+    h.vy = -PHYS.dblJumpV; h.airJumps--; h.flipT = h.flipLen = 21; h.flipDir = 1; h.jumpBuf = 0;
+    h.evadeT = Math.max(h.evadeT, 21);
+    Sound.sfx('shadowflip');
+    for (let i = 0; i < 10; i++) G.particles.push({ x: h.x + h.w / 2 + (Math.random() - 0.5) * 12, y: h.y + 4 + Math.random() * 14, vx: (Math.random() - 0.5) * 1.2, vy: (Math.random() - 0.5) * 0.8, life: 22 + Math.random() * 10, max: 32, c: i % 3 ? '#4a4458' : '#8a84a0', s: 2 + (i % 2), g: -0.01 });
+  }
+  if (!jumpHeld && h.vy < -2.4 && h.backflip === 0 && h.pogoT === 0) h.vy = -2.4; // variable jump height (not after a bounce)
+
+  // ---- gravity / glide
+  h.vy += grav;
+  h.gliding = false;
+  if (h.cls === 'wizard' && jumpHeld && h.vy > 0.7 && !h.onGround && h.backflip === 0) {
+    h.vy = 0.7; h.gliding = true;
+    if (h.animT % 6 === 0) G.particles.push({ x: h.x + h.w / 2 + (Math.random() - 0.5) * 10, y: h.y + h.h, vx: 0, vy: 0.3, life: 20, max: 20, c: '#7af8ff', s: 1, g: 0 });
+  }
+  h.vy = Math.min(h.vy, PHYS.maxFall * (G.spell ? PHYS.lowFall : 1));
+
+  // ---- attacks / specials
+  // downward strikes end when the hero lands (the monk's dive lands with a thump)
+  if (h.onGround && h.atkT > 0 && (h.atkKind === 'dslash' || h.atkKind === 'dstab' || h.atkKind === 'dive')) {
+    if (h.atkKind === 'dive') { puff(h.x + h.w / 2, h.y + h.h, 8, '#e8e0d0', 2, 0.3); shake(2); }
+    h.atkT = 0;
+  }
+  if (ctrl) handleAttack(h, inp);
+
+  // ---- move + collide
+  const wasGround = h.onGround;
+  let ext = (G.windPush || 0) + (h.push || 0);
+  h.push = 0;
+  if (h.onMover && h.dropT === 0) { h.x += h.onMover.dx; }
+  moveX(h, h.vx + ext);
+  if (h.onMover && h.vy >= 0 && h.dropT === 0) {
+    // stick to the moving platform
+    const m = h.onMover;
+    if (h.x + h.w > m.x && h.x < m.x + m.w && !m.sunk) { h.y = m.y - h.h; h.vy = 0; h.onGround = true; }
+    else { h.onMover = null; moveY(h, h.vy, true); }
+  } else moveY(h, h.vy, true);
+
+  if (!wasGround && !h.onGround) h.fallPeak = Math.max(h.fallPeak, h.vy);
+  if (!wasGround && h.onGround) {
+    if (h.fallPeak > 2.5) { puff(h.x + h.w / 2, h.y + h.h, 6, '#e8e0d0', 2.2, 0.5); Sound.sfx('land'); }
+    h.fallPeak = 0;
+    if (h.backflip > 0 && h.backflip < h.flipLen - 4) h.backflip = 0;
+  }
+  if (h.onGround) { h.coyote = PHYS.coyote; h.airJumps = h.cls === 'rogue' ? 1 : 0; }
+
+  // quicksand: slow sink; jumping gets you out. Sinking all the way costs a heart (forgiving).
+  if (h.onGround && hazardSurfaceAt(h) === 'sand') {
+    h.sinkT++;
+    if (h.animT % 8 === 0) puff(h.x + h.w / 2 + (Math.random() - 0.5) * 8, h.y + h.h, 1, '#d8b060', 0.6, 0.3);
+    if (h.sinkT === 1) Sound.sfx('sand');
+    if (h.sinkT > 170) { h.sinkT = 0; hurtHero(1, h.x + h.w / 2 - h.face * 6, { blockable: false }); h.vy = -4; }
+  } else if (h.sinkT > 0) h.sinkT = Math.max(0, h.sinkT - 4);
+
+  // running dust
+  if (h.onGround && Math.abs(h.vx) > 1.2 && ++h.runDust % 10 === 0) puff(h.x + h.w / 2 - h.face * 4, h.y + h.h, 1, ice ? '#e0f0ff' : '#d8d0c0', 0.6, 0.3);
+
+  return finishHero(h, inp);
+}
+
+function finishHero(h) {
+  // evade visuals: afterimages so the timing of the invulnerable frames can be learned (SPEC 7.6)
+  if (h.evadeT > 0 && h.dashT === 0 && h.animT % 3 === 0) {
+    G.particles.push({ x: h.x + h.w / 2, y: h.y + 8, vx: 0, vy: 0, life: 12, max: 12, ghost: { cls: h.cls, pose: heroPose(h), face: h.face, tint: h.cls === 'rogue' ? 'smoke' : 'flash' }, gx: h.x, gy: h.y });
+    if (h.cls === 'rogue') G.particles.push({ x: h.x + h.w / 2 + (Math.random() - 0.5) * 8, y: h.y + 10, vx: 0, vy: -0.2, life: 18, max: 18, c: '#5a5468', s: 2, g: 0 });
+  }
+  // remember safe ground (both feet on solid, level ground, not near a pit or a hazard)
+  if (h.onGround && !h.onMover) {
+    const fy = h.y + h.h + 2;
+    const l = tileAtPx(h.x - 6, fy), r = tileAtPx(h.x + h.w + 6, fy);
+    if (l === 1 && r === 1 && !hazardUnsafeAt(h.x + h.w / 2)) h.safe = { x: h.x + h.w / 2, y: h.y + h.h };
+  }
+  // fell into a pit
+  if (h.y > WORLD_H + 24) pitFall();
+  return h;
+}
+
+function fireVolley(h) {
+  const cx = h.x + h.w / 2;
+  Sound.sfx('volley');
+  for (const vy of [-1.3, 0, 1.3]) spawnProj({ friendly: true, kind: 'arrow', x: cx + h.face * 8, y: h.y + 7, vx: 5.6 * h.face, vy, dmg: 1, life: 40 });
+}
+
+function handleAttack(h, inp) {
+  const cx = h.x + h.w / 2;
+  if (inp.pressed.attack && h.atkCd === 0 && h.dashT === 0 && h.backflip === 0) {
+    h.hitIds = new Set();
+    const aim = inp.held.up ? 'up' : inp.held.down && !h.onGround ? 'down' : '';
+    if (aim) aimedAttack(h, aim);
+    else switch (h.cls) {
+      case 'knight': h.atkT = h.atkLen = 20; h.atkKind = 'slash'; h.atkCd = 24; Sound.sfx('sword'); break;
+      case 'ranger':
+        h.atkT = h.atkLen = 12; h.atkKind = 'shoot'; h.atkCd = 26; Sound.sfx('arrow'); // ~2.3 shots/s (was 16)
+        spawnProj({ friendly: true, kind: 'arrow', x: cx + h.face * 8, y: h.y + 7, vx: 6 * h.face, vy: 0, dmg: 1, life: 42 });
+        break;
+      case 'rogue': h.atkT = h.atkLen = 10; h.atkKind = 'stab'; h.atkCd = 11; Sound.sfx('dagger'); break;
+      case 'wizard':
+        h.atkT = h.atkLen = 14; h.atkKind = 'cast'; h.atkCd = 32; Sound.sfx('fireball');
+        spawnProj({ friendly: true, kind: 'fire', x: cx + h.face * 10, y: h.y + 7, vx: 2.8 * h.face, vy: 0, dmg: 2, life: 95, light: true });
+        break;
+      case 'monk':
+        h.combo = h.comboT > 0 && h.combo < 3 ? h.combo + 1 : 1;
+        h.atkT = h.atkLen = h.combo === 3 ? 16 : 11; h.atkKind = 'punch' + h.combo;
+        h.atkCd = h.combo === 3 ? 22 : 8; h.comboT = 30; Sound.sfx('punch');
+        if (h.combo === 3 && h.onGround) h.vy = -2;
+        break;
+      default: break;
+    }
+  }
+  if (inp.pressed.special && h.spCd === 0 && h.atkT === 0 && h.backflip === 0) {
+    switch (h.cls) {
+      case 'ranger':
+        h.spCd = SPECIAL_CD.ranger;
+        if (h.onGround || h.coyote > 0) {
+          // flip volley (SPEC 7.6): leap ~3 tiles toward the held direction (backward when nothing is
+          // held), invulnerable, and fire the volley the way the hero faces at the top of the flip
+          const held = (inp.held.right ? 1 : 0) - (inp.held.left ? 1 : 0);
+          const dir = held || -h.face;
+          h.backflip = h.flipT = h.flipLen = 28; h.flipDir = dir === h.face ? 1 : -1; h.volleyAt = 13;
+          h.flipVx = dir * 1.75;
+          h.vy = -4.2; h.vx = h.flipVx; h.onGround = false; h.onMover = null; h.coyote = 0; h.jumpBuf = 0;
+          h.evadeT = Math.max(h.evadeT, 24);
+          Sound.sfx('backflip');
+          puff(cx, h.y + h.h, 6, '#e8e0d0', 1.6, 0.5);
+        } else { h.atkT = h.atkLen = 14; h.atkKind = 'volley'; fireVolley(h); }
+        break;
+      case 'rogue':
+        h.spCd = SPECIAL_CD.rogue; h.atkT = h.atkLen = 10; h.atkKind = 'throw'; Sound.sfx('throw');
+        // flies flat at mid-body height with a box as tall as the fireball's reach, so it hits short
+        // enemies (slimes, mimics) as reliably as the wizard's fireball
+        spawnProj({ friendly: true, kind: 'dagger', x: cx + h.face * 6, y: h.y + 9, w: 9, h: 10, vx: 4.6 * h.face, vy: 0, dmg: 1, life: 56, spin: true });
+        break;
+      case 'wizard': blink(h); break;
+      case 'monk':
+        h.spCd = SPECIAL_CD.monk; h.dashT = 14; h.evadeT = Math.max(h.evadeT, 16); h.hitIds = new Set(); Sound.sfx('dash');
+        break;
+      default: break;
+    }
+  }
+  // melee hit windows
+  if (h.atkT > 0) {
+    const el = h.atkLen - h.atkT; // frames elapsed
+    if (h.atkKind === 'slash' && el >= 5 && el <= 12) {
+      meleeHit(h.face > 0 ? { x: h.x + h.w - 2, y: h.y - 8, w: 26, h: 28 } : { x: h.x - 24, y: h.y - 8, w: 26, h: 28 }, 2, 3.2, true);
+    } else if (h.atkKind === 'stab' && el >= 2 && el <= 6) {
+      meleeHit(h.face > 0 ? { x: h.x + h.w, y: h.y + 5, w: 16, h: 9 } : { x: h.x - 16, y: h.y + 5, w: 16, h: 9 }, 1, 1.5, false);
+    } else if (h.atkKind.startsWith('punch') && el >= 2 && el <= 6) {
+      const upper = h.atkKind === 'punch3';
+      const box = upper ? { x: h.face > 0 ? h.x + h.w - 4 : h.x - 12, y: h.y - 10, w: 16, h: 24 } : { x: h.face > 0 ? h.x + h.w : h.x - 15, y: h.y + 3, w: 15, h: 10 };
+      meleeHit(box, upper ? 2 : 1, upper ? 3.5 : 1.2, upper);
+    } else if (h.atkKind === 'uslash' && el >= 2 && el <= 11) {
+      // the arc sweeps from behind, over the helmet, to the front: it also catches what the hop rises past
+      meleeHit({ x: h.x - 11, y: h.y - 24, w: h.w + 22, h: 36 }, 2, 2.4, true);
+    } else if (h.atkKind === 'ustab' && el >= 1 && el <= 6) {
+      meleeHit({ x: h.x - 3, y: h.y - 18, w: h.w + 6, h: 26 }, 1, 1.5, false);
+    } else if (h.atkKind === 'dslash' && el >= 3 && !h.onGround) {
+      if (meleeHit({ x: h.x - 4, y: h.y + h.h - 4, w: h.w + 8, h: 19 }, 2, 1.5, true)) pogo(h);
+    } else if (h.atkKind === 'dstab' && el >= 2 && !h.onGround) {
+      if (meleeHit({ x: h.x - 2, y: h.y + h.h - 4, w: h.w + 4, h: 16 }, 1, 1.2, false)) pogo(h);
+    } else if (h.atkKind === 'dive' && el >= 1 && !h.onGround) {
+      if (meleeHit({ x: h.x - 3, y: h.y + h.h - 6, w: h.w + 6, h: 14 }, 2, 2, true)) pogo(h);
+    }
+  }
+}
+
+/**
+ * Up + attack strikes upward (on the ground too, though the up arrow also jumps); Down + attack in mid-air
+ * strikes downward and bounces off whatever it hits (user request 2026-12-18). Ranged classes shoot straight
+ * up or down; a downward shot kicks the hero up a little. Down + Jump still drops through platforms.
+ */
+function aimedAttack(h, aim) {
+  const cx = h.x + h.w / 2, up = aim === 'up';
+  switch (h.cls) {
+    case 'knight': h.atkT = h.atkLen = up ? 18 : 24; h.atkKind = up ? 'uslash' : 'dslash'; h.atkCd = up ? 24 : 20; Sound.sfx('sword'); break;
+    case 'rogue': h.atkT = h.atkLen = up ? 10 : 18; h.atkKind = up ? 'ustab' : 'dstab'; h.atkCd = 11; Sound.sfx('dagger'); break;
+    case 'monk':
+      if (up) { h.combo = 0; h.atkT = h.atkLen = 16; h.atkKind = 'punch3'; h.atkCd = 20; Sound.sfx('punch'); if (h.onGround) h.vy = -2; }
+      else { h.atkT = h.atkLen = 30; h.atkKind = 'dive'; h.atkCd = 18; h.vy = Math.max(h.vy, 4.2); h.vx = h.face * 1.2; Sound.sfx('dash'); }
+      break;
+    case 'ranger':
+      h.atkT = h.atkLen = 12; h.atkKind = up ? 'ushoot' : 'dshoot'; h.atkCd = 26; Sound.sfx('arrow');
+      spawnProj({ friendly: true, kind: 'arrow', x: cx, y: up ? h.y - 4 : h.y + h.h + 4, w: 4, h: 10, vx: 0, vy: up ? -6 : 6, dmg: 1, life: 42 });
+      if (!up) recoil(h);
+      break;
+    case 'wizard':
+      h.atkT = h.atkLen = 14; h.atkKind = up ? 'ucast' : 'dcast'; h.atkCd = 32; Sound.sfx('fireball');
+      spawnProj({ friendly: true, kind: 'fire', vert: true, x: cx, y: up ? h.y - 6 : h.y + h.h + 5, vx: 0, vy: up ? -2.8 : 2.8, dmg: 2, life: 95, light: true });
+      if (!up) recoil(h);
+      break;
+    default: break;
+  }
+}
+
+/** A downward shot pushes the hero up a little (slows a fall; can't hover). */
+function recoil(h) { if (!h.onGround) { h.vy = Math.min(h.vy, -2.2); h.pogoT = 6; } }
+
+/** A downward strike connected: bounce off it. */
+function pogo(h) {
+  h.vy = -4.8; h.pogoT = 14; h.coyote = 0; h.onGround = false;
+  if (h.cls === 'rogue') h.airJumps = Math.max(h.airJumps, 1); // the shadow flip comes back
+  h.atkT = 0; h.atkCd = Math.min(h.atkCd, 6); // chain bounces
+  Sound.sfx('land');
+  puff(h.x + h.w / 2, h.y + h.h + 2, 5, '#ffffff', 1.4, 0.2);
+}
+
+function blink(h) {
+  const dist = 56;
+  let tx = h.x + dist * h.face;
+  // back off until the destination is free
+  let ok = false;
+  for (let k = 0; k < 14; k++) {
+    if (!boxSolid(tx, h.y, h.w, h.h)) { ok = true; break; }
+    tx -= 4 * h.face;
+  }
+  if (!ok || Math.abs(tx - h.x) < 8) { Sound.sfx('clink'); h.spCd = 10; return; }
+  // afterimage + sparkle burst where the wizard was, and where it lands
+  G.particles.push({ x: h.x + h.w / 2, y: h.y + 8, vx: 0, vy: 0, life: 20, max: 20, ghost: { cls: h.cls, pose: 'sp1', face: h.face, tint: 'flash' }, gx: h.x, gy: h.y });
+  sparks(h.x + h.w / 2, h.y + 9, 8, ['#7af8ff', '#b8a0ff', '#ffffff'], 1.4);
+  for (let i = 0; i < 8; i++) {
+    const t = i / 7;
+    G.particles.push({ x: lerp(h.x, tx, t) + h.w / 2, y: h.y + 4 + Math.random() * 12, vx: 0, vy: -0.3, life: 20 + i, max: 28, c: i % 2 ? '#7af8ff' : '#b8a0ff', s: 2, g: 0 });
+  }
+  h.x = tx; h.vy = Math.min(h.vy, 0); h.blinkT = 12; h.evadeT = Math.max(h.evadeT, 12);
+  sparks(h.x + h.w / 2, h.y + 9, 8, ['#7af8ff', '#b8a0ff', '#ffffff'], 1.4);
+  h.spCd = SPECIAL_CD.wizard; h.atkT = h.atkLen = 12; h.atkKind = 'blink';
+  Sound.sfx('blink');
+}
+
+/** Apply a melee hitbox to every hittable thing (each once per swing). */
+function meleeHit(box, dmg, kb, heavy) {
+  const h = G.hero;
+  let any = false;
+  for (const t of hittables()) {
+    if (h.hitIds.has(t.ref)) continue;
+    if (!rectsOverlap(box, t.box)) continue;
+    h.hitIds.add(t.ref);
+    const res = t.hit(dmg, h.face, kb, heavy, { melee: true, fromAbove: h.y + h.h <= t.box.y + 6 });
+    if (res !== false) {
+      any = true;
+      const sx = clamp(h.face > 0 ? box.x + box.w - 4 : box.x + 4, t.box.x, t.box.x + t.box.w);
+      sparks(sx, box.y + box.h / 2, heavy ? 8 : 5);
+      if (heavy) hitstop(4); else hitstop(2);
+    }
+  }
+  return any;
+}
+
+function heroPose(h) {
+  if (h.dead > 0) return 'hurt';
+  if (h.hurtT > 8 || h.stagger > 0) return 'hurt';
+  if (h.dashT > 0) return 'kick';
+  if (h.backflip > 0) return 'flip0';
+  if (h.blocking) return 'sp0';
+  if (h.atkT > 0) {
+    const el = h.atkLen - h.atkT;
+    switch (h.atkKind) {
+      case 'slash': return el < 5 ? 'atk0' : 'atk1';
+      case 'shoot': return el < 5 ? 'atk0' : 'atk1';
+      case 'volley': return el < 5 ? 'atk0' : 'sp1';
+      case 'stab': return 'atk1';
+      case 'throw': return el < 4 ? 'atk0' : 'sp1';
+      case 'cast': return el < 5 ? 'atk0' : 'atk1';
+      case 'blink': return 'sp1';
+      case 'punch1': return 'atk1';
+      case 'punch2': return 'punch2';
+      case 'punch3': return 'upper';
+      case 'uslash': case 'ustab': return el < 3 ? 'atk0' : 'upper';
+      case 'ushoot': case 'ucast': return el < 4 ? 'atk0' : 'sp1';
+      case 'dslash': case 'dstab': case 'dshoot': case 'dcast': return 'fall';
+      case 'dive': return 'kick';
+      default: return 'atk1';
+    }
+  }
+  if (h.flipT > 0) return 'flip0';
+  if (!h.onGround) { if (h.gliding) return 'glide'; return h.vy < 0 ? 'jump' : 'fall'; }
+  if (Math.abs(h.vx) > 0.3) return 'run' + (Math.floor(h.animT / 6) % 4);
+  return 'idle' + (Math.floor(h.animT / 16) % 4);
+}
+
+/** The knight's shield is knocked away: 1 s stagger, then 3 s without a shield (SPEC 7.1). */
+function guardBreak(h, dir) {
+  h.stagger = GUARD_STAGGER; h.shieldCd = GUARD_COOLDOWN; h.blockHits = []; h.blocking = false; h.flashT = 12;
+  h.vx = dir * 1.8; h.vy = -1.8; h.atkT = 0;
+  Sound.sfx('guardBreak'); shake(4); hitstop(6);
+  const cx = h.x + h.w / 2;
+  sparks(cx + h.face * 9, h.y + 8, 14, ['#ffffff', '#c8d0e0', '#f0c040'], 2.6);
+  for (let i = 0; i < 6; i++) G.particles.push({ x: cx + h.face * 8, y: h.y + 6 + i * 2, vx: -dir * (0.4 + Math.random()) * -1, vy: -1.5 - Math.random() * 1.5, life: 30, max: 30, c: i % 2 ? '#a8b0c8' : '#e0e6f4', s: 2, g: 0.15 });
+  floatText(cx, h.y - 12, 'GUARD BREAK!', '#ffd060', true);
+}
+
+/** Damage the hero. Returns 'blocked', true (hurt), 'slowed' or false (ignored). */
+function hurtHero(dmg, fromX, opts) {
+  const h = G.hero;
+  opts = opts || {};
+  if (!h || h.dead > 0 || G.state !== 'play' || G.lockHero) return false;
+  if (h.inv > 0 || h.evadeT > 0 || h.dashT > 0 || G.god) return false;
+  if (G.fight && G.fight.intro) return false; // the boss intro cinematic: no damage
+  const cx = h.x + h.w / 2;
+  const dir = fromX < cx ? 1 : -1; // direction to push the hero
+  if (h.blocking && opts.blockable !== false && sign(fromX - cx) === h.face) {
+    sparks(cx + h.face * 9, h.y + 8, 6, ['#ffffff', '#c8d0e0', '#f0c040']);
+    h.vx = dir * 0.8;
+    if (h.blockCool > 0) return 'blocked'; // the same hit touching again: absorbed, not counted
+    h.blockCool = 10;
+    h.blockHits.push(G.t);
+    const n = h.blockHits.filter((t) => G.t - t < GUARD_WINDOW).length;
+    if (n >= 3) guardBreak(h, dir); // the third hit is still blocked; the stagger starts after it
+    else Sound.sfx(n >= 2 ? 'crack' : 'block');
+    return 'blocked';
+  }
+  if (opts.slow) {
+    h.slowT = Math.max(h.slowT, opts.slow);
+    floatText(cx, h.y - 10, 'TANGLED!', '#f0f0f0');
+    Sound.sfx('web');
+    return 'slowed';
+  }
+  h.hearts = Math.max(0, h.hearts - dmg);
+  if (G.run) G.run.damage += dmg;
+  h.inv = 80; h.hurtT = 18;
+  const kb = h.cls === 'knight' ? 0.3 : 1;
+  h.vx = dir * 2.4 * kb; h.vy = -2.6 * (h.cls === 'knight' ? 0.6 : 1);
+  h.dashT = 0; h.backflip = 0;
+  Sound.sfx('hurt'); shake(3); hitstop(5);
+  sparks(cx, h.y + 8, 6, ['#ff6a6a', '#ffffff']);
+  if (h.hearts <= 0) heroDown();
+  return true;
+}
+
+function heroDown() {
+  const h = G.hero;
+  h.dead = 70; h.vx = 0; h.vy = 0;
+  sparks(h.x + h.w / 2, h.y + 8, 16, ['#ffffff', '#ffb0b8', '#e83a4a'], 2.5);
+  G.fade = { t: 0, len: 70, color: '#000000', peak: 40 };
+  showMessage('You fall... but heroes always get back up.', 140);
+  // a death in a boss fight resets the boss (SPEC 7.10): show its bar refilling during the fade
+  const b = G.fight && G.fight.boss;
+  if (b && !b.dead && !b.dying) {
+    const info = BOSS_INFO[b.id] || {};
+    G.bossRefill = { t: 0, len: 110, name: info.name || 'The boss', from: b.hp / Math.max(1, b.maxHp) };
+  }
+}
+
+function pitFall() {
+  const h = G.hero;
+  if (G.run) G.run.damage += 1;
+  h.hearts = Math.max(0, h.hearts - 1);
+  Sound.sfx('hurt');
+  if (h.hearts <= 0) { heroDown(); h.y = WORLD_H; return; }
+  const s = h.safe;
+  h.x = s.x - h.w / 2; h.y = s.y - h.h; h.vx = 0; h.vy = 0; h.inv = 70; h.onMover = null; h.backflip = 0; h.dropT = 0;
+  G.fade = { t: 0, len: 24, color: '#000000', peak: 8 };
+  floatText(s.x, s.y - 26, '-1 ♥', '#ff8a9a');
+}
+
+function respawnAtCheckpoint() {
+  const h = G.hero, cp = G.checkpoint || { x: 2 * TILE + 8, y: surfY(3) };
+  h.x = cp.x - h.w / 2 + 12; h.y = cp.y - h.h; h.vx = 0; h.vy = 0;
+  h.hearts = h.maxHearts; h.inv = 90; h.hurtT = 0; h.onMover = null; h.dashT = 0; h.backflip = 0;
+  h.stagger = 0; h.shieldCd = 0; h.blockHits = []; h.evadeT = 0; h.slowT = 0; h.sinkT = 0; h.dropT = 0;
+  h.safe = { x: cp.x + 12, y: cp.y };
+  const wasFight = !!G.fight;
+  endFight(false, true);
+  G.projectiles = G.projectiles.filter((p) => p.friendly);
+  if (wasFight && G.bossRefill) showMessage(G.bossRefill.name + ' regains its strength.', 180);
+  Sound.sfx('rest');
+  puff(h.x + h.w / 2, h.y + h.h, 10, '#ffffff', 2, 1);
+}
+
+/* ---------------- projectiles ---------------- */
+const PROJ_SIZE = {
+  arrow: [10, 3], dagger: [7, 7], fire: [9, 9], stamp: [14, 9], coin: [6, 6], ring: [8, 10], question: [8, 10], typing: [12, 7],
+  skull: [8, 8], orb: [6, 6], dfire: [9, 9], shock: [14, 10], gunk: [7, 7], jargon: [8, 8], boom: [24, 16], receipt: [8, 8],
+  envelope: [8, 6], web: [9, 9], rune: [7, 7], spark: [6, 6], rock: [10, 10],
+};
+// projectiles the knight's shield turns back
+const REFLECTABLE = new Set(['stamp', 'coin', 'ring', 'question', 'typing', 'skull', 'orb', 'dfire', 'gunk', 'jargon', 'receipt', 'envelope', 'rune', 'spark']);
+
+function spawnProj(p) {
+  const sz = PROJ_SIZE[p.kind] || [6, 6];
+  p.w = p.w || sz[0];
+  p.h = p.h || sz[1];
+  p.x -= p.w / 2; p.y -= p.h / 2;
+  p.t = 0;
+  G.projectiles.push(p);
+  return p;
+}
+
+function boomAt(x, y) {
+  spawnProj({ friendly: false, kind: 'boom', x, y: y - 6, vx: 0, vy: 0, dmg: 1, life: 12, ghostly: true });
+  sparks(x, y - 4, 10, ['#ffffff', '#ffd060', '#e8602a'], 2.2);
+  puff(x, y - 2, 6, '#c8b8d8', 1.8, 1);
+  Sound.sfx('boom');
+}
+
+function updateProjectiles() {
+  const h = G.hero, gm = gravityMul();
+  for (const p of G.projectiles) {
+    if (p.dead) continue;
+    if (p.warn > 0) {
+      // telegraphed drop (golem rocks): a marker on the ground, dust from above, then it falls
+      p.warn--;
+      if (p.warn % 6 === 0) G.particles.push({ x: p.x + p.w / 2 + (Math.random() - 0.5) * 8, y: p.y + 4, vx: 0, vy: 1.2, life: 26, max: 26, c: '#b8a890', s: 1, g: 0.05 });
+      continue;
+    }
+    p.t++;
+    if (p.orbit) {
+      const o = p.orbit; o.a += o.va; o.r += o.vr;
+      p.x = o.cx + Math.cos(o.a) * o.r - p.w / 2; p.y = o.cy + Math.sin(o.a) * o.r - p.h / 2;
+    } else {
+      if (p.grav) p.vy += p.grav * gm;
+      if (p.kind === 'fire') { if (p.vert) p.vx = Math.sin(p.t * 0.25) * 0.5; else p.vy = Math.sin(p.t * 0.25) * 0.5; }
+      if (p.homing > 0 && h && h.dead === 0) {
+        // weak homing (the Ghosting Ghost's read receipt)
+        p.homing--;
+        const want = Math.atan2(h.y + h.h / 2 - (p.y + p.h / 2), h.x + h.w / 2 - (p.x + p.w / 2));
+        const sp = Math.hypot(p.vx, p.vy) || 1;
+        let cur = Math.atan2(p.vy, p.vx), d = want - cur;
+        while (d > Math.PI) d -= Math.PI * 2;
+        while (d < -Math.PI) d += Math.PI * 2;
+        cur += clamp(d, -(p.turn || 0.02), p.turn || 0.02);
+        p.vx = Math.cos(cur) * sp; p.vy = Math.sin(cur) * sp;
+      }
+      if (p.accel) { p.vx *= p.accel; p.vy *= p.accel; }
+      p.x += p.vx; p.y += p.vy;
+    }
+    const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+    if (--p.life <= 0) {
+      p.dead = true;
+      if (p.kind === 'fire') sparks(cx, cy, 6, ['#ffa030', '#ff5a1a']);
+      if (p.kind === 'jargon') boomAt(cx, cy);
+      continue;
+    }
+    if (p.kind === 'shock') {
+      // ground shockwave: follows the floor, dies at walls
+      if (tileAtPx(cx + Math.sign(p.vx) * 8, cy) === 1 || tileAtPx(cx, p.y + p.h + 2) !== 1) { p.dead = true; puff(cx, p.y + p.h, 6, '#c8b8a0', 2, 1); continue; }
+      if (p.t % 3 === 0) puff(cx, p.y + p.h, 1, '#c8b8a0', 1, 1.2);
+    } else if (!p.ghostly && tileAtPx(cx, p.kind === 'rock' || p.kind === 'jargon' ? p.y + p.h : cy) === 1) {
+      p.dead = true;
+      if (p.kind === 'jargon') { boomAt(cx, p.y + p.h); continue; }
+      if (p.kind === 'rock') { puff(cx, p.y + p.h, 8, '#a89880', 2.4, 1.2); sparks(cx, p.y + p.h, 5, ['#d8c8b0', '#8a7a6a'], 1.6); Sound.sfx('shatter'); continue; }
+      if (p.kind === 'gunk') { puff(cx, cy, 5, '#5ae07a', 1.6, 0.6); continue; }
+      sparks(cx, cy, 4, p.friendly ? ['#ffffff', '#ffd060'] : ['#ff8a6a', '#ffffff']);
+      if (p.kind === 'coin') Sound.sfx('clink');
+      continue;
+    }
+    if (p.fade && p.life < p.fade * 0.5) continue; // faded out: harmless
+    if (p.friendly) {
+      for (const t of hittables()) {
+        if (p.dead) break;
+        if (p.hitRefs && p.hitRefs.has(t.ref)) continue;
+        if (!rectsOverlap(p, t.box)) continue;
+        const res = t.hit(p.dmg, Math.sign(p.vx) || 1, p.kind === 'fire' ? 2 : 1, p.dmg >= 2, { fromAbove: p.vy > 1.5 });
+        if (res === false) continue;
+        if (p.kind === 'fire') { sparks(cx, cy, 10, ['#ffa030', '#ff5a1a', '#fff0a0'], 2.5); hitstop(3); }
+        else sparks(cx, cy, 4);
+        p.dead = true;
+      }
+    } else if (h && h.dead === 0 && rectsOverlap(p, h)) {
+      if (p.kind === 'web') { const r = hurtHero(0, cx, { slow: 90 }); if (r) p.dead = true; continue; }
+      const r = hurtHero(p.dmg || 1, cx, { blockable: REFLECTABLE.has(p.kind) });
+      if (r === 'blocked') {
+        // knight's shield reflects the projectile back
+        p.orbit = null; p.homing = 0; p.fade = 0;
+        p.friendly = true; p.vx = p.vx ? -p.vx * 1.3 : h.face * 2.5; if (Math.abs(p.vx) < 1.2) p.vx = h.face * 2.5;
+        p.vy = -Math.abs(p.vy) * 0.5; p.grav = 0; p.dmg = Math.max(1, p.dmg || 1); p.life = 60;
+      } else if (r) p.dead = p.kind === 'shock' || p.kind === 'boom' ? p.dead : true;
+    }
+  }
+  G.projectiles = G.projectiles.filter((p) => !p.dead);
+}
+
+function drawProjectile(g, p, ox, oy) {
+  const x = Math.round(p.x - ox), y = Math.round(p.y - oy);
+  const right = p.vx >= 0;
+  const blit = (spr, dx, dy) => g.drawImage(right ? spr.r : spr.l, x + (dx || 0), y + (dy || 0));
+  const d = painter(g);
+  if (p.warn > 0) {
+    // ground marker for a telegraphed drop
+    const mx = x + Math.round(p.w / 2), my = Math.round(p.markY - oy);
+    const on = p.warn % 10 < 6;
+    d.r(mx - 7, my - 1, 15, 2, on ? '#ff5a4a' : '#ffd0a0'); d.r(mx - 4, my - 3, 9, 1, on ? '#ffb0a0' : '#ff5a4a');
+    return;
+  }
+  if (p.markY != null && p.kind !== 'rock') {
+    const mx = x + Math.round(p.w / 2), my = Math.round(p.markY - oy);
+    g.globalAlpha = 0.5; d.r(mx - 5, my - 1, 11, 2, '#140c1c'); g.globalAlpha = 1;
+  }
+  if (p.fade && p.life < p.fade) g.globalAlpha = clamp(p.life / p.fade, 0.1, 1);
+  switch (p.kind) {
+    case 'arrow': {
+      if (p.vy) { g.save(); g.translate(x + p.w / 2, y + p.h / 2); g.rotate(Math.atan2(p.vy, p.vx) - (right ? 0 : Math.PI)); g.drawImage(right ? Spr.arrow.r : Spr.arrow.l, -6, -2); g.restore(); }
+      else blit(Spr.arrow, -1, -1);
+      break;
+    }
+    case 'dagger': { const sp = Spr.dagger[Math.floor(p.t / 3) % 4]; g.drawImage(sp.r, x + Math.round((p.w - sp.w) / 2), y + Math.round((p.h - sp.h) / 2)); break; }
+    case 'fire': blit(Spr.fireball[Math.floor(p.t / 4) % 2], -1, -1); break;
+    case 'stamp': blit(Spr.stamp, -1, 0); break;
+    case 'coin': g.drawImage(Spr.badCoin[Math.floor(p.t / 4) % 2].r, x - 1, y - 1); break;
+    case 'ring': blit(Spr.ringWave, -1, -1); break;
+    case 'question': g.drawImage(Spr.question.r, x - 1, y - 1); break;
+    case 'typing': g.drawImage(Spr.typing.r, x - 1, y - 1); break;
+    case 'skull': g.drawImage(Spr.skull.r, x - 1, y - 1); break;
+    case 'orb': g.drawImage(Spr.orb.r, x - 1, y - 1); break;
+    case 'dfire': blit(Spr.dragonFire[Math.floor(p.t / 4) % 2], -1, -1); break;
+    case 'gunk': g.drawImage(Spr.gunk[Math.floor(p.t / 5) % 2].r, x - 1, y - 1); break;
+    case 'jargon': g.drawImage(Spr.jargon.r, x - 1, y - 1); break;
+    case 'receipt': g.drawImage(Spr.receipt[Math.floor(p.t / 8) % 2].r, x - 1, y - 1); break;
+    case 'envelope': blit(Spr.envelope, -1, -1); break;
+    case 'web': g.drawImage(Spr.web.r, x - 1, y - 1); break;
+    case 'rune': g.drawImage(Spr.rune[Math.floor(p.t / 6) % 2].r, x - 1, y - 1); break;
+    case 'spark': g.drawImage(Spr.spark[Math.floor(p.t / 3) % 2].r, x - 1, y - 1); break;
+    case 'rock': g.drawImage(Spr.rock.r, x - 1, y - 1); break;
+    case 'boom': {
+      const k = p.t / 12, r = 4 + k * 9;
+      d.disk(x + 12, y + 8, Math.round(r), k < 0.5 ? '#fff0a0' : '#e8602a');
+      d.disk(x + 12, y + 8, Math.max(1, Math.round(r - 4)), k < 0.5 ? '#ffffff' : '#ffd060');
+      if (k < 0.6) drawText(g, '!?#', x + 12, y + 1, '#3a1a4a', { align: 'center' });
+      break;
+    }
+    case 'shock': {
+      const f = Math.floor(p.t / 3) % 2;
+      d.r(x + 2, y + 4 - f, 10, 6 + f, '#c8b8a0'); d.r(x + 4, y + 1 - f, 6, 4, '#e8dcc8'); d.r(x, y + 8, 14, 2, '#8a7a6a');
+      break;
+    }
+    default: break;
+  }
+  g.globalAlpha = 1;
+}
+
+/* ---------------- enemies ---------------- */
+const ENEMY_DEFS = {
+  slime: { w: 14, h: 10, hp: 2 },
+  ghost: { w: 12, h: 12, hp: 2, fly: true },
+  bot: { w: 12, h: 14, hp: 3 },
+  bat: { w: 12, h: 8, hp: 1, fly: true },
+  goblin: { w: 12, h: 15, hp: 2 },
+  wisp: { w: 12, h: 12, hp: 2, fly: true },
+  keeper: { w: 14, h: 18, hp: 3 },
+  intern: { w: 8, h: 8, hp: 1 },
+  spider: { w: 12, h: 10, hp: 2, fly: true },
+  mimic: { w: 16, h: 12, hp: 3 },
+  warlock: { w: 14, h: 20, hp: 3, fly: true },
+};
+const WALKERS = new Set(['slime', 'bot', 'goblin', 'keeper', 'intern', 'mimic']);
+const BUZZWORDS = ['SYNERGY!', 'ROCKSTAR!', 'NINJA!', 'LEVERAGE!', 'DISRUPT!', 'CIRCLE BACK!', 'BANDWIDTH!', 'PIVOT!', 'GO-GETTER!', '10X!'];
+
+function makeEnemy(def, ox) {
+  const D = ENEMY_DEFS[def.type] || ENEMY_DEFS.slime;
+  const elite = !!def.elite;
+  const w = D.w + (elite ? 2 : 0), hh = D.h + (elite ? 2 : 0);
+  const x = ox + def.x - w / 2, y = D.fly ? def.y - hh / 2 : def.y - hh;
+  const seq = G.level ? G.level.seq || 0 : 0;
+  const ramp = 1.15 - 0.3 * clamp(seq / 12, 0, 1); // fire a little faster in later levels
+  const hp = D.hp + (elite ? (def.type === 'warlock' ? 1 : 1 + (seq >= 14 ? 1 : 0)) : 0);
+  return {
+    type: def.type, w, h: hh, x, y, vx: 0, vy: 0, face: -1, hp, maxHp: hp, elite, seq, cdMul: (elite ? 0.75 : 1) * ramp,
+    t: Math.floor(Math.random() * 200), state: 'idle', st: 0, st2: 0, flash: 0, dead: false,
+    cd: 60 + Math.floor(Math.random() * 60) + (def.pack || 0) * 9, cd2: def.type === 'warlock' ? 60 : 90 + Math.floor(Math.random() * 90),
+    alpha: 1, home: { x, y }, ground: def.ground || def.y, onGround: false, ref: {}, warn: 0, turnT: 0,
+  };
+}
+
+function enemyHarmful(e) {
+  if (e.dead) return false;
+  if (e.type === 'ghost') return e.alpha > 0.6;
+  if (e.type === 'mimic') return e.state === 'bite';
+  if (e.type === 'warlock') return e.state !== 'blink';
+  return true;
+}
+
+function enemyHit(e, dmg, dir, kb, heavy, info) {
+  if (e.dead) return false;
+  if (e.type === 'ghost' && e.alpha <= 0.6) return false;
+  if (e.type === 'warlock' && e.state === 'blink') return false;
+  info = info || {};
+  if (e.type === 'keeper' && e.state !== 'recover' && dir === -e.face && !info.fromAbove) {
+    // frontal hit on the Gatekeeper's shield: get behind it, hit it from above, or wait for its strike
+    Sound.sfx('clink');
+    sparks(e.face > 0 ? e.x + e.w : e.x, e.y + 8, 5, ['#ffffff', '#c8d0e0']);
+    if (!e.blockMsgT || G.t - e.blockMsgT > 50) { floatText(e.x + e.w / 2, e.y - 4, 'BLOCKED', '#c8d0e0'); e.blockMsgT = G.t; }
+    e.vx = dir * 0.6; e.st = 6;
+    return true;
+  }
+  if (e.type === 'mimic' && (e.state === 'closed' || e.state === 'idle')) { e.state = 'twitch'; e.st = 14; }
+  e.hp -= dmg; e.flash = 8;
+  floatText(e.x + e.w / 2, e.y - 2, dmg, '#ffffff');
+  if (WALKERS.has(e.type)) { e.vx = dir * kb * 0.8; e.vy = e.type === 'mimic' ? 0 : -1.2; e.st = 10; }
+  else if (e.type !== 'spider' && e.type !== 'warlock') e.x += dir * kb * 3;
+  Sound.sfx('hit');
+  if (e.hp <= 0) {
+    e.dead = true;
+    Sound.sfx('kill');
+    sparks(e.x + e.w / 2, e.y + e.h / 2, 12, ['#ffffff', '#fff0a0', '#b0f0ff'], 2.2);
+    puff(e.x + e.w / 2, e.y + e.h / 2, 8, '#ffffff', 2, 1);
+    hitstop(3);
+    if (e.type === 'mimic') coinBurst(e);
+    if (e.type === 'warlock' && G.spell && G.spell.src === e) endSpell(true);
+  } else if (e.type === 'warlock') warlockBlink(e);
+  return true;
+}
+
+function walkerPhysics(e, speed) {
+  e.vy = Math.min(e.vy + gravityNow(), 5);
+  if (e.st > 0) { e.st--; e.vx *= 0.9; }
+  else e.vx = speed * e.face;
+  const hitWall = moveX(e, e.vx);
+  moveY(e, e.vy, false);
+  if (e.onGround && e.st === 0) {
+    const fx = e.face > 0 ? e.x + e.w + 2 : e.x - 2;
+    if (hitWall || tileAtPx(fx, e.y + e.h + 4) === 0) e.face = -e.face;
+  }
+  if (e.y > WORLD_H + 20) e.dead = true;
+}
+
+/** Aim a projectile from (x, y) at the hero with the given speed and angle offset. */
+function aimAt(x, y, speed, off) {
+  const h = G.hero;
+  const a = Math.atan2(h.y + h.h / 2 - y, h.x + h.w / 2 - x) + (off || 0);
+  return { vx: Math.cos(a) * speed, vy: Math.sin(a) * speed };
+}
+
+/** The Job Scam Mimic's coin burst: coins pop out and fly to the hero (they count as bonus coins). */
+function coinBurst(e) {
+  const entry = G.level && G.cache.get(G.level.key);
+  if (!entry) return;
+  const n = e.elite ? 8 : 6;
+  for (let i = 0; i < n; i++) entry.rt.coins.push({ x: e.x + e.w / 2, y: e.y + 2, taken: false, magnet: 0, vx: (Math.random() - 0.5) * 3, vy: -2.5 - Math.random() * 2 });
+  if (G.run) G.run.coinsTotal += n;
+  floatText(e.x + e.w / 2, e.y - 10, '+' + n + ' COINS', '#fff0a0');
+  Sound.sfx('loot');
+}
+
+/* ---- Reorg Warlock: the gravity spell (SPEC 7.8) ---- */
+const SPELL_FRAMES = 360;
+function castGravity(e) {
+  G.spell = { t: SPELL_FRAMES, max: SPELL_FRAMES, src: e };
+  G.ripple = { x: e.x + e.w / 2, y: e.y + e.h / 2, t: 0, out: true };
+  Sound.sfx('ripple'); Sound.setWarp(true);
+  floatText(e.x + e.w / 2, e.y - 12, 'GRAVITY BENDS!', '#d8b0ff', true);
+}
+function endSpell(snap) {
+  if (!G.spell) return;
+  G.spell = null;
+  Sound.setWarp(false);
+  if (snap) {
+    Sound.sfx('whoosh');
+    const h = G.hero;
+    if (h) { floatText(h.x + h.w / 2, h.y - 16, 'GRAVITY RESTORED', '#ffffff'); G.ripple = { x: h.x + h.w / 2, y: h.y + 8, t: 0, out: false }; }
+  }
+}
+function warlockBlink(e) {
+  e.state = 'blink'; e.st = 26;
+  const from = { x: e.x + e.w / 2, y: e.y + e.h / 2 };
+  // pick a new perch nearby, over solid ground, inside the level
+  let best = null;
+  for (let k = 0; k < 12 && !best; k++) {
+    const side = (k + G.t) % 2 ? 1 : -1;
+    const nx = clamp(e.home.x + e.w / 2 + side * (40 + Math.random() * 50), 3 * TILE, G.world.totalPx - 3 * TILE);
+    const gy = groundYAt(nx);
+    if (gy != null && gy > 60) best = { x: nx - e.w / 2, y: gy - 56 - Math.random() * 10 - e.h / 2 };
+  }
+  if (best) e.blinkTo = best;
+  sparks(from.x, from.y, 10, ['#b07af0', '#ffffff', '#7a5aa8'], 1.8);
+  Sound.sfx('blink');
+}
+
+function updateEnemy(e) {
+  if (e.dead) return;
+  e.t++;
+  if (e.flash > 0) e.flash--;
+  if (e.warn > 0) e.warn--;
+  const h = G.hero;
+  const hx = h.x + h.w / 2, hy = h.y + h.h / 2;
+  const ex = e.x + e.w / 2, ey = e.y + e.h / 2;
+  const dx = hx - ex, dy = hy - ey;
+  if (e.elite && !e.titled && Math.abs(dx) < 150 && Math.abs(dy) < 100) { e.titled = true; floatText(ex, e.y - 10, enemyTitle(e.type, true).toUpperCase(), '#ffd060'); }
+  switch (e.type) {
+    case 'slime': {
+      if (e.state === 'spit') {
+        e.face = dx > 0 ? 1 : -1;
+        walkerPhysics(e, 0);
+        e.warn = e.st2;
+        if (--e.st2 <= 0) {
+          spawnProj({ friendly: false, kind: 'gunk', x: ex + e.face * 6, y: e.y + 2, vx: e.face * clamp(Math.abs(dx) / 50, 0.8, 1.8), vy: -2.6, grav: 0.15, dmg: 1, life: 150 });
+          Sound.sfx('spit'); e.state = 'walk'; e.cd = Math.round((200 + Math.random() * 60) * e.cdMul); e.warn = 0;
+        }
+      } else {
+        walkerPhysics(e, 0.45);
+        if (--e.cd <= 0) {
+          if (e.seq >= 1 && Math.abs(dx) < 110 && Math.abs(dy) < 40 && e.onGround) { e.state = 'spit'; e.st2 = 30; }
+          else e.cd = 30;
+        }
+      }
+      break;
+    }
+    case 'bot': {
+      if (e.state === 'aim' || e.state === 'aim2') {
+        e.vx = 0; e.face = dx > 0 ? 1 : -1;
+        walkerPhysics(e, 0);
+        if (e.cd < 18) e.warn = e.cd;
+        if (--e.cd <= 0) {
+          spawnProj({ friendly: false, kind: 'stamp', x: ex + e.face * 10, y: e.y + 6, vx: 2.2 * e.face, vy: 0, dmg: 1, life: 140 });
+          Sound.sfx('stamp');
+          // later zones: a 2-shot burst
+          if (e.state === 'aim' && (e.seq >= 6 || e.elite)) { e.state = 'aim2'; e.cd = 16; }
+          else { e.state = 'walk'; e.cd = Math.round(150 * e.cdMul); }
+        }
+      } else {
+        walkerPhysics(e, 0.35);
+        if (--e.cd <= 0 && Math.abs(dx) < 150 && Math.abs(dy) < 48) { e.state = 'aim'; e.cd = 36; }
+      }
+      break;
+    }
+    case 'goblin': {
+      e.face = dx > 0 ? 1 : -1;
+      e.vy = Math.min(e.vy + gravityNow(), 5);
+      if (e.state === 'throw') {
+        e.warn = e.st2;
+        if (--e.st2 <= 0) {
+          spawnProj({ friendly: false, kind: 'coin', x: ex + e.face * 6, y: e.y + 2, vx: e.face * clamp(Math.abs(dx) / 55, 1, 2.4), vy: -3.2, grav: 0.15, dmg: 1, life: 160 });
+          Sound.sfx('coinThrow');
+          if (!e.burst && (e.seq >= 6 || e.elite)) { e.burst = true; e.st2 = 12; } // second coin of the burst
+          else { e.burst = false; e.state = 'idle'; }
+        }
+      } else if (--e.cd <= 0 && Math.abs(dx) < 170 && Math.abs(dy) < 80 && e.onGround) {
+        e.alt = !e.alt;
+        if (e.alt) { e.vy = -3.6; e.vx = e.face * 1.1; e.state = 'hop'; }
+        else { e.state = 'throw'; e.st2 = 14; }
+        e.cd = Math.round(90 * e.cdMul);
+      }
+      if (e.onGround && e.state === 'hop' && e.vy >= 0) { e.vx = 0; e.state = 'idle'; }
+      const hit = moveX(e, e.vx);
+      if (hit) e.vx = 0;
+      const air = !e.onGround;
+      moveY(e, e.vy, false);
+      if (air && e.onGround) { e.vx = 0; if (e.state === 'hop') e.state = 'idle'; }
+      if (e.y > WORLD_H + 20) e.dead = true;
+      break;
+    }
+    case 'bat': {
+      if (e.state === 'swoop') {
+        e.x += e.vx; e.y += e.vy; e.vy -= 0.06;
+        if (--e.st <= 0 || e.y < e.home.y - 4) { e.state = 'return'; }
+      } else if (e.state === 'return') {
+        e.y += (e.home.y - e.y) * 0.05; e.x += Math.sign(e.home.x - e.x) * 0.6;
+        if (Math.abs(e.y - e.home.y) < 2) { e.state = 'fly'; e.home.x = e.x; }
+      } else {
+        e.x = e.home.x + Math.sin(e.t * 0.02) * 36;
+        e.y = e.home.y + Math.sin(e.t * 0.09) * 8;
+        e.face = Math.cos(e.t * 0.02) > 0 ? 1 : -1;
+        // jargon bomb when passing over the hero (telegraphed: the bat flashes and shouts, then drops it)
+        if (e.bombT > 0) {
+          e.warn = e.bombT;
+          if (--e.bombT === 0) {
+            spawnProj({ friendly: false, kind: 'jargon', x: ex, y: e.y + e.h, vx: 0, vy: 0.4, grav: 0.12, dmg: 1, life: 200 });
+            Sound.sfx('spit'); e.cd2 = Math.round(170 * e.cdMul);
+          }
+        } else if (e.seq >= 1 && --e.cd2 <= 0 && Math.abs(dx) < 16 && dy > 24 && dy < 130) { e.bombT = 16; floatText(ex, e.y - 6, BUZZWORDS[(e.t >> 3) % BUZZWORDS.length], '#e0b8ff'); }
+        else if (--e.cd <= 0 && Math.abs(dx) < 90 && dy > 10 && dy < 90) {
+          const d = Math.hypot(dx, dy) || 1;
+          e.vx = (dx / d) * 2.4; e.vy = (dy / d) * 2.4; e.state = 'swoop'; e.st = 50; e.cd = 120; e.face = dx > 0 ? 1 : -1;
+        }
+      }
+      if (e.t % 240 === 0 && Math.abs(dx) < 200) floatText(ex, e.y - 6, BUZZWORDS[(e.t / 240) % BUZZWORDS.length | 0], '#e0b8ff');
+      break;
+    }
+    case 'ghost': {
+      const ph = e.t % 300;
+      e.alpha = ph < 150 ? 1 : ph < 180 ? 1 - (ph - 150) / 30 * 0.85 : ph < 270 ? 0.15 : 0.15 + ((ph - 270) / 30) * 0.85;
+      if (Math.abs(dx) < 140 && Math.abs(dy) < 100) { e.x += Math.sign(dx) * 0.35; e.y += Math.sign(dy) * 0.2; e.face = dx > 0 ? 1 : -1; }
+      else { e.x += Math.sin(e.t * 0.015) * 0.3; e.y = e.home.y + Math.sin(e.t * 0.05) * 6; }
+      // "read receipt" orb: the eyes glow, then a slow, weakly homing orb that fades out
+      if (e.glowT > 0) {
+        e.warn = e.glowT;
+        if (--e.glowT === 0 && e.alpha > 0.9) {
+          const v = aimAt(ex, ey, 0.9);
+          spawnProj({ friendly: false, kind: 'receipt', x: ex, y: ey, vx: v.vx, vy: v.vy, homing: 100, turn: 0.022, dmg: 1, life: 170, fade: 40, ghostly: true });
+          Sound.sfx('boo');
+        }
+      } else if (e.seq >= 1 && ph < 110 && --e.cd2 <= 0 && Math.abs(dx) < 150 && Math.abs(dy) < 100) { e.glowT = 24; e.cd2 = Math.round(260 * e.cdMul); }
+      break;
+    }
+    case 'wisp': {
+      const near = Math.abs(dx) < 220 && Math.abs(dy) < 130;
+      if (near) {
+        const side = ex < hx ? -1 : 1;
+        const tx = clamp(hx + side * 90, e.home.x - 160, e.home.x + 160), ty = clamp(hy - 34, e.home.y - 30, e.home.y + 24);
+        e.x += clamp(tx - ex, -0.6, 0.6); e.y += clamp(ty - ey, -0.5, 0.5) + Math.sin(e.t * 0.1) * 0.3;
+        e.face = dx > 0 ? 1 : -1;
+        if (e.state === 'charge') {
+          e.warn = e.st;
+          if (--e.st <= 0) {
+            for (const off of [-0.28, 0, 0.28]) { const v = aimAt(ex, ey, 1.5, off); spawnProj({ friendly: false, kind: 'envelope', x: ex, y: ey, vx: v.vx, vy: v.vy, dmg: 1, life: 160, ghostly: true }); }
+            Sound.sfx('envelope'); e.state = 'idle'; e.cd = Math.round(150 * e.cdMul);
+          }
+        } else if (--e.cd <= 0) { e.state = 'charge'; e.st = 24; }
+      } else { e.y += (e.home.y + Math.sin(e.t * 0.05) * 5 - e.y) * 0.05; e.x += (e.home.x - e.x) * 0.01; e.state = 'idle'; }
+      break;
+    }
+    case 'keeper': {
+      e.vy = Math.min(e.vy + gravityNow(), 5);
+      const near = Math.abs(dx) < 150 && Math.abs(dy) < 50;
+      if (e.state === 'raise') {
+        e.vx = 0; e.warn = e.st;
+        if (--e.st <= 0) { e.state = 'strike'; e.st = 10; Sound.sfx('sword'); shake(1); }
+      } else if (e.state === 'strike') {
+        e.vx = 0;
+        const box = { x: e.face > 0 ? e.x + e.w - 2 : e.x - 20, y: e.y - 2, w: 22, h: e.h + 2 };
+        if (h.dead === 0 && rectsOverlap(box, h)) hurtHero(1, ex);
+        if (--e.st <= 0) { e.state = 'recover'; e.st = 54; }
+      } else if (e.state === 'recover') {
+        e.vx *= 0.8;
+        if (e.t % 14 === 0) G.particles.push({ x: ex + e.face * 3, y: e.y + 1, vx: e.face * 0.3, vy: -0.4, life: 16, max: 16, c: '#8ad0ff', s: 1, g: 0.03 });
+        if (--e.st <= 0) { e.state = 'walk'; e.cd = 30; }
+      } else {
+        // walks slowly and turns to face the hero after a short delay (so you can get behind it)
+        if (near) { if (sign(dx) !== e.face) { if (++e.turnT > 40) { e.face = -e.face; e.turnT = 0; } } else e.turnT = 0; }
+        if (e.st > 0) { e.st--; e.vx *= 0.9; } else e.vx = (near ? 0.3 : 0.22) * e.face;
+        if (--e.cd <= 0 && near && sign(dx) === e.face && Math.abs(dx) < 34 && Math.abs(dy) < 24) { e.state = 'raise'; e.st = Math.round(34 * Math.max(0.8, e.cdMul)); }
+      }
+      const hitWall = moveX(e, e.vx);
+      moveY(e, e.vy, false);
+      if (e.onGround && (e.state === 'walk' || e.state === 'idle') && e.st === 0) {
+        const fx = e.face > 0 ? e.x + e.w + 2 : e.x - 2;
+        if (hitWall || tileAtPx(fx, e.y + e.h + 4) === 0) { e.face = -e.face; e.turnT = 0; }
+      }
+      if (e.y > WORLD_H + 20) e.dead = true;
+      break;
+    }
+    case 'intern': {
+      e.vy = Math.min(e.vy + gravityNow(), 5);
+      if (e.onGround) {
+        e.vx *= 0.7;
+        if (--e.cd <= 0) {
+          const chase = Math.abs(dx) < 170 && Math.abs(dy) < 60;
+          e.face = chase ? (dx > 0 ? 1 : -1) : (Math.random() < 0.5 ? -1 : 1);
+          e.vy = -2.6 - Math.random() * 0.8; e.vx = e.face * (chase ? 1.4 : 0.5);
+          e.cd = Math.round((24 + Math.random() * 22) * e.cdMul);
+          if (tileAtPx(ex + e.face * 20, e.y + e.h + 4) === 0) e.vx = 0; // never hop into a pit
+        }
+      }
+      if (e.st > 0) e.st--;
+      if (moveX(e, e.vx)) e.vx = -e.vx * 0.5;
+      moveY(e, e.vy, false);
+      if (e.y > WORLD_H + 20) e.dead = true;
+      break;
+    }
+    case 'spider': {
+      const topY = e.home.y, lowY = e.ground - 30 - e.h / 2;
+      if (e.state === 'idle') {
+        e.y = topY + Math.sin(e.t * 0.05) * 2;
+        if (e.cd > 0) e.cd--;
+        else if (Math.abs(dx) < 40 && dy > 0) { e.state = 'twitch'; e.st = 20; Sound.sfx('skitter'); }
+      } else if (e.state === 'twitch') {
+        e.warn = e.st; e.x = e.home.x + Math.sin(e.t * 1.7);
+        if (--e.st <= 0) { e.state = 'drop'; e.x = e.home.x; }
+      } else if (e.state === 'drop') {
+        e.y = Math.min(lowY, e.y + 3);
+        if (e.y >= lowY) { e.state = 'hang'; e.st = 100; }
+      } else if (e.state === 'hang') {
+        e.y = lowY + Math.sin(e.t * 0.08) * 2; e.face = dx > 0 ? 1 : -1;
+        const k = 100 - e.st;
+        if (k === 26 || k === 66) e.webT = 14;
+        if (e.webT > 0) {
+          e.warn = e.webT;
+          if (--e.webT === 0) { spawnProj({ friendly: false, kind: 'web', x: ex + e.face * 6, y: ey, vx: e.face * 1.8, vy: clamp(dy / 60, -0.6, 0.6), dmg: 0, life: 120 }); Sound.sfx('spit'); }
+        }
+        if (--e.st <= 0) e.state = 'climb';
+      } else if (e.state === 'climb') {
+        e.y -= 1;
+        if (e.y <= topY) { e.y = topY; e.state = 'idle'; e.cd = Math.round(90 * e.cdMul); }
+      }
+      break;
+    }
+    case 'mimic': {
+      e.vy = Math.min(e.vy + gravityNow(), 5);
+      if (e.state === 'idle' || e.state === 'closed') {
+        e.state = 'closed';
+        if (e.cd > 0) e.cd--;
+        else if (Math.abs(dx) < 44 && Math.abs(dy) < 30) { e.state = 'twitch'; e.st = 30; Sound.sfx('rattle'); }
+        if (e.t % 60 === 0) G.particles.push({ x: e.x + 4 + Math.random() * 8, y: e.y + 2, vx: 0, vy: -0.2, life: 16, max: 16, c: '#fff4b0', s: 1, g: 0 });
+      } else if (e.state === 'twitch') {
+        e.warn = e.st; e.face = dx > 0 ? 1 : -1;
+        if (--e.st <= 0) { e.state = 'bite'; e.vy = -3; e.vx = e.face * 1.7; e.st = 40; Sound.sfx('bite'); }
+      } else if (e.state === 'bite') {
+        if ((e.onGround && e.st < 34) || --e.st <= 0) { e.state = 'rest'; e.st = 60; e.vx = 0; }
+      } else if (e.state === 'rest') {
+        e.vx *= 0.8;
+        if (--e.st <= 0) { e.state = 'closed'; e.cd = 60; }
+      }
+      if (moveX(e, e.vx)) e.vx = 0;
+      moveY(e, e.vy, false);
+      if (e.y > WORLD_H + 20) e.dead = true;
+      break;
+    }
+    case 'warlock': {
+      const near = Math.abs(dx) < 260 && Math.abs(dy) < 150; // on screen or near it
+      e.face = dx > 0 ? 1 : -1;
+      if (e.state === 'blink') {
+        e.alpha = e.st > 13 ? (e.st - 13) / 13 : (13 - e.st) / 13;
+        if (e.st === 13 && e.blinkTo) { e.x = e.blinkTo.x; e.y = e.blinkTo.y; e.home = { x: e.x, y: e.y }; e.blinkTo = null; sparks(e.x + e.w / 2, e.y + e.h / 2, 10, ['#b07af0', '#ffffff'], 1.8); }
+        if (--e.st <= 0) { e.state = 'idle'; e.alpha = 1; }
+      } else if (e.state === 'cast') {
+        e.warn = e.st;
+        e.y = e.home.y + Math.sin(e.t * 0.3);
+        if (--e.st <= 0) { castGravity(e); e.state = 'idle'; e.cd2 = Math.round(480 + Math.random() * 120); }
+      } else {
+        e.y = e.home.y + Math.sin(e.t * 0.05) * 3;
+        if (near) {
+          if (--e.cd2 <= 0) { if (!G.spell) { e.state = 'cast'; e.st = 60; Sound.sfx('chant'); } else e.cd2 = 60; }
+          if (e.state !== 'cast' && --e.cd <= 0 && Math.abs(dx) < 190) {
+            const v = aimAt(ex, ey, 0.8);
+            spawnProj({ friendly: false, kind: 'rune', x: ex + e.face * 6, y: e.y + 4, vx: v.vx, vy: v.vy, dmg: 1, life: 240, ghostly: true });
+            Sound.sfx('rune'); e.cd = Math.round(170 * e.cdMul);
+          }
+        }
+      }
+      break;
+    }
+    default: break;
+  }
+  // contact damage
+  if (enemyHarmful(e) && h.dead === 0 && rectsOverlap(e, h)) {
+    const r = hurtHero(1, ex);
+    if (r === 'blocked') {
+      e.vx = -Math.sign(dx) * 2.5; e.st = 12;
+      if (!WALKERS.has(e.type) && e.type !== 'spider' && e.type !== 'warlock') e.x -= Math.sign(dx) * 10;
+    }
+  }
+}
+
+function drawEnemy(g, e, ox, oy) {
+  if (e.dead) return;
+  const x = Math.round(e.x - ox), y = Math.round(e.y - oy);
+  const left = e.face < 0;
+  const el = e.elite ? 1 : 0; // elite sprites carry a 1 px gold trim
+  const pick = (spr) => {
+    const s = e.elite ? eliteSprite(spr) : spr;
+    return e.flash > 0 && e.flash % 2 ? (left ? s.fl : s.fr) : left ? s.l : s.r;
+  };
+  switch (e.type) {
+    case 'slime': {
+      const spit = e.state === 'spit';
+      const f = spit ? (e.st2 % 8 < 4 ? 2 : 0) : e.st > 0 ? 1 : [0, 1, 0, 2][Math.floor(e.t / 8) % 4];
+      g.drawImage(pick(Spr.slime[f]), x - 1, y + e.h - 16 - el);
+      const led = Math.floor(e.t / 3) % 10;
+      const lx = x - 1 + 3 + (led < 5 ? led : 9 - led) * 2;
+      g.fillStyle = spit ? '#ffffff' : '#ff3a3a'; g.fillRect(lx + el, y + e.h - 16 + [8, 9, 7][f], 2, 1);
+      break;
+    }
+    case 'bot': g.drawImage(pick(Spr.bot[e.state === 'aim' || e.state === 'aim2' ? 2 : Math.floor(e.t / 10) % 2]), x - 2, y + e.h - 16 - el); break;
+    case 'goblin': g.drawImage(pick(Spr.goblin[e.state === 'throw' ? 2 : !e.onGround ? 1 : e.cd < 10 ? 1 : 0]), x - 2, y + e.h - 18 - el); break;
+    case 'bat': g.drawImage(pick(Spr.bat[Math.floor(e.t / 6) % 2]), x - 3, y - 3); break;
+    case 'ghost': {
+      g.globalAlpha = clamp(e.alpha, 0.1, 1);
+      g.drawImage(pick(Spr.ghost[Math.floor(e.t / 12) % 2]), x - 2, y - 2);
+      if (e.glowT > 0) { const d = painter(g); d.r(x + 2, y - 3, 3, 2, '#3a8af0'); d.r(x + 7, y - 3, 3, 2, '#3a8af0'); }
+      g.globalAlpha = 1;
+      break;
+    }
+    case 'wisp': g.drawImage(pick(Spr.wisp[e.state === 'charge' ? 2 : Math.floor(e.t / 7) % 2]), x - 2, y - 2); break;
+    case 'keeper': {
+      const f = e.state === 'raise' ? 'raise' : e.state === 'strike' ? 'strike' : e.state === 'recover' ? 'recover' : Math.abs(e.vx) > 0.05 && Math.floor(e.t / 12) % 2 ? 'walk1' : 'walk0';
+      g.drawImage(pick(Spr.keeper[f]), x - 3, y + e.h - 22 - el);
+      if (e.state === 'recover' && e.t % 20 < 12) drawText(g, 'OPEN!', x + e.w / 2, y - 10, '#a0ffa0', { align: 'center', outline: '#140c1c' });
+      break;
+    }
+    case 'intern': g.drawImage(pick(Spr.intern[e.onGround ? 0 : 1]), x - 1, y + e.h - 10 - el); break;
+    case 'spider': {
+      const d = painter(g);
+      const topY = Math.round(e.home.y - 70 - oy);
+      d.r(x + Math.round(e.w / 2), topY, 1, y - topY + 1, e.state === 'twitch' && e.t % 4 < 2 ? '#ffffff' : '#d8d0e0');
+      g.drawImage(pick(Spr.spider[e.webT > 0 ? 2 : e.state === 'drop' || e.state === 'climb' || e.state === 'twitch' ? Math.floor(e.t / 3) % 2 : Math.floor(e.t / 14) % 2]), x - 2, y - 1);
+      break;
+    }
+    case 'mimic': {
+      const f = e.state === 'bite' || e.state === 'rest' ? 'open' : e.state === 'twitch' && e.t % 6 < 3 ? 'twitch' : 'closed';
+      const jig = e.state === 'twitch' ? Math.round(Math.sin(e.t * 1.9)) : 0;
+      g.drawImage(pick(Spr.mimic[f]), x - 1 + jig, y + e.h - 14 - el);
+      break;
+    }
+    case 'warlock': {
+      g.globalAlpha = clamp(e.alpha, 0, 1);
+      g.drawImage(pick(Spr.warlock[e.state === 'cast' ? 2 : Math.floor(e.t / 16) % 2]), x - 2, y - 3);
+      g.globalAlpha = 1;
+      if (e.state === 'cast') {
+        // runes circle the raised staff
+        const d = painter(g), sx = x + e.w / 2 + e.face * 7, sy = y - 4;
+        for (let i = 0; i < 4; i++) { const a = e.t * 0.2 + (i * Math.PI) / 2, r = 6 + (60 - e.st) * 0.1; d.r(sx + Math.cos(a) * r, sy + Math.sin(a) * r * 0.6, 2, 2, i % 2 ? '#d8b0ff' : '#8a5ad8'); }
+      }
+      break;
+    }
+    default: break;
+  }
+  // telegraph: blinking "!" over enemies about to attack
+  if (e.warn > 0 && e.warn % 6 < 4) drawText(g, '!', x + e.w / 2, y - 9, '#ffe040', { align: 'center', outline: '#3a0a14' });
+}

@@ -1,0 +1,573 @@
+/* ==========================================================================
+ * 40-plan.js — planZone() (pure, deterministic) and the seeded level
+ * generator that turns a zone into tiles, coins, enemies and props.
+ * ======================================================================== */
+
+function bossForRound(round) {
+  const r = Math.max(1, Math.floor(Number(round) || 1));
+  return BOSS_BY_ROUND[Math.min(r, 5) - 1];
+}
+
+/** Zone length in tiles: 80..140, deterministic from milestone + seed. */
+function zoneLengthFor(milestone, seed) {
+  const r = makeRng(((seed >>> 0) ^ 0xA5A5A5A5) >>> 0);
+  switch (milestone) {
+    case 'rejected': return 80;
+    case 'interview': return r.int(100, 124);
+    case 'offer': return r.int(100, 116);
+    case 'response': return r.int(110, 140);
+    default: return r.int(96, 140);
+  }
+}
+
+/** Par time (s) for the speed challenge: generous for the slowest class. */
+function parFor(milestone, lenTiles) {
+  const run = (lenTiles * TILE) / (1.4 * 60); // knight running non-stop
+  const extra = { applied: 15, response: 45, interview: 70, offer: 20, rejected: 20 }[milestone] || 15;
+  return Math.ceil((run * 1.6 + extra) / 5) * 5;
+}
+
+function seqOf(z, i) { return Number.isFinite(z && z.seq) ? z.seq : i; }
+
+function planZoneImpl(opts) {
+  const o = opts || {};
+  const milestone = MILESTONES.includes(o.milestone) ? o.milestone : 'applied';
+  const round = Math.max(1, Math.floor(Number(o.round) || 1));
+  const company = String(o.company == null ? '' : o.company).trim() || 'Unknown Guild';
+  const prevZones = (Array.isArray(o.prevZones) ? o.prevZones : []).filter(Boolean);
+  const sorted = prevZones.map((z, i) => [seqOf(z, i), i, z]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((e) => e[2]);
+  let seed;
+  if (o.seed != null && Number.isFinite(Number(o.seed))) seed = Number(o.seed) >>> 0;
+  else seed = hashStr(company.toLowerCase() + '|' + milestone + '|' + round + '|' + (o.seq != null ? o.seq : sorted.length));
+  if (seed === 0) seed = 0x9E3779B9;
+  const rng = makeRng(seed);
+
+  // --- biome: never the previous zone's; prefer ones not used in the last 3 zones
+  const prev = sorted[sorted.length - 1] || null;
+  const prevBiome = prev && BIOMES[prev.biome] ? prev.biome : null;
+  const recent = sorted.slice(-3).map((z) => z.biome);
+  let cands = BIOME_IDS.filter((b) => b !== prevBiome);
+  const fresh = cands.filter((b) => recent.indexOf(b) < 0);
+  if (fresh.length) cands = fresh;
+  const biome = cands[Math.floor(rng.next() * cands.length)];
+
+  // --- modifiers: none on the first two zones, then 0–2 (slowly ramping)
+  const index = sorted.length;
+  const modifiers = [];
+  const roll = rng.next();
+  if (index >= 2) {
+    const ramp = Math.min(1, (index - 2) / 8);
+    let n = roll < 0.3 - 0.15 * ramp ? 0 : roll < 0.78 - 0.2 * ramp ? 1 : 2;
+    if (milestone === 'rejected' || milestone === 'offer') n = Math.min(n, 1);
+    let pool = MODIFIER_IDS.slice();
+    if (biome === 'caves') pool = pool.filter((m) => m !== 'rain' && m !== 'wind');
+    if (prev && Array.isArray(prev.modifiers) && prev.modifiers.length && pool.length > 2) {
+      // avoid copying the neighbour's exact modifier when possible
+      pool.sort((a, b) => (prev.modifiers.indexOf(a) >= 0) - (prev.modifiers.indexOf(b) >= 0));
+      pool = pool.slice(0, Math.max(2, pool.length - prev.modifiers.length));
+    }
+    for (let i = 0; i < n && pool.length; i++) {
+      const k = Math.floor(rng.next() * pool.length);
+      modifiers.push(pool.splice(k, 1)[0]);
+    }
+    modifiers.sort((a, b) => MODIFIER_IDS.indexOf(a) - MODIFIER_IDS.indexOf(b));
+  } else rng.next(); // keep the RNG stream aligned
+
+  // --- challenge
+  let types = milestone === 'rejected' ? ['allcoins', 'speed'] : ['nodamage', 'allcoins', 'speed'];
+  const prevCh = prev && prev.challenge && prev.challenge.type;
+  if (prevCh && types.length > 1) { const t2 = types.filter((t) => t !== prevCh); if (t2.length) types = t2; }
+  const type = types[Math.floor(rng.next() * types.length)];
+  const challenge = { type };
+  if (type === 'speed') challenge.par = parFor(milestone, zoneLengthFor(milestone, seed));
+
+  const boss = milestone === 'interview' ? bossForRound(round) : milestone === 'response' ? 'ghost' : null;
+  return { biome, modifiers, challenge, boss, seed, name: zoneTitle(milestone, biome, seed, boss) };
+}
+
+/* ==========================================================================
+ * Level generation
+ * Geometry is local to the segment: x in px from the segment's left edge,
+ * y in absolute world px (0 = top, WORLD_H = bottom).
+ * ======================================================================== */
+
+const surfY = (h) => (ROWS - h) * TILE;
+
+function newGeo(len) {
+  return {
+    len, heights: new Uint8Array(len), plat: new Uint8Array(len * ROWS),
+    coins: [], enemies: [], props: [], decos: [], movers: [], torches: [],
+    checkpoints: [], exitX: null, arena: null, hunt: null, castleFrom: null, special: {},
+  };
+}
+
+function addDecos(geo, rng, biome, from, to, skip) {
+  const B = BIOMES[biome] || BIOMES.forest;
+  for (let c = from; c < to; c++) {
+    if (!geo.heights[c] || skip(c)) continue;
+    if (rng.next() < 0.32) geo.decos.push({ type: rng.pick(B.deco), x: c * TILE + rng.int(2, 13), y: surfY(geo.heights[c]), v: rng.int(0, 3) });
+  }
+}
+
+/** Columns each hazard section needs (they build their own flat margins). */
+const HAZARD_ROOM = { stalactite: 13, icicle: 13, rubble: 13, crumble: 9, cloud: 9, logs: 16, snowball: 16, thorns: 9, quicksand: 12, devil: 13, ice: 13, geyser: 8, lily: 9, lightning: 11, spikes: 9, flamejet: 13, blade: 10, ember: 7, lava: 9 };
+
+function generateGeo(seg) {
+  const len = seg.len, ms = seg.milestone, mods = seg.mods;
+  const rng = makeRng(((seg.seed >>> 0) ^ 0x51ED270B) >>> 0);
+  const ex = seg.extras || planExtras(ms, seg.biome, seg.seed, seg.seq || 0, seg.round || 1, mods);
+  const geo = newGeo(len);
+  geo.hazards = []; geo.hzCols = new Set();
+  const H = geo.heights;
+  let h = 3, c = 0;
+  const setFlat = (n) => { for (let i = 0; i < n && c < len; i++) H[c++] = h; };
+  const coin = (x, y) => geo.coins.push({ x, y });
+  const platform = (c0, n, row) => { for (let i = c0; i < c0 + n && i < len; i++) geo.plat[row * len + i] = 1; };
+  const markCols = (a, b) => { for (let i = a; i <= b; i++) geo.hzCols.add(i); };
+  const flag = (col) => {
+    geo.props.push({ type: 'flag', x: col * TILE + 8, y: surfY(H[col]) });
+    geo.checkpoints.push({ x: col * TILE + 8, y: surfY(H[col]), kind: 'flag' });
+  };
+
+  // ---- start: the level's own start point + company banner post (no waystones: the map replaces them)
+  setFlat(10);
+  geo.props.push({ type: 'startPost', x: 2 * TILE + 8, y: surfY(3) });
+  geo.props.push({ type: 'bannerPost', x: 8 * TILE + 8, y: surfY(3) });
+  geo.checkpoints.push({ x: 2 * TILE + 8, y: surfY(3), kind: 'start' });
+
+  const endLen = ms === 'interview' ? 32 : ms === 'offer' ? 18 : ms === 'rejected' ? 18 : 10;
+  const bodyEnd = len - endLen;
+  const midCol = Math.floor((10 + bodyEnd) / 2);
+  let flagPlaced = false;
+
+  const kinds = (() => {
+    if (ms === 'rejected') return [['flat', 3], ['step', 3], ['plat', 3], ['hill', 2], ['dummy', 4]];
+    const k = [['flat', 3], ['step', 3], ['pit', 4], ['plat', 3], ['hill', 2], ['stairs', 2], ['arcpit', 3], ['pillar', 2], ['stack', 1]];
+    if (ms === 'offer') return [['flat', 3], ['plat', 4], ['hill', 3], ['arcpit', 2], ['pillar', 3], ['step', 2], ['stack', 1]];
+    if (mods.has('movers')) k.push(['mover', 5], ['moverPit', 3]);
+    return k;
+  })();
+
+  // ---- hazard sections, spread evenly over the body (SPEC 7.7)
+  const hzQueue = [];
+  const nHz = ex.hazards.length ? ex.hazardCount : 0;
+  for (let k = 0; k < nHz; k++) {
+    hzQueue.push({ type: ex.hazards[k % ex.hazards.length], col: Math.floor(12 + ((k + 0.5) * (bodyEnd - 16)) / nHz) });
+  }
+
+  const hazardSection = (type) => {
+    const c0 = c, phase = rng.int(0, 239);
+    switch (type) {
+      case 'stalactite': case 'icicle': case 'rubble': {
+        setFlat(3); const a = c; setFlat(6); setFlat(3);
+        const cols = rng.chance(0.5) ? [a + 1, a + 4] : [a, a + 2, a + 5];
+        for (const cc of cols) geo.hazards.push({ type: 'dropper', look: type, x: cc * TILE + 8, y: surfY(h), top: surfY(h) - 108 });
+        for (let i = 1; i < 6; i += 2) coin((a + i) * TILE + 8, surfY(h) - 10);
+        markCols(a - 1, a + 6);
+        break;
+      }
+      case 'crumble': case 'cloud': {
+        setFlat(8);
+        const row = ROWS - h - 3;
+        if (row >= 1) {
+          platform(c0 + 2, 4, row);
+          for (let i = 0; i < 4; i++) coin((c0 + 2 + i) * TILE + 8, row * TILE - 10);
+          geo.hazards.push({ type: 'crumble', look: type, c0: c0 + 2, n: 4, row });
+        }
+        break;
+      }
+      case 'logs': case 'snowball': {
+        if (h >= 5) { h -= 2; setFlat(3); }
+        setFlat(3); const a = c; h += 1; setFlat(3); h += 1; setFlat(5);
+        geo.hazards.push({ type: 'roller', look: type, x: (c - 2) * TILE + 8, y: surfY(h), period: 210 - Math.min(60, (seg.seq || 0) * 4), phase });
+        coin((a + 1) * TILE + 8, surfY(h - 1) - 30); coin((a + 4) * TILE + 8, surfY(h) - 30);
+        markCols(a - 2, c - 1);
+        break;
+      }
+      case 'thorns': {
+        setFlat(3); const a = c, n = rng.int(1, 2); setFlat(n); setFlat(3);
+        geo.hazards.push({ type: 'thorns', x0: a * TILE, x1: (a + n) * TILE, y: surfY(h) });
+        coin(a * TILE + n * 8, surfY(h) - 34);
+        markCols(a - 1, a + n);
+        break;
+      }
+      case 'quicksand': {
+        setFlat(4); const a = c, n = rng.int(2, 3); setFlat(n); setFlat(4);
+        geo.hazards.push({ type: 'quicksand', x0: a * TILE, x1: (a + n) * TILE, y: surfY(h) });
+        markCols(a - 1, a + n);
+        break;
+      }
+      case 'devil': {
+        setFlat(12);
+        geo.hazards.push({ type: 'devil', x0: (c0 + 4) * TILE, x1: (c0 + 8) * TILE, y: surfY(h), phase });
+        markCols(c0 + 3, c0 + 9);
+        break;
+      }
+      case 'ice': {
+        setFlat(2); const a = c, n = rng.int(5, 7); setFlat(n); setFlat(3);
+        geo.hazards.push({ type: 'ice', x0: a * TILE, x1: (a + n) * TILE, y: surfY(h) });
+        for (let i = 1; i < n; i += 2) coin((a + i) * TILE + 8, surfY(h) - 10);
+        break;
+      }
+      case 'geyser': {
+        setFlat(3); const a = c; setFlat(1); setFlat(3);
+        geo.hazards.push({ type: 'geyser', x: a * TILE + 8, y: surfY(h), phase });
+        markCols(a - 1, a + 1);
+        break;
+      }
+      case 'lily': {
+        setFlat(3); const a = c; H[c++] = 0; H[c++] = 0; setFlat(3);
+        geo.hazards.push({ type: 'lily', x: a * TILE + 6, y: surfY(h) + 1, w: 20, water: [a, a + 1] });
+        for (let i = -1; i <= 1; i++) coin(a * TILE + 16 + i * 12, surfY(h) - 40 + Math.abs(i) * 6);
+        markCols(a - 2, a + 3);
+        break;
+      }
+      case 'lightning': {
+        setFlat(10);
+        geo.hazards.push({ type: 'lightning', x0: c0 * TILE, x1: (c0 + 10) * TILE, y: surfY(h), period: 170 - Math.min(50, (seg.seq || 0) * 3), phase: phase % 90 });
+        break;
+      }
+      case 'spikes': {
+        setFlat(3); const a = c; setFlat(2); setFlat(3);
+        geo.hazards.push({ type: 'spikes', x0: a * TILE, x1: (a + 2) * TILE, y: surfY(h), phase });
+        markCols(a - 1, a + 2);
+        break;
+      }
+      case 'flamejet': {
+        if (h >= 6) { h -= 1; setFlat(3); }
+        setFlat(4); const face = c; h += 1; setFlat(5);
+        geo.hazards.push({ type: 'flamejet', x: face * TILE, y: surfY(h - 1), len: 30, phase });
+        markCols(face - 3, face);
+        break;
+      }
+      case 'blade': {
+        setFlat(9);
+        geo.hazards.push({ type: 'blade', ax: (c0 + 4) * TILE + 8, ay: surfY(h) - 104, len: 86, phase: rng.range(0, 6.28) });
+        markCols(c0 + 1, c0 + 8);
+        break;
+      }
+      case 'ember': {
+        setFlat(6);
+        geo.hazards.push({ type: 'ember', x: (c0 + 3) * TILE + 8, top: surfY(h) - 112, y: surfY(h), phase });
+        markCols(c0 + 2, c0 + 4);
+        break;
+      }
+      case 'lava': {
+        setFlat(3); const a = c; const lh = Math.max(1, h - 1); H[c++] = lh; H[c++] = lh; setFlat(3);
+        geo.hazards.push({ type: 'lava', x0: a * TILE, x1: (a + 2) * TILE, y: surfY(lh), surf: surfY(h) + 4, phase });
+        for (let i = -1; i <= 1; i++) coin(a * TILE + 16 + i * 12, surfY(h) - 40 + Math.abs(i) * 6);
+        markCols(a - 1, a + 2);
+        break;
+      }
+      default: setFlat(3);
+    }
+  };
+
+  while (c < bodyEnd) {
+    // checkpoint flag on flat ground near the middle
+    if (!flagPlaced && c >= midCol) {
+      setFlat(2);
+      flag(c - 1);
+      setFlat(3);
+      flagPlaced = true;
+      continue;
+    }
+    const room = bodyEnd - c;
+    if (hzQueue.length && c >= hzQueue[0].col) {
+      const q = hzQueue.shift();
+      if (room >= (HAZARD_ROOM[q.type] || 12) + 2) { hazardSection(q.type); continue; }
+      hzQueue.length = 0; // no room left for the rest
+    }
+    let kind = rng.weighted(kinds);
+    if (room < 10) kind = 'flat';
+    switch (kind) {
+      case 'flat': {
+        const n = Math.min(room, rng.int(4, 7));
+        const c0 = c; setFlat(n);
+        if (rng.chance(0.5) && n >= 4) for (let i = 1; i < n - 1; i++) coin(c0 * TILE + i * TILE + 8, surfY(h) - 10);
+        break;
+      }
+      case 'step': {
+        const dir = h <= 2 ? 1 : h >= 6 ? -1 : rng.chance(0.5) ? 1 : -1;
+        const amt = ms === 'rejected' ? 1 : rng.int(1, 2);
+        h = clamp(h + dir * amt, 2, 6);
+        setFlat(rng.int(3, 5));
+        break;
+      }
+      case 'hill': {
+        if (h >= 6) { setFlat(3); break; }
+        h += 1; const c0 = c; setFlat(rng.int(2, 4));
+        coin(c0 * TILE + 8, surfY(h) - 26); coin(c0 * TILE + 24, surfY(h) - 30);
+        h -= 1; setFlat(3);
+        break;
+      }
+      case 'stairs': {
+        const up = h <= 3 ? true : h >= 5 ? false : rng.chance(0.6);
+        for (let i = 0; i < 3; i++) { h = clamp(h + (up ? 1 : -1), 2, 6); setFlat(2); }
+        setFlat(2);
+        break;
+      }
+      case 'pit':
+      case 'arcpit':
+      case 'moverPit': {
+        // requires >= 2 flat columns before (every section ends flat) - pit of 1..2
+        const w = kind === 'pit' && rng.chance(0.4) ? 1 : 2;
+        const pitStart = c;
+        for (let i = 0; i < w; i++) H[c++] = 0;
+        const hb = h;
+        h = clamp(h + rng.pick([-2, -1, 0, 0, 1]), 2, 6);
+        if (h > hb + 1) h = hb + 1;
+        if (kind === 'arcpit') {
+          const cx = pitStart * TILE + (w * TILE) / 2, top = Math.min(surfY(hb), surfY(h)) - 44;
+          for (let i = -2; i <= 2; i++) coin(cx + i * 12, top + Math.round(i * i * 4.5));
+        }
+        if (kind === 'moverPit') {
+          geo.movers.push({ x: pitStart * TILE + (w * TILE) / 2 - 16, y: Math.min(surfY(hb), surfY(h)) - 8, w: 32, axis: 'x', range: 40, speed: 0.012, phase: rng.range(0, 6.28) });
+        }
+        setFlat(rng.int(3, 4));
+        break;
+      }
+      case 'plat': {
+        const n = rng.int(7, 9), c0 = c; setFlat(n);
+        const row = ROWS - h - 3, pc = c0 + rng.int(1, 2), pw = rng.int(3, 4);
+        platform(pc, pw, row);
+        for (let i = 0; i < pw; i++) coin((pc + i) * TILE + 8, row * TILE - 10);
+        if (rng.chance(0.45) && row - 3 >= 2) {
+          const pc2 = pc + rng.int(1, 2), pw2 = 2;
+          platform(pc2, pw2, row - 3);
+          coin(pc2 * TILE + 16, (row - 3) * TILE - 10);
+        }
+        break;
+      }
+      case 'stack': {
+        // stacked one-way platforms: coins tucked between them teach Down + Jump (SPEC 7.9).
+        // Everything here is also reachable by jumping up through the platforms.
+        const c0 = c; setFlat(8);
+        const r1 = ROWS - h - 3, r2 = r1 - 3;
+        if (r2 >= 1) {
+          platform(c0 + 2, 4, r1); platform(c0 + 2, 4, r2);
+          for (let i = 0; i < 3; i++) coin((c0 + 2.5 + i * 1.5) * TILE + 0, r1 * TILE - 10);
+          coin((c0 + 4) * TILE, r2 * TILE - 12);
+          geo.stacks = (geo.stacks || 0) + 1;
+        }
+        break;
+      }
+      case 'pillar': {
+        setFlat(2);
+        if (h <= 4) { h += 2; const c0 = c; setFlat(2); coin(c0 * TILE + 16, surfY(h) - 12); h -= 2; }
+        setFlat(3);
+        break;
+      }
+      case 'mover': {
+        const c0 = c; setFlat(10);
+        const base = surfY(h);
+        geo.movers.push({ x: (c0 + 2) * TILE, y: base - 16, w: 32, axis: 'y', range: 64, speed: 0.016, phase: rng.range(0, 6.28) });
+        const row = ROWS - h - 6;
+        if (row >= 1) { platform(c0 + 5, 4, row); for (let i = 0; i < 4; i++) coin((c0 + 5 + i) * TILE + 8, row * TILE - 10); }
+        break;
+      }
+      case 'dummy': {
+        const c0 = c; setFlat(6);
+        geo.props.push({ type: 'dummy', x: (c0 + 3) * TILE + 8, y: surfY(h) });
+        break;
+      }
+      default: setFlat(3);
+    }
+  }
+
+  // ---- ending section
+  if (ms === 'interview') {
+    // ease down/up to height 3 with steps of <= 2
+    while (h !== 3) { h += h > 3 ? -Math.min(2, h - 3) : Math.min(2, 3 - h); setFlat(2); }
+    while (c < len) H[c++] = 3;
+    const A = len - 26, B = len - 7;
+    geo.arena = { wallL: A, wallR: B, floorY: surfY(3), x0: A * TILE, x1: (B + 1) * TILE };
+    // checkpoint right outside the arena door (SPEC 7.10): a death costs a short walk, not a re-run
+    flag(A - 2);
+    geo.exitX = (len - 4) * TILE + 8;
+    geo.props.push({ type: 'arch', x: geo.exitX, y: surfY(3) });
+    if (mods.has('movers')) {
+      geo.movers.push({ x: (A + 4) * TILE, y: surfY(3) - 52, w: 32, axis: 'x', range: 40, speed: 0.01, phase: 0 });
+      geo.movers.push({ x: (B - 6) * TILE, y: surfY(3) - 52, w: 32, axis: 'x', range: 40, speed: 0.01, phase: 3.1 });
+    }
+  } else if (ms === 'offer') {
+    while (h !== 3) { h += h > 3 ? -Math.min(2, h - 3) : Math.min(2, 3 - h); setFlat(2); }
+    const steps = [3, 3, 3, 4, 5, 5, 5, 4, 3];
+    while (c < len - steps.length - 1) H[c++] = 3;
+    const dais = c;
+    for (const s of steps) H[c++] = s;
+    while (c < len) H[c++] = 3;
+    geo.special.pedestal = { x: (dais + 5) * TILE + 8, y: surfY(5) };
+    geo.props.push({ type: 'pedestal', x: geo.special.pedestal.x, y: surfY(5) });
+    geo.exitX = (len - 1) * TILE;
+    geo.props.push({ type: 'arch', x: geo.exitX - 8, y: surfY(3), small: true });
+    geo.castleFrom = Math.floor(len * 0.35) * TILE;
+    // golden coin shower along the castle floor
+    for (let x = geo.castleFrom + 40; x < dais * TILE - 20; x += 36) coin(x, surfY(3) - 40 - ((x / 36) % 2) * 10);
+  } else if (ms === 'rejected') {
+    while (h !== 3) { h += h > 3 ? -Math.min(2, h - 3) : Math.min(2, 3 - h); setFlat(2); }
+    while (c < len) H[c++] = 3;
+    geo.special.anvil = { x: (len - 9) * TILE + 8, y: surfY(3) };
+    geo.props.push({ type: 'forge', x: (len - 13) * TILE + 8, y: surfY(3) });
+    geo.props.push({ type: 'anvil', x: geo.special.anvil.x, y: surfY(3) });
+    geo.exitX = (len - 3) * TILE + 8;
+    geo.props.push({ type: 'arch', x: geo.exitX, y: surfY(3) });
+  } else {
+    setFlat(Math.max(0, len - c));
+    geo.exitX = (len - 4) * TILE + 8;
+    geo.props.push({ type: 'arch', x: geo.exitX, y: surfY(H[len - 4] || 3) });
+  }
+  for (let i = 0; i < len; i++) if (H[i] > 6 && i < len) H[i] = Math.min(H[i], 7);
+
+  // ---- hunt hiding spot
+  if (ms === 'response') {
+    let hc = rng.int(Math.floor(len * 0.45), Math.floor(len * 0.8));
+    hc = clamp(hc, 14, bodyEnd - 2);
+    geo.hunt = { x: hc * TILE + 8, y: surfY(H[hc] || 3) - 40 };
+  }
+
+  // ---- enemies (spaced, on flat ground, away from start/checkpoints/arena/hazards)
+  const density = { applied: 11, response: 13, interview: 13, offer: 30, rejected: 0 }[ms] || 12;
+  const leadEnd = ms === 'interview' ? geo.arena.wallL - 4 : bodyEnd;
+  const cps = geo.checkpoints.map((p) => Math.floor(p.x / TILE));
+  const okCol = (cc) => H[cc] && H[cc - 1] === H[cc] && H[cc + 1] === H[cc] && !geo.hzCols.has(cc) && !cps.some((p) => Math.abs(p - cc) < 4);
+  const used = new Set();
+  const findSpot = (from, to) => {
+    for (let k = 0; k < 40; k++) {
+      const cc = rng.int(from, Math.max(from, to));
+      if (okCol(cc) && ![-2, -1, 0, 1, 2].some((d) => used.has(cc + d))) return cc;
+    }
+    return -1;
+  };
+  const putEnemy = (type, cc) => {
+    const gy = surfY(H[cc]);
+    used.add(cc);
+    const elite = ex.elite > 0 && rng.next() < ex.elite;
+    if (type === 'intern') {
+      // a pack of three tiny hoppers
+      for (let i = 0; i < 3; i++) geo.enemies.push({ type, x: cc * TILE + 8 + (i - 1) * 12, y: gy, elite, pack: i });
+      used.add(cc - 1); used.add(cc + 1);
+      return;
+    }
+    const fly = type === 'bat' || type === 'ghost' || type === 'wisp';
+    let y = gy;
+    if (fly) y = gy - rng.int(36, 56);
+    if (type === 'spider') y = gy - 104;
+    if (type === 'warlock') y = gy - rng.int(52, 64);
+    geo.enemies.push({ type, x: cc * TILE + 8, y, elite: type === 'warlock' ? elite : elite, ground: gy });
+  };
+  if (density > 0) {
+    let want = Math.floor((leadEnd - 14) / density);
+    if (ms === 'offer') want = Math.min(want, 3);
+    const B = BIOMES[seg.biome] || BIOMES.forest;
+    // featured new enemies are guaranteed at least once
+    for (const t of ex.foes) { const cc = findSpot(14, leadEnd - 3); if (cc > 0) { putEnemy(t, cc); want--; } }
+    const weights = ms === 'offer' ? [['slime', 1]] : B.enemies.concat(ex.foes.map((t) => [t, 1]));
+    let tries = 0, lastC = 10;
+    while (want > 0 && tries++ < 200) {
+      const cc = lastC + rng.int(6, 12);
+      if (cc >= leadEnd - 2) break;
+      if (!okCol(cc) || used.has(cc) || used.has(cc - 1) || used.has(cc + 1)) { lastC = cc - 4; continue; }
+      putEnemy(rng.weighted(weights), cc);
+      lastC = cc; want--;
+    }
+  }
+  // Reorg Warlocks (the `lowgrav` modifier, SPEC 7.8): from the middle of the level on
+  for (let i = 0; i < ex.warlocks; i++) {
+    const span = Math.max(4, leadEnd - 3 - midCol);
+    const from = midCol + Math.floor((i * span) / ex.warlocks), to = midCol + Math.floor(((i + 1) * span) / ex.warlocks);
+    let cc = findSpot(from, to);
+    if (cc < 0) cc = findSpot(14, leadEnd - 3);
+    if (cc > 0) putEnemy('warlock', cc);
+  }
+
+  // ---- night torches
+  if (mods.has('night')) {
+    for (let cc = 6; cc < len - 2; cc += rng.int(9, 13)) if (H[cc]) geo.torches.push({ x: cc * TILE + 8, y: surfY(H[cc]) });
+  }
+
+  const propCols = new Set(geo.props.map((p) => Math.floor(p.x / TILE)));
+  addDecos(geo, rng, seg.biome, 1, len - 1, (cc) => propCols.has(cc) || propCols.has(cc - 1) || propCols.has(cc + 1) || geo.hzCols.has(cc) || (geo.arena && cc >= geo.arena.wallL - 1 && cc <= geo.arena.wallR + 1));
+  return geo;
+}
+
+/** Jump reach with NORMAL gravity (the level generator never relies on the warlock's spell). */
+function verifyJumpPhysics() {
+  const res = {};
+  for (const cls of CLASS_IDS) {
+    const speed = CLASS_DEFS[cls].speed;
+    for (const [label, gMul, wind] of [['normal', 1, 0], ['wind', 1, -PHYS.windPush]]) {
+      // farthest horizontal distance while landing one tile higher than take-off
+      let y = 0, vy = -PHYS.jumpV, x = 0, apex = 0;
+      for (let f = 0; f < 300; f++) {
+        vy = Math.min(vy + PHYS.g * gMul, PHYS.maxFall); y += vy; x += speed + wind;
+        apex = Math.min(apex, y);
+        if (vy > 0 && y >= -TILE) break;
+      }
+      res[cls + ':' + label] = { reach: Math.round(x), apex: Math.round(-apex), need: 2 * TILE - 10 };
+    }
+  }
+  return res;
+}
+
+/** Normal-gravity apex of a full jump, in px (feet). */
+function jumpApexPx() {
+  let y = 0, vy = -PHYS.jumpV, apex = 0;
+  for (let f = 0; f < 200 && vy < 0.01; f++) { vy += PHYS.g; y += vy; apex = Math.min(apex, y); }
+  return -apex;
+}
+
+/**
+ * Static fairness check of one generated level (normal gravity only). Returns a list of problems.
+ * Used by the automated sweep (dev hooks) - the generator is built so this list stays empty.
+ */
+function verifyLevelGeo(seg, geo) {
+  const out = [], H = geo.heights, len = geo.len;
+  const apex = jumpApexPx();
+  const isPit = (c) => c >= 0 && c < len && !H[c];
+  const stepAt = (c) => c > 0 && c < len && H[c] && H[c - 1] && H[c] !== H[c - 1];
+  // pits: <= 2 wide, landing at most one tile higher, flat run-up of >= 2
+  for (let c = 1; c < len; c++) {
+    if (isPit(c) && !isPit(c - 1)) {
+      let w = 0; while (isPit(c + w)) w++;
+      if (w > 2) out.push('pit wider than 2 at col ' + c);
+      const hb = H[c - 1], ha = H[c + w] || 0;
+      if (ha > hb + 1) out.push('pit landing too high at col ' + c);
+      if (H[c - 2] !== hb) out.push('no flat run-up before pit at col ' + c);
+    }
+    if (stepAt(c) && H[c] - H[c - 1] > 2) out.push('step up > 2 tiles at col ' + c);
+  }
+  // hazards keep clear of required jumps
+  const near = (a, b, m) => { for (let c = a - m; c <= b + m; c++) if (isPit(c) || stepAt(c)) return c; return -1; };
+  for (const z of geo.hazards || []) {
+    const ca = Math.floor((z.x0 != null ? z.x0 : (z.x != null ? z.x : z.ax || 0)) / TILE);
+    const cb = z.x1 != null ? Math.floor((z.x1 - 1) / TILE) : ca;
+    let m = 0;
+    switch (z.type) {
+      case 'quicksand': m = 4; break;
+      case 'ice': m = 2; break;
+      case 'devil': m = 3; break;
+      case 'dropper': case 'thorns': case 'spikes': case 'geyser': case 'blade': case 'ember': m = 1; break;
+      case 'lightning': m = 0; break;
+      default: m = -1;
+    }
+    if (m >= 0) { const bad = near(ca, cb, m); if (bad >= 0) out.push(z.type + ' too close to a jump at col ' + bad); }
+    if (z.type === 'lily' && (z.water[1] - z.water[0]) > 1) out.push('lily pit too wide');
+  }
+  // every coin reachable with normal gravity: from ground, a platform or a mover within reach
+  for (const cn of geo.coins) {
+    const cc = Math.floor(cn.x / TILE);
+    let best = 1e9;
+    for (let c = cc - 2; c <= cc + 2; c++) {
+      if (c < 0 || c >= len) continue;
+      if (H[c]) best = Math.min(best, surfY(H[c]) - cn.y);
+      for (let r = 0; r < ROWS; r++) if (geo.plat[r * len + c] && r * TILE > cn.y - 4) best = Math.min(best, r * TILE - cn.y);
+    }
+    for (const mv of geo.movers) if (cn.x > mv.x - 24 && cn.x < mv.x + mv.w + 24) best = Math.min(best, (mv.axis === 'y' ? mv.y - mv.range : mv.y) - cn.y);
+    // hero centre (feet - 9) at apex must come within the 13 px pick-up radius
+    if (best - 9 - apex > 13) out.push('coin out of reach at x ' + Math.round(cn.x) + ' (' + Math.round(best) + ' px up)');
+  }
+  for (const cp of geo.checkpoints) { const c = Math.floor(cp.x / TILE); if (!H[c] || H[c - 1] !== H[c] || H[c + 1] !== H[c]) out.push('checkpoint not on flat ground at col ' + c); }
+  for (const e of geo.enemies) { const c = Math.floor(e.x / TILE); if (geo.hzCols.has(c) && e.type !== 'spider' && e.type !== 'warlock') out.push(e.type + ' standing in a hazard at col ' + c); }
+  return out;
+}
