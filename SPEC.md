@@ -373,7 +373,8 @@ Fairness rules for everything below: every threat is telegraphed (wind-up pose, 
 - **Fixes found while writing the enemy guide:** an enemy shot that hurt the hero now disappears (a stray comment had swallowed that line, so slow homing shots could hit twice); the Final Round Lich's first ring after its intro now fires; the Panel Hydra pauses longer after a Panel Q&A volley, as intended.
 
 ### 7.16 Economy and rest stops — user request 2026-12-18 (engine: 58-economy.js, 66-town.js)
-- **Breakables** (vase, box: 1 hit; crate, barrel: 2 hits; looks per biome) on flat ground about every 7–19 tiles, away from hazards, checkpoints, enemies and arenas. Drop table: scrap 50%, coin 30%, heart 20%.
+- **Breakables** (vase, box: 1 hit; crate, barrel: 2 hits; looks per biome) on flat ground about every 7–19 tiles, away from hazards, checkpoints, enemies and arenas. Drop table: scrap 50%, coin 30%, heart 20%, rolled at the break.
+- **Daily restock (2026-12-18):** a level's breakables refill once a day (local date). Broken ones stay broken, drawn as a low pile of shards, when the level is replayed that day; a new day brings them all back. This allows some farming by replaying levels (about 8 breakables a level, roughly 4 scrap) without infinite farming. Saved as `stash.looted = { day, z: { zoneId: [indexes] } }`, cleaned on load (valid date, ids of letters, digits and `_ . : -`, at most 500 levels, indexes 0-99).
 - **Currencies:** coins (every coin picked up also goes in the purse) and **scrap** (new). Both show at the top right of the HUD.
 - **Blacksmith:** +1 damage on every hit for 10 scrap, then 5 more each time (10, 15, 20, ...). Permanent, saved.
 - **Enemy health** × (1 + 0.1 × level number), bosses included; hurt enemies show a health bar.

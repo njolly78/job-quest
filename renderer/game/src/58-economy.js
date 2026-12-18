@@ -31,13 +31,44 @@ const ITEM_IDS = Object.keys(ITEMS);
 const BUFF_LEN = { tonic: 900, whetstone: 1200, ward: 300 };
 
 /* ---------------- the stash ---------------- */
-function emptyStash() { return { coins: 0, scrap: 0, smith: 0, hotbar: [null, null, null, null] }; }
+function emptyStash() { return { coins: 0, scrap: 0, smith: 0, hotbar: [null, null, null, null], looted: { day: '', z: {} } }; }
+
+/* ---------------- daily restock (user request 2026-12-18) ----------------
+ * A level's breakables restock once a day: the ones broken today stay broken (as debris) when the level is replayed,
+ * so players can farm a little by replaying levels but not forever. looted = { day: 'YYYY-MM-DD' (local),
+ * z: { zoneId: [indexes broken today] } }; a new day empties it. */
+const LOOT_MAX_ZONES = 500, LOOT_MAX_IDX = 100;
+function lootDay() {
+  if (G.lootDay) return G.lootDay; // dev override
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function lootKeyOk(k) { return typeof k === 'string' && /^[A-Za-z0-9_.:-]{1,80}$/.test(k) && k !== '__proto__' && k !== 'constructor' && k !== 'prototype'; }
+function cleanLooted(l) {
+  const o = { day: '', z: {} };
+  if (!l || typeof l !== 'object') return o;
+  if (typeof l.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(l.day)) o.day = l.day;
+  if (l.z && typeof l.z === 'object') {
+    for (const k of Object.keys(l.z).slice(0, LOOT_MAX_ZONES)) {
+      if (!lootKeyOk(k) || !Array.isArray(l.z[k])) continue;
+      o.z[k] = [...new Set(l.z[k].map((n) => Math.floor(Number(n))).filter((n) => n >= 0 && n < LOOT_MAX_IDX))];
+    }
+  }
+  return o;
+}
+/** Today's record, emptied first if the day has changed. */
+function lootedToday() {
+  const s = G.stash, day = lootDay();
+  if (!s.looted || s.looted.day !== day) s.looted = { day, z: {} };
+  return s.looted;
+}
 
 function cleanStash(s) {
   const o = emptyStash();
   if (!s || typeof s !== 'object') return o;
   const n = (v) => Math.max(0, Math.min(999999, Math.floor(Number(v) || 0)));
   o.coins = n(s.coins); o.scrap = n(s.scrap); o.smith = Math.min(99, n(s.smith));
+  o.looted = cleanLooted(s.looted);
   if (Array.isArray(s.hotbar)) {
     for (let i = 0; i < HOTBAR_SLOTS; i++) {
       const it = s.hotbar[i];
@@ -160,8 +191,10 @@ function placeBreakables(geo, seg, leadEnd) {
   }
 }
 
-function makeBreakables(geo) {
-  return (geo.breakables || []).map((b) => { const D = BREAKABLE_DEF[b.kind] || BREAKABLE_DEF.crate; return { kind: b.kind, x: b.x, y: b.y, w: D.w, h: D.h, hp: D.hp, dead: false, wob: 0, flash: 0, ref: {} }; });
+function makeBreakables(geo, zoneId) {
+  // the ones broken here today start broken: daily restock
+  const gone = new Set((zoneId && lootKeyOk(zoneId) && lootedToday().z[zoneId]) || []);
+  return (geo.breakables || []).map((b, i) => { const D = BREAKABLE_DEF[b.kind] || BREAKABLE_DEF.crate; return { i, kind: b.kind, x: b.x, y: b.y, w: D.w, h: D.h, hp: D.hp, dead: gone.has(i), wob: 0, flash: 0, ref: {} }; });
 }
 
 /** Hittable entries for the breakables on screen (they join hittables()). */
@@ -181,6 +214,11 @@ function hitBreakable(rt, b, dmg, dir) {
   b.wob = 6 * (dir || 1); b.flash = 6;
   if (b.hp > 0) { Sound.sfx('dummy'); return true; }
   b.dead = true;
+  // remember it for today (daily restock); the stash event saves it
+  if (rt.zoneId && lootKeyOk(rt.zoneId) && b.i < LOOT_MAX_IDX) {
+    const L = lootedToday(), list = L.z[rt.zoneId] || (L.z[rt.zoneId] = []);
+    if (!list.includes(b.i)) { list.push(b.i); stashChanged(); }
+  }
   const cols = BREAK_COLORS[b.kind] || BREAK_COLORS.crate, cy = b.y - b.h / 2;
   for (let i = 0; i < 12; i++) {
     G.particles.push({ x: b.x + (Math.random() - 0.5) * b.w, y: cy + (Math.random() - 0.5) * b.h, vx: (Math.random() - 0.5) * 3 + dir * 0.6, vy: -1.5 - Math.random() * 2, life: 30 + Math.random() * 14, max: 44, c: cols[i % cols.length], s: Math.random() < 0.5 ? 2 : 1, g: 0.18 });
@@ -296,11 +334,20 @@ function breakableSprite(kind, biome) {
   });
 }
 
+/** A low pile of shards where a breakable stood (it restocks tomorrow). */
+function drawDebris(g, b, x, y) {
+  const c = BREAK_COLORS[b.kind] || BREAK_COLORS.crate, d = painter(g), half = Math.floor(b.w / 2);
+  for (let i = 0; i < 8; i++) {
+    const s = (Math.floor(b.x) * 7 + i * 13) % 17, px = x - half + ((s * 5 + i * 3) % b.w), ph = 1 + (s % 2);
+    d.r(px, y - ph + 1, i % 3 === 0 ? 2 : 1, ph, c[i % c.length]);
+  }
+}
+
 function drawBreakables(g, rt, cx, cy, biome) {
   for (const b of rt.breakables || []) {
-    if (b.dead) continue;
     const x = Math.round(b.x - cx), y = Math.round(b.y - cy);
     if (x < -20 || x > W + 20) continue;
+    if (b.dead) { drawDebris(g, b, x, y); continue; }
     if (b.wob) b.wob *= 0.8;
     const s = breakableSprite(b.kind, biome);
     const ox = Math.round(Math.sin(G.t * 1.3) * Math.abs(b.wob) * 0.3);

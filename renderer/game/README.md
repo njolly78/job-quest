@@ -70,7 +70,7 @@ destroy()                         // stops the loop and audio, removes every lis
 { type: 'zoneEntered', zoneId }
 { type: 'townEntered', townId, name, kind }   // a rest stop ('town'|'inn'|'farm'|'camp'); leaving sends levelExited
 { type: 'heroChanged', cls }           // the player picked another class on the World Map (Z): save it; the engine already swapped
-{ type: 'stash', stash }                // coins, scrap, smith upgrades or the hotbar changed: save it (setStash shape)
+{ type: 'stash', stash }                // coins, scrap, smith upgrades, the hotbar or today's broken breakables changed: save it (setStash shape)
 { type: 'levelExited', zoneId, reason } // reason: 'map' (left early) or 'complete'
 { type: 'zoneCleared', zoneId, firstClear, time, coins, coinsTotal, damageTaken, challengeMet, newBestTime }
 { type: 'resultsClosed', zoneId }       // the player closed the Level Complete screen
@@ -91,7 +91,11 @@ Enter/Space/X/C/click closes it (`levelExited` reason `'complete'`, then `result
 ### The economy and towns (2026-12-18)
 
 - **Breakables** sit on flat ground about every 7–19 tiles (vase and box break in 1 hit, crate and barrel in 2). Each drops
-  scrap (50%), a coin (30%) or a heart (20%). Drops pop out and drift to the hero.
+  scrap (50%), a coin (30%) or a heart (20%), rolled when it breaks. Drops pop out and drift to the hero.
+  **Daily restock:** a level's breakables refill once a day (local time). The ones broken today stay broken, as a low
+  pile of shards, when the level is replayed, so players can farm a little by replaying levels but not forever.
+  Recorded in `stash.looted = { day: 'YYYY-MM-DD', z: { zoneId: [breakable indexes] } }`; a new day empties it.
+  Dev: set `JQGameDev.G.lootDay = 'YYYY-MM-DD'` to pretend it's another day.
 - **Coins**: every coin picked up also goes into the purse (`stash.coins`); level coin counts and challenges are unchanged.
 - **Scrap** buys blacksmith sharpening: +1 damage on every hit (melee and shots), costing 10 scrap, then 15, 20, ...
 - **Hotbar** keys 1–4 use items (stacks of up to 9): Health Potion (+2 hearts), Grand Elixir (all hearts), Swift Tonic

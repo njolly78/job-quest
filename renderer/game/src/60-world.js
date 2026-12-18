@@ -98,7 +98,8 @@ function makeRuntime(seg, geo) {
     walls: new Set(), boss: null, objectiveDone: false, forge: null, crown: null, warned: false,
     crumbleIdx: new Set(),
   };
-  rt.breakables = makeBreakables(geo); rt.drops = []; rt.npcs = makeTownNpcs(geo);
+  rt.zoneId = seg.zone && seg.zone.id;
+  rt.breakables = makeBreakables(geo, rt.zoneId); rt.drops = []; rt.npcs = makeTownNpcs(geo);
   rt.dummies = rt.props.filter((p) => p.type === 'dummy').map((p) => ({ x: p.x, y: p.y, wob: 0, hits: 0, ref: {} }));
   makeHazards(geo, rt, 0);
   for (const z of geo.hazards || []) if (z.type === 'crumble') for (let c = z.c0; c < z.c0 + z.n; c++) rt.crumbleIdx.add(z.row * geo.len + c);

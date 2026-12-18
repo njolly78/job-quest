@@ -16,6 +16,21 @@ const BACKUP_RE = /^slot([1-3])-(\d{13})\.json$/;
 // the in-game economy (2026-12-18): hotbar items the engine knows
 const ITEM_IDS = ['potion', 'elixir', 'tonic', 'whetstone', 'ward', 'bomb'];
 
+/** Breakables broken today, by level, for the daily restock: { day: 'YYYY-MM-DD', z: { zoneId: [indexes] } }.
+ *  Matches cleanLooted() in the engine (58-economy.js). */
+function cleanLooted(l) {
+  const o = { day: '', z: {} };
+  if (!isPlainObject(l)) return o;
+  if (typeof l.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(l.day)) o.day = l.day;
+  if (isPlainObject(l.z)) {
+    for (const k of Object.keys(l.z).slice(0, 500)) {
+      if (!/^[A-Za-z0-9_.:-]{1,80}$/.test(k) || k === '__proto__' || k === 'constructor' || k === 'prototype' || !Array.isArray(l.z[k])) continue;
+      o.z[k] = [...new Set(l.z[k].map((n) => Math.floor(Number(n))).filter((n) => n >= 0 && n < 100))];
+    }
+  }
+  return o;
+}
+
 // Migration hook: MIGRATIONS[n] upgrades a version-n save to version n+1 (mutating it).
 // Add entries here when the save format changes, and bump CURRENT_VERSION.
 const MIGRATIONS = {
@@ -122,6 +137,7 @@ function validateSave(input) {
       const it = bar[i];
       return isPlainObject(it) && ITEM_IDS.includes(it.id) && count(it.n, 9) > 0 ? { id: it.id, n: count(it.n, 9) } : null;
     }),
+    looted: cleanLooted(sh.looted),
   };
 
   const st = isPlainObject(data.settings) ? data.settings : {};
