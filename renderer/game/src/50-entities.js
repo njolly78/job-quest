@@ -14,6 +14,9 @@ const CLASS_DEFS = {
 // the rogue's hit and run (user request 2026-12-18): a blade hit that lands lets the rogue slip past for a moment
 // (touching an enemy doesn't hurt) and shoves the enemy about a tile away; a forward swing from behind is a backstab
 const ROGUE_SLIP = 12, ROGUE_KB = 3, BACKSTAB_MUL = 2;
+// a monk punch that hits nothing recovers slower (user request 2026-12-18): the next punch waits MONK_WHIFF_CD frames
+// from the start of the missed one (a connecting punch can follow after 8), so mashing at the air is ~3 punches/s, not 7
+const MONK_WHIFF_CD = 20;
 const FLIP_LAND_GRACE = 12; // frames the ranger stays untouchable after a flip lands (user request 2026-12-18)
 // special cooldowns in frames; 20% longer since 2026-12-18 (were ranger 108, rogue 36, wizard 68, monk 60)
 const SPECIAL_CD = { knight: 0, ranger: 130, rogue: 43, wizard: 82, monk: 72 };
@@ -421,6 +424,12 @@ function handleAttack(h, inp) {
       const upper = h.atkKind === 'punch3';
       const box = upper ? { x: h.face > 0 ? h.x + h.w - 4 : h.x - 12, y: h.y - 10, w: 16, h: 24 } : { x: h.face > 0 ? h.x + h.w : h.x - 15, y: h.y + 3, w: 15, h: 10 };
       if (meleeHit(box, upper ? 2 : 1, upper ? 3.5 : 1.2, upper)) h.punchLanded = true;
+    } else if (h.atkKind.startsWith('punch') && el === 7 && !h.punchLanded) {
+      // the punch whiffed: endlag. He stays overextended, then pulls back; no punch, dash kick or aimed strike
+      // until it ends (about a third of a second from the start of the missed punch)
+      h.atkCd = Math.max(h.atkCd, MONK_WHIFF_CD - 7);
+      h.atkKind = 'whiff'; h.atkT = h.atkLen = MONK_WHIFF_CD - 7;
+      puff(h.x + h.w / 2 + h.face * 16, h.y + 8, 2, '#d8d0c8', 0.8, 0.3);
     } else if (h.atkKind === 'uslash' && el >= 2 && el <= 11) {
       // the arc sweeps from behind, over the helmet, to the front: it also catches what the hop rises past
       meleeHit({ x: h.x - 11, y: h.y - 24, w: h.w + 22, h: 36 }, 2, 2.4, true);
@@ -546,6 +555,7 @@ function heroPose(h) {
       case 'cast': return el < 5 ? 'atk0' : 'atk1';
       case 'blink': return 'sp1';
       case 'punch1': return 'atk1';
+      case 'whiff': return el < 6 ? 'atk1' : 'atk0'; // overextended, then pulling back
       case 'punch2': return 'punch2';
       case 'punch3': return 'upper';
       case 'uslash': return el < 3 ? 'atk0' : 'uatk';
