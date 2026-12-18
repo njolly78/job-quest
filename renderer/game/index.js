@@ -898,6 +898,12 @@ const HERO_POSES = {
   punch2: { by: 0, lb: [-2, 0], lf: [2, 0], ab: 'out', af: 'back', w: 'strike' },
   upper: { by: -2, lb: [-1, 1], lf: [2, 2], ab: 'down', af: 'up', w: 'strike' },
   flip0: { by: -1, lb: [-1, 3], lf: [1, 3], ab: 'up', af: 'up', w: 'run' },
+  // downward strike in mid-air: knees tucked, front arm straight down, weapon pointing at the ground
+  thrust: { by: -2, lb: [-1, 4], lf: [1, 4], ab: 'upback', af: 'down', w: 'down' },
+  // upward strike: front arm raised overhead in front of the face, weapon pointing at the sky
+  uatk: { by: 0, lb: [-2, 0], lf: [2, 1], ab: 'down', af: 'high', w: 'up' },
+  // the monk's dive: body high, front leg driven straight down, back knee tucked
+  stomp: { by: -3, lb: [-2, 6], lf: [0, 0], ab: 'up', af: 'fwd', w: 'run', stomp: true },
 };
 
 function drawHeroFrame(g, cls, poseName, tick) {
@@ -919,6 +925,7 @@ function drawHeroFrame(g, cls, poseName, tick) {
       case 'out': d.r(sx, sy, 5, 2, col); d.r(sx + 5, sy, 2, 2, hand); return [sx + 6, sy];
       case 'up': d.r(sx, sy - 3, 2, 4, col); d.r(sx + 1, sy - 5, 2, 2, hand); return [sx + 2, sy - 5];
       case 'upback': d.r(sx - 1, sy - 3, 2, 4, col); d.r(sx - 2, sy - 5, 2, 2, hand); return [sx - 2, sy - 5];
+      case 'high': d.r(sx + 1, sy - 2, 2, 3, col); d.r(sx + 2, sy - 5, 2, 3, col); d.r(sx + 2, sy - 7, 2, 2, hand); return [sx + 3, sy - 7];
       default: d.r(sx, sy, 2, 5, col); d.r(sx, sy + 5, 2, 1, hand); return [sx + 1, sy + 5];
     }
   };
@@ -965,6 +972,15 @@ function drawHeroFrame(g, cls, poseName, tick) {
       d.r(hx - 9, hy - 1, 9, 2, blade); d.r(hx - 9, hy, 9, 1, bladeD); d.r(hx, hy - 2, 1, 4, P.gold);
     } else if (pose.w === 'strike') {
       d.r(hx + 1, hy, 11, 2, blade); d.r(hx + 1, hy + 1, 11, 1, bladeD); d.r(hx + 12, hy, 1, 1, blade); d.r(hx, hy - 1, 1, 4, P.gold);
+    } else if (pose.w === 'up') {
+      // sword raised straight up: pommel under the fist, crossguard above it, blade to the top of the frame
+      d.r(hx - 1, hy + 2, 2, 1, '#6a4a2a'); d.r(hx - 3, hy - 1, 5, 1, P.gold);
+      d.r(hx - 1, hy - 9, 2, 8, blade); d.r(hx, hy - 9, 1, 8, bladeD); d.r(hx - 1, hy - 10, 1, 1, blade);
+    } else if (pose.w === 'down') {
+      // reverse grip: pommel above the fist, crossguard below it, blade to the bottom of the frame
+      d.r(hx - 1, hy - 3, 2, 3, '#6a4a2a'); d.r(hx - 1, hy - 4, 2, 1, P.gold);
+      d.r(hx - 2, hy + 1, 4, 1, P.gold);
+      d.r(hx - 1, hy + 2, 2, 31 - hy - 2 + 1, blade); d.r(hx, hy + 2, 1, 31 - hy - 2 + 1, bladeD);
     }
     if (blocking) { // big shield held in front
       d.r(21, tY - 3, 6, 13, P.accent); d.r(21, tY - 3, 6, 1, P.gold); d.r(21, tY + 9, 6, 1, P.accentD); d.r(26, tY - 2, 1, 11, P.accentD);
@@ -990,7 +1006,15 @@ function drawHeroFrame(g, cls, poseName, tick) {
     d.r(20, hY + 6, 1, 1, '#d89a6a'); d.r(17, hY + 7, 2, 1, '#c07a5a');
     // bow
     const [hx, hy] = arm(19, tY + 1, pose.af, P.main, P.skin);
-    if (pose.w === 'strike' || pose.w === 'windup' || pose.w === 'special' || pose.w === 'special2') {
+    if (pose.w === 'up' || pose.w === 'down') {
+      // bow held flat, arrow nocked and pointing straight up (overhead) or straight down (below the hand)
+      const up = pose.w === 'up', bx = hx - 1, s = up ? -1 : 1, byy = up ? hy - 2 : hy + 2;
+      d.r(bx - 6, byy - s, 2, 1, P.bow); d.r(bx - 4, byy, 2, 1, P.bow); d.r(bx - 2, byy + s, 5, 1, P.bow);
+      d.r(bx + 3, byy, 2, 1, P.bow); d.r(bx + 5, byy - s, 2, 1, P.bow);
+      d.line(bx - 6, byy - s, bx + 6, byy - s, P.string);
+      if (up) { d.r(bx, byy - 7, 1, 9, '#c8a060'); d.r(bx - 1, byy - 7, 3, 1, '#e0e4ec'); d.r(bx, byy - 8, 1, 1, '#e0e4ec'); }
+      else { d.r(bx, hy - 1, 1, 9, '#c8a060'); d.r(bx - 1, hy + 8, 3, 1, '#e0e4ec'); d.r(bx, hy + 9, 1, 1, '#e0e4ec'); }
+    } else if (pose.w === 'strike' || pose.w === 'windup' || pose.w === 'special' || pose.w === 'special2') {
       const bx = pose.w === 'windup' ? hx : hx + 1, byy = pose.w === 'special2' ? hy + 1 : hy;
       d.r(bx, byy - 6, 1, 2, P.bow); d.r(bx + 1, byy - 4, 1, 3, P.bow); d.r(bx + 2, byy - 1, 1, 3, P.bow); d.r(bx + 1, byy + 2, 1, 3, P.bow); d.r(bx, byy + 5, 1, 2, P.bow);
       const pull = pose.w === 'windup' ? -3 : 0;
@@ -1018,6 +1042,8 @@ function drawHeroFrame(g, cls, poseName, tick) {
     const [hx, hy] = arm(19, tY + 1, pose.af, P.main, P.mask);
     if (pose.w === 'strike') { d.r(hx + 1, hy, 6, 1, P.metal); d.r(hx + 1, hy + 1, 5, 1, P.metalD); d.r(hx, hy - 1, 1, 3, '#c8a040'); }
     else if (pose.w === 'special2' || pose.w === 'windup') { d.r(hx, hy - 4, 1, 4, P.metal); d.r(hx + 1, hy - 3, 1, 3, P.metalD); }
+    else if (pose.w === 'up') { d.r(hx - 2, hy - 1, 3, 1, '#c8a040'); d.r(hx - 1, hy - 6, 1, 5, P.metal); d.r(hx, hy - 5, 1, 4, P.metalD); }
+    else if (pose.w === 'down') { d.r(hx - 1, hy + 1, 3, 1, '#c8a040'); d.r(hx, hy + 2, 1, 6, P.metal); d.r(hx + 1, hy + 2, 1, 5, P.metalD); }
     else if (pose.w !== 'special') { d.r(hx, hy + 1, 1, 4, P.metal); d.r(hx + 1, hy + 1, 1, 3, P.metalD); }
   } else if (cls === 'wizard') {
     arm(12, tY + 1, pose.ab, P.mainD, P.skin);
@@ -1047,7 +1073,11 @@ function drawHeroFrame(g, cls, poseName, tick) {
     d.r(15, hY - 5, 1, 1, P.gold); d.r(13, hY - 4, 1, 1, P.mainL); d.r(12, hY - 2, 1, 3, P.mainD);
     const [hx, hy] = arm(19, tY + 1, pose.af, P.main, P.skin);
     // staff
-    if (pose.w === 'strike' || pose.w === 'special' || pose.w === 'special2') {
+    if (pose.w === 'up') { // raised overhead, gem to the sky
+      d.r(hx - 1, hy - 6, 1, 13, P.staff); d.r(hx - 2, hy - 9, 3, 3, P.gem); d.r(hx - 2, hy - 9, 1, 1, '#ffffff'); d.r(hx, hy - 7, 1, 1, P.gemD);
+    } else if (pose.w === 'down') { // pointed at the ground, gem at the bottom
+      d.r(hx - 1, hy - 5, 1, 12, P.staff); d.r(hx - 2, hy + 7, 3, 3, P.gem); d.r(hx - 2, hy + 7, 1, 1, '#ffffff'); d.r(hx, hy + 9, 1, 1, P.gemD);
+    } else if (pose.w === 'strike' || pose.w === 'special' || pose.w === 'special2') {
       d.r(hx - 4, hy, 10, 1, P.staff); d.r(hx + 6, hy - 1, 2, 3, P.gem); d.r(hx + 7, hy - 1, 1, 1, '#ffffff');
     } else if (pose.w === 'windup') {
       d.r(hx, hy - 8, 1, 14, P.staff); d.r(hx - 1, hy - 10, 3, 3, P.gem); d.r(hx, hy - 10, 1, 1, '#ffffff');
@@ -1071,7 +1101,9 @@ function drawHeroFrame(g, cls, poseName, tick) {
     eye(18, hY + 5);
     d.r(20, hY + 7, 1, 1, P.skinD); d.r(17, hY + 8, 3, 1, '#a0502a');
     d.r(11, hY + 5, 1, 2, P.skinD); // ear
-    arm(19, tY + 1, pose.af, P.skin, P.wrap);
+    const [hx, hy] = arm(19, tY + 1, pose.af, P.skin, P.wrap);
+    if (pose.af === 'high') { d.r(hx - 2, hy - 2, 2, 2, P.skin); d.r(hx - 2, hy - 2, 1, 1, P.skinL); } // open palm, fingers up
+    if (pose.stomp) d.r(18 + pose.lf[0], 31, 2, 1, P.wrapD); // toes driven down
   }
 
   // hurt: little sweat drops / stars
@@ -2989,8 +3021,9 @@ function updateHero(inp) {
   h.animT++;
   const ctrl = h.hurtT <= 8 && h.stagger === 0;
   const move = ctrl ? (inp.held.right ? 1 : 0) - (inp.held.left ? 1 : 0) : 0;
-  const jumpPressed = ctrl && (inp.pressed.jump || (inp.pressed.up && !G.interactTarget));
-  const jumpHeld = inp.held.jump || inp.held.up;
+  // Space / W jump. The up arrow doesn't: it aims attacks upward and uses signs and the anvil (user request 2026-12-18).
+  const jumpPressed = ctrl && inp.pressed.jump;
+  const jumpHeld = inp.held.jump;
   h.surface = h.onGround ? hazardSurfaceAt(h) : null;
   const sand = h.surface === 'sand', ice = h.surface === 'ice';
 
@@ -3204,7 +3237,9 @@ function handleAttack(h, inp) {
       // the arc sweeps from behind, over the helmet, to the front: it also catches what the hop rises past
       meleeHit({ x: h.x - 11, y: h.y - 24, w: h.w + 22, h: 36 }, 2, 2.4, true);
     } else if (h.atkKind === 'ustab' && el >= 1 && el <= 6) {
-      meleeHit({ x: h.x - 3, y: h.y - 18, w: h.w + 6, h: 26 }, 1, 1.5, false);
+      meleeHit({ x: h.x - 4 + h.face * 3, y: h.y - 25, w: h.w + 8, h: 33 }, 1, 1.5, false);
+    } else if (h.atkKind === 'upalm' && el >= 2 && el <= 7) {
+      meleeHit({ x: h.x - 4 + h.face * 3, y: h.y - 26, w: h.w + 8, h: 30 }, 2, 3.5, true);
     } else if (h.atkKind === 'dslash' && el >= 3 && !h.onGround) {
       if (meleeHit({ x: h.x - 4, y: h.y + h.h - 4, w: h.w + 8, h: 19 }, 2, 1.5, true)) pogo(h);
     } else if (h.atkKind === 'dstab' && el >= 2 && !h.onGround) {
@@ -3226,17 +3261,19 @@ function aimedAttack(h, aim) {
     case 'knight': h.atkT = h.atkLen = up ? 18 : 24; h.atkKind = up ? 'uslash' : 'dslash'; h.atkCd = up ? 24 : 20; Sound.sfx('sword'); break;
     case 'rogue': h.atkT = h.atkLen = up ? 10 : 18; h.atkKind = up ? 'ustab' : 'dstab'; h.atkCd = 11; Sound.sfx('dagger'); break;
     case 'monk':
-      if (up) { h.combo = 0; h.atkT = h.atkLen = 16; h.atkKind = 'punch3'; h.atkCd = 20; Sound.sfx('punch'); if (h.onGround) h.vy = -2; }
+      // rising palm strike straight overhead (its own move, not the combo's forward uppercut)
+      if (up) { h.combo = 0; h.atkT = h.atkLen = 16; h.atkKind = 'upalm'; h.atkCd = 20; Sound.sfx('punch'); if (h.onGround) h.vy = -2; }
       else { h.atkT = h.atkLen = 30; h.atkKind = 'dive'; h.atkCd = 18; h.vy = Math.max(h.vy, 4.2); h.vx = h.face * 1.2; Sound.sfx('dash'); }
       break;
     case 'ranger':
       h.atkT = h.atkLen = 12; h.atkKind = up ? 'ushoot' : 'dshoot'; h.atkCd = 26; Sound.sfx('arrow');
-      spawnProj({ friendly: true, kind: 'arrow', x: cx, y: up ? h.y - 4 : h.y + h.h + 4, w: 4, h: 10, vx: 0, vy: up ? -6 : 6, dmg: 1, life: 42 });
+      // from where the sprite holds the arrow (a little in front of centre)
+      spawnProj({ friendly: true, kind: 'arrow', x: cx + h.face * (up ? 5 : 3), y: up ? h.y - 4 : h.y + h.h + 4, w: 4, h: 10, vx: 0, vy: up ? -6 : 6, dmg: 1, life: 42 });
       if (!up) recoil(h);
       break;
     case 'wizard':
       h.atkT = h.atkLen = 14; h.atkKind = up ? 'ucast' : 'dcast'; h.atkCd = 32; Sound.sfx('fireball');
-      spawnProj({ friendly: true, kind: 'fire', vert: true, x: cx, y: up ? h.y - 6 : h.y + h.h + 5, vx: 0, vy: up ? -2.8 : 2.8, dmg: 2, life: 95, light: true });
+      spawnProj({ friendly: true, kind: 'fire', vert: true, x: cx + h.face * (up ? 5 : 3), y: up ? h.y - 6 : h.y + h.h + 5, vx: 0, vy: up ? -2.8 : 2.8, dmg: 2, life: 95, light: true });
       if (!up) recoil(h);
       break;
     default: break;
@@ -3316,10 +3353,10 @@ function heroPose(h) {
       case 'punch1': return 'atk1';
       case 'punch2': return 'punch2';
       case 'punch3': return 'upper';
-      case 'uslash': case 'ustab': return el < 3 ? 'atk0' : 'upper';
-      case 'ushoot': case 'ucast': return el < 4 ? 'atk0' : 'sp1';
-      case 'dslash': case 'dstab': case 'dshoot': case 'dcast': return 'fall';
-      case 'dive': return 'kick';
+      case 'uslash': return el < 3 ? 'atk0' : 'uatk';
+      case 'ustab': case 'ushoot': case 'ucast': case 'upalm': return 'uatk';
+      case 'dslash': case 'dstab': case 'dshoot': case 'dcast': return 'thrust';
+      case 'dive': return 'stomp';
       default: return 'atk1';
     }
   }
@@ -3372,6 +3409,9 @@ function hurtHero(dmg, fromX, opts) {
   const kb = h.cls === 'knight' ? 0.3 : 1;
   h.vx = dir * 2.4 * kb; h.vy = -2.6 * (h.cls === 'knight' ? 0.6 : 1);
   h.dashT = 0; h.backflip = 0;
+  // a hit interrupts: the swing in progress is cancelled and the monk's combo starts over (user report 2026-12-18:
+  // the monk's near-constant punches carried on through hits, so they hardly showed)
+  h.atkT = 0; h.combo = 0; h.comboT = 0;
   Sound.sfx('hurt'); shake(3); hitstop(5);
   sparks(cx, h.y + 8, 6, ['#ff6a6a', '#ffffff']);
   if (h.hearts <= 0) heroDown();
@@ -6381,14 +6421,26 @@ function drawHero(g, cx, cy) {
         d.r(cxp + Math.cos(aa) * 19, cyp + Math.sin(aa) * 19, 2, 2, p < 0.5 ? '#ffffff' : '#bfe8ff');
         d.r(cxp + Math.cos(aa) * 16, cyp + Math.sin(aa) * 16, 1, 1, '#7ac8ff');
       }
-    } else if (k === 'ustab' && el >= 2 && el <= 6) {
-      d.r(x + 16, y - 2, 1, 6, '#ffffff'); d.r(x + 14, y + 1, 5, 1, '#d8e0f0');
-    } else if ((k === 'dslash' || k === 'dstab') && el >= 2 && !h.onGround) {
-      const len = k === 'dslash' ? 12 : 8;
-      d.r(x + 16, y + 31, 1, len, '#ffffff'); d.r(x + 15, y + 31, 3, 2, '#c8d0e0'); d.p(x + 16, y + 31 + len, '#bfe8ff');
-      if (G.t % 4 < 2) d.p(x + 15 + (G.t % 3), y + 33 + (G.t % len), '#ffffff');
+    } else if (k === 'ustab' && el >= 1 && el <= 6) {
+      // glint running up off the dagger's point (frame column 21, mirrored when facing left)
+      const gx = h.face > 0 ? x + 21 : x + 10;
+      d.r(gx, y - 1 - el, 1, 4, '#ffffff'); d.p(gx, y + 4, '#d8e0f0');
+    } else if (k === 'upalm' && el >= 2 && el <= 8) {
+      // chi burst above the open palm, rising
+      const px = h.face > 0 ? x + 20 : x + 11, py = y + 7 - (el - 2);
+      d.r(px - 3, py, 7, 1, '#fff0a0'); d.r(px, py - 3, 1, 7, '#fff0a0'); d.p(px, py, '#ffffff');
+      d.r(px - 4, py - 4, 1, 3, '#ffd860'); d.r(px + 4, py - 4, 1, 3, '#ffd860');
+    } else if (k === 'dslash' && !h.onGround) {
+      // the knight's blade runs past the bottom of the 32 px frame: continue it from the same column, with the
+      // sprite's dark outline, and end it in a point (the frame's blade sits in columns 19-20, mirrored when facing left)
+      const bx = h.face > 0 ? x + 19 : x + 11;
+      d.r(bx - 1, y + 32, 4, 6, '#140c1c'); d.r(bx, y + 32, 2, 6, '#e8eef8'); d.r(h.face > 0 ? bx + 1 : bx, y + 32, 1, 6, '#9aa4b8');
+      d.r(bx, y + 38, 2, 1, '#140c1c'); d.p(bx, y + 38, '#e8eef8'); d.p(bx, y + 39, '#140c1c');
+      if (el >= 2 && G.t % 6 < 3) d.p(bx + (G.t % 2), y + 33 + (G.t % 5), '#ffffff'); // glint
     } else if (k === 'dive' && !h.onGround) {
       for (let i = 0; i < 3; i++) d.r(x + 12 + i * 4, y + 4 - ((G.t + i * 3) % 6), 1, 4, '#fff0a0');
+      const fx = h.face > 0 ? x + 18 : x + 12; // the driving foot
+      if (G.t % 4 < 2) { d.p(fx, y + 33, '#fff0a0'); d.p(fx + 1, y + 34, '#ffffff'); }
     }
   }
   if (h.blocking) { d.r(x + 16 + h.face * 12, y + 10 + (G.t % 20 < 10 ? 0 : 1), 1, 1, '#ffffff'); }
@@ -6445,7 +6497,10 @@ function drawNight(g, cx, cy, amount) {
   const d = DARK.getContext('2d');
   d.globalCompositeOperation = 'source-over';
   d.clearRect(0, 0, W, H);
-  d.fillStyle = 'rgba(6,6,26,' + (0.88 * amount).toFixed(3) + ')';
+  // 30% darker (user request 2026-12-18): what shows through the dark is cut to 70%, eased in with the fade so
+  // the change from a lit stretch stays smooth. Night 0.88 -> 0.92, caves 0.44 -> 0.61. Light holes are unchanged.
+  const base = 0.88 * amount, alpha = base + 0.3 * (1 - base) * Math.min(1, amount / 0.5);
+  d.fillStyle = 'rgba(6,6,26,' + alpha.toFixed(3) + ')';
   d.fillRect(0, 0, W, H);
   d.globalCompositeOperation = 'destination-out';
   const light = (x, y, r) => {
@@ -6767,7 +6822,7 @@ function renderHUD(g) {
 /* ---------------- menus / overlays ---------------- */
 const CONTROLS_LINES = [
   ['\u2190 \u2192 / A D', 'Move'],
-  ['SPACE / W / \u2191', 'Jump (hold for higher)'],
+  ['SPACE / W', 'Jump (hold for higher)'],
   ['\u2193 + JUMP', 'Drop down through a thin platform'],
   ['X / J', 'Attack'],
   ['\u2191 / \u2193 + X', 'Attack up / down (in the air: bounce off foes)'],

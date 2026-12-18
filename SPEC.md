@@ -132,7 +132,7 @@ The app owns XP, relics, loot popups and saving. The engine never writes saves. 
 
 With zero zones the world is just the campfire, a short meadow, and the locked gate.
 
-Controls (engine): ←/→ or A/D move, ↑/W/Space jump, X or J attack, Z or K special, ↑ or E interact (waystones, gate, campfire), Esc pause/menu, M mute. Show a controls hint on the title screen and pause screen.
+Controls (engine): ←/→ or A/D move, W/Space jump (↑ removed from jumping in Revision 2, see 7.12), X or J attack, Z or K special, ↑ or E interact (waystones, gate, campfire), Esc pause/menu, M mute. Show a controls hint on the title screen and pause screen.
 
 ---
 
@@ -330,11 +330,13 @@ Fairness rules for everything below: every threat is telegraphed (wind-up pose, 
 - The Ghosting Ghost hunt has no arena or gate, so it keeps its name card only.
 
 ### 7.12 Up and down attacks (ENGINE + app help text) — approved by the user 2026-12-18
-- **↑ + attack** strikes upward. ↑ is also a jump key, so from the ground this happens in a hop. Knight: an overhead arc (2 dmg). Rogue: an upward stab. Monk: the uppercut. Ranger: an arrow straight up. Wizard: a fireball straight up.
+- **↑ + attack** strikes upward, standing or in the air. ↑ is no longer a jump key (user request 2026-12-18): Space and W jump; ↑ aims and uses signs and the anvil. Knight: an overhead arc (2 dmg). Rogue: an upward stab. Monk: a rising palm strike straight overhead (2 dmg; its own move, not the combo's forward uppercut). Ranger: an arrow straight up. Wizard: a fireball straight up. Every class has its own up pose (weapon raised overhead) and down pose (weapon pointed at the ground; the ranger turns the bow flat, the monk's dive drives one leg straight down).
 - **↓ + attack in mid-air** strikes downward. Melee (knight, rogue, monk dive kick) **bounces** the hero up off whatever it hits, so bounces can chain; the rogue gets its shadow flip back. Ranger and wizard shoot straight down and get a small upward kick (slows the fall, can't hover).
 - Downward hits count as "from above", so they get past the Gatekeeper's shield.
 - ↓ + attack on the ground is a normal attack; ↓ + Jump still drops through platforms.
 
 ### 7.13 Balance changes — user requests 2026-12-18
+- Getting hit interrupts: the attack in progress is cancelled and the monk's combo starts over (all classes).
+- Night and cave darkness is 30% darker away from light (what shows through is cut to 70%); light sources are unchanged.
 - Class special cooldowns +50%: ranger 1.2 → 1.8 s, rogue dagger 0.4 → 0.6 s, wizard blink 0.75 → ~1.1 s, monk dash 0.67 → 1 s. The knight's shield has no cooldown (guard break unchanged).
 - The rogue's thrown dagger flies flat at mid-body height with a taller hitbox, so it hits short enemies (slimes, mimics) as reliably as the wizard's fireball.

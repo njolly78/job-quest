@@ -119,7 +119,7 @@ Cleared zones can be replayed freely (the keep doesn't lock); rewards are the ap
 
 ## Controls and rules
 
-←/→ or A/D move · ↑/W/Space jump (hold for higher) · ↓ + Jump drop through a thin or moving platform (the
+←/→ or A/D move · W/Space jump (hold for higher; ↑ doesn't jump) · ↓ + Jump drop through a thin or moving platform (the
 only way to drop) · X/J attack (hold ↑ or, in the air, ↓ to aim) · Z/K special · ↑/E use (signs, the anvil) · Esc pause (also sends `menu`);
 paused in a level, Q/Backspace or the button returns to the map · M mute. On the map: ←/→ choose, Enter/Space/X
 play. Losing keyboard focus freezes the game with "click the game to continue"; that is not an explicit pause,
@@ -136,7 +136,8 @@ respawns you at the last flag with full hearts; flags refill hearts.
 | Wizard | 4 | 1.6 | fireball, 2 dmg | invulnerable blink 3.5 tiles (~1.1 s cooldown); hold jump while falling to glide |
 | Monk | 5 | 1.9 | 3-hit combo (third hit 2 dmg) | invulnerable dash kick, 2 dmg (1 s cooldown) |
 
-Aimed attacks (every class): ↑ + attack strikes upward (from the ground in a hop, since ↑ also jumps);
+Aimed attacks (every class, each with its own up and down pose): ↑ + attack strikes upward (standing or in the air;
+↑ is not a jump key; the monk's is a rising palm strike);
 ↓ + attack in mid-air strikes downward. Knight, rogue and monk (dive kick) bounce off what they hit and can
 chain bounces; the ranger and wizard shoot straight down and get a small upward kick. Downward hits count as
 "from above" (they get past the Gatekeeper's shield).

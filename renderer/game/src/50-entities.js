@@ -133,8 +133,9 @@ function updateHero(inp) {
   h.animT++;
   const ctrl = h.hurtT <= 8 && h.stagger === 0;
   const move = ctrl ? (inp.held.right ? 1 : 0) - (inp.held.left ? 1 : 0) : 0;
-  const jumpPressed = ctrl && (inp.pressed.jump || (inp.pressed.up && !G.interactTarget));
-  const jumpHeld = inp.held.jump || inp.held.up;
+  // Space / W jump. The up arrow doesn't: it aims attacks upward and uses signs and the anvil (user request 2026-12-18).
+  const jumpPressed = ctrl && inp.pressed.jump;
+  const jumpHeld = inp.held.jump;
   h.surface = h.onGround ? hazardSurfaceAt(h) : null;
   const sand = h.surface === 'sand', ice = h.surface === 'ice';
 
@@ -348,7 +349,9 @@ function handleAttack(h, inp) {
       // the arc sweeps from behind, over the helmet, to the front: it also catches what the hop rises past
       meleeHit({ x: h.x - 11, y: h.y - 24, w: h.w + 22, h: 36 }, 2, 2.4, true);
     } else if (h.atkKind === 'ustab' && el >= 1 && el <= 6) {
-      meleeHit({ x: h.x - 3, y: h.y - 18, w: h.w + 6, h: 26 }, 1, 1.5, false);
+      meleeHit({ x: h.x - 4 + h.face * 3, y: h.y - 25, w: h.w + 8, h: 33 }, 1, 1.5, false);
+    } else if (h.atkKind === 'upalm' && el >= 2 && el <= 7) {
+      meleeHit({ x: h.x - 4 + h.face * 3, y: h.y - 26, w: h.w + 8, h: 30 }, 2, 3.5, true);
     } else if (h.atkKind === 'dslash' && el >= 3 && !h.onGround) {
       if (meleeHit({ x: h.x - 4, y: h.y + h.h - 4, w: h.w + 8, h: 19 }, 2, 1.5, true)) pogo(h);
     } else if (h.atkKind === 'dstab' && el >= 2 && !h.onGround) {
@@ -370,17 +373,19 @@ function aimedAttack(h, aim) {
     case 'knight': h.atkT = h.atkLen = up ? 18 : 24; h.atkKind = up ? 'uslash' : 'dslash'; h.atkCd = up ? 24 : 20; Sound.sfx('sword'); break;
     case 'rogue': h.atkT = h.atkLen = up ? 10 : 18; h.atkKind = up ? 'ustab' : 'dstab'; h.atkCd = 11; Sound.sfx('dagger'); break;
     case 'monk':
-      if (up) { h.combo = 0; h.atkT = h.atkLen = 16; h.atkKind = 'punch3'; h.atkCd = 20; Sound.sfx('punch'); if (h.onGround) h.vy = -2; }
+      // rising palm strike straight overhead (its own move, not the combo's forward uppercut)
+      if (up) { h.combo = 0; h.atkT = h.atkLen = 16; h.atkKind = 'upalm'; h.atkCd = 20; Sound.sfx('punch'); if (h.onGround) h.vy = -2; }
       else { h.atkT = h.atkLen = 30; h.atkKind = 'dive'; h.atkCd = 18; h.vy = Math.max(h.vy, 4.2); h.vx = h.face * 1.2; Sound.sfx('dash'); }
       break;
     case 'ranger':
       h.atkT = h.atkLen = 12; h.atkKind = up ? 'ushoot' : 'dshoot'; h.atkCd = 26; Sound.sfx('arrow');
-      spawnProj({ friendly: true, kind: 'arrow', x: cx, y: up ? h.y - 4 : h.y + h.h + 4, w: 4, h: 10, vx: 0, vy: up ? -6 : 6, dmg: 1, life: 42 });
+      // from where the sprite holds the arrow (a little in front of centre)
+      spawnProj({ friendly: true, kind: 'arrow', x: cx + h.face * (up ? 5 : 3), y: up ? h.y - 4 : h.y + h.h + 4, w: 4, h: 10, vx: 0, vy: up ? -6 : 6, dmg: 1, life: 42 });
       if (!up) recoil(h);
       break;
     case 'wizard':
       h.atkT = h.atkLen = 14; h.atkKind = up ? 'ucast' : 'dcast'; h.atkCd = 32; Sound.sfx('fireball');
-      spawnProj({ friendly: true, kind: 'fire', vert: true, x: cx, y: up ? h.y - 6 : h.y + h.h + 5, vx: 0, vy: up ? -2.8 : 2.8, dmg: 2, life: 95, light: true });
+      spawnProj({ friendly: true, kind: 'fire', vert: true, x: cx + h.face * (up ? 5 : 3), y: up ? h.y - 6 : h.y + h.h + 5, vx: 0, vy: up ? -2.8 : 2.8, dmg: 2, life: 95, light: true });
       if (!up) recoil(h);
       break;
     default: break;
@@ -460,10 +465,10 @@ function heroPose(h) {
       case 'punch1': return 'atk1';
       case 'punch2': return 'punch2';
       case 'punch3': return 'upper';
-      case 'uslash': case 'ustab': return el < 3 ? 'atk0' : 'upper';
-      case 'ushoot': case 'ucast': return el < 4 ? 'atk0' : 'sp1';
-      case 'dslash': case 'dstab': case 'dshoot': case 'dcast': return 'fall';
-      case 'dive': return 'kick';
+      case 'uslash': return el < 3 ? 'atk0' : 'uatk';
+      case 'ustab': case 'ushoot': case 'ucast': case 'upalm': return 'uatk';
+      case 'dslash': case 'dstab': case 'dshoot': case 'dcast': return 'thrust';
+      case 'dive': return 'stomp';
       default: return 'atk1';
     }
   }
@@ -516,6 +521,9 @@ function hurtHero(dmg, fromX, opts) {
   const kb = h.cls === 'knight' ? 0.3 : 1;
   h.vx = dir * 2.4 * kb; h.vy = -2.6 * (h.cls === 'knight' ? 0.6 : 1);
   h.dashT = 0; h.backflip = 0;
+  // a hit interrupts: the swing in progress is cancelled and the monk's combo starts over (user report 2026-12-18:
+  // the monk's near-constant punches carried on through hits, so they hardly showed)
+  h.atkT = 0; h.combo = 0; h.comboT = 0;
   Sound.sfx('hurt'); shake(3); hitstop(5);
   sparks(cx, h.y + 8, 6, ['#ff6a6a', '#ffffff']);
   if (h.hearts <= 0) heroDown();

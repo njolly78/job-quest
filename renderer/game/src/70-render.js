@@ -314,14 +314,26 @@ function drawHero(g, cx, cy) {
         d.r(cxp + Math.cos(aa) * 19, cyp + Math.sin(aa) * 19, 2, 2, p < 0.5 ? '#ffffff' : '#bfe8ff');
         d.r(cxp + Math.cos(aa) * 16, cyp + Math.sin(aa) * 16, 1, 1, '#7ac8ff');
       }
-    } else if (k === 'ustab' && el >= 2 && el <= 6) {
-      d.r(x + 16, y - 2, 1, 6, '#ffffff'); d.r(x + 14, y + 1, 5, 1, '#d8e0f0');
-    } else if ((k === 'dslash' || k === 'dstab') && el >= 2 && !h.onGround) {
-      const len = k === 'dslash' ? 12 : 8;
-      d.r(x + 16, y + 31, 1, len, '#ffffff'); d.r(x + 15, y + 31, 3, 2, '#c8d0e0'); d.p(x + 16, y + 31 + len, '#bfe8ff');
-      if (G.t % 4 < 2) d.p(x + 15 + (G.t % 3), y + 33 + (G.t % len), '#ffffff');
+    } else if (k === 'ustab' && el >= 1 && el <= 6) {
+      // glint running up off the dagger's point (frame column 21, mirrored when facing left)
+      const gx = h.face > 0 ? x + 21 : x + 10;
+      d.r(gx, y - 1 - el, 1, 4, '#ffffff'); d.p(gx, y + 4, '#d8e0f0');
+    } else if (k === 'upalm' && el >= 2 && el <= 8) {
+      // chi burst above the open palm, rising
+      const px = h.face > 0 ? x + 20 : x + 11, py = y + 7 - (el - 2);
+      d.r(px - 3, py, 7, 1, '#fff0a0'); d.r(px, py - 3, 1, 7, '#fff0a0'); d.p(px, py, '#ffffff');
+      d.r(px - 4, py - 4, 1, 3, '#ffd860'); d.r(px + 4, py - 4, 1, 3, '#ffd860');
+    } else if (k === 'dslash' && !h.onGround) {
+      // the knight's blade runs past the bottom of the 32 px frame: continue it from the same column, with the
+      // sprite's dark outline, and end it in a point (the frame's blade sits in columns 19-20, mirrored when facing left)
+      const bx = h.face > 0 ? x + 19 : x + 11;
+      d.r(bx - 1, y + 32, 4, 6, '#140c1c'); d.r(bx, y + 32, 2, 6, '#e8eef8'); d.r(h.face > 0 ? bx + 1 : bx, y + 32, 1, 6, '#9aa4b8');
+      d.r(bx, y + 38, 2, 1, '#140c1c'); d.p(bx, y + 38, '#e8eef8'); d.p(bx, y + 39, '#140c1c');
+      if (el >= 2 && G.t % 6 < 3) d.p(bx + (G.t % 2), y + 33 + (G.t % 5), '#ffffff'); // glint
     } else if (k === 'dive' && !h.onGround) {
       for (let i = 0; i < 3; i++) d.r(x + 12 + i * 4, y + 4 - ((G.t + i * 3) % 6), 1, 4, '#fff0a0');
+      const fx = h.face > 0 ? x + 18 : x + 12; // the driving foot
+      if (G.t % 4 < 2) { d.p(fx, y + 33, '#fff0a0'); d.p(fx + 1, y + 34, '#ffffff'); }
     }
   }
   if (h.blocking) { d.r(x + 16 + h.face * 12, y + 10 + (G.t % 20 < 10 ? 0 : 1), 1, 1, '#ffffff'); }
@@ -378,7 +390,10 @@ function drawNight(g, cx, cy, amount) {
   const d = DARK.getContext('2d');
   d.globalCompositeOperation = 'source-over';
   d.clearRect(0, 0, W, H);
-  d.fillStyle = 'rgba(6,6,26,' + (0.88 * amount).toFixed(3) + ')';
+  // 30% darker (user request 2026-12-18): what shows through the dark is cut to 70%, eased in with the fade so
+  // the change from a lit stretch stays smooth. Night 0.88 -> 0.92, caves 0.44 -> 0.61. Light holes are unchanged.
+  const base = 0.88 * amount, alpha = base + 0.3 * (1 - base) * Math.min(1, amount / 0.5);
+  d.fillStyle = 'rgba(6,6,26,' + alpha.toFixed(3) + ')';
   d.fillRect(0, 0, W, H);
   d.globalCompositeOperation = 'destination-out';
   const light = (x, y, r) => {
@@ -700,7 +715,7 @@ function renderHUD(g) {
 /* ---------------- menus / overlays ---------------- */
 const CONTROLS_LINES = [
   ['← → / A D', 'Move'],
-  ['SPACE / W / ↑', 'Jump (hold for higher)'],
+  ['SPACE / W', 'Jump (hold for higher)'],
   ['↓ + JUMP', 'Drop down through a thin platform'],
   ['X / J', 'Attack'],
   ['↑ / ↓ + X', 'Attack up / down (in the air: bounce off foes)'],
