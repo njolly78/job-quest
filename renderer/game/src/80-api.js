@@ -234,7 +234,7 @@ function stepLevel(inp) {
   const seg = G.level;
   G.fx.night = approach(G.fx.night, G.mods.night ? 1 : 0, 0.02);
   G.fx.rain = approach(G.fx.rain, G.mods.rain ? 1 : 0, 0.02);
-  G.fx.cave = approach(G.fx.cave || 0, seg.biome === 'caves' ? 0.5 : 0, 0.02);
+  G.fx.cave = approach(G.fx.cave || 0, seg.biome === 'caves' && seg.milestone !== 'offer' ? 0.5 : 0, 0.02);
   G.fx.spell = approach(G.fx.spell || 0, G.spell ? 1 : 0, 0.05);
   if (G.mods.wind) {
     const cyc = Math.floor(G.t / 300), ph = G.t % 300;

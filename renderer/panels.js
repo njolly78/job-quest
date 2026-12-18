@@ -387,7 +387,7 @@
             ? (window.JQGame && JQGame.parTime && z.seed != null ? JQGame.parTime(z.milestone, z.seed) : Number(z.challenge.par)) : 0;
           const par = parS > 0 ? ` (${Math.round(parS)}s)` : '';
           const ch = (C.CHALLENGE_TEXT[z.challenge && z.challenge.type] || 'Challenge') + par;
-          const about = [kind, z.biome ? C.biomeName(z.biome) : '', ...(Array.isArray(z.modifiers) ? z.modifiers.map(C.modifierText) : [])].filter(Boolean).join(' \u00b7 ');
+          const about = [kind, z.biome ? C.biomeName(z.biome) : '', ...(Array.isArray(z.modifiers) ? z.modifiers.filter((m) => !(z.milestone === 'offer' && m === 'night')).map(C.modifierText) : [])].filter(Boolean).join(' \u00b7 ');
           return h(`li.level${z.cleared ? '.cleared' : ''}`,
             h('span.lv-info', h('span.lv-name', title), h('span.lv-kind', about)),
             h(`span.lv-mark${z.cleared ? '.on' : ''}`, { role: 'img', title: z.cleared ? 'Cleared' : 'Not cleared yet', 'aria-label': z.cleared ? 'Cleared' : 'Not cleared yet' }, '\u2713'),

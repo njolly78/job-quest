@@ -710,7 +710,11 @@ function fireBurst(x, y, skipRef) {
 function reflectShot(p, face) {
   p.orbit = null; p.homing = 0; p.fade = 0; p.warn = 0; p.move = null;
   p.friendly = true; p.vx = p.vx ? -p.vx * 1.3 : face * 2.5; if (Math.abs(p.vx) < 1.2) p.vx = face * 2.5;
-  p.vy = -Math.abs(p.vy) * 0.5; p.grav = 0; p.dmg = Math.max(1, p.dmg || 1); p.life = 60;
+  // a lobbed shot (one with gravity) goes back in an arc: popped up, still falling (user request 2026-12-18);
+  // a straight shot goes back straight
+  if (p.grav) { p.vy = -Math.max(2.4, Math.abs(p.vy) * 0.6); p.life = 120; }
+  else { p.vy = -Math.abs(p.vy) * 0.5; p.life = 60; }
+  p.dmg = Math.max(1, p.dmg || 1);
 }
 
 /** The monk's punches deflect enemy shots they touch (user request 2026-12-18): back the way they came,

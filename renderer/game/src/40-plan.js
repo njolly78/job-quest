@@ -55,6 +55,7 @@ function planZoneImpl(opts) {
   let cands = BIOME_IDS.filter((b) => b !== prevBiome);
   const fresh = cands.filter((b) => recent.indexOf(b) < 0);
   if (fresh.length) cands = fresh;
+  if (milestone === 'offer' && cands.length > 1) cands = cands.filter((b) => b !== 'caves'); // the Golden Castle is never dark
   const biome = cands[Math.floor(rng.next() * cands.length)];
 
   // --- modifiers: none on the first two zones, then 0–2 (slowly ramping)
@@ -67,6 +68,7 @@ function planZoneImpl(opts) {
     if (milestone === 'rejected' || milestone === 'offer') n = Math.min(n, 1);
     let pool = MODIFIER_IDS.slice();
     if (biome === 'caves') pool = pool.filter((m) => m !== 'rain' && m !== 'wind');
+    if (milestone === 'offer') pool = pool.filter((m) => m !== 'night');
     if (prev && Array.isArray(prev.modifiers) && prev.modifiers.length && pool.length > 2) {
       // avoid copying the neighbour's exact modifier when possible
       pool.sort((a, b) => (prev.modifiers.indexOf(a) >= 0) - (prev.modifiers.indexOf(b) >= 0));

@@ -61,6 +61,7 @@ function buildSegs(zones) {
     const company = String(z.company || 'Unknown Guild');
     const round = Math.max(1, Math.floor(Number(z.round) || 1));
     const mods = new Set(modifiers);
+    if (ms === 'offer') mods.delete('night'); // the Golden Castle is never dark (user request 2026-12-18)
     const force = window.JQ_DEV && z.devExtras && typeof z.devExtras === 'object' ? z.devExtras : undefined;
     segs.push({
       kind: 'zone', zone: z, idx: i, x0: 0, len, biome, milestone: ms, seed, mods, boss, round, company, seq,
@@ -223,7 +224,7 @@ function enterLevel(seg) {
   Sound.setWarp(false);
   G.message = null; G.bossCard = null; G.hitstop = 0; G.windPush = 0; G.lightning = 0;
   for (const k of MODIFIER_IDS) G.mods[k] = seg.mods.has(k);
-  G.fx.night = G.mods.night ? 1 : 0; G.fx.rain = G.mods.rain ? 1 : 0; G.fx.cave = seg.biome === 'caves' && !isTown(seg) ? 0.5 : 0; G.fx.spell = 0;
+  G.fx.night = G.mods.night ? 1 : 0; G.fx.rain = G.mods.rain ? 1 : 0; G.fx.cave = seg.biome === 'caves' && !isTown(seg) && seg.milestone !== 'offer' ? 0.5 : 0; G.fx.spell = 0;
   G.shop = null;
   G.bg = { cur: seg.biome, prev: null, mix: 1 };
   G.state = 'play'; G.paused = false; G.autoPaused = false;

@@ -98,7 +98,7 @@ Enter/Space/X/C/click closes it (`levelExited` reason `'complete'`, then `result
   Dev: set `JQGameDev.G.lootDay = 'YYYY-MM-DD'` to pretend it's another day.
 - **Coins**: every coin picked up also goes into the purse (`stash.coins`); level coin counts and challenges are unchanged.
 - **Scrap** buys blacksmith sharpening: +1 damage on every hit (melee and shots), costing 10 scrap, then 15, 20, ...
-- **Hotbar** keys 1–4 use items (stacks of up to 9): Health Potion (+2 hearts), Grand Elixir (all hearts), Swift Tonic
+- **Hotbar** keys 1–4 use items (stacks of up to 9): Health Potion (+3 hearts), Grand Elixir (all hearts), Swift Tonic
   (+35% speed for 15 s), Whetstone (+1 damage for 20 s), Iron Ward (5 s, nothing hurts you), Bomb (thrown, 4 damage in a
   blast, breaks enemy shots). Potions do nothing at full hearts.
 - **Enemy and boss health** is multiplied by 1 + 0.1 × level number (`seq`), rounded. Hurt enemies show a health bar.

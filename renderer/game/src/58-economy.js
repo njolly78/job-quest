@@ -16,11 +16,12 @@ function hpScale(seq) { return 1 + 0.1 * Math.max(0, Number(seq) || 0); }
 function smithCost(level) { return 10 + 5 * Math.max(0, level || 0); }
 
 const HOTBAR_SLOTS = 4;
+const POTION_HEAL = 3; // hearts (was 2; user request 2026-12-18)
 const STACK_MAX = 9;
 
 /** Consumables. price is the standard price in coins; merchants may sell some for less. */
 const ITEMS = {
-  potion: { name: 'Health Potion', desc: 'Heal 2 hearts.', price: 15 },
+  potion: { name: 'Health Potion', desc: 'Heal 3 hearts.', price: 15 },
   elixir: { name: 'Grand Elixir', desc: 'Heal every heart.', price: 40 },
   tonic: { name: 'Swift Tonic', desc: 'Run 35% faster for 15 s.', price: 25 },
   whetstone: { name: 'Whetstone', desc: '+1 damage for 20 s.', price: 30 },
@@ -113,7 +114,7 @@ function useItem(slot) {
     case 'elixir': {
       if (h.hearts >= h.maxHearts) { showMessage('Your hearts are already full.', 120); used = false; break; }
       const before = h.hearts;
-      h.hearts = s.id === 'elixir' ? h.maxHearts : Math.min(h.maxHearts, h.hearts + 2);
+      h.hearts = s.id === 'elixir' ? h.maxHearts : Math.min(h.maxHearts, h.hearts + POTION_HEAL);
       Sound.sfx('rest');
       floatText(cx, h.y - 12, '+' + (h.hearts - before) + ' HEART' + (h.hearts - before > 1 ? 'S' : ''), '#ff9aaa');
       for (let i = 0; i < 10; i++) G.particles.push({ x: cx + (Math.random() - 0.5) * 12, y: h.y + 14, vx: 0, vy: -0.6 - Math.random() * 0.6, life: 30, max: 30, c: i % 2 ? '#ff6a7a' : '#ffd0d8', s: 1, g: 0 });
@@ -334,6 +335,20 @@ function breakableSprite(kind, biome) {
   });
 }
 
+/** A twinkle on a breakable every ~2 s, at a different spot each time, so it reads as something to smash
+ *  (user request 2026-12-18). Each one has its own timing, so they don't all flash together. */
+const TWINKLE_EVERY = 130, TWINKLE_LEN = 18;
+function drawTwinkle(g, b, x, y) {
+  const t = G.t + Math.floor(b.x * 3), ph = t % TWINKLE_EVERY;
+  if (ph >= TWINKLE_LEN) return;
+  const n = Math.floor(t / TWINKLE_EVERY), d = painter(g), c = '#fff4b0';
+  const sx = x - Math.floor(b.w / 2) + 2 + ((n * 7 + b.i * 5) % Math.max(1, b.w - 4));
+  const sy = y - b.h + 2 + ((n * 3 + b.i) % Math.max(1, Math.floor(b.h / 2)));
+  d.p(sx, sy, '#ffffff');
+  if (ph >= 4 && ph < 14) { d.p(sx - 1, sy, c); d.p(sx + 1, sy, c); d.p(sx, sy - 1, c); d.p(sx, sy + 1, c); }
+  if (ph >= 7 && ph < 11) { g.globalAlpha = 0.6; d.p(sx - 2, sy, c); d.p(sx + 2, sy, c); d.p(sx, sy - 2, c); d.p(sx, sy + 2, c); g.globalAlpha = 1; }
+}
+
 /** A low pile of shards where a breakable stood (it restocks tomorrow). */
 function drawDebris(g, b, x, y) {
   const c = BREAK_COLORS[b.kind] || BREAK_COLORS.crate, d = painter(g), half = Math.floor(b.w / 2);
@@ -353,6 +368,7 @@ function drawBreakables(g, rt, cx, cy, biome) {
     const ox = Math.round(Math.sin(G.t * 1.3) * Math.abs(b.wob) * 0.3);
     g.drawImage(s.c, x - Math.floor(s.w / 2) + ox, y - s.h + 1);
     if (b.flash > 0) { b.flash--; g.globalAlpha = 0.5; g.fillStyle = '#ffffff'; g.fillRect(x - b.w / 2 + ox, y - b.h, b.w, b.h); g.globalAlpha = 1; }
+    else drawTwinkle(g, b, x + ox, y);
   }
 }
 
