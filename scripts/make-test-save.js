@@ -2,7 +2,8 @@
 /*
  * Builds a test save full of sample (fictional) job applications, so the world already
  * has a varied run of zones to play: runs, ghost hunts, all five interview bosses,
- * a forge and the golden castle.
+ * a forge and the golden castle. Every biome and every boss is in it at least once
+ * (biomes are steered by trying seeds until the planner picks the one still missing).
  *
  *   node scripts/make-test-save.js [class] [out-file]
  *
@@ -27,13 +28,15 @@ if (!['knight', 'ranger', 'rogue', 'wizard', 'monk'].includes(cls)) {
 }
 
 // Load the app core and the engine in a sandbox (both are plain browser scripts).
-const win = {};
+const win = { JQ_DEV: true }; // for JQGameDev's lists of biomes and bosses
 const ctx = vm.createContext({ window: win, self: win, console, Math, Date, JSON, setTimeout, clearTimeout });
 vm.runInContext(fs.readFileSync(path.join(root, 'renderer/core.js'), 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'renderer/game/index.js'), 'utf8'), ctx);
 const C = win.JQCore;
 const G = win.JQGame;
-if (!C || !G) throw new Error('Could not load core.js or the engine.');
+if (!C || !G || !win.JQGameDev) throw new Error('Could not load core.js or the engine.');
+const ALL_BIOMES = Object.keys(win.JQGameDev.BIOMES);
+const ALL_BOSSES = Object.keys(win.JQGameDev.BOSS_INFO);
 
 const DAY = 24 * 60 * 60 * 1000;
 const now = Date.now();
@@ -112,7 +115,17 @@ for (const ev of timeline) {
 
   const seq = data.zones.length;
   const round = stage === 'interview' ? q.rounds : 0;
-  const plan = G.planZone({ milestone: stage, round, company: q.company, seq, seed: C.seed32(), prevZones: JSON.parse(JSON.stringify(data.zones)) });
+  // steer toward a biome not used yet: try seeds until the planner picks it (it never repeats the previous
+  // zone's biome and never puts the Golden Castle in the caves, so some steps can't have it; a later one will)
+  const prevZones = JSON.parse(JSON.stringify(data.zones));
+  const used = new Set(data.zones.map((z) => z.biome));
+  const missing = ALL_BIOMES.filter((b) => !used.has(b));
+  let plan = null;
+  for (let tries = 0; tries < 3000; tries++) {
+    const p = G.planZone({ milestone: stage, round, company: q.company, seq, seed: C.seed32(), prevZones });
+    if (!plan) plan = p;
+    if (!missing.length || missing.includes(p.biome)) { plan = p; break; }
+  }
   data.zones.push({
     id: uid(), seq, questId: q.id, company: q.company, milestone: stage, round,
     seed: plan.seed >>> 0, biome: plan.biome, modifiers: plan.modifiers || [], challenge: plan.challenge || { type: 'nodamage' },
@@ -126,6 +139,11 @@ for (const [daysAgo, type] of [[6, 'network'], [4, 'prep'], [3, 'followup'], [1,
 }
 data.deeds.sort((x, y) => x.at - y.at);
 
+// every biome and every boss must be in it
+const haveBiomes = new Set(data.zones.map((z) => z.biome)), haveBosses = new Set(data.zones.map((z) => z.boss).filter(Boolean));
+const lackB = ALL_BIOMES.filter((b) => !haveBiomes.has(b)), lackX = ALL_BOSSES.filter((b) => !haveBosses.has(b));
+if (lackB.length || lackX.length) throw new Error(`The save is missing biomes [${lackB}] or bosses [${lackX}]; run it again.`);
+
 const v = validateSave(data);
 if (!v.ok) throw new Error(`The generated save failed validation: ${v.error}`);
 fs.mkdirSync(path.dirname(out), { recursive: true });
@@ -134,4 +152,6 @@ fs.writeFileSync(out, JSON.stringify(v.data, null, 2));
 const xp = C.xpTotal(v.data.deeds);
 console.log(`Wrote ${path.relative(root, out)}`);
 console.log(`Hero: ${v.data.hero.name} (${cls}), ${xp} XP, level ${C.level(xp).l}, ${v.data.quests.length} applications, ${v.data.zones.length} zones`);
+console.log(`Biomes: ${ALL_BIOMES.map((b) => `${b} ${v.data.zones.filter((z) => z.biome === b).length}`).join(', ')}`);
+console.log(`Bosses: ${ALL_BOSSES.map((b) => `${b} ${v.data.zones.filter((z) => z.boss === b).length}`).join(', ')}`);
 v.data.zones.forEach((z, i) => console.log(`  ${String(i + 1).padStart(2)}. ${z.company} \u2014 ${z.name}  [${z.milestone}${z.round ? ` r${z.round}` : ''}, ${z.biome}${z.modifiers.length ? `, ${z.modifiers.join('+')}` : ''}${z.boss ? `, boss: ${z.boss}` : ''}]`));
