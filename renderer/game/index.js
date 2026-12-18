@@ -2946,8 +2946,9 @@ const ROGUE_SLIP = 12, ROGUE_KB = 3, BACKSTAB_MUL = 2;
 // from the start of the missed one (a connecting punch can follow after 8), so mashing at the air is ~3 punches/s, not 7
 const MONK_WHIFF_CD = 20;
 const FLIP_LAND_GRACE = 12; // frames the ranger stays untouchable after a flip lands (user request 2026-12-18)
-// special cooldowns in frames; 20% longer since 2026-12-18 (were ranger 108, rogue 36, wizard 68, monk 60)
-const SPECIAL_CD = { knight: 0, ranger: 130, rogue: 43, wizard: 82, monk: 72 };
+// special cooldowns in frames; 20% longer since 2026-12-18 (were ranger 108, rogue 36, wizard 68, monk 60).
+// The monk's dash kick is 2 s (user request 2026-12-18: too powerful at 1.2 s; it is invulnerable and hits for 2)
+const SPECIAL_CD = { knight: 0, ranger: 130, rogue: 43, wizard: 82, monk: 120 };
 // the knight's shield charge (user request 2026-12-18): attack while holding the shield up. A short rush with the
 // shield in front that stops at the first enemy it meets: 1 damage and a big shove (about 1.5 tiles), then a moment
 // where touching it can't hurt. Contact can't hurt during the rush; shots from the front are still blocked.
