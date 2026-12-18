@@ -8,7 +8,7 @@ It also has a job search tool built in. Claude finds real, open US job postings 
 
 ## 1. Install
 
-1. Double-click **Job Quest Setup 1.0.0.exe**.
+1. Double-click **Job Quest Setup 0.1.0.exe**.
 2. Windows may show a blue box that says **"Windows protected your PC"**. This happens because the installer isn't signed with a paid certificate. It's expected.
    - Click **More info**.
    - Click **Run anyway**.

@@ -366,7 +366,7 @@
     },
 
     async getAppInfo() {
-      return ok({ version: '1.0.0', savesDir: '', packaged: false, platform: 'browser' });
+      return ok({ version: '0.1.0', savesDir: '', packaged: false, platform: 'browser' });
     },
     onBeforeClose() {
       return () => {};
