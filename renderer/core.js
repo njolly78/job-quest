@@ -82,7 +82,8 @@
   ];
   C.ITEM = Object.fromEntries(C.ITEMS.map((x) => [x.id, x]));
 
-  C.TITLES = ['Squire of the Search', 'Wandering Applicant', 'Pathfinder', 'Knight Errant', 'Guild Ranger', 'Banner Knight', 'Champion of the Realm', 'Hero of the Realm'];
+  // Rank titles by level, the same for every class. None may reuse a class name (knight, ranger, rogue, wizard, monk).
+  C.TITLES = ['Squire of the Search', 'Wandering Applicant', 'Pathfinder', 'Seasoned Seeker', 'Guild Wayfarer', 'Banner Bearer', 'Champion of the Realm', 'Hero of the Realm'];
 
   // ------------------------------------------------------------------ quests
   C.STAGE_LABEL = { accepted: 'Accepted', applied: 'Applied', response: 'Heard back', interview: 'Interviewing', offer: 'Offer!', rejected: 'Rejected' };
