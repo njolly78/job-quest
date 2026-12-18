@@ -171,7 +171,8 @@ function hittables() {
   if (entry) {
     for (const e of entry.rt.enemies) {
       if (e.dead || e.x + e.w < camL || e.x > camR) continue;
-      out.push({ ref: e.ref, box: e, hit: (d, dir, kb, heavy, info) => enemyHit(e, d, dir, kb, heavy, info) });
+      // face: which way the enemy looks (the rogue's backstab and hit and run read it)
+      out.push({ ref: e.ref, box: e, face: e.face || 0, hit: (d, dir, kb, heavy, info) => enemyHit(e, d, dir, kb, heavy, info) });
     }
     for (const dm of entry.rt.dummies) {
       out.push({

@@ -2939,6 +2939,9 @@ const CLASS_DEFS = {
   monk: { name: 'Monk', hearts: 5, speed: 1.9 },
 };
 // +50% on 2026-12-18 (user request): ranger 72, rogue 24, wizard 45, monk 40 before
+// the rogue's hit and run (user request 2026-12-18): a blade hit that lands lets the rogue slip past for a moment
+// (touching an enemy doesn't hurt) and shoves the enemy about a tile away; a forward swing from behind is a backstab
+const ROGUE_SLIP = 12, ROGUE_KB = 3, BACKSTAB_MUL = 2;
 const FLIP_LAND_GRACE = 12; // frames the ranger stays untouchable after a flip lands (user request 2026-12-18)
 const SPECIAL_CD = { knight: 0, ranger: 108, rogue: 36, wizard: 68, monk: 60 };
 
@@ -3044,7 +3047,7 @@ function makeHero(cls, x, y) {
     coyote: 0, jumpBuf: 0, airJumps: 0, hearts: def.hearts, maxHearts: def.hearts,
     inv: 0, hurtT: 0, atkT: 0, atkLen: 1, atkKind: '', atkCd: 0, spCd: 0, combo: 0, comboT: 0, punchLanded: false,
     blocking: false, dashT: 0, blinkT: 0, gliding: false, flipT: 0, flipLen: 18, flipDir: 1, hitIds: new Set(),
-    evadeT: 0, duck: false, speedT: 0, whetT: 0, wardT: 0, movesHit: new Map(), backflip: 0, flipVx: 0, volleyAt: 0, flipGrace: 0, pogoT: 0, stagger: 0, shieldCd: 0, guard: GUARD_MAX, guardWait: 0, guardRegen: 0, blockCool: 0, flashT: 0,
+    evadeT: 0, duck: false, speedT: 0, whetT: 0, wardT: 0, movesHit: new Map(), backflip: 0, flipVx: 0, volleyAt: 0, flipGrace: 0, slipT: 0, pogoT: 0, stagger: 0, shieldCd: 0, guard: GUARD_MAX, guardWait: 0, guardRegen: 0, blockCool: 0, flashT: 0,
     dropT: 0, slowT: 0, sinkT: 0, surface: null,
     animT: 0, dead: 0, runDust: 0, safe: { x, y }, wasGround: false, fallPeak: 0,
   };
@@ -3074,7 +3077,7 @@ function updateHero(inp) {
   }
   const def = CLASS_DEFS[h.cls];
   const grav = gravityNow();
-  for (const k of ['inv', 'hurtT', 'atkCd', 'spCd', 'comboT', 'coyote', 'jumpBuf', 'flipT', 'blinkT', 'evadeT', 'flashT', 'dropT', 'slowT', 'blockCool', 'pogoT', 'flipGrace']) if (h[k] > 0) h[k]--;
+  for (const k of ['inv', 'hurtT', 'atkCd', 'spCd', 'comboT', 'coyote', 'jumpBuf', 'flipT', 'blinkT', 'evadeT', 'flashT', 'dropT', 'slowT', 'blockCool', 'pogoT', 'flipGrace', 'slipT']) if (h[k] > 0) h[k]--;
   if (h.atkT > 0) h.atkT--;
   if (h.stagger > 0) h.stagger--;
   if (h.shieldCd > 0) h.shieldCd--;
@@ -3312,8 +3315,9 @@ function handleAttack(h, inp) {
     if (h.atkKind === 'slash' && el >= 5 && el <= 12) {
       meleeHit(h.face > 0 ? { x: h.x + h.w - 2, y: h.y - 8, w: 26, h: 28 } : { x: h.x - 24, y: h.y - 8, w: 26, h: 28 }, 2, 3.2, true);
     } else if (h.atkKind === 'stab' && el >= 2 && el <= 6) {
-      // the rogue's reach is 10% longer (user request 2026-12-18): 16 -> 18 px
-      meleeHit(h.face > 0 ? { x: h.x + h.w, y: h.y + 5, w: 18, h: 9 } : { x: h.x - 18, y: h.y + 5, w: 18, h: 9 }, 1, 1.5, false);
+      // the rogue's swing: a small arc from chest height down and out to the side, so it also catches enemies at
+      // the rogue's feet (user request 2026-12-18). Reach 18 px (10% longer than the old 16 px stab).
+      meleeHit({ x: h.face > 0 ? h.x + h.w : h.x - 18, y: h.y + 3, w: 18, h: h.h }, 1, ROGUE_KB, false);
     } else if (h.atkKind.startsWith('punch') && el >= 2 && el <= 6) {
       const upper = h.atkKind === 'punch3';
       const box = upper ? { x: h.face > 0 ? h.x + h.w - 4 : h.x - 12, y: h.y - 10, w: 16, h: 24 } : { x: h.face > 0 ? h.x + h.w : h.x - 15, y: h.y + 3, w: 15, h: 10 };
@@ -3322,7 +3326,7 @@ function handleAttack(h, inp) {
       // the arc sweeps from behind, over the helmet, to the front: it also catches what the hop rises past
       meleeHit({ x: h.x - 11, y: h.y - 24, w: h.w + 22, h: 36 }, 2, 2.4, true);
     } else if (h.atkKind === 'ustab' && el >= 1 && el <= 6) {
-      meleeHit({ x: h.x - 4 + h.face * 3, y: h.y - 28, w: h.w + 8, h: 36 }, 1, 1.5, false);
+      meleeHit({ x: h.x - 4 + h.face * 3, y: h.y - 28, w: h.w + 8, h: 36 }, 1, ROGUE_KB, false);
     } else if (h.atkKind === 'upalm' && el >= 2 && el <= 7) {
       meleeHit({ x: h.x - 4 + h.face * 3, y: h.y - 26, w: h.w + 8, h: 30 }, 2, 3.5, true);
     } else if (h.atkKind === 'dslash' && el >= 3 && !h.onGround) {
@@ -3410,9 +3414,13 @@ function meleeHit(box, dmg, kb, heavy) {
     if (h.hitIds.has(t.ref)) continue;
     if (!rectsOverlap(box, t.box)) continue;
     h.hitIds.add(t.ref);
-    const res = t.hit(dmg + dmgBonus(), h.face, kb, heavy, { melee: true, fromAbove: h.y + h.h <= t.box.y + 6 });
+    // backstab: the rogue's forward swing at an enemy that faces away does double damage
+    const back = h.cls === 'rogue' && h.atkKind === 'stab' && t.face && t.face === Math.sign(t.box.x + t.box.w / 2 - (h.x + h.w / 2));
+    const res = t.hit((dmg + dmgBonus()) * (back ? BACKSTAB_MUL : 1), h.face, kb, heavy, { melee: true, fromAbove: h.y + h.h <= t.box.y + 6 });
     if (res !== false) {
       any = true;
+      if (back) { floatText(t.box.x + t.box.w / 2, t.box.y - 12, 'BACKSTAB!', '#ffd060'); Sound.sfx('kill'); hitstop(4); }
+      if (h.cls === 'rogue' && t.face) h.slipT = ROGUE_SLIP; // hit and run: slip past for a moment
       const sx = clamp(h.face > 0 ? box.x + box.w - 4 : box.x + 4, t.box.x, t.box.x + t.box.w);
       sparks(sx, box.y + box.h / 2, heavy ? 8 : 5);
       if (heavy) hitstop(4); else hitstop(2);
@@ -3554,7 +3562,7 @@ function respawnAtCheckpoint() {
   const h = G.hero, cp = G.checkpoint || { x: 2 * TILE + 8, y: surfY(3) };
   h.x = cp.x - h.w / 2 + 12; h.y = cp.y - h.h; h.vx = 0; h.vy = 0;
   h.hearts = h.maxHearts; h.inv = 90; h.hurtT = 0; h.onMover = null; h.dashT = 0; h.backflip = 0;
-  h.stagger = 0; h.shieldCd = 0; h.guard = GUARD_MAX; h.guardWait = 0; h.guardRegen = 0; h.evadeT = 0; h.flipGrace = 0; h.slowT = 0; h.sinkT = 0; h.dropT = 0;
+  h.stagger = 0; h.shieldCd = 0; h.guard = GUARD_MAX; h.guardWait = 0; h.guardRegen = 0; h.evadeT = 0; h.flipGrace = 0; h.slipT = 0; h.slowT = 0; h.sinkT = 0; h.dropT = 0;
   h.safe = { x: cp.x + 12, y: cp.y };
   const wasFight = !!G.fight;
   endFight(false, true);
@@ -4171,7 +4179,7 @@ function updateEnemy(e) {
     default: break;
   }
   // contact damage
-  if (enemyHarmful(e) && h.dead === 0 && rectsOverlap(e, heroHurtBox(h))) {
+  if (enemyHarmful(e) && h.dead === 0 && h.slipT === 0 && rectsOverlap(e, heroHurtBox(h))) {
     const r = hurtHero(1, ex);
     if (r === 'blocked') {
       e.vx = -Math.sign(dx) * 2.5; e.st = 12;
@@ -5875,7 +5883,8 @@ function hittables() {
   if (entry) {
     for (const e of entry.rt.enemies) {
       if (e.dead || e.x + e.w < camL || e.x > camR) continue;
-      out.push({ ref: e.ref, box: e, hit: (d, dir, kb, heavy, info) => enemyHit(e, d, dir, kb, heavy, info) });
+      // face: which way the enemy looks (the rogue's backstab and hit and run read it)
+      out.push({ ref: e.ref, box: e, face: e.face || 0, hit: (d, dir, kb, heavy, info) => enemyHit(e, d, dir, kb, heavy, info) });
     }
     for (const dm of entry.rt.dummies) {
       out.push({
@@ -6260,6 +6269,7 @@ const MAP_TOP = 16, MAP_BOT = 114; // map area (the info card sits below)
 const MAP_BIOME_NAME = { forest: 'Forest', caves: 'Caves', desert: 'Desert', snow: 'Snow peaks', swamp: 'Swamp', sky: 'Sky islands', autumn: 'Autumn ruins' };
 const MAP_KIND = { applied: 'Run', response: 'Hunt', interview: 'Boss keep', offer: 'Golden castle', rejected: 'Forge' };
 const CHALLENGE_LINE = { nodamage: 'Take no damage', allcoins: 'Collect every coin', speed: 'Beat par' };
+const CHALLENGE_SHORT = { nodamage: 'No damage', allcoins: 'Every coin', speed: 'Beat par' }; // the Level Complete tally
 
 function mapNodeY(i) { return Math.round(70 + Math.sin(i * 1.15 + 0.5) * 17 + Math.sin(i * 0.37) * 5); }
 
@@ -7596,6 +7606,18 @@ function drawHero(g, cx, cy) {
       }
     }
   }
+  if (h.atkT > 0 && h.atkKind === 'stab') {
+    const el = h.atkLen - h.atkT;
+    if (el >= 1 && el <= 7) {
+      const k = (el - 1) / 6, cxp = x + 16 + h.face * 3, cyp = y + 17;
+      for (let a = -0.5; a <= 1.25; a += 0.14) {
+        if (a > -0.5 + k * 1.75 + 0.4) break;
+        const r = 15, px = cxp + Math.cos(a) * r * h.face, py = cyp + Math.sin(a) * r;
+        d.r(px, py, 2, 2, k < 0.5 ? '#ffffff' : '#e0d0ff');
+        d.p(cxp + Math.cos(a) * (r - 2) * h.face, cyp + Math.sin(a) * (r - 2), '#a888e0');
+      }
+    }
+  }
   if (h.atkT > 0 && h.atkKind.startsWith('punch')) {
     const el = h.atkLen - h.atkT;
     if (el >= 2 && el <= 5) {
@@ -8046,7 +8068,7 @@ const CONTROLS_LINES = [
 const CLASS_TIPS = {
   knight: 'KNIGHT: wide sword slash. Hold Z to raise your shield: each block uses a guard pip, and they refill after 1 s. Lose all three and your guard breaks!',
   ranger: 'RANGER: arrows hit from afar. Z: flip volley, on the ground or in the air - flip the way you hold (back if none), invulnerable, firing three arrows.',
-  rogue: 'ROGUE: quick stabs. Jump again in mid-air for a shadow flip (invulnerable). Z throws a dagger.',
+  rogue: 'ROGUE: quick dagger swings. A hit lets you slip past; strike from behind to backstab (x2). Jump again in mid-air for a shadow flip. Z throws a dagger.',
   wizard: 'WIZARD: fireballs hit hard. Z blinks forward (invulnerable). Hold jump while falling to glide.',
   monk: 'MONK: press C three times for a combo. Z is a dash kick: invulnerable while dashing.',
 };
@@ -8139,7 +8161,7 @@ function startResults(o) {
     { kind: 'coins', label: 'COINS', target: o.coins, total: o.coinsTotal, good: o.coinsTotal > 0 && o.coins >= o.coinsTotal },
     { kind: 'time', label: 'TIME', text: fmtTime(o.time) + (ch.type === 'speed' ? '  PAR ' + fmtTime(ch.par || 0) : ''), good: ch.type === 'speed' ? o.met : null, best: o.newBestTime && o.hadBest },
     { kind: 'damage', label: 'DAMAGE TAKEN', target: o.damage, good: o.damage === 0 },
-    { kind: 'challenge', label: 'CHALLENGE', text: CHALLENGE_LINE[ch.type] || 'None', good: o.met },
+    { kind: 'challenge', label: 'CHALLENGE', text: CHALLENGE_SHORT[ch.type] || 'None', good: o.met },
   ];
   for (const t of tallies) {
     t.dur = t.kind === 'coins' ? Math.min(48, Math.max(1, t.target) * 3) + 14 : t.kind === 'damage' ? Math.min(30, t.target * 6) + 14 : t.kind === 'challenge' ? 40 : 26;
@@ -8283,7 +8305,9 @@ function renderResults(g) {
     else if (T.kind === 'damage') { val = String(active ? T.shown || 0 : T.target); col = T.good ? '#a0ffa0' : '#ffb0b8'; }
     else if (T.kind === 'time') { val = T.text; col = T.good === false ? '#ffb0b8' : T.good ? '#a0ffa0' : '#ffffff'; }
     else { val = T.text; col = T.good ? '#fff0a0' : '#a8a0c0'; }
-    drawText(g, fitText(val, tw - 60, 'big'), tx + tw - 10, y + 7, col, { align: 'right', font: 'big' });
+    // the value in the big font; one too wide for it drops to the small font rather than being cut short
+    if (textWidth(val, 'big') <= tw - 60) drawText(g, val, tx + tw - 10, y + 7, col, { align: 'right', font: 'big' });
+    else drawText(g, fitText(val, tw - 52, 'small'), tx + tw - 10, y + 9, col, { align: 'right' });
     if (T.kind === 'time' && T.best && (!active || R.tt >= 16)) drawText(g, 'NEW BEST!', tx + 8, y + 9, '#7af8ff');
     if (T.kind === 'challenge' && (!active || R.tt >= 6)) {
       const s = active ? Math.max(1, 3 - Math.floor(R.tt / 3)) : 1;

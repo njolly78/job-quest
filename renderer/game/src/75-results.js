@@ -13,7 +13,7 @@ function startResults(o) {
     { kind: 'coins', label: 'COINS', target: o.coins, total: o.coinsTotal, good: o.coinsTotal > 0 && o.coins >= o.coinsTotal },
     { kind: 'time', label: 'TIME', text: fmtTime(o.time) + (ch.type === 'speed' ? '  PAR ' + fmtTime(ch.par || 0) : ''), good: ch.type === 'speed' ? o.met : null, best: o.newBestTime && o.hadBest },
     { kind: 'damage', label: 'DAMAGE TAKEN', target: o.damage, good: o.damage === 0 },
-    { kind: 'challenge', label: 'CHALLENGE', text: CHALLENGE_LINE[ch.type] || 'None', good: o.met },
+    { kind: 'challenge', label: 'CHALLENGE', text: CHALLENGE_SHORT[ch.type] || 'None', good: o.met },
   ];
   for (const t of tallies) {
     t.dur = t.kind === 'coins' ? Math.min(48, Math.max(1, t.target) * 3) + 14 : t.kind === 'damage' ? Math.min(30, t.target * 6) + 14 : t.kind === 'challenge' ? 40 : 26;
@@ -157,7 +157,9 @@ function renderResults(g) {
     else if (T.kind === 'damage') { val = String(active ? T.shown || 0 : T.target); col = T.good ? '#a0ffa0' : '#ffb0b8'; }
     else if (T.kind === 'time') { val = T.text; col = T.good === false ? '#ffb0b8' : T.good ? '#a0ffa0' : '#ffffff'; }
     else { val = T.text; col = T.good ? '#fff0a0' : '#a8a0c0'; }
-    drawText(g, fitText(val, tw - 60, 'big'), tx + tw - 10, y + 7, col, { align: 'right', font: 'big' });
+    // the value in the big font; one too wide for it drops to the small font rather than being cut short
+    if (textWidth(val, 'big') <= tw - 60) drawText(g, val, tx + tw - 10, y + 7, col, { align: 'right', font: 'big' });
+    else drawText(g, fitText(val, tw - 52, 'small'), tx + tw - 10, y + 9, col, { align: 'right' });
     if (T.kind === 'time' && T.best && (!active || R.tt >= 16)) drawText(g, 'NEW BEST!', tx + 8, y + 9, '#7af8ff');
     if (T.kind === 'challenge' && (!active || R.tt >= 6)) {
       const s = active ? Math.max(1, 3 - Math.floor(R.tt / 3)) : 1;

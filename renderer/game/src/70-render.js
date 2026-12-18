@@ -297,6 +297,18 @@ function drawHero(g, cx, cy) {
       }
     }
   }
+  if (h.atkT > 0 && h.atkKind === 'stab') {
+    const el = h.atkLen - h.atkT;
+    if (el >= 1 && el <= 7) {
+      const k = (el - 1) / 6, cxp = x + 16 + h.face * 3, cyp = y + 17;
+      for (let a = -0.5; a <= 1.25; a += 0.14) {
+        if (a > -0.5 + k * 1.75 + 0.4) break;
+        const r = 15, px = cxp + Math.cos(a) * r * h.face, py = cyp + Math.sin(a) * r;
+        d.r(px, py, 2, 2, k < 0.5 ? '#ffffff' : '#e0d0ff');
+        d.p(cxp + Math.cos(a) * (r - 2) * h.face, cyp + Math.sin(a) * (r - 2), '#a888e0');
+      }
+    }
+  }
   if (h.atkT > 0 && h.atkKind.startsWith('punch')) {
     const el = h.atkLen - h.atkT;
     if (el >= 2 && el <= 5) {
@@ -747,7 +759,7 @@ const CONTROLS_LINES = [
 const CLASS_TIPS = {
   knight: 'KNIGHT: wide sword slash. Hold Z to raise your shield: each block uses a guard pip, and they refill after 1 s. Lose all three and your guard breaks!',
   ranger: 'RANGER: arrows hit from afar. Z: flip volley, on the ground or in the air - flip the way you hold (back if none), invulnerable, firing three arrows.',
-  rogue: 'ROGUE: quick stabs. Jump again in mid-air for a shadow flip (invulnerable). Z throws a dagger.',
+  rogue: 'ROGUE: quick dagger swings. A hit lets you slip past; strike from behind to backstab (x2). Jump again in mid-air for a shadow flip. Z throws a dagger.',
   wizard: 'WIZARD: fireballs hit hard. Z blinks forward (invulnerable). Hold jump while falling to glide.',
   monk: 'MONK: press C three times for a combo. Z is a dash kick: invulnerable while dashing.',
 };
