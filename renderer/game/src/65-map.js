@@ -420,9 +420,13 @@ function renderMap(g) {
   const levels = G.segs.length;
   const done = nodes.filter((nd) => nd.seg && !nd.town && zoneIsCleared(nd.seg)).length;
   const sel = nodes[m.sel];
-  const where = sel.gate ? 'THE GATE' : sel.town ? fitText(sel.seg.town.name.toUpperCase(), 120, 'small') : 'LEVEL ' + (sel.seg.idx + 1) + ' / ' + levels;
-  drawText(g, levels ? where + '   ' + done + ' CLEARED' : 'NO LEVELS YET', W / 2, 3, '#e0d8f8', { align: 'center', outline: '#140c1c' });
-  drawText(g, '←→ CHOOSE  ENTER PLAY', W - 5, 3, '#b8b0d8', { align: 'right', outline: '#140c1c' });
+  let where = sel.gate ? 'THE GATE' : sel.town ? sel.seg.town.name.toUpperCase() : 'LEVEL ' + (sel.seg.idx + 1) + ' / ' + levels;
+  const hint = '←→ CHOOSE  ENTER PLAY', left = 5 + textWidth('WORLD MAP', 'small') + 8, right = W - 5 - textWidth(hint, 'small') - 8;
+  const tally = '   ' + done + ' CLEARED';
+  where = fitText(where, right - left - textWidth(tally, 'small'), 'small'); // a long town name gives way, the tally stays
+  const mid = levels ? where + tally : 'NO LEVELS YET';
+  drawText(g, fitText(mid, right - left, 'small'), Math.round((left + right) / 2), 3, '#e0d8f8', { align: 'center', outline: '#140c1c' });
+  drawText(g, hint, W - 5, 3, '#b8b0d8', { align: 'right', outline: '#140c1c' });
   drawMapCard(g, sel);
   if (m.banner) {
     const b = m.banner, k = clamp(Math.min(b.t / 10, (b.len - b.t) / 14), 0, 1);

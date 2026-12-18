@@ -153,7 +153,7 @@ respawns you at the last flag with full hearts; flags refill hearts.
 | Class | Hearts | Speed (px/frame) | Attack | Special (Z) |
 | --- | --- | --- | --- | --- |
 | Knight | 6 | 1.4 | wide sword slash, 2 dmg | hold: shield, blocks and reflects frontal hits, half speed; knockback resistant. Guard of 3 pips: each block uses one; 2 s after the last block they refill at 1/s. Out of pips = guard break: 1 s stagger, then no shield for 3 s |
-| Ranger | 4 | 1.9 | arrow, 1 dmg, long range, ~2.3 shots/s | flip volley: flips ~3 tiles toward the held direction (backward if none), invulnerable, fires three arrows at the top (1.8 s cooldown); in the air, a plain volley |
+| Ranger | 4 | 1.9 | arrow, 1 dmg, long range, ~2.3 shots/s | flip volley: flips ~3 tiles toward the held direction (backward if none), invulnerable, fires three arrows at the top (1.8 s cooldown); in the air, a flatter flip-dash that also fires; 0.2 s grace after landing |
 | Rogue | 4 | 2.2 | dagger stab, 1 dmg; double jump is an invulnerable shadow flip | thrown dagger, flies flat at body height (0.6 s cooldown) |
 | Wizard | 4 | 1.6 | fireball, 2 dmg | invulnerable blink 3.5 tiles (~1.1 s cooldown); hold jump while falling to glide |
 | Monk | 5 | 1.9 | 3-hit combo (third hit 2 dmg); a missed punch, or getting hit, starts the combo over | invulnerable dash kick, 2 dmg (1 s cooldown) |
@@ -185,7 +185,11 @@ pit (landing one tile higher): 50 px normal, 38 px into a wind gust, 95 px under
   "Mark all cleared", god mode, "Defeat boss", "Hurt boss", "Die now", "Warlock casts", a planZone determinism +
   biome check, and the jump-physics table. It answers `zoneCleared` the way the app does (marks the zone cleared,
   calls `setWorld`, then `showRewards` with a sample breakdown, sometimes a relic or a level up; untick "Send
-  showRewards" or tick "3 s late" to test the waiting screen).
+  showRewards" or tick "3 s late" to test the waiting screen). The "Economy and towns" panel adds scrap and coins,
+  fills the hotbar, puts any item in a slot, resets the stash, and jumps to a rest stop or opens its smith or merchant.
+* **Enemy guide:** `npx electron scripts/enemy-guide.js` writes `exports/Job Quest - Enemy Guide.pdf`: every enemy,
+  boss and enemy shot with the game's own sprites. The text is in `scripts/enemy-guide-data.js`; update it when
+  enemies change (`--html` also keeps the page, for checking the layout).
 * Dev hooks exist only when `window.JQ_DEV = true` is set before `index.js` loads (`window.JQGameDev`:
   `step(n)`, `gotoZone(i)`, `gotoX(px)`, `toExit()`, `toArena()`, `god()`, `die()`, `clearNow()`, `damageBoss()`,
   `hurtBoss()`, `skipIntro()`, `spawnEnemy(type, dx)`, `castSpell()`, `hold()`, `state()`, `tileAt()`, …). The app never sets it; the browser preview of the

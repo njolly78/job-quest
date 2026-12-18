@@ -1,0 +1,278 @@
+/*
+ * Text for the enemy guide PDF (scripts/enemy-guide.js). Taken from the engine code (renderer/game/src:
+ * 50-entities.js, 55-bosses.js, 30-biomes.js, 58-economy.js) on 2026-12-18. Update it when enemies change.
+ * Sprite keys are paths into JQGameDev.Spr ("slime.0" = Spr.slime[0], "keeper.walk0" = Spr.keeper.walk0).
+ * Health is given for level 1, then level 6 and level 11 (enemy health grows 10% per level).
+ */
+'use strict';
+
+module.exports = {
+  intro: 'Every enemy, boss and enemy shot in Job Quest, with the sprites the game draws. Times are in seconds (the game runs at 60 frames a second).',
+  rules: [
+    'Every hit costs 1 heart. One attack costs at most one heart, even when it touches you several times (a bite that lingers, a volley of shots).',
+    'Enemy and boss health grows 10% with each level. Hurt enemies show a health bar.',
+    'A blinking yellow "!" over an enemy means an attack is coming.',
+    'Enemies attack a little slower than listed on level 1 and a little faster from level 13 on.',
+    'Elites appear from level 7 (not in offer or forge levels): a gold outline, a title such as "Senior", 1 more health (2 more from level 15), 25% faster attacks, and for some enemies a second shot.',
+    'Enemy shots: the rogue\'s blade breaks them, the monk\'s punches send them back, the knight\'s shield reflects most of them. Arrows, fireballs, daggers and the knight\'s sword pass through them.',
+    'The ranger\'s flip volley (on the ground or in mid-air), the rogue\'s shadow flip, the wizard\'s blink and the monk\'s dash kick all dodge damage.',
+  ],
+
+  enemies: [
+    {
+      id: 'slime', name: 'ATS Slime', elite: 'Senior ATS Slime', hp: '2 (3 by level 6, 4 by level 11)', size: '14 × 10 px', kind: 'walks',
+      where: 'Forest, caves, desert, swamp, autumn; the only enemy in offer levels',
+      sprites: ['slime.0', 'slime.1', 'slime.2'],
+      moves: 'Patrols slowly back and forth and turns at walls and ledges. Its scanning light glows red.',
+      attacks: [
+        'Touch: 1 heart.',
+        'Gunk spit (from level 2): when you are within about 7 tiles across and 2½ tiles up or down, it stops, faces you, flashes "!" and its light turns white for 0.5 s, then lobs a blob of gunk in an arc. Every 3.3 to 4.3 s.',
+      ],
+      shots: ['gunk'],
+      tips: ['Two hits on level 1. Jump the gunk or break it.', 'The Final Round Lich summons slimes during its fight.'],
+      later: 'Spits more often on later levels and as an elite.',
+    },
+    {
+      id: 'bot', name: 'Auto-Reject Bot', elite: 'Enterprise Auto-Reject Bot', hp: '3 (5 by level 6, 6 by level 11)', size: '12 × 14 px', kind: 'walks',
+      where: 'Forest, caves, desert, snow, sky, autumn',
+      sprites: ['bot.0', 'bot.1', 'bot.2'],
+      moves: 'Patrols slowly and turns at walls and ledges.',
+      attacks: [
+        'Touch: 1 heart.',
+        'Rejection stamp: when you are in front within about 9 tiles and 3 tiles up or down, it stops and aims for 0.6 s ("!" for the last 0.3 s), then fires a red "NO" stamp straight ahead. Every 2.5 s.',
+      ],
+      shots: ['stamp'],
+      tips: ['Duck under the stamp, jump over it, or reflect it with the shield.', 'The stamp reads "NO" both ways.'],
+      later: 'From level 7, and as an elite, it fires a second stamp 0.27 s after the first.',
+    },
+    {
+      id: 'goblin', name: 'Lowball Goblin', elite: 'Regional Lowball Goblin', hp: '2 (3 by level 6, 4 by level 11)', size: '12 × 15 px', kind: 'hops',
+      where: 'Forest, desert, swamp, autumn',
+      sprites: ['goblin.0', 'goblin.1', 'goblin.2'],
+      moves: 'Stands its ground and always faces you. When you come within about 10 tiles it takes turns: a hop toward you, then a throw.',
+      attacks: [
+        'Touch: 1 heart.',
+        'Lowball coin: "!" for 0.23 s, then lobs a fake coin at you in an arc. Every 1.5 s, taking turns with its hop.',
+      ],
+      shots: ['coin'],
+      tips: ['Its coins are worthless: they clink and break on the ground.'],
+      later: 'From level 7, and as an elite, it throws a second coin 0.2 s after the first.',
+    },
+    {
+      id: 'bat', name: 'Buzzword Bat', elite: 'Executive Buzzword Bat', hp: '1 (2 by level 6 and 11)', size: '12 × 8 px', kind: 'flies',
+      where: 'Forest, caves, snow, swamp, sky',
+      sprites: ['bat.0', 'bat.1'],
+      moves: 'Flutters 2 to 3½ tiles above the ground, swaying around its spot. It shouts a buzzword every 4 s when you are near.',
+      attacks: [
+        'Touch: 1 heart.',
+        'Swoop: when you are below it and within about 5½ tiles, it dives at you without warning, curves back up and returns home. Every 2 s.',
+        'Jargon bomb (from level 2): when you are almost straight below it, it shouts a buzzword, flashes "!" for 0.27 s and drops a bomb that bursts when it lands. Every 2.8 s.',
+      ],
+      shots: ['jargon', 'boom'],
+      tips: ['One hit on level 1. Hit it as it pulls up from a swoop.', 'Do not stand under it.'],
+      later: 'Bombs more often on later levels and as an elite.',
+    },
+    {
+      id: 'ghost', name: 'Ghosting Ghost', elite: 'Principal Ghosting Ghost', hp: '2 (3 by level 6, 4 by level 11)', size: '12 × 12 px', kind: 'flies',
+      where: 'Caves, snow, swamp, sky, autumn',
+      sprites: ['ghost.0', 'ghost.1'],
+      moves: 'Fades in and out on a 5 s cycle: solid for 2.5 s, then fading, faint, and back. It drifts toward you when you are close and wanders otherwise.',
+      attacks: [
+        'Touch: 1 heart, only while it is solid.',
+        'Read receipt (from level 2): early in its solid phase its eyes glow blue and "!" shows for 0.4 s, then it sends a slow receipt that homes in on you for almost 2 s. Every 4.3 s.',
+      ],
+      shots: ['receipt'],
+      tips: ['While faint it can\'t hurt you and can\'t be hit. Time your attacks for when it is solid.'],
+      later: 'Fires more often on later levels and as an elite.',
+    },
+    {
+      id: 'wisp', name: 'Spam Wisp', elite: 'Bulk Spam Wisp', hp: '2 (3 by level 6, 4 by level 11)', size: '12 × 12 px', kind: 'flies',
+      where: 'From level 3: forest, desert, snow, swamp, sky',
+      sprites: ['wisp.0', 'wisp.1', 'wisp.2'],
+      moves: 'Keeps its distance: hovers about 5½ tiles to your side and 2 tiles above you, never straying far from home.',
+      attacks: [
+        'Touch: 1 heart.',
+        'Spam burst: it glows with "!" for 0.4 s, then sends three envelopes spread in a fan toward you. Every 2.5 s.',
+      ],
+      shots: ['envelope'],
+      tips: ['Its envelopes fly through walls. Close in, or shoot it from range.'],
+      later: 'Fires more often on later levels and as an elite.',
+    },
+    {
+      id: 'keeper', name: 'Gatekeeper', elite: 'Head Gatekeeper', hp: '3 (5 by level 6, 6 by level 11)', size: '14 × 18 px', kind: 'walks',
+      where: 'From level 4: desert, snow, autumn, interview levels',
+      sprites: ['keeper.walk0', 'keeper.walk1', 'keeper.raise', 'keeper.strike', 'keeper.recover'],
+      moves: 'Plods along behind a tower shield and turns at walls and ledges. It only turns around after you have been behind it for 0.67 s.',
+      attacks: [
+        'Touch: 1 heart.',
+        'Club strike: when you are close in front, it raises its club with "!" for about 0.5 s, then strikes 1½ tiles ahead. The knight\'s shield can block it.',
+        'After a strike it rests for 0.9 s with its shield down ("OPEN!").',
+      ],
+      shots: [],
+      tips: [
+        'Hits from the front are BLOCKED, except while it shows "OPEN!".',
+        'Hit it from behind, from above (a down attack, or an arrow or fireball falling onto it), or while it is open.',
+      ],
+      later: 'Shorter wind-up on later levels and as an elite.',
+    },
+    {
+      id: 'intern', name: 'Unpaid Intern Imp', elite: 'Senior Unpaid Intern Imp', hp: '1 (2 by level 6 and 11)', size: '8 × 8 px', kind: 'hops',
+      where: 'From level 2: forest, caves, desert, snow, swamp, sky. Comes in packs of 3',
+      sprites: ['intern.0', 'intern.1'],
+      moves: 'Hops nonstop, every 0.4 to 0.8 s: toward you when you are near, otherwise in a random direction. It won\'t hop into a pit.',
+      attacks: ['Touch: 1 heart. No warning.'],
+      shots: [],
+      tips: ['One hit each on level 1. A sweep or a down attack can catch several.'],
+      later: 'Hops more often on later levels and as an elite.',
+    },
+    {
+      id: 'spider', name: 'Red Tape Spider', elite: 'Senior Red Tape Spider', hp: '2 (3 by level 6, 4 by level 11)', size: '12 × 10 px', kind: 'hangs on a thread',
+      where: 'From level 3: caves, autumn, interview levels',
+      sprites: ['spider.0', 'spider.1', 'spider.2'],
+      moves: 'Waits high on its thread. When you pass beneath, it twitches for 0.33 s ("!", the thread flashes), drops fast to about 2 tiles above the ground, hangs there for 1.7 s facing you, then climbs back up.',
+      attacks: [
+        'Touch: 1 heart.',
+        'Red tape: while hanging it spins two webs at you, each after a 0.23 s "!". A web does no damage but leaves you TANGLED for 1.5 s (slower running, lower jumps).',
+      ],
+      shots: ['web'],
+      tips: ['Hits don\'t knock it back. Strike while it hangs, or wait until it climbs away.'],
+      later: 'Drops more often on later levels and as an elite.',
+    },
+    {
+      id: 'mimic', name: 'Job Scam Mimic', elite: 'Premium Job Scam Mimic', hp: '3 (5 by level 6, 6 by level 11)', size: '16 × 12 px', kind: 'sits, then leaps',
+      where: 'From level 3: forest, caves, desert, swamp, autumn',
+      sprites: ['mimic.closed', 'mimic.twitch', 'mimic.open'],
+      moves: 'Sits still, looking like a coin chest (it sparkles now and then). Harmless while closed.',
+      attacks: [
+        'Bite: when you come close, it rattles with "!" for 0.5 s, then leaps at you, jaws open. Only the bite hurts (1 heart).',
+        'After the bite it rests open for 1 s, harmless, then closes.',
+        'Hitting it while closed makes it twitch for 0.23 s and then bite.',
+      ],
+      shots: [],
+      tips: ['Wait for the bite, step back, then punish it while it rests open.', 'It bursts into 6 coins when beaten (8 for an elite).'],
+      later: 'Only its health changes.',
+    },
+    {
+      id: 'warlock', name: 'Reorg Warlock', elite: 'Chief Reorg Warlock', hp: '3 (5 by level 6, 6 by level 11); always 1 extra', size: '14 × 20 px', kind: 'hovers',
+      where: 'Only in levels with the Reorg Warlock: one, or two from level 7',
+      sprites: ['warlock.0', 'warlock.1', 'warlock.2'],
+      moves: 'Hovers 3½ to 4 tiles above the ground, always facing you.',
+      attacks: [
+        'Touch: 1 heart (not while it blinks away).',
+        'Gravity spell: it chants for 1 s (staff raised, runes circling, "!"), then GRAVITY BENDS for 6 s: everyone jumps about 1.4 times higher and falls slower. It recasts every 8 to 10 s.',
+        'Rune: between spells it sends a slow rune at you, without warning. Every 2.8 s.',
+      ],
+      shots: ['rune'],
+      tips: [
+        'Every hit it survives makes it blink away and reappear 2½ to 5½ tiles to one side.',
+        'Beating it ends its spell at once (GRAVITY RESTORED). Hits don\'t knock it back.',
+      ],
+      later: 'Runes come more often on later levels and as an elite; the spell timing stays the same.',
+    },
+  ],
+
+  bosses: [
+    {
+      id: 'imp', name: 'Phone Screen Imp', tagline: 'Fast talker. Faster hang-up.', hp: '14 (21 by level 6, 28 by level 11)', where: 'Interview round 1',
+      sprites: ['imp.0', 'imp.1', 'imp.2', 'imp.3'], px: 3,
+      moves: [
+        'Dash: jitters for 0.4 s, then dashes across the arena until it hits the wall (a knight\'s block bounces it back).',
+        'Ring ring: fades out, reappears beside you (on the floor or up high), shouts "RING!" and sends three rings at you about 0.23 s apart.',
+        'Spark fan: glows, sparks gather, "!" for 0.5 s, then five sparks in a fan aimed at you.',
+        'After each move it is Tired: it sinks to the floor for about 0.85 s.',
+      ],
+      shots: ['ring', 'spark'],
+      tips: ['It can\'t be hit, and can\'t hurt you, while faded.', 'Punish it while it is Tired.'],
+    },
+    {
+      id: 'hydra', name: 'Panel Hydra', tagline: 'Three heads. Three questions at once.', hp: '5 per head, 3 heads (8 each by level 6, 10 by level 11)', where: 'Interview round 2',
+      sprites: ['hydraBody', 'hydraHead.0.0', 'hydraHead.0.1', 'hydraHead.1.0', 'hydraHead.2.1', 'hydraHead.2.2'], px: 2,
+      moves: [
+        'Every 0.8 to 1.3 s one resting head acts (faster as heads fall).',
+        'Bite: the head pulls back and chomps for 0.5 s, lunges to where you stand, holds there for 0.77 s, then pulls back. One heart at most per bite.',
+        'Spit: the mouth opens and fires a question mark at you, with almost no warning.',
+        'PANEL Q&A! (when every living head is resting): each head spits in turn, 0.27 s apart. The whole volley costs one heart at most, and the panel pauses longer afterwards.',
+      ],
+      shots: ['question'],
+      tips: [
+        'Beat all three heads (each shows its health pips). The body can\'t be hurt, but touching it, or a head, costs a heart.',
+        'Hit a head while it holds after a lunge.',
+      ],
+    },
+    {
+      id: 'golem', name: 'Technical Golem', tagline: 'A whiteboard carved from stone.', hp: '12 (18 by level 6, 24 by level 11)', where: 'Interview round 3',
+      sprites: ['golem.idle0', 'golem.raise', 'golem.pound', 'golem.stun'], px: 2,
+      moves: [
+        'Walks toward you for about 1.7 s.',
+        'Raises its arms for 0.67 s (shaking), then jumps straight up.',
+        'Pound: on landing, two shockwaves run along the floor both ways, and 2 rocks fall from above (3 from round 4). The first rock targets where you stand; each rock\'s spot is marked on the floor for about 1 s before it falls.',
+        'After the third pound it is STUNNED for 3.5 s, its core glowing red ("WEAK POINT!"). Then it walks again.',
+      ],
+      shots: ['shock', 'rock'],
+      tips: [
+        'It only takes damage while stunned (otherwise "CLINK"), and it doesn\'t hurt to touch while stunned.',
+        'Jump the shockwaves: no shield stops them. Step off the marked spots.',
+      ],
+    },
+    {
+      id: 'dragon', name: 'Hiring Manager Dragon', tagline: 'Guardian of the headcount.', hp: '18 (27 by level 6, 36 by level 11)', where: 'Interview round 4',
+      sprites: ['dragon.fly0', 'dragon.breath', 'dragon.land'], px: 2,
+      moves: [
+        'Between moves it circles high above the arena for about 1.8 s. Moves come in order:',
+        'Volley: hovers and lobs three fireballs at you over 1 s.',
+        'Swoop: rises and roars for 0.5 s, then sweeps across the arena low over the floor.',
+        'Strafe: roars, flies high to the far side, then crosses the arena dropping a fireball every 0.37 s; each one casts a shadow where it will land.',
+        'Land: drops to the floor and stays for about 3 s, roaring and shaking the screen.',
+      ],
+      shots: ['dfire'],
+      tips: ['It can always be hit. Melee it while it is landed or swooping low; arrows and fireballs work any time. Touching it still hurts.'],
+    },
+    {
+      id: 'lich', name: 'Final Round Lich', tagline: 'The last round. Make it count.', hp: '20, plus 5 per round after round 5 (30 by level 6, 40 by level 11 in round 5)', where: 'Interview round 5 and later',
+      sprites: ['lich.0', 'lich.1', 'lich.2'], px: 2,
+      moves: [
+        'Between moves it fades out, teleports to the left, middle or right, and fades back in. Moves come in order:',
+        'Ring: a purple circle shrinks for 0.5 s, then a ring of orbs bursts outward with a two-orb gap (10 orbs, up to 14 in later rounds).',
+        'Bolts: three skulls aimed at you.',
+        'Spiral: after a 0.5 s warning circle, nine orbs spin and spread outward, with one gap.',
+        'Summon: calls down up to 2 ATS Slimes (no more than 3 at once).',
+        'Low: floats down to the floor and stays for 2.2 s without attacking.',
+      ],
+      shots: ['orb', 'skull', 'gunk'],
+      tips: ['It can always be hit, even while fading. The best moment is the Low move.', 'Stand in the gap of the ring or the spiral.'],
+    },
+    {
+      id: 'ghost', name: 'Ghosting Ghost (hunt)', tagline: 'Seen 3 days ago. No reply.', hp: '5 hits (8 by level 6, 10 by level 11): every hit counts as 1, whatever its damage', where: '"Response" levels: hides somewhere; the exit stays walled until it is beaten',
+      sprites: ['bigGhost.0', 'bigGhost.1'], px: 3,
+      moves: [
+        'Faint sparkles show where it hides. When you come near, it appears beside you and above, fading in over 0.67 s.',
+        'Chases you for about 2.2 s, then stops and sends three typing bubbles at you, then chases again.',
+        'Each hit: "BOO!", it fades out and is gone for about 1.2 s, then reappears beside you.',
+      ],
+      shots: ['typing'],
+      tips: ['It can only be hit, and only hurts, while solid.'],
+    },
+  ],
+
+  shotsIntro: '"Rogue breaks / monk deflects" means the rogue\'s blade destroys it and the monk\'s punches send it back. "Knight\'s shield reflects" means it flies back at the enemies when the knight blocks it facing the shot (each block uses a guard pip). A reflected or deflected shot flies straight back, faster, and hurts enemies and bosses. Shots marked "through walls" ignore terrain. Each costs 1 heart unless noted.',
+  projectiles: [
+    { kind: 'gunk', name: 'Gunk', sprite: 'gunk.0', from: 'ATS Slime (and the lich\'s slimes)', moves: 'Lobbed in an arc; splats on terrain.', breakable: true, reflect: true },
+    { kind: 'stamp', name: '"NO" stamp', sprite: 'stamp', from: 'Auto-Reject Bot', moves: 'Straight ahead, fast; reads "NO" both ways.', breakable: true, reflect: true },
+    { kind: 'coin', name: 'Lowball coin', sprite: 'badCoin.0', from: 'Lowball Goblin', moves: 'Lobbed in a high arc; clinks apart on terrain.', breakable: true, reflect: true },
+    { kind: 'jargon', name: 'Jargon bomb', sprite: 'jargon', from: 'Buzzword Bat', moves: 'Dropped; bursts into a blast when it lands. Even a reflected one still bursts.', breakable: true, reflect: true },
+    { kind: 'boom', name: 'Jargon blast', sprite: null, from: 'Jargon bomb', moves: 'A short burst where the bomb lands (0.2 s). The shield can\'t stop it.', breakable: false, reflect: false },
+    { kind: 'receipt', name: 'Read receipt', sprite: 'receipt.0', from: 'Ghosting Ghost', moves: 'Slow, homes in on you for almost 2 s, then fades; through walls.', breakable: true, reflect: true },
+    { kind: 'envelope', name: 'Spam envelope', sprite: 'envelope', from: 'Spam Wisp', moves: 'Three in a fan at you; through walls.', breakable: true, reflect: true },
+    { kind: 'web', name: 'Red tape web', sprite: 'web', from: 'Red Tape Spider', moves: 'Straight at you. No damage: TANGLED slows you for 1.5 s. The shield stops it but doesn\'t reflect it.', breakable: true, reflect: false },
+    { kind: 'rune', name: 'Reorg rune', sprite: 'rune.0', from: 'Reorg Warlock', moves: 'Slow, aimed at you; through walls.', breakable: true, reflect: true },
+    { kind: 'ring', name: 'Ring', sprite: 'ringWave', from: 'Phone Screen Imp', moves: 'Fast, aimed at you; through walls.', breakable: true, reflect: true },
+    { kind: 'spark', name: 'Spark', sprite: 'spark.0', from: 'Phone Screen Imp', moves: 'Five in a fan at you; through walls.', breakable: true, reflect: true },
+    { kind: 'question', name: 'Question mark', sprite: 'question', from: 'Panel Hydra', moves: 'Aimed at you; through walls.', breakable: true, reflect: true },
+    { kind: 'shock', name: 'Shockwave', sprite: null, from: 'Technical Golem', moves: 'Runs along the floor both ways until a wall or a gap. Jump it: no shield stops it.', breakable: false, reflect: false },
+    { kind: 'rock', name: 'Falling rock', sprite: 'rock', from: 'Technical Golem', moves: 'Its spot is marked on the floor first, then it drops from above and shatters.', breakable: true, reflect: false },
+    { kind: 'dfire', name: 'Dragon fire', sprite: 'dragonFire.0', from: 'Hiring Manager Dragon', moves: 'Lobbed in a volley, or dropped while strafing (with a shadow where it will land).', breakable: true, reflect: true },
+    { kind: 'orb', name: 'Orb', sprite: 'orb', from: 'Final Round Lich', moves: 'A ring bursting outward, or a widening spiral; through walls.', breakable: true, reflect: true },
+    { kind: 'skull', name: 'Skull bolt', sprite: 'skull', from: 'Final Round Lich', moves: 'Three aimed at you; through walls.', breakable: true, reflect: true },
+    { kind: 'typing', name: 'Typing bubble', sprite: 'typing', from: 'Ghosting Ghost (hunt)', moves: 'Three aimed at you; through walls.', breakable: true, reflect: true },
+  ],
+};

@@ -686,8 +686,8 @@ function renderHUD(g) {
   }
 
   // purse (coins, scrap) and the 1-4 hotbar (58-economy.js)
-  drawPurse(g);
-  drawHotbar(g);
+  // the shop menu shows its own purse and hotbar
+  if (!G.shop) { drawPurse(g); drawHotbar(g); }
   // message box (above the hotbar)
   drawMessageBox(g, b || G.bossRefill ? H - 32 : H - 22);
 
@@ -746,7 +746,7 @@ const CONTROLS_LINES = [
 ];
 const CLASS_TIPS = {
   knight: 'KNIGHT: wide sword slash. Hold Z to raise your shield: each block uses a guard pip, and they refill after 1 s. Lose all three and your guard breaks!',
-  ranger: 'RANGER: arrows hit from afar. Z: flip volley - flip the way you hold (back if none), invulnerable, firing three arrows.',
+  ranger: 'RANGER: arrows hit from afar. Z: flip volley, on the ground or in the air - flip the way you hold (back if none), invulnerable, firing three arrows.',
   rogue: 'ROGUE: quick stabs. Jump again in mid-air for a shadow flip (invulnerable). Z throws a dagger.',
   wizard: 'WIZARD: fireballs hit hard. Z blinks forward (invulnerable). Hold jump while falling to glide.',
   monk: 'MONK: press C three times for a combo. Z is a dash kick: invulnerable while dashing.',

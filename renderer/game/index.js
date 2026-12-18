@@ -2927,6 +2927,7 @@ const CLASS_DEFS = {
   monk: { name: 'Monk', hearts: 5, speed: 1.9 },
 };
 // +50% on 2026-12-18 (user request): ranger 72, rogue 24, wizard 45, monk 40 before
+const FLIP_LAND_GRACE = 12; // frames the ranger stays untouchable after a flip lands (user request 2026-12-18)
 const SPECIAL_CD = { knight: 0, ranger: 108, rogue: 36, wizard: 68, monk: 60 };
 
 /* ---------------- particles ---------------- */
@@ -3031,7 +3032,7 @@ function makeHero(cls, x, y) {
     coyote: 0, jumpBuf: 0, airJumps: 0, hearts: def.hearts, maxHearts: def.hearts,
     inv: 0, hurtT: 0, atkT: 0, atkLen: 1, atkKind: '', atkCd: 0, spCd: 0, combo: 0, comboT: 0, punchLanded: false,
     blocking: false, dashT: 0, blinkT: 0, gliding: false, flipT: 0, flipLen: 18, flipDir: 1, hitIds: new Set(),
-    evadeT: 0, duck: false, speedT: 0, whetT: 0, wardT: 0, movesHit: new Map(), backflip: 0, flipVx: 0, volleyAt: 0, pogoT: 0, stagger: 0, shieldCd: 0, guard: GUARD_MAX, guardWait: 0, guardRegen: 0, blockCool: 0, flashT: 0,
+    evadeT: 0, duck: false, speedT: 0, whetT: 0, wardT: 0, movesHit: new Map(), backflip: 0, flipVx: 0, volleyAt: 0, flipGrace: 0, pogoT: 0, stagger: 0, shieldCd: 0, guard: GUARD_MAX, guardWait: 0, guardRegen: 0, blockCool: 0, flashT: 0,
     dropT: 0, slowT: 0, sinkT: 0, surface: null,
     animT: 0, dead: 0, runDust: 0, safe: { x, y }, wasGround: false, fallPeak: 0,
   };
@@ -3061,7 +3062,7 @@ function updateHero(inp) {
   }
   const def = CLASS_DEFS[h.cls];
   const grav = gravityNow();
-  for (const k of ['inv', 'hurtT', 'atkCd', 'spCd', 'comboT', 'coyote', 'jumpBuf', 'flipT', 'blinkT', 'evadeT', 'flashT', 'dropT', 'slowT', 'blockCool', 'pogoT']) if (h[k] > 0) h[k]--;
+  for (const k of ['inv', 'hurtT', 'atkCd', 'spCd', 'comboT', 'coyote', 'jumpBuf', 'flipT', 'blinkT', 'evadeT', 'flashT', 'dropT', 'slowT', 'blockCool', 'pogoT', 'flipGrace']) if (h[k] > 0) h[k]--;
   if (h.atkT > 0) h.atkT--;
   if (h.stagger > 0) h.stagger--;
   if (h.shieldCd > 0) h.shieldCd--;
@@ -3184,7 +3185,11 @@ function updateHero(inp) {
     if (h.fallPeak > 2.5) { puff(h.x + h.w / 2, h.y + h.h, 6, '#e8e0d0', 2.2, 0.5); Sound.sfx('land'); }
     h.fallPeak = 0;
     if (h.backflip > 0 && h.backflip < h.flipLen - 4) h.backflip = 0;
+    // landing from the ranger's flip: a moment of grace, so rolling into an enemy doesn't hurt at once
+    if (h.flipGrace > 0 && h.backflip === 0) { h.evadeT = Math.max(h.evadeT, FLIP_LAND_GRACE); h.flipGrace = 0; }
   }
+  // a flip that outlasts its spin (off a ledge, or from high in the air) stays untouchable until it lands
+  if (h.flipGrace > 0 && !h.onGround && h.backflip === 0) h.evadeT = Math.max(h.evadeT, 1);
   if (h.onGround) { h.coyote = PHYS.coyote; h.airJumps = h.cls === 'rogue' ? 1 : 0; }
 
   // quicksand: slow sink; jumping gets you out. Sinking all the way costs a heart (forgiving).
@@ -3257,18 +3262,24 @@ function handleAttack(h, inp) {
     switch (h.cls) {
       case 'ranger':
         h.spCd = SPECIAL_CD.ranger;
-        if (h.onGround || h.coyote > 0) {
-          // flip volley (SPEC 7.6): leap ~3 tiles toward the held direction (backward when nothing is
-          // held), invulnerable, and fire the volley the way the hero faces at the top of the flip
+        {
+          // flip volley (SPEC 7.6): leap toward the held direction (backward when nothing is held),
+          // invulnerable, and fire the volley the way the hero faces at the top of the flip. On the
+          // ground a high leap of ~3 tiles; in the air a quicker, flatter flip-dash (user request 2026-12-18).
+          // Untouchable for the whole flip and FLIP_LAND_GRACE frames after it lands.
           const held = (inp.held.right ? 1 : 0) - (inp.held.left ? 1 : 0);
           const dir = held || -h.face;
-          h.backflip = h.flipT = h.flipLen = 28; h.flipDir = dir === h.face ? 1 : -1; h.volleyAt = 13;
-          h.flipVx = dir * 1.75;
-          h.vy = -4.2; h.vx = h.flipVx; h.onGround = false; h.onMover = null; h.coyote = 0; h.jumpBuf = 0;
-          h.evadeT = Math.max(h.evadeT, 24);
+          const ground = h.onGround || h.coyote > 0;
+          const len = ground ? 28 : 24;
+          h.backflip = h.flipT = h.flipLen = len; h.flipDir = dir === h.face ? 1 : -1; h.volleyAt = ground ? 13 : 10;
+          h.flipVx = dir * (ground ? 1.75 : 2.1);
+          h.vy = ground ? -4.2 : Math.min(h.vy, -2.4);
+          h.vx = h.flipVx; h.onGround = false; h.onMover = null; h.coyote = 0; h.jumpBuf = 0; h.dropT = 0;
+          h.evadeT = Math.max(h.evadeT, len);
+          h.flipGrace = len + 40; // the landing grace applies if it lands within 40 frames of the flip ending
           Sound.sfx('backflip');
-          puff(cx, h.y + h.h, 6, '#e8e0d0', 1.6, 0.5);
-        } else { h.atkT = h.atkLen = 14; h.atkKind = 'volley'; fireVolley(h); }
+          puff(cx, ground ? h.y + h.h : h.y + h.h / 2, 6, '#e8e0d0', 1.6, ground ? 0.5 : 0);
+        }
         break;
       case 'rogue':
         h.spCd = SPECIAL_CD.rogue; h.atkT = h.atkLen = 10; h.atkKind = 'throw'; Sound.sfx('throw');
@@ -3531,7 +3542,7 @@ function respawnAtCheckpoint() {
   const h = G.hero, cp = G.checkpoint || { x: 2 * TILE + 8, y: surfY(3) };
   h.x = cp.x - h.w / 2 + 12; h.y = cp.y - h.h; h.vx = 0; h.vy = 0;
   h.hearts = h.maxHearts; h.inv = 90; h.hurtT = 0; h.onMover = null; h.dashT = 0; h.backflip = 0;
-  h.stagger = 0; h.shieldCd = 0; h.guard = GUARD_MAX; h.guardWait = 0; h.guardRegen = 0; h.evadeT = 0; h.slowT = 0; h.sinkT = 0; h.dropT = 0;
+  h.stagger = 0; h.shieldCd = 0; h.guard = GUARD_MAX; h.guardWait = 0; h.guardRegen = 0; h.evadeT = 0; h.flipGrace = 0; h.slowT = 0; h.sinkT = 0; h.dropT = 0;
   h.safe = { x: cp.x + 12, y: cp.y };
   const wasFight = !!G.fight;
   endFight(false, true);
@@ -3685,7 +3696,9 @@ function updateProjectiles() {
     } else if (h && h.dead === 0 && rectsOverlap(p, heroHurtBox(h))) {
       if (p.kind === 'web') { const r = hurtHero(0, cx, { slow: 90 }); if (r) p.dead = true; continue; }
       const r = hurtHero(p.dmg || 1, cx, { blockable: REFLECTABLE.has(p.kind), move: p.move });
-      if (r === 'blocked' && (h.blocking || REFLECTABLE.has(p.kind))) reflectShot(p, h.face); // the knight's shield (or the ward) sends it back else if (r) p.dead = p.kind === 'shock' || p.kind === 'boom' ? p.dead : true;
+      // the knight's shield (or the ward) sends it back; a shot that hurts the hero is used up (shockwaves and blasts stay)
+      if (r === 'blocked' && (h.blocking || REFLECTABLE.has(p.kind))) reflectShot(p, h.face);
+      else if (r) p.dead = p.kind === 'shock' || p.kind === 'boom' ? p.dead : true;
     }
   }
   G.projectiles = G.projectiles.filter((p) => !p.dead);
@@ -4346,7 +4359,7 @@ function updateBoss(b) {
     return;
   }
   if (b.state === 'intro') {
-    if (--b.intro <= 0) bossSet(b, b.id === 'hydra' ? 'fight' : b.id === 'golem' ? 'walk' : b.id === 'dragon' ? 'fly' : b.id === 'lich' ? 'ring' : 'idle', 40);
+    if (--b.intro <= 0) bossSet(b, b.id === 'hydra' ? 'fight' : b.id === 'golem' ? 'walk' : b.id === 'dragon' ? 'fly' : b.id === 'lich' ? 'ring' : 'idle', b.id === 'lich' ? 0 : 40); // the lich's ring fires at st 30, so it starts from 0
     b.face = hx > bx ? 1 : -1;
     if (b.id === 'hydra') updateHydraHeads(b, false);
     if (b.id === 'dragon') { b.x = lerp(b.x, A.ax1 - 90, 0.03); b.y = A.floorY - 110 + Math.sin(b.t * 0.05) * 6; }
@@ -4610,6 +4623,7 @@ function updateHydraHeads(b, active) {
   const A = b.arena;
   if (active && --b.cd <= 0) {
     const free = b.heads.filter((hd) => hd.alive && hd.state === 'idle');
+    let extra = 0; // a Panel Q&A volley buys the hero a longer pause before the next head acts
     if (free.length) {
       const alive = b.heads.filter((x) => x.alive);
       if (free.length === alive.length && alive.length >= 2 && Math.random() < 0.28) {
@@ -4617,7 +4631,7 @@ function updateHydraHeads(b, active) {
         const key = 'hyq' + (b.moveSeq = (b.moveSeq || 0) + 1);
         alive.forEach((x, k) => { x.state = 'spit'; x.st = 34 + k * 16; x.move = key; });
         floatText(b.x + b.w / 2, b.y - 30, 'PANEL Q&A!', '#bfe8ff');
-        b.cd += alive.length * 16;
+        extra = alive.length * 16;
       } else {
         const hd = free[Math.floor(Math.random() * free.length)];
         hd.move = 'hy' + (b.moveSeq = (b.moveSeq || 0) + 1);
@@ -4625,7 +4639,7 @@ function updateHydraHeads(b, active) {
         else { hd.state = 'spit'; hd.st = 26; }
       }
     }
-    b.cd = 50 + Math.floor(Math.random() * 30) - (3 - b.heads.filter((x) => x.alive).length) * 8;
+    b.cd = 50 + Math.floor(Math.random() * 30) - (3 - b.heads.filter((x) => x.alive).length) * 8 + extra;
   }
   for (const hd of b.heads) {
     if (hd.flash > 0) hd.flash--;
@@ -5869,7 +5883,7 @@ function hittables() {
 function levelCardFor(seg) {
   if (isTown(seg)) {
     const T = seg.town;
-    return { t: 0, len: 220, top: 'REST STOP \u00b7 ' + TOWN_KIND_NAME[T.kind].toUpperCase(), title: T.name, sub: 'Sharpen your weapon at the smith, stock up at the merchant', goal: 'Walk east to leave', mods: '', color: '#c8a060', cleared: false };
+    return { t: 0, len: 220, top: 'REST STOP \u00b7 ' + TOWN_KIND_NAME[T.kind].toUpperCase(), title: T.name, sub: 'Sharpen at the smith, stock up at the merchant', goal: 'Walk east to leave', mods: '', color: '#c8a060', cleared: false };
   }
   const ch = seg.challenge || {};
   const goal = ch.type === 'nodamage' ? 'Challenge: take no damage' : ch.type === 'allcoins' ? 'Challenge: collect every coin' : ch.type === 'speed' ? 'Challenge: beat par ' + fmtTime(ch.par || 60) : '';
@@ -6644,9 +6658,13 @@ function renderMap(g) {
   const levels = G.segs.length;
   const done = nodes.filter((nd) => nd.seg && !nd.town && zoneIsCleared(nd.seg)).length;
   const sel = nodes[m.sel];
-  const where = sel.gate ? 'THE GATE' : sel.town ? fitText(sel.seg.town.name.toUpperCase(), 120, 'small') : 'LEVEL ' + (sel.seg.idx + 1) + ' / ' + levels;
-  drawText(g, levels ? where + '   ' + done + ' CLEARED' : 'NO LEVELS YET', W / 2, 3, '#e0d8f8', { align: 'center', outline: '#140c1c' });
-  drawText(g, '\u2190\u2192 CHOOSE  ENTER PLAY', W - 5, 3, '#b8b0d8', { align: 'right', outline: '#140c1c' });
+  let where = sel.gate ? 'THE GATE' : sel.town ? sel.seg.town.name.toUpperCase() : 'LEVEL ' + (sel.seg.idx + 1) + ' / ' + levels;
+  const hint = '\u2190\u2192 CHOOSE  ENTER PLAY', left = 5 + textWidth('WORLD MAP', 'small') + 8, right = W - 5 - textWidth(hint, 'small') - 8;
+  const tally = '   ' + done + ' CLEARED';
+  where = fitText(where, right - left - textWidth(tally, 'small'), 'small'); // a long town name gives way, the tally stays
+  const mid = levels ? where + tally : 'NO LEVELS YET';
+  drawText(g, fitText(mid, right - left, 'small'), Math.round((left + right) / 2), 3, '#e0d8f8', { align: 'center', outline: '#140c1c' });
+  drawText(g, hint, W - 5, 3, '#b8b0d8', { align: 'right', outline: '#140c1c' });
   drawMapCard(g, sel);
   if (m.banner) {
     const b = m.banner, k = clamp(Math.min(b.t / 10, (b.len - b.t) / 14), 0, 1);
@@ -7045,7 +7063,8 @@ function drawTownBubbles(g, rt, cx, cy) {
     if (a <= 0) continue;
     const lines = wrapText(b.text, 104, 'small');
     const tw = Math.max(...lines.map((l) => textWidth(l, 'small'))) + 8, th = lines.length * 7 + 5;
-    const nx = Math.round(n.x - cx), top = Math.round(surfY(3) - cy) - 38;
+    // above the head, and above the hero's "\u2191 SHARPEN / TRADE / READ" prompt when it shows
+    const nx = Math.round(n.x - cx), top = Math.round(surfY(3) - cy) - 38 - (G.interactTarget ? 11 : 0);
     const bx = clamp(nx - Math.round(tw / 2), 2, W - tw - 2), by = top - th - 4;
     g.globalAlpha = a;
     const d = painter(g);
@@ -7165,7 +7184,7 @@ function drawShop(g) {
   const s = G.shop;
   if (!s) return;
   g.fillStyle = 'rgba(10,6,20,0.55)'; g.fillRect(0, 0, W, H);
-  const pw = 256, ph = 136, px = (W - pw) / 2, py = 20;
+  const pw = 256, ph = 150, px = (W - pw) / 2, py = 14;
   panel(g, px, py, pw, ph, '#1e1830', '#c8a060');
   // portrait
   const look = s.who.look, spr = npcSprite(look, s.t % 160 < 6 ? 1 : 0);
@@ -7204,11 +7223,15 @@ function drawShop(g) {
       const e = s.who.stock.find((x) => x[0] === row), it = ITEMS[row], price = shopPrice(e);
       g.drawImage(itemIcon(row).c, L, y - 1);
       drawText(g, it.name, L + 12, y + 1, sel ? '#ffffff' : '#d8d0ff');
-      if (sel) drawText(g, it.desc, L + 72, y + 1, '#a8a0c0');
+      const have = st.hotbar.reduce((n, x) => n + (x && x.id === row ? x.n : 0), 0);
+      if (have) drawText(g, 'x' + have, L + 14 + textWidth(it.name, 'small') + 4, y + 1, '#8a84a0');
       drawText(g, String(price), R - 8, y + 1, st.coins >= price ? '#fff4b0' : '#a87070', { align: 'right' });
       g.drawImage(purseIcon().c, R - 7, y);
       y += 11;
     });
+    // what the chosen item does, on its own line under the list
+    const cur = rows[s.sel];
+    if (cur && cur !== 'leave') drawText(g, fitText(ITEMS[cur].name + ': ' + ITEMS[cur].desc, R - L, 'small'), L, py + ph - 33, '#c8c0e0');
   }
   // the hotbar, as it stands
   const hy = py + ph - 22;
@@ -7242,10 +7265,17 @@ function drawMapTownCard(g, seg) {
   drawText(g, 'REST STOP \u00b7 AFTER LEVEL ' + (seg.idx + 1), L, by + 4, '#e8d0a0');
   drawText(g, fitText(T.name, colW, 'big'), L, by + 11, '#ffffff', { font: 'big' });
   drawText(g, fitText(TOWN_KIND_NAME[T.kind] + ' \u00b7 ' + (MAP_BIOME_NAME[seg.biome] || seg.biome) + ' \u00b7 ' + T.villagers.length + ' villagers', colW, 'small'), L, by + 21, '#fff0a0');
-  drawText(g, fitText('Blacksmith: ' + SMITHS[T.smith].name + ' (scrap: +1 damage)', colW, 'small'), L, by + 31, '#ffd0a0');
+  drawText(g, fitText('Blacksmith: ' + SMITHS[T.smith].name, colW, 'small'), L, by + 30, '#ffd0a0');
   const M = MERCHANTS[T.merchant];
-  drawText(g, fitText('Merchant: ' + M.name, colW, 'small'), L, by + 39, '#a8e8c8');
-  drawText(g, fitText('Sells: ' + M.stock.map((e) => ITEMS[e[0]].name).join(', '), colW, 'small'), L, by + 47, '#8ac8a8');
+  drawText(g, fitText('Merchant: ' + M.name, colW, 'small'), L, by + 38, '#a8e8c8');
+  // the merchant's wares as icons with their prices
+  let x = L;
+  for (const e of M.stock) {
+    g.drawImage(itemIcon(e[0]).c, x, by + 46);
+    const p = String(shopPrice(e));
+    drawText(g, p, x + 12, by + 49, '#fff4b0');
+    x += 14 + textWidth(p, 'small') + 6;
+  }
   // right: purse
   drawText(g, 'YOUR PURSE', R, by + 4, '#a8a0c0', { align: 'right' });
   drawText(g, G.stash.coins + ' COINS', R, by + 14, '#fff4b0', { align: 'right' });
@@ -7943,8 +7973,8 @@ function renderHUD(g) {
   }
 
   // purse (coins, scrap) and the 1-4 hotbar (58-economy.js)
-  drawPurse(g);
-  drawHotbar(g);
+  // the shop menu shows its own purse and hotbar
+  if (!G.shop) { drawPurse(g); drawHotbar(g); }
   // message box (above the hotbar)
   drawMessageBox(g, b || G.bossRefill ? H - 32 : H - 22);
 
@@ -8003,7 +8033,7 @@ const CONTROLS_LINES = [
 ];
 const CLASS_TIPS = {
   knight: 'KNIGHT: wide sword slash. Hold Z to raise your shield: each block uses a guard pip, and they refill after 1 s. Lose all three and your guard breaks!',
-  ranger: 'RANGER: arrows hit from afar. Z: flip volley - flip the way you hold (back if none), invulnerable, firing three arrows.',
+  ranger: 'RANGER: arrows hit from afar. Z: flip volley, on the ground or in the air - flip the way you hold (back if none), invulnerable, firing three arrows.',
   rogue: 'ROGUE: quick stabs. Jump again in mid-air for a shadow flip (invulnerable). Z throws a dagger.',
   wizard: 'WIZARD: fireballs hit hard. Z blinks forward (invulnerable). Hold jump while falling to glide.',
   monk: 'MONK: press C three times for a combo. Z is a dash kick: invulnerable while dashing.',
@@ -8829,6 +8859,7 @@ if (window.JQ_DEV) {
     ITEMS, SMITHS, MERCHANTS, smithCost,
     // the sprite sheet (for docs such as the enemy guide)
     Spr, ENEMY_DEFS, PROJ_SIZE, REFLECTABLE, BREAKABLE, itemIcon, breakableSprite,
+    textWidth, wrapText, fitText, VILLAGERS, TOWN_NAMES,
     give(o) { o = o || {}; if (o.scrap) G.stash.scrap += o.scrap; if (o.coins) G.stash.coins += o.coins; stashChanged(); return JSON.parse(JSON.stringify(G.stash)); },
     fillHotbar() { G.stash.hotbar = [{ id: 'potion', n: 3 }, { id: 'bomb', n: 5 }, { id: 'tonic', n: 2 }, { id: 'ward', n: 2 }]; stashChanged(); },
     setItem(slot, id, n) { G.stash.hotbar[slot] = id ? { id, n: n || 1 } : null; stashChanged(); },

@@ -191,7 +191,7 @@ function hittables() {
 function levelCardFor(seg) {
   if (isTown(seg)) {
     const T = seg.town;
-    return { t: 0, len: 220, top: 'REST STOP · ' + TOWN_KIND_NAME[T.kind].toUpperCase(), title: T.name, sub: 'Sharpen your weapon at the smith, stock up at the merchant', goal: 'Walk east to leave', mods: '', color: '#c8a060', cleared: false };
+    return { t: 0, len: 220, top: 'REST STOP · ' + TOWN_KIND_NAME[T.kind].toUpperCase(), title: T.name, sub: 'Sharpen at the smith, stock up at the merchant', goal: 'Walk east to leave', mods: '', color: '#c8a060', cleared: false };
   }
   const ch = seg.challenge || {};
   const goal = ch.type === 'nodamage' ? 'Challenge: take no damage' : ch.type === 'allcoins' ? 'Challenge: collect every coin' : ch.type === 'speed' ? 'Challenge: beat par ' + fmtTime(ch.par || 60) : '';

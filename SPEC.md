@@ -353,9 +353,12 @@ Fairness rules for everything below: every threat is telegraphed (wind-up pose, 
 - **Knight guard** starts refilling 1 s after the last block (was 2 s), then 1 pip per second.
 - **Enemy shots:** the rogue's blade breaks them, the monk's punches deflect them back (as the hero's), the knight's sword, arrows and fireballs pass through them. The knight's shield still reflects. Bombs break shots in their blast. (Supersedes "attacks break enemy shots" in 7.13.)
 - **Rogue reach +10%:** stab 16 → 18 px, up stab and down stab reach 10% further.
+- **Ranger flip in the air:** the flip volley also works in mid-air as a quicker, flatter flip-dash (24 frames, 2.1 px/f, a small hop), still invulnerable and still firing three arrows. The whole flip is invulnerable, and landing from it gives 12 frames (0.2 s) of grace, so rolling into an enemy doesn't hurt at once.
 - **Melee knockback:** every melee hit pushes the enemy at least `MELEE_MIN_KB` (1.8): walkers slide about 11 px, fliers shift about 5 px.
 - **Text shots never mirror:** the Auto-Reject Bot's "NO" stamp reads "NO" in both directions (it read "ON" flying left).
 - **Hazards easier to spot:** thorn bushes are dark brambles with long red-tipped spikes and a dark red outline; quicksand is darker with a rim, swirls and bubbles; spike traps show a steel plate with holes while down, and the holes glow before they strike.
+
+- **Fixes found while writing the enemy guide:** an enemy shot that hurt the hero now disappears (a stray comment had swallowed that line, so slow homing shots could hit twice); the Final Round Lich's first ring after its intro now fires; the Panel Hydra pauses longer after a Panel Q&A volley, as intended.
 
 ### 7.16 Economy and rest stops — user request 2026-12-18 (engine: 58-economy.js, 66-town.js)
 - **Breakables** (vase, box: 1 hit; crate, barrel: 2 hits; looks per biome) on flat ground about every 7–19 tiles, away from hazards, checkpoints, enemies and arenas. Drop table: scrap 50%, coin 30%, heart 20%.
@@ -363,6 +366,6 @@ Fairness rules for everything below: every threat is telegraphed (wind-up pose, 
 - **Blacksmith:** +1 damage on every hit for 10 scrap, then 5 more each time (10, 15, 20, ...). Permanent, saved.
 - **Enemy health** × (1 + 0.1 × level number), bosses included; hurt enemies show a health bar.
 - **Hotbar** (keys 1–4; stacks of 9): Health Potion 15c (+2 hearts), Grand Elixir 40c (all hearts), Swift Tonic 25c (+35% speed 15 s), Whetstone 30c (+1 damage 20 s), Iron Ward 45c (5 s invulnerable), Bomb 20c (thrown lob, 4 damage blast). Consumables only for now (equipment may come later on top of the hotbar and scrap; relics fill the gear role).
-- **Rest stops** after every 5th level on the map: town, inn, farm, camp in turn, named per kind. 2–5 villagers (farmer, elder, child, guard, bard, innkeeper, scholar, traveler) with 8 lines each, said in a speech bubble when the hero comes near; not interactive. A blacksmith (5 variants) at the anvil and a merchant (5 variants, own stock and prices) at the stall: ↑/E opens a menu (↑↓ choose, C/Enter confirm, Esc leave). Walk east to leave. Never dark.
+- **Rest stops** after every 5th level on the map: town, inn, farm, camp in turn, named per kind. 2–5 villagers (farmer, elder, child, guard, bard, innkeeper, scholar, traveler) with 8 lines each, said in a speech bubble when the hero comes near; not interactive. A blacksmith (5 variants) at the anvil and a merchant (5 variants, own stock and prices) at the stall: ↑/E opens a menu (↑↓ choose, C/Enter confirm, Esc leave). Walk east to leave. Never dark. Text layout: speech bubbles rise above the hero's ↑ prompt, the shop shows the chosen item's description on its own line (and how many you carry), the map card shows the merchant's wares as icons with prices, and a long town name in the map's top bar gives way before the cleared tally.
 - **Save:** `data.stash = { coins, scrap, smith, hotbar: [null | { id, n }] × 4 }`, cleaned by main/saves.js on load; the app passes it with `setStash` and saves the engine's `stash` events.
 

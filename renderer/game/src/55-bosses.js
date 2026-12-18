@@ -121,7 +121,7 @@ function updateBoss(b) {
     return;
   }
   if (b.state === 'intro') {
-    if (--b.intro <= 0) bossSet(b, b.id === 'hydra' ? 'fight' : b.id === 'golem' ? 'walk' : b.id === 'dragon' ? 'fly' : b.id === 'lich' ? 'ring' : 'idle', 40);
+    if (--b.intro <= 0) bossSet(b, b.id === 'hydra' ? 'fight' : b.id === 'golem' ? 'walk' : b.id === 'dragon' ? 'fly' : b.id === 'lich' ? 'ring' : 'idle', b.id === 'lich' ? 0 : 40); // the lich's ring fires at st 30, so it starts from 0
     b.face = hx > bx ? 1 : -1;
     if (b.id === 'hydra') updateHydraHeads(b, false);
     if (b.id === 'dragon') { b.x = lerp(b.x, A.ax1 - 90, 0.03); b.y = A.floorY - 110 + Math.sin(b.t * 0.05) * 6; }
@@ -385,6 +385,7 @@ function updateHydraHeads(b, active) {
   const A = b.arena;
   if (active && --b.cd <= 0) {
     const free = b.heads.filter((hd) => hd.alive && hd.state === 'idle');
+    let extra = 0; // a Panel Q&A volley buys the hero a longer pause before the next head acts
     if (free.length) {
       const alive = b.heads.filter((x) => x.alive);
       if (free.length === alive.length && alive.length >= 2 && Math.random() < 0.28) {
@@ -392,7 +393,7 @@ function updateHydraHeads(b, active) {
         const key = 'hyq' + (b.moveSeq = (b.moveSeq || 0) + 1);
         alive.forEach((x, k) => { x.state = 'spit'; x.st = 34 + k * 16; x.move = key; });
         floatText(b.x + b.w / 2, b.y - 30, 'PANEL Q&A!', '#bfe8ff');
-        b.cd += alive.length * 16;
+        extra = alive.length * 16;
       } else {
         const hd = free[Math.floor(Math.random() * free.length)];
         hd.move = 'hy' + (b.moveSeq = (b.moveSeq || 0) + 1);
@@ -400,7 +401,7 @@ function updateHydraHeads(b, active) {
         else { hd.state = 'spit'; hd.st = 26; }
       }
     }
-    b.cd = 50 + Math.floor(Math.random() * 30) - (3 - b.heads.filter((x) => x.alive).length) * 8;
+    b.cd = 50 + Math.floor(Math.random() * 30) - (3 - b.heads.filter((x) => x.alive).length) * 8 + extra;
   }
   for (const hd of b.heads) {
     if (hd.flash > 0) hd.flash--;

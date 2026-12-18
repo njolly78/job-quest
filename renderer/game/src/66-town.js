@@ -334,7 +334,8 @@ function drawTownBubbles(g, rt, cx, cy) {
     if (a <= 0) continue;
     const lines = wrapText(b.text, 104, 'small');
     const tw = Math.max(...lines.map((l) => textWidth(l, 'small'))) + 8, th = lines.length * 7 + 5;
-    const nx = Math.round(n.x - cx), top = Math.round(surfY(3) - cy) - 38;
+    // above the head, and above the hero's "↑ SHARPEN / TRADE / READ" prompt when it shows
+    const nx = Math.round(n.x - cx), top = Math.round(surfY(3) - cy) - 38 - (G.interactTarget ? 11 : 0);
     const bx = clamp(nx - Math.round(tw / 2), 2, W - tw - 2), by = top - th - 4;
     g.globalAlpha = a;
     const d = painter(g);
@@ -454,7 +455,7 @@ function drawShop(g) {
   const s = G.shop;
   if (!s) return;
   g.fillStyle = 'rgba(10,6,20,0.55)'; g.fillRect(0, 0, W, H);
-  const pw = 256, ph = 136, px = (W - pw) / 2, py = 20;
+  const pw = 256, ph = 150, px = (W - pw) / 2, py = 14;
   panel(g, px, py, pw, ph, '#1e1830', '#c8a060');
   // portrait
   const look = s.who.look, spr = npcSprite(look, s.t % 160 < 6 ? 1 : 0);
@@ -493,11 +494,15 @@ function drawShop(g) {
       const e = s.who.stock.find((x) => x[0] === row), it = ITEMS[row], price = shopPrice(e);
       g.drawImage(itemIcon(row).c, L, y - 1);
       drawText(g, it.name, L + 12, y + 1, sel ? '#ffffff' : '#d8d0ff');
-      if (sel) drawText(g, it.desc, L + 72, y + 1, '#a8a0c0');
+      const have = st.hotbar.reduce((n, x) => n + (x && x.id === row ? x.n : 0), 0);
+      if (have) drawText(g, 'x' + have, L + 14 + textWidth(it.name, 'small') + 4, y + 1, '#8a84a0');
       drawText(g, String(price), R - 8, y + 1, st.coins >= price ? '#fff4b0' : '#a87070', { align: 'right' });
       g.drawImage(purseIcon().c, R - 7, y);
       y += 11;
     });
+    // what the chosen item does, on its own line under the list
+    const cur = rows[s.sel];
+    if (cur && cur !== 'leave') drawText(g, fitText(ITEMS[cur].name + ': ' + ITEMS[cur].desc, R - L, 'small'), L, py + ph - 33, '#c8c0e0');
   }
   // the hotbar, as it stands
   const hy = py + ph - 22;
@@ -531,10 +536,17 @@ function drawMapTownCard(g, seg) {
   drawText(g, 'REST STOP · AFTER LEVEL ' + (seg.idx + 1), L, by + 4, '#e8d0a0');
   drawText(g, fitText(T.name, colW, 'big'), L, by + 11, '#ffffff', { font: 'big' });
   drawText(g, fitText(TOWN_KIND_NAME[T.kind] + ' · ' + (MAP_BIOME_NAME[seg.biome] || seg.biome) + ' · ' + T.villagers.length + ' villagers', colW, 'small'), L, by + 21, '#fff0a0');
-  drawText(g, fitText('Blacksmith: ' + SMITHS[T.smith].name + ' (scrap: +1 damage)', colW, 'small'), L, by + 31, '#ffd0a0');
+  drawText(g, fitText('Blacksmith: ' + SMITHS[T.smith].name, colW, 'small'), L, by + 30, '#ffd0a0');
   const M = MERCHANTS[T.merchant];
-  drawText(g, fitText('Merchant: ' + M.name, colW, 'small'), L, by + 39, '#a8e8c8');
-  drawText(g, fitText('Sells: ' + M.stock.map((e) => ITEMS[e[0]].name).join(', '), colW, 'small'), L, by + 47, '#8ac8a8');
+  drawText(g, fitText('Merchant: ' + M.name, colW, 'small'), L, by + 38, '#a8e8c8');
+  // the merchant's wares as icons with their prices
+  let x = L;
+  for (const e of M.stock) {
+    g.drawImage(itemIcon(e[0]).c, x, by + 46);
+    const p = String(shopPrice(e));
+    drawText(g, p, x + 12, by + 49, '#fff4b0');
+    x += 14 + textWidth(p, 'small') + 6;
+  }
   // right: purse
   drawText(g, 'YOUR PURSE', R, by + 4, '#a8a0c0', { align: 'right' });
   drawText(g, G.stash.coins + ' COINS', R, by + 14, '#fff4b0', { align: 'right' });

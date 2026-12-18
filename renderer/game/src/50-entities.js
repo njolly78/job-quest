@@ -11,6 +11,7 @@ const CLASS_DEFS = {
   monk: { name: 'Monk', hearts: 5, speed: 1.9 },
 };
 // +50% on 2026-12-18 (user request): ranger 72, rogue 24, wizard 45, monk 40 before
+const FLIP_LAND_GRACE = 12; // frames the ranger stays untouchable after a flip lands (user request 2026-12-18)
 const SPECIAL_CD = { knight: 0, ranger: 108, rogue: 36, wizard: 68, monk: 60 };
 
 /* ---------------- particles ---------------- */
@@ -115,7 +116,7 @@ function makeHero(cls, x, y) {
     coyote: 0, jumpBuf: 0, airJumps: 0, hearts: def.hearts, maxHearts: def.hearts,
     inv: 0, hurtT: 0, atkT: 0, atkLen: 1, atkKind: '', atkCd: 0, spCd: 0, combo: 0, comboT: 0, punchLanded: false,
     blocking: false, dashT: 0, blinkT: 0, gliding: false, flipT: 0, flipLen: 18, flipDir: 1, hitIds: new Set(),
-    evadeT: 0, duck: false, speedT: 0, whetT: 0, wardT: 0, movesHit: new Map(), backflip: 0, flipVx: 0, volleyAt: 0, pogoT: 0, stagger: 0, shieldCd: 0, guard: GUARD_MAX, guardWait: 0, guardRegen: 0, blockCool: 0, flashT: 0,
+    evadeT: 0, duck: false, speedT: 0, whetT: 0, wardT: 0, movesHit: new Map(), backflip: 0, flipVx: 0, volleyAt: 0, flipGrace: 0, pogoT: 0, stagger: 0, shieldCd: 0, guard: GUARD_MAX, guardWait: 0, guardRegen: 0, blockCool: 0, flashT: 0,
     dropT: 0, slowT: 0, sinkT: 0, surface: null,
     animT: 0, dead: 0, runDust: 0, safe: { x, y }, wasGround: false, fallPeak: 0,
   };
@@ -145,7 +146,7 @@ function updateHero(inp) {
   }
   const def = CLASS_DEFS[h.cls];
   const grav = gravityNow();
-  for (const k of ['inv', 'hurtT', 'atkCd', 'spCd', 'comboT', 'coyote', 'jumpBuf', 'flipT', 'blinkT', 'evadeT', 'flashT', 'dropT', 'slowT', 'blockCool', 'pogoT']) if (h[k] > 0) h[k]--;
+  for (const k of ['inv', 'hurtT', 'atkCd', 'spCd', 'comboT', 'coyote', 'jumpBuf', 'flipT', 'blinkT', 'evadeT', 'flashT', 'dropT', 'slowT', 'blockCool', 'pogoT', 'flipGrace']) if (h[k] > 0) h[k]--;
   if (h.atkT > 0) h.atkT--;
   if (h.stagger > 0) h.stagger--;
   if (h.shieldCd > 0) h.shieldCd--;
@@ -268,7 +269,11 @@ function updateHero(inp) {
     if (h.fallPeak > 2.5) { puff(h.x + h.w / 2, h.y + h.h, 6, '#e8e0d0', 2.2, 0.5); Sound.sfx('land'); }
     h.fallPeak = 0;
     if (h.backflip > 0 && h.backflip < h.flipLen - 4) h.backflip = 0;
+    // landing from the ranger's flip: a moment of grace, so rolling into an enemy doesn't hurt at once
+    if (h.flipGrace > 0 && h.backflip === 0) { h.evadeT = Math.max(h.evadeT, FLIP_LAND_GRACE); h.flipGrace = 0; }
   }
+  // a flip that outlasts its spin (off a ledge, or from high in the air) stays untouchable until it lands
+  if (h.flipGrace > 0 && !h.onGround && h.backflip === 0) h.evadeT = Math.max(h.evadeT, 1);
   if (h.onGround) { h.coyote = PHYS.coyote; h.airJumps = h.cls === 'rogue' ? 1 : 0; }
 
   // quicksand: slow sink; jumping gets you out. Sinking all the way costs a heart (forgiving).
@@ -341,18 +346,24 @@ function handleAttack(h, inp) {
     switch (h.cls) {
       case 'ranger':
         h.spCd = SPECIAL_CD.ranger;
-        if (h.onGround || h.coyote > 0) {
-          // flip volley (SPEC 7.6): leap ~3 tiles toward the held direction (backward when nothing is
-          // held), invulnerable, and fire the volley the way the hero faces at the top of the flip
+        {
+          // flip volley (SPEC 7.6): leap toward the held direction (backward when nothing is held),
+          // invulnerable, and fire the volley the way the hero faces at the top of the flip. On the
+          // ground a high leap of ~3 tiles; in the air a quicker, flatter flip-dash (user request 2026-12-18).
+          // Untouchable for the whole flip and FLIP_LAND_GRACE frames after it lands.
           const held = (inp.held.right ? 1 : 0) - (inp.held.left ? 1 : 0);
           const dir = held || -h.face;
-          h.backflip = h.flipT = h.flipLen = 28; h.flipDir = dir === h.face ? 1 : -1; h.volleyAt = 13;
-          h.flipVx = dir * 1.75;
-          h.vy = -4.2; h.vx = h.flipVx; h.onGround = false; h.onMover = null; h.coyote = 0; h.jumpBuf = 0;
-          h.evadeT = Math.max(h.evadeT, 24);
+          const ground = h.onGround || h.coyote > 0;
+          const len = ground ? 28 : 24;
+          h.backflip = h.flipT = h.flipLen = len; h.flipDir = dir === h.face ? 1 : -1; h.volleyAt = ground ? 13 : 10;
+          h.flipVx = dir * (ground ? 1.75 : 2.1);
+          h.vy = ground ? -4.2 : Math.min(h.vy, -2.4);
+          h.vx = h.flipVx; h.onGround = false; h.onMover = null; h.coyote = 0; h.jumpBuf = 0; h.dropT = 0;
+          h.evadeT = Math.max(h.evadeT, len);
+          h.flipGrace = len + 40; // the landing grace applies if it lands within 40 frames of the flip ending
           Sound.sfx('backflip');
-          puff(cx, h.y + h.h, 6, '#e8e0d0', 1.6, 0.5);
-        } else { h.atkT = h.atkLen = 14; h.atkKind = 'volley'; fireVolley(h); }
+          puff(cx, ground ? h.y + h.h : h.y + h.h / 2, 6, '#e8e0d0', 1.6, ground ? 0.5 : 0);
+        }
         break;
       case 'rogue':
         h.spCd = SPECIAL_CD.rogue; h.atkT = h.atkLen = 10; h.atkKind = 'throw'; Sound.sfx('throw');
@@ -615,7 +626,7 @@ function respawnAtCheckpoint() {
   const h = G.hero, cp = G.checkpoint || { x: 2 * TILE + 8, y: surfY(3) };
   h.x = cp.x - h.w / 2 + 12; h.y = cp.y - h.h; h.vx = 0; h.vy = 0;
   h.hearts = h.maxHearts; h.inv = 90; h.hurtT = 0; h.onMover = null; h.dashT = 0; h.backflip = 0;
-  h.stagger = 0; h.shieldCd = 0; h.guard = GUARD_MAX; h.guardWait = 0; h.guardRegen = 0; h.evadeT = 0; h.slowT = 0; h.sinkT = 0; h.dropT = 0;
+  h.stagger = 0; h.shieldCd = 0; h.guard = GUARD_MAX; h.guardWait = 0; h.guardRegen = 0; h.evadeT = 0; h.flipGrace = 0; h.slowT = 0; h.sinkT = 0; h.dropT = 0;
   h.safe = { x: cp.x + 12, y: cp.y };
   const wasFight = !!G.fight;
   endFight(false, true);
@@ -769,7 +780,9 @@ function updateProjectiles() {
     } else if (h && h.dead === 0 && rectsOverlap(p, heroHurtBox(h))) {
       if (p.kind === 'web') { const r = hurtHero(0, cx, { slow: 90 }); if (r) p.dead = true; continue; }
       const r = hurtHero(p.dmg || 1, cx, { blockable: REFLECTABLE.has(p.kind), move: p.move });
-      if (r === 'blocked' && (h.blocking || REFLECTABLE.has(p.kind))) reflectShot(p, h.face); // the knight's shield (or the ward) sends it back else if (r) p.dead = p.kind === 'shock' || p.kind === 'boom' ? p.dead : true;
+      // the knight's shield (or the ward) sends it back; a shot that hurts the hero is used up (shockwaves and blasts stay)
+      if (r === 'blocked' && (h.blocking || REFLECTABLE.has(p.kind))) reflectShot(p, h.face);
+      else if (r) p.dead = p.kind === 'shock' || p.kind === 'boom' ? p.dead : true;
     }
   }
   G.projectiles = G.projectiles.filter((p) => !p.dead);
