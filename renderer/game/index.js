@@ -910,14 +910,16 @@ function setHeroGearPaths(byClass) {
   }
   return changed;
 }
-const GEAR_STEEL = { m: '#a8b0c4', d: '#6a7488', l: '#e8ecf4' }, GEAR_SKY = { m: '#5ab0e8', d: '#2a6aa8', l: '#d8f4ff' };
-const GEAR_SIG_TINT = { knight: { m: '#3a5ad8', d: '#263c98', l: '#f0c040' } };
-/** The colours of a gear piece: steel (sturdy), sky blue (swift), the class's own (signature; the knight's
- *  signature shield is dragon-scale green). */
+// user request 2026-12-19: the blues (swift sky blue, the knight's royal-blue signature) were dull. Swift is a vivid
+// windrunner teal; the knight's signature is gold, with an emerald dragon-scale shield.
+const GEAR_STEEL = { m: '#a8b0c4', d: '#6a7488', l: '#e8ecf4' }, GEAR_SWIFT = { m: '#1ed4a4', d: '#0a8a68', l: '#c0fff0' };
+const GEAR_SIG_TINT = { knight: { m: '#f4b428', d: '#a8640c', l: '#fff4b0' } };
+/** The colours of a gear piece: steel (sturdy), teal (swift), the class's own (signature; the knight's
+ *  signature shield is dragon-scale emerald). */
 function gearTint(cls, slot, path) {
   if (path === 'sturdy') return GEAR_STEEL;
-  if (path === 'swift') return GEAR_SKY;
-  if (cls === 'knight' && slot === 3) return { m: '#3a9a5a', d: '#1e6a3a', l: '#f0c040' };
+  if (path === 'swift') return GEAR_SWIFT;
+  if (cls === 'knight' && slot === 3) return { m: '#22b45a', d: '#0e6a32', l: '#f4c430' };
   return GEAR_SIG_TINT[cls] || { m: '#f0c040', d: '#b08020', l: '#ffffff' };
 }
 
