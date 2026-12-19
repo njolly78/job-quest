@@ -44,10 +44,11 @@ const SPECIAL_CD = { knight: 0, ranger: 130, rogue: 43, wizard: 82, monk: 120 };
 // where touching it can't hurt. Contact can't hurt during the rush; shots from the front are still blocked.
 // CHARGE_CD is its own cooldown (the guard pips are untouched).
 const CHARGE_LEN = 16, CHARGE_SPEED = 3.4, CHARGE_CD = 90;
-// the shield charge stuns what it hits (user request 2026-12-19): 0.25 s after a short rush up to 0.5 s after a full
-// one, by distance. Not elites (or bosses), except the Gatekeeper: stunned even on its shield, so the knight can get
-// behind it. A stunned enemy is frozen mid-attack and harmless to touch, with stars swirling over its head.
-const STUN_MIN = 15, STUN_MAX = 30;
+// the shield charge stuns what it hits (user request 2026-12-19): 1 s, however far the rush (it was 0.25-0.5 s by
+// distance; then "needs to last longer to take advantage of it. Increase to 1s"). Set STUN_MIN lower to bring back a
+// shorter stun after a short rush. Not elites (or bosses), except the Gatekeeper: stunned even on its shield, and its
+// shield drops. A stunned enemy is frozen mid-attack and harmless to touch, with stars swirling over its head.
+const STUN_MIN = 60, STUN_MAX = 60;
 function chargeStun(h) {
   const full = CHARGE_LEN * CHARGE_SPEED;
   return Math.round(STUN_MIN + (STUN_MAX - STUN_MIN) * clamp(Math.abs(h.x - (h.chargeX0 ?? h.x)) / full, 0, 1));
@@ -202,7 +203,23 @@ function onThinFloor(h) {
 
 // after a fall into a pit the hero stands still for 0.5 s, whatever is held (user request 2026-12-19: "players
 // holding the direction keys can accidentally fall back down the same hole"). Not after the last heart (death).
-const PIT_FREEZE = 30; // (NO_INPUT, the empty input, is in 80-api.js)
+const PIT_FREEZE = 30;
+// a chasing Unpaid Intern Imp at a pit crouches IMP_CROUCH frames, then leaps for the far side: up at IMP_LEAP_VY,
+// across at what lands it ~10 px past the edge, at most IMP_LEAP_VX_MAX (clears ~6 tiles on the level)
+const IMP_CROUCH = 30, IMP_LEAP_VY = 4.4, IMP_LEAP_VX_MAX = 3.2;
+/**
+ * The first pit (or water: no ground) within `reach` px of x, the way `face` points: { near, far, farY }, in px from x
+ * (far: where the ground comes back, or null if not within 200 px; farY: that ground's top), or null.
+ */
+function pitAhead(x, face, reach) {
+  for (let s = 6; s <= reach; s += 6) {
+    if (groundYAt(x + face * s) != null) continue;
+    let f = s;
+    while (f < s + 200 && groundYAt(x + face * f) == null) f += 2;
+    return f < s + 200 ? { near: s, far: f, farY: groundYAt(x + face * f) } : { near: s, far: null, farY: null };
+  }
+  return null;
+} // (NO_INPUT, the empty input, is in 80-api.js)
 
 function updateHero(inp) {
   const h = G.hero;
@@ -772,6 +789,7 @@ function respawnAtCheckpoint() {
   h.safe = { x: cp.x + 12, y: cp.y };
   const wasFight = !!G.fight;
   endFight(false, true);
+  respawnFoesPast(G.entry, cp.x); // the stretch ahead is fresh again
   G.projectiles = G.projectiles.filter((p) => p.friendly);
   if (wasFight && G.bossRefill) showMessage(G.bossRefill.name + ' regains its strength.', 180);
   Sound.sfx('rest');
@@ -1275,6 +1293,8 @@ function updateEnemy(e) {
         }
       } else if (--e.cd <= 0 && Math.abs(dx) < 170 && Math.abs(dy) < 80 && e.onGround) {
         e.alt = !e.alt;
+        // (a hop that would land in a pit becomes a throw: it hops to reposition, and needn't cross to hit you)
+        if (e.alt && pitAhead(ex, e.face, 1.1 * (7.2 / Math.max(0.05, gravityNow())) + e.w + 6)) e.alt = false;
         if (e.alt) { e.vy = -3.6; e.vx = e.face * 1.1; e.state = 'hop'; }
         else { e.state = 'throw'; e.st2 = foeT(GOBLIN_WINDUP); }
         e.cd = Math.round(90 * e.cdMul);
@@ -1404,14 +1424,34 @@ function updateEnemy(e) {
     }
     case 'intern': {
       e.vy = Math.min(e.vy + gravityNow(), 5);
-      if (e.onGround) {
+      if (e.state === 'crouch') {
+        // the pit leap's wind-up: it squats, trembling, "!" over it, then springs at the far side
+        e.vx = 0; e.warn = e.st2;
+        if (--e.st2 <= 0) {
+          e.state = 'leap'; e.vy = -IMP_LEAP_VY; Sound.sfx('jump');
+          const g0 = Math.max(0.05, gravityNow()), drop = e.leapY != null ? e.leapY - (e.y + e.h) : 0; // + = lower landing
+          const disc = IMP_LEAP_VY * IMP_LEAP_VY + 2 * g0 * drop;
+          const t = disc > 0 ? (IMP_LEAP_VY + Math.sqrt(disc)) / g0 : (2 * IMP_LEAP_VY) / g0;
+          e.vx = e.face * Math.min(IMP_LEAP_VX_MAX, Math.max(1, e.leapDist / t)); // too far: it falls short, into the pit
+        }
+      } else if (e.onGround) {
         e.vx *= 0.7;
+        if (e.state === 'leap') e.state = '';
         if (--e.cd <= 0) {
           const chase = Math.abs(dx) < 170 && Math.abs(dy) < 60;
           e.face = chase ? (dx > 0 ? 1 : -1) : (Math.random() < 0.5 ? -1 : 1);
           e.vy = -2.6 - Math.random() * 0.8; e.vx = e.face * (chase ? 1.4 : 0.5);
           e.cd = Math.round((24 + Math.random() * 22) * e.cdMul);
-          if (tileAtPx(ex + e.face * 20, e.y + e.h + 4) === 0) e.vx = 0; // never hop into a pit
+          // a pit (or water) anywhere its hop could land (user reports 2026-12-19: a step down toward the hero is not a
+          // pit; a hop carries ~40-50 px, so looking 20 px ahead let them hop in). Wandering, it stays put. Chasing, it
+          // crouches ~0.5 s and leaps for the far side ("give the enemies with jump a longer wind up jump to get over
+          // the pit"); a pit too wide to clear, it falls into, so none pile up on the edge where the hero lands
+          const air = (2 * Math.abs(e.vy)) / Math.max(0.05, gravityNow()), reach = Math.abs(e.vx) * air + e.w;
+          const pit = pitAhead(ex, e.face, reach + 6);
+          if (pit && chase) {
+            e.vx = 0; e.vy = 0; e.state = 'crouch'; e.st2 = foeT(IMP_CROUCH);
+            e.leapDist = (pit.far != null ? pit.far : pit.near + 80) + 10; e.leapY = pit.farY;
+          } else if (pit) e.vx = 0;
         }
       }
       if (e.st > 0) e.st--;
@@ -1546,7 +1586,12 @@ function drawEnemy(g, e, ox, oy) {
       if ((e.state === 'recover' || stun) && G.t % 20 < 12) drawText(g, 'OPEN!', x + e.w / 2, y - (stun ? 24 : 10), '#a0ffa0', { align: 'center', outline: '#140c1c' });
       break;
     }
-    case 'intern': g.drawImage(pick(Spr.intern[e.onGround ? 0 : 1]), x + e.w / 2 - (e.face < 0 ? 10 : 6), y + e.h - 16 - el); break; // 16x16 art, body over the 8x8 hitbox, cup ahead
+    case 'intern': {
+      const ix = x + e.w / 2 - (e.face < 0 ? 10 : 6), iy = y + e.h - 16 - el; // 16x16 art, body over the 8x8 hitbox, cup ahead
+      if (e.state === 'crouch' && !(e.stunT > 0)) g.drawImage(pick(Spr.intern[0]), ix - 1 + (G.t % 4 < 2 ? 1 : 0), iy + 4, 18, 12); // squatting to leap
+      else g.drawImage(pick(Spr.intern[e.onGround ? 0 : 1]), ix, iy);
+      break;
+    }
     case 'spider': {
       const d = painter(g);
       const topY = Math.round(e.home.y - 70 - oy);

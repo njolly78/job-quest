@@ -94,7 +94,7 @@ function getEntry(seg) {
 function makeRuntime(seg, geo) {
   const banked = coinsBankedToday(seg.zone && seg.zone.id); // coins already in the purse today (daily, 58-economy.js)
   const rt = {
-    enemies: geo.enemies.map((d) => makeEnemy(d, 0)),
+    enemies: geo.enemies.map((d) => Object.assign(makeEnemy(d, 0), { def: d })), // def: respawnFoesPast
     coins: geo.coins.map((c, i) => ({ x: c.x, y: c.y, taken: false, i, banked: banked.has(i) })),
     movers: geo.movers.map((m) => ({ bx: m.x, by: m.y, x: m.x, y: m.y, w: m.w, h: 8, axis: m.axis, range: m.range, speed: m.speed, phase: m.phase, dx: 0, dy: 0 })),
     props: geo.props.map((p) => Object.assign({}, p, { on: false, t: 0, ref: {} })),
@@ -128,6 +128,17 @@ function resetBossKeepHp(rt) {
   if (b.id === 'ghost') { b.state = 'hidden'; b.alpha = 0; }
   rt.boss = b;
   rt.enemies = rt.enemies.filter((e) => !e.summoned);
+}
+
+/**
+ * Back at a checkpoint after a death (user request 2026-12-19: "respawning at last checkpoint should also respawn
+ * enemies past the checkpoint"): every enemy placed past x is back, fresh, where it started; those placed before it
+ * stay as they are (dead or alive). Anything summoned goes.
+ */
+function respawnFoesPast(entry, x) {
+  if (!entry || !entry.rt) return;
+  const had = new Map(entry.rt.enemies.filter((e) => e.def).map((e) => [e.def, e]));
+  entry.rt.enemies = entry.geo.enemies.map((d) => (d.x <= x && had.has(d) ? had.get(d) : Object.assign(makeEnemy(d, 0), { def: d })));
 }
 
 /** The hero died in the fight (SPEC 7.10): a fresh boss at full health in its starting state. */
