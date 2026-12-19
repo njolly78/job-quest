@@ -276,7 +276,7 @@ function drawHero(g, cx, cy) {
   const fr = set[pose] || set.idle0;
   const dir = h.face > 0 ? 0 : 1;
   const x = Math.round(h.x - 11 - cx), y = Math.round(h.y - 13 - cy);
-  if (h.dead > 0) g.globalAlpha = clamp(h.dead / 70, 0, 1);
+  if (h.dead > 0) g.globalAlpha = clamp((h.dead - 1) / (DEATH_ANIM - 1), 0, 1);
   const spr = h.hurtT > 14 || (h.flashT > 0 && h.flashT % 4 < 2) ? HeroFlash[h.cls][pose][flut][dir] : fr[flut][dir];
   if (h.flipT > 0) {
     const turn = 1 - h.flipT / (h.flipLen || 18); // one full turn, forward or backward (flipDir)

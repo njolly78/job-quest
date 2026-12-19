@@ -39,6 +39,8 @@ const ITEMS = {
   whetstone: { name: 'Whetstone', desc: '+1 damage for 20 s.', price: 60 },
   ward: { name: 'Iron Ward', desc: "Nothing can hurt you for 5 s.", price: 90 },
   bomb: { name: 'Bomb', desc: 'Throw it: 4 damage in a blast.', price: 40 },
+  // used from the death screen, not with its key (62-death.js)
+  feather: { name: 'Angel Feather', desc: 'Revive where you fall. Once a level.', price: 150 },
 };
 const ITEM_IDS = Object.keys(ITEMS);
 const BUFF_LEN = { tonic: 900, whetstone: 1200, ward: 300 };
@@ -165,6 +167,11 @@ function useItem(slot) {
     case 'bomb':
       spawnProj({ friendly: true, kind: 'bomb', x: cx + h.face * 6, y: h.y + 4, w: 7, h: 7, vx: 1.7 * h.face + h.vx * 0.3, vy: -2.3, grav: 0.2, dmg: 4, life: 90 }); // a low lob: lands ~3 tiles out
       Sound.sfx('throw');
+      break;
+    case 'feather':
+      // it works from the death screen, not from the hotbar
+      showMessage('The Angel Feather is used when you fall: pick it on the death screen.', 160);
+      used = false;
       break;
     default: used = false;
   }
@@ -449,6 +456,13 @@ function itemIcon(id) {
       case 'whetstone': d.r(x, y + 3, 8, 4, '#7a8090'); d.r(x + 1, y + 2, 6, 1, '#9aa0b0'); d.r(x + 1, y + 4, 5, 1, '#d8e0f0'); d.r(x, y + 7, 8, 1, '#4a5060'); break;
       case 'ward': d.r(x + 1, y, 6, 6, '#4a8ad8'); d.r(x, y + 1, 8, 4, '#4a8ad8'); d.r(x + 2, y + 6, 4, 2, '#4a8ad8'); d.r(x + 3, y + 8, 2, 1, '#4a8ad8'); d.r(x + 3, y + 1, 2, 5, '#c8e0ff'); d.r(x + 2, y + 2, 4, 2, '#c8e0ff'); break;
       case 'bomb': d.disk(x + 4, y + 5, 3, '#2a2a3a'); d.r(x + 2, y + 3, 2, 1, '#6a6a80'); d.r(x + 5, y, 1, 2, '#c8a060'); d.p(x + 6, y, '#ffd060'); d.p(x + 7, y, '#ff6a2a'); break;
+      case 'feather':
+        // a white feather leaning right, with a gold quill
+        for (let i = 0; i < 7; i++) { const cx = x + 1 + Math.round(i * 0.8); d.r(cx, y + 7 - i, 3, 1, i % 2 ? '#ffffff' : '#e8f0ff'); }
+        d.r(x + 2, y + 2, 2, 1, '#ffffff'); d.r(x + 5, y, 2, 1, '#ffffff');
+        for (let i = 0; i < 6; i++) d.p(x + 2 + Math.round(i * 0.8), y + 7 - i, '#c8d0e8');
+        d.r(x, y + 8, 2, 1, '#f0c040'); d.p(x + 1, y + 7, '#f0c040');
+        break;
       default: d.r(x, y, 8, 9, '#ff00ff');
     }
   });

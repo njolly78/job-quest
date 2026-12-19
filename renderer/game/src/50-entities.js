@@ -170,8 +170,9 @@ function onThinFloor(h) {
 function updateHero(inp) {
   const h = G.hero;
   if (h.dead > 0) {
-    h.dead--;
-    if (h.dead === 0) respawnAtCheckpoint();
+    // the hero fades out, then the death screen opens (62-death.js); h.dead stays at 1 until an option is picked
+    if (h.dead > 1) h.dead--;
+    else if (!G.death) openDeath();
     return;
   }
   const def = CLASS_DEFS[h.cls];
@@ -685,18 +686,13 @@ function hurtHero(dmg, fromX, opts) {
   return true;
 }
 
+/** The hero has no hearts left: it fades out, then the death screen offers try again, an Angel Feather or the map
+ *  (62-death.js). Trying again in a boss fight resets the boss (SPEC 7.10); a feather keeps its damage. */
 function heroDown() {
   const h = G.hero;
-  h.dead = 70; h.vx = 0; h.vy = 0;
+  h.dead = DEATH_ANIM; h.vx = 0; h.vy = 0;
   sparks(h.x + h.w / 2, h.y + 8, 16, ['#ffffff', '#ffb0b8', '#e83a4a'], 2.5);
-  G.fade = { t: 0, len: 70, color: '#000000', peak: 40 };
-  showMessage('You fall... but heroes always get back up.', 140);
-  // a death in a boss fight resets the boss (SPEC 7.10): show its bar refilling during the fade
-  const b = G.fight && G.fight.boss;
-  if (b && !b.dead && !b.dying) {
-    const info = BOSS_INFO[b.id] || {};
-    G.bossRefill = { t: 0, len: 110, name: info.name || 'The boss', from: b.hp / Math.max(1, b.maxHp) };
-  }
+  G.message = null;
 }
 
 function pitFall() {
@@ -713,7 +709,7 @@ function pitFall() {
 
 function respawnAtCheckpoint() {
   const h = G.hero, cp = G.checkpoint || { x: 2 * TILE + 8, y: surfY(3) };
-  h.x = cp.x - h.w / 2 + 12; h.y = cp.y - h.h; h.vx = 0; h.vy = 0;
+  h.x = cp.x - h.w / 2 + 12; h.y = cp.y - h.h; h.vx = 0; h.vy = 0; h.dead = 0;
   h.hearts = h.maxHearts; h.inv = 90; h.hurtT = 0; h.onMover = null; h.dashT = 0; h.backflip = 0; h.chargeT = 0;
   h.stagger = 0; h.shieldCd = 0; h.guard = GUARD_MAX; h.guardWait = 0; h.guardRegen = 0; h.evadeT = 0; h.flipGrace = 0; h.slipT = 0; h.slowT = 0; h.sinkT = 0; h.dropT = 0;
   h.safe = { x: cp.x + 12, y: cp.y };

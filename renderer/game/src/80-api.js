@@ -86,6 +86,12 @@ function onPointerDown(e) {
     return;
   }
   if (G.autoPaused) return; // this click just gives the game its focus back
+  if (G.death) {
+    if (G.death.t < DEATH_INPUT_DELAY) return;
+    const hit = deathButtons().findIndex((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
+    if (hit >= 0) { G.death.sel = hit; chooseDeath(deathRows()[hit]); }
+    return;
+  }
   if (G.state === 'map') mapClick(p);
   else if (G.state === 'results') IN.pressed.click = true;
 }
@@ -185,6 +191,12 @@ function update() {
     return done();
   }
 
+  // the death screen (62-death.js): it takes the keys and the level stays frozen behind it
+  if (G.death && G.state === 'play') {
+    updateDeath(P);
+    tickCards();
+    return done();
+  }
   // the blacksmith's or merchant's menu: it takes the keys (Esc closes it); the town keeps moving
   if (G.shop && G.state === 'play') {
     updateShop(P);
@@ -291,7 +303,7 @@ function render() {
     if (G.state === 'results') {
       renderResults(g);
       if (!G.results || G.results.delay <= 0) drawParticles(g, Math.round(G.cam.x), Math.round(G.cam.y));
-    } else { renderHUD(g); drawShop(g); }
+    } else { renderHUD(g); drawShop(g); drawDeath(g); }
   } else { g.fillStyle = '#07050d'; g.fillRect(0, 0, W, H); }
   if (G.paused || G.autoPaused) renderPause(g);
   renderFade(g);
@@ -535,6 +547,8 @@ if (window.JQ_DEV) {
     heal() { if (G.hero) G.hero.hearts = G.hero.maxHearts; },
     god(on) { G.god = on !== false; },
     die() { const h = G.hero; if (h && h.dead === 0 && G.state === 'play') { h.hearts = 0; if (G.run) G.run.damage++; heroDown(); } },
+    // the death screen: pick 'retry', 'feather' or 'map' (as if chosen with the keys)
+    deathChoose(id) { if (G.death) chooseDeath(id); return G.death ? { note: G.death.note } : null; },
     clearNow(how) { if (G.level && G.state === 'play') clearZone(G.level, how || 'exit'); },
     press(action, frames) { IN.pressed[action] = true; IN.held[action] = true; setTimeout(() => { IN.held[action] = false; }, (frames || 6) * STEP_MS); },
     hold(action, on) { IN.held[action] = !!on; if (on) IN.pressed[action] = true; },
@@ -561,6 +575,7 @@ if (window.JQ_DEV) {
         map: G.map && G.state === 'map' ? { sel: G.map.sel, nodes: G.map.nodes.length, selId: G.map.nodes[G.map.sel].id, walking: !!G.map.walk } : null,
         results: G.results ? { phase: G.results.phase, canClose: G.results.canClose, rewards: !!G.results.rewards, noPanel: G.results.noPanel } : null,
         spell: G.spell ? G.spell.t : 0,
+        death: G.death ? { t: G.death.t, sel: G.death.sel, inFight: G.death.inFight, feathers: featherCount(), blocked: featherBlock() } : null,
       };
     },
   };

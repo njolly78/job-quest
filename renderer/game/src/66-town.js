@@ -30,10 +30,10 @@ const SMITHS = [
     lines: ['...Scrap. Then we talk.', 'I don\'t ask where the scrap comes from.', 'Sharp enough to cut a contract.', 'Make it count.'] },
 ];
 const MERCHANTS = [
-  { name: 'Pip the Peddler', awning: '#c83a3a', stock: [['potion'], ['bomb'], ['tonic'], ['elixir']],
+  { name: 'Pip the Peddler', awning: '#c83a3a', stock: [['potion'], ['bomb'], ['tonic'], ['elixir'], ['feather']],
     look: { skin: '#f0c098', hair: '#6a4a2a', style: 'short', hat: 'cap', hatC: '#3a8a4a', top: '#c8a060', bottom: '#4a5a7a', item: 'pack' },
     lines: ['Potions! Bombs! Tonics! Step right up!', 'Everything must go! Well, some things.', 'Coins for comfort, friend!', 'Best prices this side of the gate!'] },
-  { name: 'Madame Orla', awning: '#8a3ab8', stock: [['potion', 24], ['elixir', 70], ['tonic'], ['ward']],
+  { name: 'Madame Orla', awning: '#8a3ab8', stock: [['potion', 24], ['elixir', 70], ['tonic'], ['ward'], ['feather', 140]],
     look: { skin: '#c88a6a', hair: '#2a1a2a', style: 'long', hat: 'headwrap', hatC: '#8a3ab8', top: '#5a2a6a', bottom: '#3a2a4a' },
     lines: ['My brews mend body and spirit.', 'A potion a day keeps the Ghost away.', 'Brewed fresh this morning.', 'Careful, the green one fizzes.'] },
   { name: 'Gus Gearbottom', awning: '#4a7a9a', stock: [['bomb', 32], ['whetstone', 52], ['ward'], ['potion']],

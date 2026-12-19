@@ -1,7 +1,7 @@
 /*!
  * Job Quest game engine (window.JQGame)
  * GENERATED FILE - edit renderer/game/src/*.js and run `node renderer/game/build.js`.
- * Parts: 00-core.js, 01-font.js, 10-audio.js, 20-heroes.js, 21-monsters.js, 22-props.js, 23-sprites2.js, 30-biomes.js, 31-layers.js, 40-plan.js, 50-entities.js, 55-bosses.js, 56-hazards.js, 58-economy.js, 60-world.js, 65-map.js, 66-town.js, 70-render.js, 75-results.js, 80-api.js
+ * Parts: 00-core.js, 01-font.js, 10-audio.js, 20-heroes.js, 21-monsters.js, 22-props.js, 23-sprites2.js, 30-biomes.js, 31-layers.js, 40-plan.js, 50-entities.js, 55-bosses.js, 56-hazards.js, 58-economy.js, 60-world.js, 62-death.js, 65-map.js, 66-town.js, 70-render.js, 75-results.js, 80-api.js
  */
 (function () {
 'use strict';
@@ -3100,8 +3100,9 @@ function onThinFloor(h) {
 function updateHero(inp) {
   const h = G.hero;
   if (h.dead > 0) {
-    h.dead--;
-    if (h.dead === 0) respawnAtCheckpoint();
+    // the hero fades out, then the death screen opens (62-death.js); h.dead stays at 1 until an option is picked
+    if (h.dead > 1) h.dead--;
+    else if (!G.death) openDeath();
     return;
   }
   const def = CLASS_DEFS[h.cls];
@@ -3615,18 +3616,13 @@ function hurtHero(dmg, fromX, opts) {
   return true;
 }
 
+/** The hero has no hearts left: it fades out, then the death screen offers try again, an Angel Feather or the map
+ *  (62-death.js). Trying again in a boss fight resets the boss (SPEC 7.10); a feather keeps its damage. */
 function heroDown() {
   const h = G.hero;
-  h.dead = 70; h.vx = 0; h.vy = 0;
+  h.dead = DEATH_ANIM; h.vx = 0; h.vy = 0;
   sparks(h.x + h.w / 2, h.y + 8, 16, ['#ffffff', '#ffb0b8', '#e83a4a'], 2.5);
-  G.fade = { t: 0, len: 70, color: '#000000', peak: 40 };
-  showMessage('You fall... but heroes always get back up.', 140);
-  // a death in a boss fight resets the boss (SPEC 7.10): show its bar refilling during the fade
-  const b = G.fight && G.fight.boss;
-  if (b && !b.dead && !b.dying) {
-    const info = BOSS_INFO[b.id] || {};
-    G.bossRefill = { t: 0, len: 110, name: info.name || 'The boss', from: b.hp / Math.max(1, b.maxHp) };
-  }
+  G.message = null;
 }
 
 function pitFall() {
@@ -3643,7 +3639,7 @@ function pitFall() {
 
 function respawnAtCheckpoint() {
   const h = G.hero, cp = G.checkpoint || { x: 2 * TILE + 8, y: surfY(3) };
-  h.x = cp.x - h.w / 2 + 12; h.y = cp.y - h.h; h.vx = 0; h.vy = 0;
+  h.x = cp.x - h.w / 2 + 12; h.y = cp.y - h.h; h.vx = 0; h.vy = 0; h.dead = 0;
   h.hearts = h.maxHearts; h.inv = 90; h.hurtT = 0; h.onMover = null; h.dashT = 0; h.backflip = 0; h.chargeT = 0;
   h.stagger = 0; h.shieldCd = 0; h.guard = GUARD_MAX; h.guardWait = 0; h.guardRegen = 0; h.evadeT = 0; h.flipGrace = 0; h.slipT = 0; h.slowT = 0; h.sinkT = 0; h.dropT = 0;
   h.safe = { x: cp.x + 12, y: cp.y };
@@ -5505,6 +5501,8 @@ const ITEMS = {
   whetstone: { name: 'Whetstone', desc: '+1 damage for 20 s.', price: 60 },
   ward: { name: 'Iron Ward', desc: "Nothing can hurt you for 5 s.", price: 90 },
   bomb: { name: 'Bomb', desc: 'Throw it: 4 damage in a blast.', price: 40 },
+  // used from the death screen, not with its key (62-death.js)
+  feather: { name: 'Angel Feather', desc: 'Revive where you fall. Once a level.', price: 150 },
 };
 const ITEM_IDS = Object.keys(ITEMS);
 const BUFF_LEN = { tonic: 900, whetstone: 1200, ward: 300 };
@@ -5631,6 +5629,11 @@ function useItem(slot) {
     case 'bomb':
       spawnProj({ friendly: true, kind: 'bomb', x: cx + h.face * 6, y: h.y + 4, w: 7, h: 7, vx: 1.7 * h.face + h.vx * 0.3, vy: -2.3, grav: 0.2, dmg: 4, life: 90 }); // a low lob: lands ~3 tiles out
       Sound.sfx('throw');
+      break;
+    case 'feather':
+      // it works from the death screen, not from the hotbar
+      showMessage('The Angel Feather is used when you fall: pick it on the death screen.', 160);
+      used = false;
       break;
     default: used = false;
   }
@@ -5915,6 +5918,13 @@ function itemIcon(id) {
       case 'whetstone': d.r(x, y + 3, 8, 4, '#7a8090'); d.r(x + 1, y + 2, 6, 1, '#9aa0b0'); d.r(x + 1, y + 4, 5, 1, '#d8e0f0'); d.r(x, y + 7, 8, 1, '#4a5060'); break;
       case 'ward': d.r(x + 1, y, 6, 6, '#4a8ad8'); d.r(x, y + 1, 8, 4, '#4a8ad8'); d.r(x + 2, y + 6, 4, 2, '#4a8ad8'); d.r(x + 3, y + 8, 2, 1, '#4a8ad8'); d.r(x + 3, y + 1, 2, 5, '#c8e0ff'); d.r(x + 2, y + 2, 4, 2, '#c8e0ff'); break;
       case 'bomb': d.disk(x + 4, y + 5, 3, '#2a2a3a'); d.r(x + 2, y + 3, 2, 1, '#6a6a80'); d.r(x + 5, y, 1, 2, '#c8a060'); d.p(x + 6, y, '#ffd060'); d.p(x + 7, y, '#ff6a2a'); break;
+      case 'feather':
+        // a white feather leaning right, with a gold quill
+        for (let i = 0; i < 7; i++) { const cx = x + 1 + Math.round(i * 0.8); d.r(cx, y + 7 - i, 3, 1, i % 2 ? '#ffffff' : '#e8f0ff'); }
+        d.r(x + 2, y + 2, 2, 1, '#ffffff'); d.r(x + 5, y, 2, 1, '#ffffff');
+        for (let i = 0; i < 6; i++) d.p(x + 2 + Math.round(i * 0.8), y + 7 - i, '#c8d0e8');
+        d.r(x, y + 8, 2, 1, '#f0c040'); d.p(x + 1, y + 7, '#f0c040');
+        break;
       default: d.r(x, y, 8, 9, '#ff00ff');
     }
   });
@@ -6188,6 +6198,7 @@ function enterLevel(seg) {
   if (!seg) return;
   if (G.level) exitLevel('map', true);
   G.results = null;
+  if (G.death) closeDeath();
   G.cache.clear();
   G.level = seg;
   G.world = { segs: [seg], totalT: seg.len, totalPx: seg.len * TILE };
@@ -6230,6 +6241,7 @@ function exitLevel(reason, quiet) {
   if (G.spell) endSpell(false);
   G.level = null; G.entry = null; G.run = null; G.fight = null; G.lockHero = false;
   G.spell = null; G.ripple = null; G.bossRefill = null; G.interactTarget = null; G.hitList = null; G.shop = null;
+  if (G.death) closeDeath();
   G.cache.clear();
   emit({ type: 'levelExited', zoneId: id, reason: reason === 'complete' ? 'complete' : 'map' });
   void quiet;
@@ -6529,6 +6541,138 @@ function applyWorld(zones) {
   }
   const fresh = hadWorld ? G.segs.filter((s) => !prevIds.has(s.zone.id)) : [];
   mapWorldChanged(fresh);
+}
+
+// ---------------------------------------------------------------- 62-death.js
+/* ==========================================================================
+ * 62-death.js - the death screen and the Angel Feather (backlog, built 2026-12-19)
+ * When the hero falls, it fades out, the level freezes, and a menu offers:
+ *  - TRY AGAIN: back to the last checkpoint flag with full hearts. A boss fight starts over (SPEC 7.10).
+ *  - USE ANGEL FEATHER: rise where you fell (on the last safe ground after a pit) with full hearts. A boss keeps
+ *    the damage done. Uses one feather from the hotbar; once per visit to a level.
+ *  - RETURN TO MAP.
+ * Keys: up/down choose, C / Enter / Space confirm, Q returns to the map. A click on an option picks it.
+ * ======================================================================== */
+const DEATH_ANIM = 50;        // frames the hero fades out before the menu opens
+const DEATH_INPUT_DELAY = 24; // the menu ignores keys this long, so attacks mashed while falling don't pick
+const FEATHER_INV = 120;      // frames (2 s) nothing can hurt the hero after a feather revive
+
+function featherCount() { return G.stash.hotbar.reduce((n, s) => n + (s && s.id === 'feather' ? s.n : 0), 0); }
+
+/** Why the feather can't be used right now, or '' if it can. */
+function featherBlock() {
+  if (G.run && G.run.featherUsed) return 'You already used a feather in this level.';
+  if (!featherCount()) return 'You have no Angel Feather. Merchants at rest stops sell them.';
+  return '';
+}
+
+function deathRows() { return ['retry', 'feather', 'map']; }
+
+function openDeath() {
+  const b = G.fight && G.fight.boss;
+  G.death = { t: 0, sel: 0, note: '', noteT: 0, inFight: !!(b && !b.dead && !b.dying) };
+  G.card = null; G.bossCard = null; G.fightBanner = null; G.message = null; // the screen is the menu's
+  Sound.setDuck(true);
+}
+
+function closeDeath() { G.death = null; Sound.setDuck(false); }
+
+function updateDeath(P) {
+  const D = G.death;
+  D.t++;
+  if (D.noteT > 0) D.noteT--;
+  if (D.t < DEATH_INPUT_DELAY) return;
+  const rows = deathRows();
+  if (P.quit) { chooseDeath('map'); return; }
+  if (P.up || P.left) { D.sel = (D.sel + rows.length - 1) % rows.length; Sound.sfx('menuMove'); }
+  if (P.down || P.right) { D.sel = (D.sel + 1) % rows.length; Sound.sfx('menuMove'); }
+  if (P.attack || P.start || P.jump || P.interact) chooseDeath(rows[D.sel]);
+}
+
+function chooseDeath(row) {
+  const D = G.death;
+  if (!D) return;
+  if (row === 'feather') {
+    const why = featherBlock();
+    if (why) { D.note = why; D.noteT = 150; Sound.sfx('clink'); return; }
+    closeDeath();
+    featherRevive();
+    return;
+  }
+  closeDeath();
+  Sound.sfx('menuSelect');
+  if (row === 'map') { toMapImpl(); return; }
+  // try again: a boss fight starts over, so show its bar refilling while the screen fades (SPEC 7.10)
+  const b = G.fight && G.fight.boss;
+  if (b && !b.dead && !b.dying) {
+    const info = BOSS_INFO[b.id] || {};
+    G.bossRefill = { t: 0, len: 110, name: info.name || 'The boss', from: b.hp / Math.max(1, b.maxHp) };
+  }
+  G.fade = { t: 0, len: 44, color: '#000000', peak: 18, mid: respawnAtCheckpoint };
+}
+
+/** The Angel Feather: full hearts where the hero fell, and the fight (if any) carries on. */
+function featherRevive() {
+  const h = G.hero, bar = G.stash.hotbar;
+  const i = bar.findIndex((s) => s && s.id === 'feather');
+  if (i < 0) return;
+  bar[i].n--;
+  if (bar[i].n <= 0) bar[i] = null;
+  stashChanged();
+  if (G.run) G.run.featherUsed = true;
+  if (h.y >= WORLD_H - 2) { const s = h.safe; h.x = s.x - h.w / 2; h.y = s.y - h.h; } // fell in a pit: the last safe ground
+  h.dead = 0; h.hearts = h.maxHearts; h.inv = FEATHER_INV; h.hurtT = 0; h.vx = 0; h.vy = -1.5;
+  h.onMover = null; h.dashT = 0; h.backflip = 0; h.chargeT = 0; h.stagger = 0; h.shieldCd = 0; h.guard = GUARD_MAX;
+  h.guardWait = 0; h.guardRegen = 0; h.slowT = 0; h.sinkT = 0; h.dropT = 0;
+  G.projectiles = G.projectiles.filter((p) => p.friendly); // a moment's peace
+  const cx = h.x + h.w / 2, cy = h.y + h.h / 2;
+  for (let k = 0; k < 14; k++) {
+    const a = (k / 14) * Math.PI * 2;
+    G.particles.push({ x: cx, y: cy, vx: Math.cos(a) * 1.6, vy: Math.sin(a) * 1.6 - 0.6, life: 34, max: 34, c: k % 2 ? '#ffffff' : '#fff0a0', s: 2, g: -0.02 });
+  }
+  sparks(cx, cy, 16, ['#ffffff', '#fff0a0', '#ffd060'], 2.4);
+  floatText(cx, h.y - 14, 'REVIVED!', '#fff0a0', true);
+  Sound.sfx('rest'); Sound.sfx('whoosh');
+}
+
+/** The options as boxes (drawn, and clickable). */
+function deathButtons() {
+  const w = 200, x = (W - w) / 2;
+  return deathRows().map((id, i) => ({ id, x, y: 70 + i * 19, w, h: 15 }));
+}
+
+function deathLabel(id) {
+  if (id === 'retry') return 'TRY AGAIN FROM THE LAST FLAG';
+  if (id === 'feather') return 'USE ANGEL FEATHER (' + featherCount() + ')';
+  return 'RETURN TO MAP';
+}
+
+function deathNote(id) {
+  const D = G.death;
+  if (id === 'retry') return D.inFight ? 'The fight starts over: the boss is back to full health.' : 'Full hearts, back at the last checkpoint flag.';
+  if (id === 'feather') return featherBlock() || (D.inFight ? 'Rise right here with full hearts. The boss keeps the damage you did.' : 'Rise right here with full hearts. Once per level.');
+  return 'Leave the level. Your coins, scrap and items are kept.';
+}
+
+function drawDeath(g) {
+  const D = G.death;
+  if (!D) return;
+  const k = clamp(D.t / 20, 0, 1);
+  g.fillStyle = 'rgba(8,6,20,' + (0.84 * k).toFixed(3) + ')'; g.fillRect(0, 0, W, H);
+  if (k < 0.3) return;
+  const ready = D.t >= DEATH_INPUT_DELAY;
+  drawText(g, 'YOU FELL', W / 2, 16, '#ff8a9a', { align: 'center', font: 'big', scale: 2, outline: '#140c1c' });
+  drawText(g, 'Heroes always get back up.', W / 2, 46, '#d8d0ff', { align: 'center' });
+  const blocked = featherBlock();
+  deathButtons().forEach((b, i) => {
+    const sel = ready && D.sel === i, off = b.id === 'feather' && !!blocked;
+    panel(g, b.x, b.y, b.w, b.h, sel ? '#3a3050' : '#221c38', sel ? '#fff0a0' : off ? '#4a4460' : '#7a70a0');
+    if (b.id === 'feather') { if (off) g.globalAlpha = 0.45; g.drawImage(itemIcon('feather').c, b.x + 6, b.y + 3); g.globalAlpha = 1; }
+    drawText(g, deathLabel(b.id), b.x + b.w / 2, b.y + 5, off ? '#7a7490' : sel ? '#fff0a0' : '#ffffff', { align: 'center' });
+  });
+  const note = D.noteT > 0 ? D.note : ready ? deathNote(deathRows()[D.sel]) : '';
+  if (note) wrapText(note, 260, 'small').slice(0, 2).forEach((ln, i) => drawText(g, ln, W / 2, 132 + i * 8, D.noteT > 0 ? '#ff9a9a' : '#c8c0e0', { align: 'center' }));
+  if (ready && G.t % 60 < 44) drawText(g, 'UP/DOWN CHOOSE   C OR ENTER CONFIRM   Q MAP', W / 2, 162, '#8a84a0', { align: 'center' });
 }
 
 // ---------------------------------------------------------------- 65-map.js
@@ -7134,10 +7278,10 @@ const SMITHS = [
     lines: ['...Scrap. Then we talk.', 'I don\'t ask where the scrap comes from.', 'Sharp enough to cut a contract.', 'Make it count.'] },
 ];
 const MERCHANTS = [
-  { name: 'Pip the Peddler', awning: '#c83a3a', stock: [['potion'], ['bomb'], ['tonic'], ['elixir']],
+  { name: 'Pip the Peddler', awning: '#c83a3a', stock: [['potion'], ['bomb'], ['tonic'], ['elixir'], ['feather']],
     look: { skin: '#f0c098', hair: '#6a4a2a', style: 'short', hat: 'cap', hatC: '#3a8a4a', top: '#c8a060', bottom: '#4a5a7a', item: 'pack' },
     lines: ['Potions! Bombs! Tonics! Step right up!', 'Everything must go! Well, some things.', 'Coins for comfort, friend!', 'Best prices this side of the gate!'] },
-  { name: 'Madame Orla', awning: '#8a3ab8', stock: [['potion', 24], ['elixir', 70], ['tonic'], ['ward']],
+  { name: 'Madame Orla', awning: '#8a3ab8', stock: [['potion', 24], ['elixir', 70], ['tonic'], ['ward'], ['feather', 140]],
     look: { skin: '#c88a6a', hair: '#2a1a2a', style: 'long', hat: 'headwrap', hatC: '#8a3ab8', top: '#5a2a6a', bottom: '#3a2a4a' },
     lines: ['My brews mend body and spirit.', 'A potion a day keeps the Ghost away.', 'Brewed fresh this morning.', 'Careful, the green one fizzes.'] },
   { name: 'Gus Gearbottom', awning: '#4a7a9a', stock: [['bomb', 32], ['whetstone', 52], ['ward'], ['potion']],
@@ -7938,7 +8082,7 @@ function drawHero(g, cx, cy) {
   const fr = set[pose] || set.idle0;
   const dir = h.face > 0 ? 0 : 1;
   const x = Math.round(h.x - 11 - cx), y = Math.round(h.y - 13 - cy);
-  if (h.dead > 0) g.globalAlpha = clamp(h.dead / 70, 0, 1);
+  if (h.dead > 0) g.globalAlpha = clamp((h.dead - 1) / (DEATH_ANIM - 1), 0, 1);
   const spr = h.hurtT > 14 || (h.flashT > 0 && h.flashT % 4 < 2) ? HeroFlash[h.cls][pose][flut][dir] : fr[flut][dir];
   if (h.flipT > 0) {
     const turn = 1 - h.flipT / (h.flipLen || 18); // one full turn, forward or backward (flipDir)
@@ -8832,6 +8976,12 @@ function onPointerDown(e) {
     return;
   }
   if (G.autoPaused) return; // this click just gives the game its focus back
+  if (G.death) {
+    if (G.death.t < DEATH_INPUT_DELAY) return;
+    const hit = deathButtons().findIndex((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
+    if (hit >= 0) { G.death.sel = hit; chooseDeath(deathRows()[hit]); }
+    return;
+  }
   if (G.state === 'map') mapClick(p);
   else if (G.state === 'results') IN.pressed.click = true;
 }
@@ -8931,6 +9081,12 @@ function update() {
     return done();
   }
 
+  // the death screen (62-death.js): it takes the keys and the level stays frozen behind it
+  if (G.death && G.state === 'play') {
+    updateDeath(P);
+    tickCards();
+    return done();
+  }
   // the blacksmith's or merchant's menu: it takes the keys (Esc closes it); the town keeps moving
   if (G.shop && G.state === 'play') {
     updateShop(P);
@@ -9037,7 +9193,7 @@ function render() {
     if (G.state === 'results') {
       renderResults(g);
       if (!G.results || G.results.delay <= 0) drawParticles(g, Math.round(G.cam.x), Math.round(G.cam.y));
-    } else { renderHUD(g); drawShop(g); }
+    } else { renderHUD(g); drawShop(g); drawDeath(g); }
   } else { g.fillStyle = '#07050d'; g.fillRect(0, 0, W, H); }
   if (G.paused || G.autoPaused) renderPause(g);
   renderFade(g);
@@ -9281,6 +9437,8 @@ if (window.JQ_DEV) {
     heal() { if (G.hero) G.hero.hearts = G.hero.maxHearts; },
     god(on) { G.god = on !== false; },
     die() { const h = G.hero; if (h && h.dead === 0 && G.state === 'play') { h.hearts = 0; if (G.run) G.run.damage++; heroDown(); } },
+    // the death screen: pick 'retry', 'feather' or 'map' (as if chosen with the keys)
+    deathChoose(id) { if (G.death) chooseDeath(id); return G.death ? { note: G.death.note } : null; },
     clearNow(how) { if (G.level && G.state === 'play') clearZone(G.level, how || 'exit'); },
     press(action, frames) { IN.pressed[action] = true; IN.held[action] = true; setTimeout(() => { IN.held[action] = false; }, (frames || 6) * STEP_MS); },
     hold(action, on) { IN.held[action] = !!on; if (on) IN.pressed[action] = true; },
@@ -9307,6 +9465,7 @@ if (window.JQ_DEV) {
         map: G.map && G.state === 'map' ? { sel: G.map.sel, nodes: G.map.nodes.length, selId: G.map.nodes[G.map.sel].id, walking: !!G.map.walk } : null,
         results: G.results ? { phase: G.results.phase, canClose: G.results.canClose, rewards: !!G.results.rewards, noPanel: G.results.noPanel } : null,
         spell: G.spell ? G.spell.t : 0,
+        death: G.death ? { t: G.death.t, sel: G.death.sel, inFight: G.death.inFight, feathers: featherCount(), blocked: featherBlock() } : null,
       };
     },
   };

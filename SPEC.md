@@ -408,3 +408,11 @@ Measured first: a level holds about 54 coins and 8 breakables (about 4 scrap), a
 - **The ranger's flip volley stays at 3 arrows:** with the +25% sharpening it no longer gains +3 damage per upgrade.
 - The smith menu and the map's rest-stop card show the bonus as a percentage ("DAMAGE +50%").
 
+### 7.19 Death screen and the Angel Feather — backlog, built 2026-12-19 (engine: 62-death.js)
+- **Death screen** (replaces the automatic respawn): with no hearts left, the hero fades out over 50 frames, the level freezes (the speed challenge's clock stops) and a menu opens over it, "YOU FELL / Heroes always get back up." Keys are ignored for its first 24 frames, so attacks mashed while falling don't pick anything. ↑/↓ choose, C/Enter/Space confirm, Q returns to the map, or click an option. The selected option's line below says what it does.
+  - **Try again from the last flag:** full hearts at the last checkpoint flag, after a short fade. In a boss fight the boss starts over at full health, its bar refilling during the fade (7.10 as before).
+  - **Use Angel Feather (n):** full hearts right where the hero fell (after a pit: the last safe ground), 2 s invulnerable, enemy shots cleared. A boss fight carries on and the boss keeps the damage done. Uses one feather; once per visit to a level. When there is none, or one was used already in this level, the option is greyed out and choosing it says why.
+  - **Return to map:** leaves the level. Coins, scrap and items are kept.
+- **Angel Feather** (hotbar item `feather`, in main/saves.js's item list): 150 coins at Pip the Peddler, 140 at Madame Orla. It sits in the hotbar like other items (stacks of 9) but is used only from the death screen; pressing its key says so and keeps it.
+- The SteelSkin Potion from the same backlog idea is not built yet.
+

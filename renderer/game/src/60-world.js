@@ -208,6 +208,7 @@ function enterLevel(seg) {
   if (!seg) return;
   if (G.level) exitLevel('map', true);
   G.results = null;
+  if (G.death) closeDeath();
   G.cache.clear();
   G.level = seg;
   G.world = { segs: [seg], totalT: seg.len, totalPx: seg.len * TILE };
@@ -250,6 +251,7 @@ function exitLevel(reason, quiet) {
   if (G.spell) endSpell(false);
   G.level = null; G.entry = null; G.run = null; G.fight = null; G.lockHero = false;
   G.spell = null; G.ripple = null; G.bossRefill = null; G.interactTarget = null; G.hitList = null; G.shop = null;
+  if (G.death) closeDeath();
   G.cache.clear();
   emit({ type: 'levelExited', zoneId: id, reason: reason === 'complete' ? 'complete' : 'map' });
   void quiet;

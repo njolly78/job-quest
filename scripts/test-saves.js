@@ -136,6 +136,9 @@ try {
     assert.deepStrictEqual(v.data.stash, { coins: 0, scrap: 12, smith: 3, hotbar: [{ id: 'potion', n: 9 }, null, null, { id: 'ward', n: 2 }], looted: { day: '', z: {}, c: {} } });
     const empty = validateSave(sample());
     assert.deepStrictEqual(empty.data.stash, { coins: 0, scrap: 0, smith: 0, hotbar: [null, null, null, null], looted: { day: '', z: {}, c: {} } });
+    // the Angel Feather (2026-12-19) is a hotbar item like the others
+    const fe = validateSave({ ...sample(), stash: { hotbar: [null, { id: 'feather', n: 2 }, null, null] } });
+    assert.deepStrictEqual(fe.data.stash.hotbar, [null, { id: 'feather', n: 2 }, null, null]);
   });
 
   ok('validateSave keeps today\'s broken breakables and drops bad entries', () => {

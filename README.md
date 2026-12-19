@@ -62,6 +62,7 @@ Each scout also runs up to 6 web searches at $10 per 1,000 searches (about $0.01
    - Logged something by mistake? Click **Undo** on the message that pops up.
 4. **Deeds.** Log the small stuff too: reaching out to someone, following up, interview prep, tailoring a resume. Deeds earn XP, can drop relics, and keep your daily streak going.
 5. **Play.** Click the game, pick a level on the world map and press Enter, or click **Play** next to a level in **Quests**. Clearing a level for the first time gives bonus XP and a relic roll, shown on the Level Complete screen. Each level has a small challenge (no damage, collect every coin, or beat the par time) for a bonus relic and a star. Replaying a level is just for fun. To leave a level, press Esc and choose **Return to map**.
+   - **If you fall** (no hearts left), pick **Try again from the last flag**, **Use Angel Feather** or **Return to map**. An Angel Feather (sold by some merchants at rest stops) brings you back right where you fell with full hearts, and a boss keeps the damage you did. You can use one feather per level.
 6. **Bounties.** Set a real reward, like "a $5 coffee card for every interview". You can name a friend as the sponsor. When you earn it, click **Claim reward**, then **Copy claim message** and send it to your sponsor. Click **Mark delivered** when you get it.
 7. **Resume Forge.** Load your resume (.docx or .pdf), choose a quest, optionally paste the job description, and click **Tailor resume** or **Write cover letter**. Claude only rephrases and reorders what's in your resume; it never invents experience. Read the draft, then click **Save as .docx**.
 
@@ -83,6 +84,7 @@ Each scout also runs up to 6 web searches at $10 per 1,000 searches (about $0.01
 | Choose a level on the world map | ← → (↑ ↓ where the path turns) |
 | Enter a level | Enter, Space or X |
 | Back to the world map | Esc, then Q or Backspace |
+| Death screen | ↑ ↓ choose, C or Enter confirm, Q map |
 | Pause menu | Esc |
 | Mute | M |
 | Full screen | F11 |

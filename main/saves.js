@@ -14,7 +14,7 @@ const CLASSES = ['knight', 'ranger', 'rogue', 'wizard', 'monk'];
 const MODELS = ['claude-sonnet-5-5', 'claude-opus-5-5'];
 const BACKUP_RE = /^slot([1-3])-(\d{13})\.json$/;
 // the in-game economy (2026-12-18): hotbar items the engine knows
-const ITEM_IDS = ['potion', 'elixir', 'tonic', 'whetstone', 'ward', 'bomb'];
+const ITEM_IDS = ['potion', 'elixir', 'tonic', 'whetstone', 'ward', 'bomb', 'feather'];
 
 /** Today's daily-restock record, by level: { day: 'YYYY-MM-DD', z: { zoneId: [breakables broken] },
  *  c: { zoneId: [coins banked in the purse] } }. Matches cleanLooted() in the engine (58-economy.js). */

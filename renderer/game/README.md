@@ -24,7 +24,8 @@ It renders at 320×180 and is integer-scaled with letterboxing onto the app's `<
 | `src/58-economy.js` | The economy: breakable vases, crates, boxes and barrels with a drop table (scrap 50%, coin 30%, heart 20%), the saved stash (purse coins, scrap, blacksmith upgrades, the 1–4 hotbar), consumable items and their effects (potion, elixir, swift tonic, whetstone, iron ward, bomb), the daily coin purse and breakable restock, hero damage with the smith's +25% (`heroDmg`), enemy health scaling (`hpScale`, up to 3×), enemy health bars. |
 | `src/66-town.js` | Rest stops after every 5th level (town, inn, farm, camp): layout and buildings, 2–5 villagers with up to 8 speech-bubble lines each, 5 blacksmiths and 5 merchants, the shop menus, the map's town node and card. |
 | `src/56-hazards.js` | Biome hazards (stalactites, crumbling ledges, rolling logs, quicksand, ice, geysers, lily pads, lightning, blades, lava…): placement, update, collision, drawing. |
-| `src/60-world.js` | Levels: zones → levels (`buildSegs`), entering and leaving a level, runtime state, fights (boss full reset on death), clears, interactions, `setWorld` handling. |
+| `src/60-world.js` | Levels: zones → levels (`buildSegs`), entering and leaving a level, runtime state, fights (boss full reset when the hero tries again after a death), clears, interactions, `setWorld` handling. |
+| `src/62-death.js` | The death screen (try again, Angel Feather, return to map) and the feather's revive. |
 | `src/65-map.js` | The World Map: terrain, path, level nodes, info card, hero walking between nodes, "New level unlocked!", the gate to the Job Board. |
 | `src/70-render.js` | All drawing inside a level: parallax, tiles, props, hazards, night lighting, rain, the Reorg Warlock's spell, HUD, name cards, pause and title screens. |
 | `src/75-results.js` | The Level Complete screen: tallies, the rewards panel (from `showRewards`), relic reveal, level up. |
@@ -107,7 +108,8 @@ Enter/Space/X/C/click closes it (`levelExited` reason `'complete'`, then `result
 - **Enemy and boss health** is multiplied by `hpScale(seq)`: +10% a level up to level 10 (2×), then +2% a level, at
   most 3× (from level 60). Rounded. Hurt enemies show a health bar.
 - **Prices** (coins; some merchants sell some items for less): potion 30, elixir 80, tonic 50, whetstone 60, ward 90,
-  bomb 40.
+  bomb 40, Angel Feather 150 (Pip the Peddler; Madame Orla sells it for 140). The feather sits in the hotbar but is
+  used from the death screen; pressing its key only says so.
 - **Rest stops**: one after every 5th level on the map (town, inn, farm, camp in turn). 2–5 villagers walk about and say one
   of their lines when you come near (not interactive). Use ↑/E at the anvil for the blacksmith and at the stall for the
   merchant (5 variants each, different names, looks, lines and stock/prices). Walk off the east edge to return to the map.
@@ -159,8 +161,13 @@ play, Z (or clicking "Z HERO" in the top bar) opens the hero picker: ←/→ cho
 swaps the class at once and sends `heroChanged`. Losing keyboard focus freezes the game with "click the game to continue"; that is not an explicit pause,
 so `isPaused()` stays false.
 
-Forgiving rules: unlimited lives; a pit costs one heart and returns you to the last safe ground; losing all hearts
-respawns you at the last flag with full hearts; flags refill hearts.
+Forgiving rules: unlimited lives; a pit costs one heart and returns you to the last safe ground; flags refill hearts.
+Losing all hearts fades the hero out (50 frames), freezes the level and opens the death screen (`src/62-death.js`;
+keys are ignored for its first 24 frames): **Try again** (back to the last flag with full hearts; a boss fight starts
+over), **Use Angel Feather** (full hearts where you fell, or on the last safe ground after a pit; 2 s invulnerable;
+enemy shots cleared; a boss keeps its damage; uses one feather from the hotbar, once per visit to a level) or
+**Return to map**. ↑/↓ choose, C/Enter/Space confirm, Q map, or click an option. The speed challenge's clock stops
+while the menu is open.
 
 | Class | Hearts | Speed (px/frame) | Attack | Special (Z) |
 | --- | --- | --- | --- | --- |
@@ -203,6 +210,6 @@ pit (landing one tile higher): 50 px normal, 38 px into a wind gust, 95 px under
   boss and enemy shot with the game's own sprites. The text is in `scripts/enemy-guide-data.js`; update it when
   enemies change (`--html` also keeps the page, for checking the layout).
 * Dev hooks exist only when `window.JQ_DEV = true` is set before `index.js` loads (`window.JQGameDev`:
-  `step(n)`, `gotoZone(i)`, `gotoX(px)`, `toExit()`, `toArena()`, `god()`, `die()`, `clearNow()`, `damageBoss()`,
+  `step(n)`, `gotoZone(i)`, `gotoX(px)`, `toExit()`, `toArena()`, `god()`, `die()`, `deathChoose('retry' | 'feather' | 'map')`, `clearNow()`, `damageBoss()`,
   `hurtBoss()`, `skipIntro()`, `spawnEnemy(type, dx)`, `castSpell()`, `hold()`, `state()`, `tileAt()`, …). The app never sets it; the browser preview of the
   whole app sets it when opened as `http://127.0.0.1:5178/?dev`.
