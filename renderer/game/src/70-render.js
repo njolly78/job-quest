@@ -43,13 +43,60 @@ function drawStrip(g, c, factor, cx, yoff) {
   if (ox > 0) ox -= SW;
   for (let x = ox; x < W; x += SW) g.drawImage(c, Math.round(x), Math.round(yoff));
 }
-function drawLayerSet(g, biome, cx, cy) {
-  const L = buildLayers(biome);
+/*
+ * The backdrop at night (user report 2026-12-19: "night time should adjust the background to be darker. There is an
+ * area of illumination, but it's daytime where illuminated"). The dark of drawNight is cut away around the hero and
+ * the torches, which used to show the day sky through the hole. Now each biome's backdrop has a night version: every
+ * layer shaded deep blue, and the sky gets stars and a moon where the sun was. It fades in with the night (fx.night).
+ * Caves and Unemployment Hell are underground: shaded, but no stars or moon.
+ */
+const NIGHT_TINT = '#3a4274', NIGHT_SKY_TINT = '#262c58';
+const NIGHT_LAYERS = {};
+function nightShade(src, tint) {
+  const c = makeCanvas(src.width, src.height), x = ctx2d(c);
+  x.drawImage(src, 0, 0);
+  x.globalCompositeOperation = 'multiply'; x.fillStyle = tint; x.fillRect(0, 0, c.width, c.height);
+  x.globalCompositeOperation = 'destination-in'; x.drawImage(src, 0, 0); // keep the layer's own see-through parts
+  return c;
+}
+function buildNightLayers(biome) {
+  if (NIGHT_LAYERS[biome]) return NIGHT_LAYERS[biome];
+  const L = buildLayers(biome), B = BIOMES[biome] || BIOMES.forest;
+  const under = biome === 'caves' || biome === 'hell';
+  const sky = nightShade(L.sky, under ? NIGHT_TINT : NIGHT_SKY_TINT), sx = ctx2d(sky), d = painter(sx);
+  if (!under) {
+    const rng = makeRng(hashStr('stars-' + biome));
+    for (let i = 0; i < 70; i++) {
+      const x = rng.int(0, W - 1), y = rng.int(0, Math.floor(H * 0.6)), big = rng.next() < 0.12;
+      const c = rng.next() < 0.3 ? '#c8d8ff' : rng.next() < 0.5 ? '#fff0c8' : '#ffffff';
+      sx.globalAlpha = 0.45 + rng.next() * 0.55;
+      if (big) { d.p(x, y, c); d.p(x - 1, y, c); d.p(x + 1, y, c); d.p(x, y - 1, c); d.p(x, y + 1, c); } else d.p(x, y, c);
+    }
+    sx.globalAlpha = 1;
+    if (B.sun) { const px = sx.getImageData(222, 34, 1, 1).data; d.disk(250, 34, 14, 'rgb(' + px[0] + ',' + px[1] + ',' + px[2] + ')'); } // no sun at night
+  }
+  // the moon where the sun was (31-layers.js), drawn in front of the far clouds so they don't hide it
+  let moon = null;
+  if (!under) {
+    moon = makeCanvas(32, 32); const mx = ctx2d(moon), m = painter(mx);
+    mx.globalAlpha = 0.16; m.disk(16, 16, 15, '#c8d0f0'); mx.globalAlpha = 1; // a faint halo
+    m.disk(16, 16, 9, '#f4f0d8'); m.disk(16, 16, 8, '#fffbe8'); m.p(12, 18, '#d8d4bc'); m.p(14, 13, '#d8d4bc'); m.r(18, 19, 2, 1, '#d8d4bc');
+  }
+  NIGHT_LAYERS[biome] = { sky, moon, far: nightShade(L.far, NIGHT_TINT), mid: nightShade(L.mid, NIGHT_TINT), near: nightShade(L.near, NIGHT_TINT) };
+  return NIGHT_LAYERS[biome];
+}
+function drawLayers(g, L, cx, cy) {
   g.drawImage(L.sky, 0, 0);
   const vy = (WORLD_H - H) - cy;
   drawStrip(g, L.far, 0.12, cx + G.t * 0.05, -14 + vy * 0.15);
+  if (L.moon) g.drawImage(L.moon, 234, 18);
   drawStrip(g, L.mid, 0.3, cx, -14 + vy * 0.3);
   drawStrip(g, L.near, 0.55, cx, -14 + vy * 0.5);
+}
+function drawLayerSet(g, biome, cx, cy) {
+  const night = G.fx.night || 0, a = g.globalAlpha;
+  if (night < 0.99) drawLayers(g, buildLayers(biome), cx, cy);
+  if (night > 0.01) { g.globalAlpha = a * Math.min(1, night); drawLayers(g, buildNightLayers(biome), cx, cy); g.globalAlpha = a; }
 }
 function drawBackground(g, cx, cy) {
   drawLayerSet(g, G.bg.cur, cx, cy);
@@ -441,16 +488,20 @@ function drawNight(g, cx, cy, amount) {
   d.fillStyle = 'rgba(6,6,26,' + alpha.toFixed(3) + ')';
   d.fillRect(0, 0, W, H);
   d.globalCompositeOperation = 'destination-out';
+  // at night a light keeps a touch of the dark (a lantern at night, not a patch of daylight: 2026-12-19)
+  const k = 1 - 0.12 * Math.min(1, G.fx.night || 0);
   const light = (x, y, r) => {
     x = Math.round(x); y = Math.round(y);
     if (x < -r || x > W + r || y < -r || y > H + r) return;
     const gr = d.createRadialGradient(x, y, 0, x, y, r);
-    gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.95)'); gr.addColorStop(0.56, 'rgba(0,0,0,0.7)');
+    gr.addColorStop(0, 'rgba(0,0,0,' + k.toFixed(3) + ')'); gr.addColorStop(0.55, 'rgba(0,0,0,' + (0.95 * k).toFixed(3) + ')'); gr.addColorStop(0.56, 'rgba(0,0,0,0.7)');
     gr.addColorStop(0.8, 'rgba(0,0,0,0.68)'); gr.addColorStop(0.81, 'rgba(0,0,0,0.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
     d.fillStyle = gr; d.fillRect(x - r, y - r, r * 2, r * 2);
   };
   const h = G.hero;
   if (h) light(h.x + h.w / 2 - cx, h.y + 6 - cy, 64);
+  // the moon shines through (it is on the night sky, buildNightLayers); not underground
+  if (G.fx.night > 0.3 && G.bg.cur !== 'caves' && G.bg.cur !== 'hell') light(250, 34, 18);
   for (const e of G.activeList || []) {
     for (const t of e.rt.torches) light(t.x - cx, t.y - 22 - cy, 44);
     for (const p of e.rt.props) if (p.type === 'startPost' || p.type === 'forge' || p.type === 'pedestal' || (p.type === 'flag' && p.on)) light(p.x - cx, p.y - 20 - cy, p.type === 'forge' ? 50 : 30);
