@@ -4047,17 +4047,24 @@ function fireBurst(x, y, skipRef) {
 }
 
 function reflectShot(p, face) {
+  // it goes back about as fast as it came (user report 2026-12-19: a slow ghost orb, 0.8 px a frame, came back at a
+  // flat 2.5, three times as fast). Its speed as it arrived, counting the enemy-shot slowdown and an orbit's spin.
+  const ts0 = p.ts || 1, o = p.orbit;
+  const came = (o ? Math.hypot(o.vr, o.r * o.va) : p.grav ? Math.abs(p.vx) : Math.hypot(p.vx, p.vy)) * ts0;
+  const sp = clamp(came * REFLECT_SPEEDUP, REFLECT_MIN_SPEED, REFLECT_MAX_SPEED);
   p.orbit = null; p.homing = 0; p.fade = 0; p.warn = 0; p.move = null;
-  p.friendly = true; p.ts = 1; p.vx = p.vx ? -p.vx * 1.3 : face * 2.5; if (Math.abs(p.vx) < 1.2) p.vx = face * 2.5;
+  p.friendly = true; p.ts = 1;
   // a lobbed shot (one with gravity) goes back in an arc: popped up, still falling (user request 2026-12-18);
-  // a straight shot goes back straight
-  if (p.grav) { p.vy = -Math.max(2.4, Math.abs(p.vy) * 0.6); p.life = 120; }
-  else { p.vy = -Math.abs(p.vy) * 0.5; p.life = 60; }
+  // a straight shot goes back level-ish, the way the hero faces
+  if (p.grav) { p.vx = face * sp; p.vy = -Math.max(2.4, Math.abs(p.vy) * 0.6); p.life = 120; }
+  else { p.vy = o ? 0 : clamp(-Math.abs(p.vy) * 0.5, -sp * 0.5, 0); p.vx = face * Math.sqrt(Math.max(0, sp * sp - p.vy * p.vy)); p.life = Math.max(60, Math.ceil(150 / sp)); }
   // a sent-back shot hits as hard as a heavy attack (2, plus sharpening): timing a block or a punch is worth it
   // (it was 1, user report 2026-12-19: "reflected projectiles do very little damage compared to attacks")
   p.dmg = Math.max(REFLECT_DMG, p.dmg || 1); p.reflected = true;
 }
 const REFLECT_DMG = 2;
+// a sent-back shot's speed: 15% quicker than it came, between 1.2 (so a slow orb still gets somewhere) and 3.2 px a frame
+const REFLECT_SPEEDUP = 1.15, REFLECT_MIN_SPEED = 1.2, REFLECT_MAX_SPEED = 3.2;
 
 /** The monk's punches deflect enemy shots they touch (user request 2026-12-18): back the way they came,
  *  away from the monk. Returns how many. */
