@@ -457,10 +457,75 @@ function fireVolley(h) {
   Sound.sfx('volley');
   const aim = volleyTarget(h, sx, sy);
   const a = aim == null ? VOLLEY_FREE_ANGLE : clamp(aim, -1.2, 1.2), spread = aim == null ? VOLLEY_SPREAD_FREE : VOLLEY_SPREAD;
-  for (const k of [-1, 0, 1]) {
+  for (const k of heroFx().volleyN === 4 ? [-1.5, -0.5, 0.5, 1.5] : [-1, 0, 1]) { // 4 with the ranger's Signature body
     const ang = a + k * spread, ox = -Math.sin(a) * k * VOLLEY_GAP * h.face, oy = Math.cos(a) * k * VOLLEY_GAP;
     spawnProj({ friendly: true, kind: 'arrow', volley: true, x: sx + ox, y: sy + oy, vx: Math.cos(ang) * VOLLEY_SPEED * h.face, vy: Math.sin(ang) * VOLLEY_SPEED, dmg: 1, life: 40 });
   }
+}
+
+/** The ranger's Eagle Eye (Signature back): an arrow turns a little each frame toward the nearest foe ahead of it
+ *  (within SEEK_RANGE and a forward cone), keeping its speed. */
+const SEEK_RANGE = 140;
+function seekTurn(p) {
+  const cx = p.x + p.w / 2, cy = p.y + p.h / 2, sp = Math.hypot(p.vx, p.vy) || 1, ux = p.vx / sp, uy = p.vy / sp;
+  let best = null, bd = Infinity;
+  for (const t of hittables()) {
+    if (!t.enemy && !t.boss) continue;
+    if (p.hitRefs && p.hitRefs.has(t.ref)) continue;
+    const tx = t.box.x + t.box.w / 2 - cx, ty = t.box.y + t.box.h / 2 - cy, d = Math.hypot(tx, ty);
+    if (d > SEEK_RANGE || d < 1 || (tx * ux + ty * uy) / d < 0.5) continue; // ahead, within 60 degrees
+    if (d < bd) { bd = d; best = Math.atan2(ty, tx); }
+  }
+  if (best == null) return;
+  let cur = Math.atan2(p.vy, p.vx), dd = best - cur;
+  while (dd > Math.PI) dd -= Math.PI * 2;
+  while (dd < -Math.PI) dd += Math.PI * 2;
+  cur += clamp(dd, -p.seek, p.seek);
+  p.vx = Math.cos(cur) * sp; p.vy = Math.sin(cur) * sp;
+}
+
+/** The wizard's Arc (Signature back): a fireball's hit jumps to the nearest other enemy within ARC_R, for 1. */
+const ARC_R = 48;
+function arcJump(from) {
+  const fx = from.box.x + from.box.w / 2, fy = from.box.y + from.box.h / 2;
+  let best = null, bd = ARC_R;
+  for (const t of hittables()) {
+    if (!t.enemy || t.ref === from.ref || t.enemy.dead) continue;
+    const d = Math.hypot(t.box.x + t.box.w / 2 - fx, t.box.y + t.box.h / 2 - fy);
+    if (d <= bd) { bd = d; best = t; }
+  }
+  if (!best) return;
+  const tx = best.box.x + best.box.w / 2, ty = best.box.y + best.box.h / 2;
+  best.hit(heroDmg(1), Math.sign(tx - fx) || 1, 1.5, false, {});
+  for (let i = 0; i <= 8; i++) { // a crackling line between them
+    const k = i / 8;
+    G.particles.push({ x: lerp(fx, tx, k) + (Math.random() - 0.5) * 4, y: lerp(fy, ty, k) + (Math.random() - 0.5) * 4, vx: 0, vy: 0, life: 10, max: 10, c: i % 2 ? '#c8f0ff' : '#7af8ff', s: 2, g: 0 });
+  }
+  sparks(tx, ty, 6, ['#ffffff', '#7af8ff'], 1.8);
+}
+
+/** The rogue's Shadowstep (Signature back): special while a thrown dagger flies takes the rogue to it. */
+function shadowstep(h) {
+  const ds = G.projectiles.filter((p) => p.friendly && p.kind === 'dagger' && !p.dead);
+  if (!ds.length) return false;
+  const p = ds[0], tx0 = p.x + p.w / 2 - h.w / 2, ty0 = clamp(p.y + p.h / 2 - h.h / 2, -8, WORLD_H);
+  // the spot: where the dagger is, else the hero's own height there, else a little higher (never into the ground),
+  // backing off toward the hero until it's free
+  let tx = tx0, ty = ty0, ok = false;
+  const back = Math.sign(h.x - tx0) || -h.face;
+  for (let k = 0; k < 16 && !ok; k++, tx += back * 4) {
+    for (const y of [ty0, h.y, ty0 - 6, h.y - 8]) if (!boxSolid(tx, y, h.w, h.h)) { ty = y; ok = true; break; }
+    if (ok) break;
+  }
+  if (!ok) return false;
+  G.particles.push({ x: h.x + h.w / 2, y: h.y + 8, vx: 0, vy: 0, life: 18, max: 18, ghost: { cls: h.cls, pose: 'sp1', face: h.face, tint: 'flash' }, gx: h.x, gy: h.y });
+  puff(h.x + h.w / 2, h.y + 9, 8, '#3a2a5a', 1.6, 0);
+  h.x = tx; h.y = ty; h.vx = 0; h.vy = Math.min(h.vy, 0); h.onMover = null;
+  h.evadeT = Math.max(h.evadeT, 14); h.airJumps = Math.max(h.airJumps, 1);
+  for (const q of ds) q.dead = true;
+  puff(h.x + h.w / 2, h.y + 9, 8, '#3a2a5a', 1.6, 0); sparks(h.x + h.w / 2, h.y + 9, 8, ['#b8a0ff', '#ffffff'], 1.6);
+  Sound.sfx('blink');
+  return true;
 }
 
 function handleAttack(h, inp) {
@@ -484,14 +549,19 @@ function handleAttack(h, inp) {
         // the combo only builds while punches connect: a punch that hit nothing starts it over (user decision
         // 2026-12-18, so mashing at the air never reaches the 2-damage finisher)
         h.combo = h.comboT > 0 && h.combo < 3 && h.punchLanded ? h.combo + 1 : 1;
+        if (h.combo === 2 && heroFx().quickFinish) h.combo = 3; // Signature gi: the finisher after one landed jab
         h.punchLanded = false;
         h.atkT = h.atkLen = h.combo === 3 ? 16 : 11; h.atkKind = 'punch' + h.combo;
         h.atkCd = h.combo === 3 ? 22 : 8; h.comboT = 30; Sound.sfx('punch');
-        if (h.combo === 3 && h.onGround) h.vy = -2;
+        // Flurry (Signature sash): the finisher is three blows, a jab, a jab and the uppercut (1, 1, 2)
+        if (h.combo === 3 && heroFx().flurry) { h.atkKind = 'flurry'; h.atkT = h.atkLen = 22; h.atkCd = 28; }
+        if (h.combo === 3 && h.onGround && h.atkKind !== 'flurry') h.vy = -2; // (the flurry hops on its uppercut)
         break;
       default: break;
     }
   }
+  // the rogue's Shadowstep: while a thrown dagger flies, special goes to it (instead of throwing another)
+  if (inp.pressed.special && h.cls === 'rogue' && heroFx().shadowstep && h.backflip === 0 && shadowstep(h)) inp.pressed.special = false;
   if (inp.pressed.special && h.spCd === 0 && h.atkT === 0 && h.backflip === 0) {
     switch (h.cls) {
       case 'ranger':
@@ -520,7 +590,9 @@ function handleAttack(h, inp) {
         // flies flat at mid-body height with a box as tall as the fireball's reach, so it hits short
         // enemies (slimes, mimics) as reliably as the wizard's fireball
         // it pierces: flies on through every enemy in its path, hitting each once (user request 2026-12-18)
-        spawnProj({ friendly: true, kind: 'dagger', x: cx + h.face * 6, y: h.y + 9, w: 9, h: 10, vx: 4.6 * h.face, vy: 0, dmg: 1, life: 56, spin: true, pierce: true });
+        if (heroFx().twinDagger) { // the rogue's Signature knives: two, one above the other
+          for (const dy of [3, 14]) spawnProj({ friendly: true, kind: 'dagger', x: cx + h.face * 6, y: h.y + dy, w: 9, h: 10, vx: 4.6 * h.face, vy: 0, dmg: 1, life: 56, spin: true, pierce: true });
+        } else spawnProj({ friendly: true, kind: 'dagger', x: cx + h.face * 6, y: h.y + 9, w: 9, h: 10, vx: 4.6 * h.face, vy: 0, dmg: 1, life: 56, spin: true, pierce: true });
         break;
       case 'wizard': blink(h); break;
       case 'monk':
@@ -542,6 +614,14 @@ function handleAttack(h, inp) {
       const upper = h.atkKind === 'punch3';
       const box = upper ? { x: h.face > 0 ? h.x + h.w - 4 : h.x - 12, y: h.y - 10, w: 16, h: 24 } : { x: h.face > 0 ? h.x + h.w : h.x - 15, y: h.y + 3, w: 15, h: 10 };
       if (meleeHit(box, upper ? 2 : 1, upper ? 3.5 : 1.2, upper)) h.punchLanded = true;
+    } else if (h.atkKind === 'flurry') {
+      // three blows, each its own hit: forward jabs at 2-4 and 8-10, the uppercut at 14-17
+      if (el === 8 || el === 14) h.hitIds = new Set();
+      const fwd = { x: h.face > 0 ? h.x + h.w : h.x - 15, y: h.y + 3, w: 15, h: 10 };
+      if (el >= 2 && el <= 4) { if (meleeHit(fwd, 1, 1.0, false)) h.punchLanded = true; }
+      else if (el >= 8 && el <= 10) { if (meleeHit(fwd, 1, 1.0, false)) h.punchLanded = true; }
+      else if (el >= 14 && el <= 17) { if (meleeHit({ x: h.face > 0 ? h.x + h.w - 4 : h.x - 12, y: h.y - 10, w: 16, h: 24 }, 2, 3.5, true)) h.punchLanded = true; if (el === 14) { Sound.sfx('punch'); if (h.onGround) h.vy = -2; } }
+      if (el === 8) Sound.sfx('punch');
     } else if (h.atkKind.startsWith('punch') && el === 7 && !h.punchLanded) {
       // the punch whiffed: endlag. He stays overextended, then pulls back; no punch, dash kick or aimed strike
       // until it ends (about a third of a second from the start of the missed punch)
@@ -618,6 +698,7 @@ function blink(h) {
     tx -= 4 * h.face;
   }
   if (!ok || Math.abs(tx - h.x) < 8) { Sound.sfx('clink'); h.spCd = 10; return; }
+  if (heroFx().blinkBurst) { fireBurst(h.x + h.w / 2, h.y + h.h / 2, null); sparks(h.x + h.w / 2, h.y + 9, 8, ['#ffa030', '#ff5a1a', '#fff0a0'], 2); } // Signature gloves
   // afterimage + sparkle burst where the wizard was, and where it lands
   G.particles.push({ x: h.x + h.w / 2, y: h.y + 8, vx: 0, vy: 0, life: 20, max: 20, ghost: { cls: h.cls, pose: 'sp1', face: h.face, tint: 'flash' }, gx: h.x, gy: h.y });
   sparks(h.x + h.w / 2, h.y + 9, 8, ['#7af8ff', '#b8a0ff', '#ffffff'], 1.4);
@@ -629,6 +710,16 @@ function blink(h) {
   sparks(h.x + h.w / 2, h.y + 9, 8, ['#7af8ff', '#b8a0ff', '#ffffff'], 1.4);
   h.spCd = specialCd('wizard'); h.atkT = h.atkLen = 12; h.atkKind = 'blink';
   Sound.sfx('blink');
+}
+
+/** The monk's Signature wraps: a landed punch stuns for a moment, at most once a second per enemy (so the combo
+ *  can't pin it: DESIGN-RULES 2.3). */
+function punchStun(h, t) {
+  const n = heroFx().punchStun, e = t.enemy;
+  if (!n || h.cls !== 'monk' || !e || !(h.atkKind.startsWith('punch') || h.atkKind === 'flurry')) return 0;
+  if (e.punchStunAt != null && e.t - e.punchStunAt < 60) return 0;
+  e.punchStunAt = e.t;
+  return n;
 }
 
 /** Apply a melee hitbox to every hittable thing (each once per swing). */
@@ -643,13 +734,13 @@ function meleeHit(box, dmg, kb, heavy) {
     h.hitIds.add(t.ref);
     // backstab: the rogue's forward swing at an enemy that faces away does double damage
     const back = h.cls === 'rogue' && h.atkKind === 'stab' && t.face && t.face === Math.sign(t.box.x + t.box.w / 2 - (h.x + h.w / 2));
-    const res = t.hit(heroDmg(dmg) * (back ? BACKSTAB_MUL : 1), h.face, kb, heavy, { melee: true, fromAbove: h.y + h.h <= t.box.y + 6, stun: h.chargeT > 0 ? chargeStun(h) : 0 });
+    const res = t.hit(heroDmg(dmg) * (back ? heroFx().backstabMul || BACKSTAB_MUL : 1), h.face, kb, heavy, { melee: true, fromAbove: h.y + h.h <= t.box.y + 6, stun: h.chargeT > 0 ? chargeStun(h) : punchStun(h, t) });
     if (res !== false) {
       any = true;
       if (back) { floatText(t.box.x + t.box.w / 2, t.box.y - 12, 'BACKSTAB!', '#ffd060'); Sound.sfx('kill'); hitstop(4); }
       // hit and run: slip past for a moment. Bosses too (user report 2026-12-18: the Panel Hydra was nearly
       // impossible for the rogue, whose short swing has to touch a head to hit it)
-      if (h.cls === 'rogue') h.slipT = ROGUE_SLIP;
+      if (h.cls === 'rogue') h.slipT = heroFx().slipLen || ROGUE_SLIP;
       const sx = clamp(h.face > 0 ? box.x + box.w - 4 : box.x + 4, t.box.x, t.box.x + t.box.w);
       sparks(sx, box.y + box.h / 2, heavy ? 8 : 5);
       if (heavy) hitstop(4); else hitstop(2);
@@ -679,6 +770,7 @@ function heroPose(h) {
       case 'whiff': return el < 6 ? 'atk1' : 'atk0'; // overextended, then pulling back
       case 'punch2': return 'punch2';
       case 'punch3': return 'upper';
+      case 'flurry': return el < 6 ? 'atk1' : el < 12 ? 'punch2' : 'upper'; // jab, jab, uppercut
       case 'uslash': return el < 3 ? 'atk0' : 'uatk';
       case 'ustab': case 'ushoot': case 'ucast': case 'upalm': return 'uatk';
       case 'dslash': case 'dstab': case 'dshoot': case 'dcast': return 'thrust';
@@ -811,6 +903,7 @@ function respawnAtCheckpoint() {
   const wasFight = !!G.fight;
   endFight(false, true);
   respawnFoesPast(G.entry, cp.x); // the stretch ahead is fresh again
+  if (G.run) G.run.lastStand = false; // and the Rejection Amulet's Last Stand comes back (user request 2026-12-19)
   G.projectiles = G.projectiles.filter((p) => p.friendly);
   if (wasFight && G.bossRefill) showMessage(G.bossRefill.name + ' regains its strength.', 180);
   Sound.sfx('rest');
@@ -834,7 +927,8 @@ const BREAKABLE = new Set([...REFLECTABLE, 'web', 'rock']);
 /** Send an enemy shot back the way it came, as the hero's (the knight's shield, the monk's punches). */
 /** The wizard's fireball bursts where it lands: 1 damage (with the smith's bonus) to everything else in a small blast. */
 function fireBurst(x, y, skipRef) {
-  const box = { x: x - FIRE_BURST_W / 2, y: y - FIRE_BURST_H / 2, w: FIRE_BURST_W, h: FIRE_BURST_H };
+  const m = heroFx().burstMul || 1, bw = FIRE_BURST_W * m, bh = FIRE_BURST_H * m; // a third bigger with the wizard's Signature robe
+  const box = { x: x - bw / 2, y: y - bh / 2, w: bw, h: bh };
   for (const t of hittables()) {
     if (t.ref === skipRef || !rectsOverlap(box, t.box)) continue;
     t.hit(heroDmg(1), Math.sign(t.box.x + t.box.w / 2 - x) || 1, 1.5, false, {});
@@ -873,6 +967,7 @@ function deflectShots(box, face) {
     const away = Math.sign(p.x + p.w / 2 - hx) || face;
     reflectShot(p, away);
     p.vx = away * Math.max(Math.abs(p.vx), 2.5);
+    if (heroFx().reflectDmg) p.dmg = Math.max(p.dmg, heroFx().reflectDmg); // the monk's Signature bracers
     const ix = (Math.max(box.x, p.x) + Math.min(box.x + box.w, p.x + p.w)) / 2, iy = (Math.max(box.y, p.y) + Math.min(box.y + box.h, p.y + p.h)) / 2;
     sparks(ix, iy, 6, ['#ffffff', '#ffd060', '#ffb060'], 1.8);
     n++;
@@ -904,6 +999,12 @@ function spawnProj(p) {
   p.x -= p.w / 2; p.y -= p.h / 2;
   p.t = 0;
   if (p.ts == null) p.ts = p.friendly ? 1 : FOE_SLOW; // enemy shots run 10% slower (FOE_SLOW)
+  // the hero's Signature gear on its shots (57-gear.js): the ranger's arrows, the wizard's fireballs
+  if (p.friendly && G.hero && !p.reflected) {
+    const fx = heroFx();
+    if (p.kind === 'arrow' && G.hero.cls === 'ranger') { p.pierceN = fx.pierceN; p.slow = fx.arrowSlow; p.seek = fx.seek; }
+    if (p.kind === 'fire' && G.hero.cls === 'wizard') { p.bounces = fx.fireBounce; p.arc = fx.arc; }
+  }
   if (!p.friendly && p.move == null && G.curBoss) p.move = bossMoveKey(G.curBoss);
   if (!p.friendly && !p.by) p.by = causeNow(); // whose shot it is (the death screen names it)
   G.projectiles.push(p);
@@ -949,6 +1050,7 @@ function updateProjectiles() {
         cur += clamp(d, -turn, turn);
         p.vx = Math.cos(cur) * sp; p.vy = Math.sin(cur) * sp;
       }
+      if (p.seek > 0 && p.t > 3) seekTurn(p); // the ranger's Eagle Eye
       if (p.accel) { const k = ts === 1 ? p.accel : Math.pow(p.accel, ts); p.vx *= k; p.vy *= k; }
       p.x += p.vx * ts; p.y += p.vy * ts;
     }
@@ -978,6 +1080,13 @@ function updateProjectiles() {
       sparks(cx, cy, 4, p.friendly ? ['#ffffff', '#ffd060'] : ['#ff8a6a', '#ffffff']);
       if (p.kind === 'fire' && p.friendly) fireBurst(cx, cy, null); // a fireball bursts on walls and floors too
       if (p.kind === 'coin') Sound.sfx('clink');
+      if (p.kind === 'fire' && p.friendly && p.bounces > 0) {
+        // the wizard's Signature staff: it bursts, then bounces back once (off a floor or ceiling going up or down,
+        // off a wall going sideways), stepping back out of the tile first
+        p.bounces--; p.dead = false; p.x -= p.vx * ts; p.y -= p.vy * ts;
+        if (Math.abs(p.vy) > Math.abs(p.vx)) p.vy = -p.vy; else p.vx = -p.vx;
+        p.hitRefs = null; p.life = Math.max(p.life, 50);
+      }
       continue;
     }
     if (p.fade && p.life < p.fade * 0.5) continue; // faded out: harmless
@@ -992,9 +1101,13 @@ function updateProjectiles() {
         const res = t.hit(heroDmg(p.dmg) + weak, Math.sign(p.vx) || 1, p.kind === 'fire' ? 2 : 1, p.dmg >= 2, { fromAbove: p.vy > 1.5 });
         if (res === false) continue;
         // the burst centres on what it hit, so an enemy right behind is caught too
-        if (p.kind === 'fire') { sparks(cx, cy, 10, ['#ffa030', '#ff5a1a', '#fff0a0'], 2.5); hitstop(3); fireBurst(t.box.x + t.box.w / 2, t.box.y + t.box.h / 2, t.ref); }
-        else sparks(cx, cy, 4);
+        if (p.kind === 'fire') {
+          sparks(cx, cy, 10, ['#ffa030', '#ff5a1a', '#fff0a0'], 2.5); hitstop(3); fireBurst(t.box.x + t.box.w / 2, t.box.y + t.box.h / 2, t.ref);
+          if (p.arc) arcJump(t); // the wizard's Arc
+        } else sparks(cx, cy, 4);
+        if (p.slow && t.enemy) { t.enemy.slowT = Math.max(t.enemy.slowT || 0, p.slow); } // the ranger's Signature bow
         if (p.pierce) { (p.hitRefs = p.hitRefs || new Set()).add(t.ref); continue; }
+        if (p.pierceN > 0) { p.pierceN--; (p.hitRefs = p.hitRefs || new Set()).add(t.ref); continue; } // the ranger's Signature gloves
         p.dead = true;
       }
     } else if (h && h.dead === 0 && rectsOverlap(p, heroHurtBox(h))) {
@@ -1269,6 +1382,12 @@ function updateEnemy(e) {
       if (e.y > WORLD_H + 20) e.dead = true;
     }
     return;
+  }
+  // slowed by the ranger's Signature bow: it acts every other frame (moves, attacks and timers at half speed)
+  if (e.slowT > 0) {
+    e.slowT--;
+    if (e.slowT % 8 === 0) G.particles.push({ x: e.x + Math.random() * e.w, y: e.y + Math.random() * e.h, vx: 0, vy: -0.3, life: 14, max: 14, c: '#9ad8ff', s: 1, g: 0 });
+    if (e.slowT % 2) return;
   }
   const h = G.hero;
   const hx = h.x + h.w / 2, hy = h.y + h.h / 2;

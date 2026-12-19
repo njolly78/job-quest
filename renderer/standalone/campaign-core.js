@@ -71,9 +71,9 @@
   const chapterIndexFor = (n) => { let k = 0; CHAPTERS.forEach((c, i) => { if (n >= c.from) k = i; }); return k; };
 
   // ------------------------------------------------------------------ gear (STANDALONE-PLAN.md, "RPG growth")
-  // Gear goes live when all five classes have their sets (user decision 2026-12-19); until then only a page opened
-  // with ?gear turns it on, for testing.
-  const GEAR_LIVE = false;
+  // Gear went live once all five classes had their sets (user decision 2026-12-19: "turn on"). Set this false to
+  // hide it again; a page opened with ?gear still shows it then, for testing.
+  const GEAR_LIVE = true;
   const GEAR_PATHS = ['sturdy', 'swift', 'signature'];
   const GEAR_SLOTS = 5;
   const GEAR_REFIT_COST = 40;
@@ -96,7 +96,7 @@
     return g;
   }
   /** What JQGame.setGear takes for this save. */
-  const gearFor = (s, heroLevel) => ({ byClass: s.gear, tier: gearTier(s), amulet: hasAmulet(s), levelHearts: levelHearts(heroLevel), refitCost: GEAR_REFIT_COST });
+  const gearFor = (s) => ({ byClass: s.gear, tier: gearTier(s), amulet: hasAmulet(s), refitCost: GEAR_REFIT_COST });
 
   // ------------------------------------------------------------------ saves
   function newSave(hero) {

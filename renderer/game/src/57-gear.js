@@ -2,10 +2,10 @@
  * 57-gear.js — RPG growth for the standalone campaign (STANDALONE-PLAN.md, "RPG growth: gear for every class").
  * Each boss beaten opens a gear slot (1 body, 2 hands, 3 legs, 4 the class's item, 5 the back); each slot's piece
  * comes in three versions, chosen per class: Sturdy (survive more), Swift (move and recover faster) and Signature
- * (the class's own move gets better). The Rejection Amulet (the second forge) gives every class a Last Stand, and
- * hero levels 3, 5 and 7 a heart each. Off unless the page calls JQGame.setGear: the job tool never does, so it plays
- * as before. Every number and line is in the tables below (DESIGN-RULES 7.4).
- * Built so far: the system, Sturdy and Swift for every class, the knight's Signature and drawings.
+ * (the class's own move gets better). The Rejection Amulet (the second forge) gives every class a Last Stand, once
+ * a level, back again at a checkpoint respawn. Hero levels 3, 5 and 7 give a heart each (JQGame.setLevelHearts, sent
+ * with gear off too). Off unless the page calls JQGame.setGear: the job tool never does, so it plays as before. Every
+ * number and line is in the tables below (DESIGN-RULES 7.4). All five classes are built (2026-12-19).
  * ======================================================================== */
 
 const GEAR_PATHS = ['sturdy', 'swift', 'signature'];
@@ -31,7 +31,8 @@ const GEAR_SHARED = {
     { airJump: 1, line: 'One extra jump in the air' },
   ],
 };
-// Signature: each class's own (only the knight's are built; the rest are planned in STANDALONE-PLAN.md)
+// Signature: each class's own move gets better (STANDALONE-PLAN.md has the table). The special recharges are
+// multipliers on SPECIAL_CD (ranger 130 frames, rogue 43, wizard 82, monk 120), so they stack with Swift's.
 const GEAR_SIGNATURE = {
   knight: [
     { burstR: 32, line: 'The charge stuns all within 32 px (was 24)' },
@@ -39,6 +40,34 @@ const GEAR_SIGNATURE = {
     { guard: 1, line: '4 guard pips (was 3)' },
     { reflectDmg: 3, line: 'Shots your shield sends back hit for 3 (was 2)' },
     { shieldDrop: true, line: 'Your down strike lands with a shockwave that stuns' },
+  ],
+  ranger: [
+    { volleyN: 4, line: 'The flip volley fires 4 arrows (was 3)' },
+    { pierceN: 1, line: 'Arrows go through the first enemy they hit' },
+    { spCd: 0.77, line: 'The flip volley recharges in 1.7 s (was 2.2)' },
+    { arrowSlow: 60, line: 'An arrow slows the enemy it hits for 1 s' },
+    { seek: 0.06, line: 'Eagle Eye: your arrows curve toward the nearest enemy' },
+  ],
+  rogue: [
+    { spCd: 0.7, line: 'The thrown dagger recharges in 0.5 s (was 0.7)' },
+    { slipLen: 24, line: 'After a hit, you slip past for 0.4 s (was 0.2)' },
+    { backstabMul: 3, line: 'A backstab does triple damage (was double)' },
+    { twinDagger: true, line: 'You throw two daggers, one above the other' },
+    { shadowstep: true, line: 'Shadowstep: special while a dagger flies takes you to it' },
+  ],
+  wizard: [
+    { burstMul: 1.33, line: "The fireball's burst is a third bigger" },
+    { blinkBurst: true, line: 'Blinking leaves a fire burst where you stood' },
+    { spCd: 0.8, line: 'The blink recharges in 1.1 s (was 1.4)' },
+    { fireBounce: 1, line: 'A fireball that hits a wall or floor bursts and bounces back once' },
+    { arc: true, line: "Arc: a fireball's hit jumps to one more enemy within 48 px" },
+  ],
+  monk: [
+    { quickFinish: true, line: 'The finisher comes after 1 landed jab (was 2)' },
+    { reflectDmg: 3, line: 'Shots you punch back hit for 3 (was 2)' },
+    { spCd: 0.8, line: 'The dash kick recharges in 1.6 s (was 2)' },
+    { punchStun: 15, line: 'A landed punch stuns for 0.25 s (once a second per enemy)' },
+    { flurry: true, line: 'Flurry: your finisher hits three times' },
   ],
 };
 const GEAR_NAMES = {
@@ -48,6 +77,34 @@ const GEAR_NAMES = {
     ['Iron Sabatons', 'Courier Boots', "Knight's Greaves"],
     ['Iron Tower Shield', 'Buckler', 'Dragon-Scale Shield'],
     ['Iron Mantle', "Traveler's Cape", 'Banner Cape'],
+  ],
+  ranger: [
+    ['Studded Jerkin', 'Scout Vest', "Warden's Jerkin"],
+    ['Hide Bracers', 'Archer Gloves', 'Fletcher Bracers'],
+    ['Hide Boots', 'Trail Runners', "Stalker's Boots"],
+    ['Yew Longbow', 'Recurve Bow', 'Hawkwing Bow'],
+    ['Oilskin Cloak', 'Leaf Cloak', "Warden's Cloak"],
+  ],
+  rogue: [
+    ['Padded Jacket', 'Silk Vest', 'Shadow Jacket'],
+    ['Leather Wraps', 'Quick Gloves', "Cutpurse's Gloves"],
+    ['Hobnail Boots', 'Soft Boots', 'Silent Boots'],
+    ['Heavy Knives', 'Balanced Knives', 'Twin Fangs'],
+    ['Wool Scarf', 'Silk Scarf', 'Shadow Scarf'],
+  ],
+  wizard: [
+    ['Quilted Robe', 'Light Robe', 'Arcane Robe'],
+    ['Warded Gloves', 'Deft Gloves', 'Spellweave Gloves'],
+    ['Thick Boots', 'Skimmer Boots', 'Starstep Boots'],
+    ['Oak Staff', 'Willow Wand-Staff', 'Stormglass Staff'],
+    ['Warded Mantle', 'Drifting Mantle', 'Starfield Mantle'],
+  ],
+  monk: [
+    ['Quilted Gi', 'Light Gi', 'Master\'s Gi'],
+    ['Iron Bracers', 'Cloth Bracers', 'Tiger Bracers'],
+    ['Weighted Trousers', 'Running Wraps', 'Crane Trousers'],
+    ['Iron Knuckle Wraps', 'Silk Wraps', 'Dragon Wraps'],
+    ['Long Sash', 'Wind Sash', 'Flurry Sash'],
   ],
 };
 const SHIELD_DROP_R = 32; // the knight's Shield Drop: stuns within this many px of where the down strike lands
@@ -68,7 +125,16 @@ function gearPathsFor(cls) {
   return Array.from({ length: G_.tier }, (_, i) => (GEAR_PATHS.includes(own[i]) ? own[i] : null));
 }
 
-const GEAR_FX_NONE = { hearts: 0, invPlus: 0, potionPlus: 0, speed: 0, spCd: 1, jump: 1, airJump: 0, burstR: 0, chargeDmg: 0, guard: 0, reflectDmg: 0, shieldDrop: false };
+const GEAR_FX_NONE = {
+  hearts: 0, invPlus: 0, potionPlus: 0, speed: 0, spCd: 1, jump: 1, airJump: 0, // Sturdy and Swift
+  burstR: 0, chargeDmg: 0, guard: 0, reflectDmg: 0, shieldDrop: false, // knight (reflectDmg: the monk's too)
+  volleyN: 0, pierceN: 0, arrowSlow: 0, seek: 0, // ranger
+  slipLen: 0, backstabMul: 0, twinDagger: false, shadowstep: false, // rogue
+  burstMul: 0, blinkBurst: false, fireBounce: 0, arc: false, // wizard
+  quickFinish: false, punchStun: 0, flurry: false, // monk
+};
+const GEAR_FX_MUL = new Set(['spCd', 'jump']); // these multiply; the counts below add; every other number takes the largest
+const GEAR_FX_ADD = new Set(['hearts', 'invPlus', 'potionPlus', 'speed', 'airJump', 'guard']);
 let gearFxCache = {};
 /** Everything a class's chosen gear adds up to (GEAR_FX_NONE with no gear). An unchosen slot gives nothing. */
 function gearFx(cls) {
@@ -78,25 +144,29 @@ function gearFx(cls) {
   gearPathsFor(cls).forEach((path, slot) => {
     if (!path) return;
     const o = gearOption(cls, slot, path).fx;
-    f.hearts += o.hearts || 0; f.invPlus += o.invPlus || 0; f.potionPlus += o.potionPlus || 0; f.speed += o.speed || 0;
-    f.spCd *= o.spCd || 1; f.jump *= o.jump || 1; f.airJump += o.airJump || 0; f.guard += o.guard || 0;
-    f.burstR = Math.max(f.burstR, o.burstR || 0); f.chargeDmg = Math.max(f.chargeDmg, o.chargeDmg || 0);
-    f.reflectDmg = Math.max(f.reflectDmg, o.reflectDmg || 0); f.shieldDrop = f.shieldDrop || !!o.shieldDrop;
+    for (const k of Object.keys(o)) {
+      if (k === 'line' || !(k in f)) continue;
+      const v = o[k];
+      if (typeof v === 'boolean') f[k] = f[k] || v;
+      else if (GEAR_FX_MUL.has(k)) f[k] *= v;
+      else if (GEAR_FX_ADD.has(k)) f[k] += v;
+      else f[k] = Math.max(f[k], v);
+    }
   });
   return (gearFxCache[cls] = f);
 }
 function heroFx() { return G.hero ? gearFx(G.hero.cls) : GEAR_FX_NONE; }
-function maxHeartsFor(cls) { return (CLASS_DEFS[cls] || CLASS_DEFS.knight).hearts + (G.gear ? G.gear.levelHearts : 0) + gearFx(cls).hearts; }
+function maxHeartsFor(cls) { return (CLASS_DEFS[cls] || CLASS_DEFS.knight).hearts + (G.levelHearts || 0) + gearFx(cls).hearts; }
 function guardMax(h) { return GUARD_MAX + (h && h.cls === 'knight' ? gearFx('knight').guard : 0); }
 function specialCd(cls) { return Math.round((SPECIAL_CD[cls] || 0) * gearFx(cls).spCd); }
 
 /**
- * JQGame.setGear(o): o = { byClass: { knight: ['sturdy', null, ...], ... }, tier: 0-5, amulet, levelHearts,
- * refitCost } or null (no gear: the job tool, or the campaign before gear is live). The hero's hearts and guard follow
- * at once; a raised heart cap fills the new hearts.
+ * JQGame.setGear(o): o = { byClass: { knight: ['sturdy', null, ...], ... }, tier: 0-5, amulet, refitCost } or null
+ * (no gear: the job tool, or the campaign before gear is live). The hero's hearts and guard follow at once; a raised
+ * heart cap fills the new hearts.
  */
 function setGearImpl(o) {
-  const before = G.hero ? { max: G.hero.maxHearts, cls: G.hero.cls } : null;
+  const before = heartsBefore();
   const amuletBefore = !!(G.gear && G.gear.amulet);
   if (!o || typeof o !== 'object') G.gear = null;
   else {
@@ -107,7 +177,6 @@ function setGearImpl(o) {
     }
     G.gear = {
       byClass, tier: clamp(Math.floor(Number(o.tier) || 0), 0, GEAR_SLOTS.length), amulet: o.amulet === true,
-      levelHearts: clamp(Math.floor(Number(o.levelHearts) || 0), 0, 3),
       refitCost: Number.isFinite(o.refitCost) ? Math.max(0, Math.round(o.refitCost)) : GEAR_REFIT_COST,
     };
   }
@@ -117,13 +186,25 @@ function setGearImpl(o) {
   const changed = setHeroGearPaths(drawn);
   if (amuletBefore !== !!(G.gear && G.gear.amulet)) for (const k of Object.keys(HeroSprites)) { delete HeroSprites[k]; delete HeroFlash[k]; }
   if (G.heroInfo && (changed || !HeroSprites[G.heroInfo.cls])) buildHeroSprites(G.heroInfo.cls);
+  heartsFollow(before);
+}
+
+/** JQGame.setLevelHearts(n): +n hearts (0-3) from hero levels 3, 5 and 7. Separate from gear, so it works while
+ *  gear is off (user request 2026-12-19). The job tool never calls it. */
+function setLevelHeartsImpl(n) {
+  const before = heartsBefore();
+  G.levelHearts = clamp(Math.floor(Number(n) || 0), 0, 3);
+  heartsFollow(before);
+}
+function heartsBefore() { return G.hero ? { max: G.hero.maxHearts, cls: G.hero.cls } : null; }
+/** The hero's heart cap and guard follow a change at once; new hearts come full. */
+function heartsFollow(before) {
   const h = G.hero;
-  if (h) {
-    const max = maxHeartsFor(h.cls);
-    if (before && before.cls === h.cls && max > before.max) h.hearts += max - before.max; // new hearts come full
-    h.maxHearts = max; h.hearts = Math.min(h.hearts, max);
-    h.guard = Math.min(h.guard, guardMax(h));
-  }
+  if (!h) return;
+  const max = maxHeartsFor(h.cls);
+  if (before && before.cls === h.cls && max > before.max) h.hearts += max - before.max;
+  h.maxHearts = max; h.hearts = Math.min(h.hearts, max);
+  h.guard = Math.min(h.guard, guardMax(h));
 }
 function gearPathOk(p) { return GEAR_PATHS.includes(p); }
 

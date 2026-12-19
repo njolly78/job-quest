@@ -392,6 +392,13 @@ function drawHero(g, cx, cy) {
       d.r(px - 2, py, 5, 1, '#fff0a0'); d.r(px, py - 2, 1, 5, '#fff0a0'); d.p(px, py, '#ffffff');
     }
   }
+  if (h.atkT > 0 && h.atkKind === 'flurry') { // the monk's Flurry: a star on each of its three blows
+    const el = h.atkLen - h.atkT, up = el >= 14;
+    if ((el >= 2 && el <= 4) || (el >= 8 && el <= 10) || (el >= 14 && el <= 17)) {
+      const px = x + 16 + h.face * 16, py = up ? y + 2 : y + 17 - (el >= 8 ? 3 : 0);
+      d.r(px - 2, py, 5, 1, '#ffb060'); d.r(px, py - 2, 1, 5, '#ffb060'); d.p(px, py, '#ffffff');
+    }
+  }
   // aimed attacks: an arc overhead, a blade or glint pointing down, speed lines on the monk's dive
   if (h.atkT > 0) {
     const el = h.atkLen - h.atkT, k = h.atkKind;

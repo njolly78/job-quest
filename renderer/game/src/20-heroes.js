@@ -31,7 +31,7 @@ function setHeroLook(look) {
 
 /* Gear drawn on the office worker (the standalone campaign's RPG growth, 57-gear.js): HERO_GEAR[cls] is the path
  * chosen for each slot (0 body, 1 hands, 2 legs, 3 the class's item, 4 the back), or null; only earned slots are
- * drawn. The path sets the piece's colours. Only the knight's pieces are drawn so far. */
+ * drawn. The path sets the piece's colours. Every class's pieces are drawn (2026-12-19). */
 const HERO_GEAR = {};
 let heroGearPreview = null; // { cls, paths }: drawHeroFrame draws these instead (the gear picker's previews)
 function heroGearOf(cls) { return heroGearPreview && heroGearPreview.cls === cls ? heroGearPreview.paths : HERO_GEAR[cls] || []; }
@@ -46,7 +46,15 @@ function setHeroGearPaths(byClass) {
 // user request 2026-12-19: the blues (swift sky blue, the knight's royal-blue signature) were dull. Swift is a vivid
 // windrunner teal; the knight's signature is gold, with an emerald dragon-scale shield.
 const GEAR_STEEL = { m: '#a8b0c4', d: '#6a7488', l: '#e8ecf4' }, GEAR_SWIFT = { m: '#1ed4a4', d: '#0a8a68', l: '#c0fff0' };
-const GEAR_SIG_TINT = { knight: { m: '#f4b428', d: '#a8640c', l: '#fff4b0' } };
+// each class's Signature colour, distinct from steel, teal and one another: knight gold, ranger leaf green, rogue
+// violet, wizard arcane magenta, monk saffron
+const GEAR_SIG_TINT = {
+  knight: { m: '#f4b428', d: '#a8640c', l: '#fff4b0' },
+  ranger: { m: '#5ac83a', d: '#2a7a1e', l: '#d8ff9a' },
+  rogue: { m: '#9a5af0', d: '#55289a', l: '#e0c8ff' },
+  wizard: { m: '#e84ac8', d: '#8a1e78', l: '#ffc8f4' },
+  monk: { m: '#ff8a1e', d: '#b0480a', l: '#ffe0a8' },
+};
 /** The colours of a gear piece: steel (sturdy), teal (swift), the class's own (signature; the knight's
  *  signature shield is dragon-scale emerald). */
 function gearTint(cls, slot, path) {
@@ -90,7 +98,7 @@ const HERO_POSES = {
 };
 
 function drawHeroFrame(g, cls, poseName, tick) {
-  const P = HERO_PAL[cls];
+  let P = HERO_PAL[cls]; // (the class's item gear recolours it below)
   const pose = HERO_POSES[poseName] || HERO_POSES.idle0;
   const d = painter(g);
   const by = pose.by;
@@ -134,8 +142,15 @@ function drawHeroFrame(g, cls, poseName, tick) {
 
   // ---- class gear, one piece at a time (shared by the classic heroes and the office look) ----------
   // earned gear (the office look only; 57-gear.js): the colours of each slot's piece, or null
-  const GP = heroLook === 'office' && cls === 'knight' ? heroGearOf(cls) : [];
+  const GP = heroLook === 'office' ? heroGearOf(cls) : [];
   const gt = (slot) => (GP[slot] ? gearTint(cls, slot, GP[slot]) : null);
+  { // the item (the 4th slot) recolours the class's own weapon: the bow, the knives' blades, the staff's gem, the hand wraps
+    const it = gt(3);
+    if (it && cls === 'ranger') P = Object.assign({}, P, { bow: it.m, string: it.l });
+    else if (it && cls === 'rogue') P = Object.assign({}, P, { metal: it.l, metalD: it.m });
+    else if (it && cls === 'wizard') P = Object.assign({}, P, { gem: it.m, gemD: it.d, staff: GP[3] === 'sturdy' ? '#6a6e7a' : P.staff });
+    else if (it && cls === 'monk') P = Object.assign({}, P, { wrap: it.m, wrapD: it.d });
+  }
   const shieldT = gt(3), SH = shieldT ? { a: shieldT.m, ad: shieldT.d, g: shieldT.l } : { a: P.accent, ad: P.accentD, g: P.gold };
   const knightBlocking = cls === 'knight' && (pose.w === 'special' || pose.w === 'special2');
   const knightBackShield = () => { d.r(7, tY + 1, 6, 8, SH.a); d.r(7, tY + 1, 6, 1, SH.g); d.r(7, tY + 8, 6, 1, SH.ad); d.r(9, tY + 2, 2, 6, SH.g); d.r(8, tY + 4, 4, 1, SH.g); };
@@ -240,9 +255,20 @@ function drawHeroFrame(g, cls, poseName, tick) {
     const O = OFFICE_PAL;
     const gBody = gt(0), gHands = gt(1), gLegs = gt(2), gBack = gt(4);
     const backHand = cls === 'monk' ? P.wrapD : gHands ? gHands.d : O.skin, frontHand = cls === 'monk' ? P.wrap : gHands ? gHands.m : O.skin;
-    if (gBack) { // a cape from the shoulders, long and wide enough to show past the shield on the back
+    // the back piece: the rogue's long scarf and the monk's sash stream out behind; the others wear a cape
+    const capeBack = gBack && cls !== 'rogue' && cls !== 'monk';
+    if (capeBack) { // a cape from the shoulders, long and wide enough to show past the shield on the back
       d.r(8 - wave, tY + 1, 5, 11, gBack.m); d.r(8 - wave, tY + 1, 1, 11, gBack.d);
       d.r(5 - wave * 2, tY + 6, 4, 7, gBack.m); d.r(5 - wave * 2, tY + 12, 4, 1, gBack.d); d.r(9 - wave, tY + 11, 4, 1, gBack.d);
+      if (cls === 'ranger' || cls === 'wizard') { d.r(9, tY - 1, 4, 2, gBack.m); d.r(9, tY, 4, 1, gBack.d); } // a hood (ranger) or high collar (wizard) gathered at the neck
+    }
+    if (gBack && cls === 'rogue') { // the scarf's two broad tails, hanging down the back
+      d.r(9 - wave, tY, 4, 3, gBack.m); d.r(8 - wave, tY + 3, 4, 4, gBack.m); d.r(8 - wave, tY + 3, 1, 4, gBack.d);
+      d.r(7 - wave * 2, tY + 6, 3, 3, gBack.m); d.r(7 - wave * 2, tY + 9, 3, 1, gBack.d); d.r(11 - wave, tY + 2, 2, 5, gBack.d);
+    }
+    if (gBack && cls === 'monk') { // the sash's two long ends, hanging from the knot at the back of the waist
+      d.r(10 - wave, tY + 6, 3, 2, gBack.m); d.r(9 - wave, tY + 8, 3, 4, gBack.m); d.r(9 - wave, tY + 8, 1, 4, gBack.d);
+      d.r(7 - wave * 2, tY + 8, 2, 5, gBack.m); d.r(7 - wave * 2, tY + 13, 2, 1, gBack.d); d.r(9 - wave, tY + 12, 3, 1, gBack.d);
     }
     if (cls === 'knight' && !knightBlocking) knightBackShield();
     if (cls === 'ranger') rangerQuiver();
@@ -259,11 +285,29 @@ function drawHeroFrame(g, cls, poseName, tick) {
     d.r(14, tY, 1, 1, O.shirtD); d.r(17, tY, 1, 1, O.shirtD); // collar points
     d.r(15, tY, 2, 1, O.tie); d.r(15, tY + 1, 2, 4, O.tie); d.r(16, tY + 1, 1, 4, O.tieL); d.r(15, tY + 5, 2, 1, O.tie);
     d.r(12, tY + 6, 8, 1, O.belt); d.r(17, tY + 6, 1, 1, '#c8a040'); d.r(12, tY + 7, 8, 1, O.slacks);
-    if (gBody) { // a breastplate over the shirt, the knot of the tie still showing at the collar
-      d.r(12, tY + 1, 8, 5, gBody.m); d.r(12, tY + 1, 2, 5, gBody.d); d.r(14, tY + 1, 5, 1, gBody.l); d.r(18, tY + 2, 1, 3, gBody.l);
-      d.r(15, tY, 2, 2, O.tie); d.r(16, tY + 3, 1, 2, gBody.d);
+    if (gBody) { // each class's body piece over the shirt, the tie still showing
+      const b = gBody;
+      if (cls === 'knight') { // a breastplate, the knot of the tie at the collar
+        d.r(12, tY + 1, 8, 5, b.m); d.r(12, tY + 1, 2, 5, b.d); d.r(14, tY + 1, 5, 1, b.l); d.r(18, tY + 2, 1, 3, b.l);
+        d.r(15, tY, 2, 2, O.tie); d.r(16, tY + 3, 1, 2, b.d);
+      } else if (cls === 'ranger') { // an open jerkin with studs, and the quiver strap across it
+        d.r(12, tY, 3, 7, b.m); d.r(17, tY, 3, 7, b.m); d.r(12, tY, 1, 7, b.d); d.r(19, tY + 1, 1, 5, b.l);
+        d.r(13, tY + 2, 1, 1, b.l); d.r(13, tY + 4, 1, 1, b.l); d.r(18, tY + 3, 1, 1, b.d);
+        d.line(13, tY, 19, tY + 6, P.leatherD);
+      } else if (cls === 'rogue') { // a short fitted jacket with a high collar and a row of buttons
+        d.r(12, tY, 3, 7, b.m); d.r(17, tY, 3, 7, b.m); d.r(12, tY, 1, 7, b.d); d.r(14, tY - 1, 1, 2, b.d); d.r(17, tY - 1, 1, 2, b.d);
+        d.r(14, tY + 2, 1, 1, b.l); d.r(14, tY + 4, 1, 1, b.l); d.r(19, tY + 1, 1, 4, b.l);
+      } else if (cls === 'wizard') { // a robe over the shirt down past the belt, trimmed down the front
+        d.r(12, tY + 1, 8, 9, b.m); d.r(12, tY + 1, 2, 9, b.d); d.r(18, tY + 2, 1, 6, b.l);
+        d.r(16, tY + 1, 1, 9, b.l); d.r(15, tY, 2, 2, O.tie); d.r(12, tY + 9, 8, 1, b.d);
+      } else if (cls === 'monk') { // a wrapped gi, the lapels crossing, tied with a dark sash
+        d.r(12, tY + 1, 8, 5, b.m); d.r(12, tY + 1, 2, 5, b.d); d.r(18, tY + 2, 1, 3, b.l);
+        d.line(14, tY, 18, tY + 4, b.l); d.r(15, tY, 2, 1, O.tie); d.r(12, tY + 6, 8, 1, P.sash);
+      }
     }
-    if (gBack) { d.r(12, tY, 3, 1, gBack.m); d.r(13, tY, 1, 1, gBack.l); } // the cape's clasp on the shoulder
+    if (capeBack) { d.r(12, tY, 3, 1, gBack.m); d.r(13, tY, 1, 1, gBack.l); } // the cape's clasp on the shoulder
+    if (gBack && cls === 'rogue') { d.r(12, tY - 1, 8, 2, gBack.m); d.r(12, tY, 8, 1, gBack.d); d.r(13, tY - 1, 2, 1, gBack.l); } // the scarf round the neck
+    if (gBack && cls === 'monk') { d.r(12, tY + 6, 8, 1, gBack.m); d.r(13, tY + 6, 2, 1, gBack.l); } // the sash at the waist
     if (G.gear && G.gear.amulet && heroLook === 'office') { d.r(15, tY + 2, 2, 1, '#f0c040'); d.r(15, tY + 3, 2, 2, '#e04a6a'); } // the Rejection Amulet
     // head: the same face for every class, unless the knight's helmet covers it
     if (cls === 'knight') knightHelmet();

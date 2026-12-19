@@ -15,6 +15,7 @@ const G = {
   message: null, card: null, bossCard: null, fade: null,
   events: [], run: null, fight: null, checkpoint: null,
   gear: null, gearPick: null, // the campaign's gear (57-gear.js), and its picker while open
+  levelHearts: 0, // the campaign's hearts from hero levels 3, 5 and 7 (JQGame.setLevelHearts; works with gear off)
   mods: { night: false, rain: false, wind: false, movers: false, lowgrav: false },
   spell: null, ripple: null, bossRefill: null, lockHero: false,
   windPush: 0, fx: { night: 0, rain: 0, wind: 0, cave: 0, spell: 0 }, lightning: 0,
@@ -189,7 +190,7 @@ function hittables() {
     for (const e of entry.rt.enemies) {
       if (e.dead || e.x + e.w < camL || e.x > camR) continue;
       // face: which way the enemy looks (the rogue's backstab and hit and run read it)
-      out.push({ ref: e.ref, box: e, face: e.face || 0, hit: (d, dir, kb, heavy, info) => enemyHit(e, d, dir, kb, heavy, info) });
+      out.push({ ref: e.ref, box: e, enemy: e, face: e.face || 0, hit: (d, dir, kb, heavy, info) => enemyHit(e, d, dir, kb, heavy, info) });
     }
     for (const dm of entry.rt.dummies) {
       out.push({

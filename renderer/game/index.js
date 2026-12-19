@@ -898,7 +898,7 @@ function setHeroLook(look) {
 
 /* Gear drawn on the office worker (the standalone campaign's RPG growth, 57-gear.js): HERO_GEAR[cls] is the path
  * chosen for each slot (0 body, 1 hands, 2 legs, 3 the class's item, 4 the back), or null; only earned slots are
- * drawn. The path sets the piece's colours. Only the knight's pieces are drawn so far. */
+ * drawn. The path sets the piece's colours. Every class's pieces are drawn (2026-12-19). */
 const HERO_GEAR = {};
 let heroGearPreview = null; // { cls, paths }: drawHeroFrame draws these instead (the gear picker's previews)
 function heroGearOf(cls) { return heroGearPreview && heroGearPreview.cls === cls ? heroGearPreview.paths : HERO_GEAR[cls] || []; }
@@ -913,7 +913,15 @@ function setHeroGearPaths(byClass) {
 // user request 2026-12-19: the blues (swift sky blue, the knight's royal-blue signature) were dull. Swift is a vivid
 // windrunner teal; the knight's signature is gold, with an emerald dragon-scale shield.
 const GEAR_STEEL = { m: '#a8b0c4', d: '#6a7488', l: '#e8ecf4' }, GEAR_SWIFT = { m: '#1ed4a4', d: '#0a8a68', l: '#c0fff0' };
-const GEAR_SIG_TINT = { knight: { m: '#f4b428', d: '#a8640c', l: '#fff4b0' } };
+// each class's Signature colour, distinct from steel, teal and one another: knight gold, ranger leaf green, rogue
+// violet, wizard arcane magenta, monk saffron
+const GEAR_SIG_TINT = {
+  knight: { m: '#f4b428', d: '#a8640c', l: '#fff4b0' },
+  ranger: { m: '#5ac83a', d: '#2a7a1e', l: '#d8ff9a' },
+  rogue: { m: '#9a5af0', d: '#55289a', l: '#e0c8ff' },
+  wizard: { m: '#e84ac8', d: '#8a1e78', l: '#ffc8f4' },
+  monk: { m: '#ff8a1e', d: '#b0480a', l: '#ffe0a8' },
+};
 /** The colours of a gear piece: steel (sturdy), teal (swift), the class's own (signature; the knight's
  *  signature shield is dragon-scale emerald). */
 function gearTint(cls, slot, path) {
@@ -957,7 +965,7 @@ const HERO_POSES = {
 };
 
 function drawHeroFrame(g, cls, poseName, tick) {
-  const P = HERO_PAL[cls];
+  let P = HERO_PAL[cls]; // (the class's item gear recolours it below)
   const pose = HERO_POSES[poseName] || HERO_POSES.idle0;
   const d = painter(g);
   const by = pose.by;
@@ -1001,8 +1009,15 @@ function drawHeroFrame(g, cls, poseName, tick) {
 
   // ---- class gear, one piece at a time (shared by the classic heroes and the office look) ----------
   // earned gear (the office look only; 57-gear.js): the colours of each slot's piece, or null
-  const GP = heroLook === 'office' && cls === 'knight' ? heroGearOf(cls) : [];
+  const GP = heroLook === 'office' ? heroGearOf(cls) : [];
   const gt = (slot) => (GP[slot] ? gearTint(cls, slot, GP[slot]) : null);
+  { // the item (the 4th slot) recolours the class's own weapon: the bow, the knives' blades, the staff's gem, the hand wraps
+    const it = gt(3);
+    if (it && cls === 'ranger') P = Object.assign({}, P, { bow: it.m, string: it.l });
+    else if (it && cls === 'rogue') P = Object.assign({}, P, { metal: it.l, metalD: it.m });
+    else if (it && cls === 'wizard') P = Object.assign({}, P, { gem: it.m, gemD: it.d, staff: GP[3] === 'sturdy' ? '#6a6e7a' : P.staff });
+    else if (it && cls === 'monk') P = Object.assign({}, P, { wrap: it.m, wrapD: it.d });
+  }
   const shieldT = gt(3), SH = shieldT ? { a: shieldT.m, ad: shieldT.d, g: shieldT.l } : { a: P.accent, ad: P.accentD, g: P.gold };
   const knightBlocking = cls === 'knight' && (pose.w === 'special' || pose.w === 'special2');
   const knightBackShield = () => { d.r(7, tY + 1, 6, 8, SH.a); d.r(7, tY + 1, 6, 1, SH.g); d.r(7, tY + 8, 6, 1, SH.ad); d.r(9, tY + 2, 2, 6, SH.g); d.r(8, tY + 4, 4, 1, SH.g); };
@@ -1107,9 +1122,20 @@ function drawHeroFrame(g, cls, poseName, tick) {
     const O = OFFICE_PAL;
     const gBody = gt(0), gHands = gt(1), gLegs = gt(2), gBack = gt(4);
     const backHand = cls === 'monk' ? P.wrapD : gHands ? gHands.d : O.skin, frontHand = cls === 'monk' ? P.wrap : gHands ? gHands.m : O.skin;
-    if (gBack) { // a cape from the shoulders, long and wide enough to show past the shield on the back
+    // the back piece: the rogue's long scarf and the monk's sash stream out behind; the others wear a cape
+    const capeBack = gBack && cls !== 'rogue' && cls !== 'monk';
+    if (capeBack) { // a cape from the shoulders, long and wide enough to show past the shield on the back
       d.r(8 - wave, tY + 1, 5, 11, gBack.m); d.r(8 - wave, tY + 1, 1, 11, gBack.d);
       d.r(5 - wave * 2, tY + 6, 4, 7, gBack.m); d.r(5 - wave * 2, tY + 12, 4, 1, gBack.d); d.r(9 - wave, tY + 11, 4, 1, gBack.d);
+      if (cls === 'ranger' || cls === 'wizard') { d.r(9, tY - 1, 4, 2, gBack.m); d.r(9, tY, 4, 1, gBack.d); } // a hood (ranger) or high collar (wizard) gathered at the neck
+    }
+    if (gBack && cls === 'rogue') { // the scarf's two broad tails, hanging down the back
+      d.r(9 - wave, tY, 4, 3, gBack.m); d.r(8 - wave, tY + 3, 4, 4, gBack.m); d.r(8 - wave, tY + 3, 1, 4, gBack.d);
+      d.r(7 - wave * 2, tY + 6, 3, 3, gBack.m); d.r(7 - wave * 2, tY + 9, 3, 1, gBack.d); d.r(11 - wave, tY + 2, 2, 5, gBack.d);
+    }
+    if (gBack && cls === 'monk') { // the sash's two long ends, hanging from the knot at the back of the waist
+      d.r(10 - wave, tY + 6, 3, 2, gBack.m); d.r(9 - wave, tY + 8, 3, 4, gBack.m); d.r(9 - wave, tY + 8, 1, 4, gBack.d);
+      d.r(7 - wave * 2, tY + 8, 2, 5, gBack.m); d.r(7 - wave * 2, tY + 13, 2, 1, gBack.d); d.r(9 - wave, tY + 12, 3, 1, gBack.d);
     }
     if (cls === 'knight' && !knightBlocking) knightBackShield();
     if (cls === 'ranger') rangerQuiver();
@@ -1126,11 +1152,29 @@ function drawHeroFrame(g, cls, poseName, tick) {
     d.r(14, tY, 1, 1, O.shirtD); d.r(17, tY, 1, 1, O.shirtD); // collar points
     d.r(15, tY, 2, 1, O.tie); d.r(15, tY + 1, 2, 4, O.tie); d.r(16, tY + 1, 1, 4, O.tieL); d.r(15, tY + 5, 2, 1, O.tie);
     d.r(12, tY + 6, 8, 1, O.belt); d.r(17, tY + 6, 1, 1, '#c8a040'); d.r(12, tY + 7, 8, 1, O.slacks);
-    if (gBody) { // a breastplate over the shirt, the knot of the tie still showing at the collar
-      d.r(12, tY + 1, 8, 5, gBody.m); d.r(12, tY + 1, 2, 5, gBody.d); d.r(14, tY + 1, 5, 1, gBody.l); d.r(18, tY + 2, 1, 3, gBody.l);
-      d.r(15, tY, 2, 2, O.tie); d.r(16, tY + 3, 1, 2, gBody.d);
+    if (gBody) { // each class's body piece over the shirt, the tie still showing
+      const b = gBody;
+      if (cls === 'knight') { // a breastplate, the knot of the tie at the collar
+        d.r(12, tY + 1, 8, 5, b.m); d.r(12, tY + 1, 2, 5, b.d); d.r(14, tY + 1, 5, 1, b.l); d.r(18, tY + 2, 1, 3, b.l);
+        d.r(15, tY, 2, 2, O.tie); d.r(16, tY + 3, 1, 2, b.d);
+      } else if (cls === 'ranger') { // an open jerkin with studs, and the quiver strap across it
+        d.r(12, tY, 3, 7, b.m); d.r(17, tY, 3, 7, b.m); d.r(12, tY, 1, 7, b.d); d.r(19, tY + 1, 1, 5, b.l);
+        d.r(13, tY + 2, 1, 1, b.l); d.r(13, tY + 4, 1, 1, b.l); d.r(18, tY + 3, 1, 1, b.d);
+        d.line(13, tY, 19, tY + 6, P.leatherD);
+      } else if (cls === 'rogue') { // a short fitted jacket with a high collar and a row of buttons
+        d.r(12, tY, 3, 7, b.m); d.r(17, tY, 3, 7, b.m); d.r(12, tY, 1, 7, b.d); d.r(14, tY - 1, 1, 2, b.d); d.r(17, tY - 1, 1, 2, b.d);
+        d.r(14, tY + 2, 1, 1, b.l); d.r(14, tY + 4, 1, 1, b.l); d.r(19, tY + 1, 1, 4, b.l);
+      } else if (cls === 'wizard') { // a robe over the shirt down past the belt, trimmed down the front
+        d.r(12, tY + 1, 8, 9, b.m); d.r(12, tY + 1, 2, 9, b.d); d.r(18, tY + 2, 1, 6, b.l);
+        d.r(16, tY + 1, 1, 9, b.l); d.r(15, tY, 2, 2, O.tie); d.r(12, tY + 9, 8, 1, b.d);
+      } else if (cls === 'monk') { // a wrapped gi, the lapels crossing, tied with a dark sash
+        d.r(12, tY + 1, 8, 5, b.m); d.r(12, tY + 1, 2, 5, b.d); d.r(18, tY + 2, 1, 3, b.l);
+        d.line(14, tY, 18, tY + 4, b.l); d.r(15, tY, 2, 1, O.tie); d.r(12, tY + 6, 8, 1, P.sash);
+      }
     }
-    if (gBack) { d.r(12, tY, 3, 1, gBack.m); d.r(13, tY, 1, 1, gBack.l); } // the cape's clasp on the shoulder
+    if (capeBack) { d.r(12, tY, 3, 1, gBack.m); d.r(13, tY, 1, 1, gBack.l); } // the cape's clasp on the shoulder
+    if (gBack && cls === 'rogue') { d.r(12, tY - 1, 8, 2, gBack.m); d.r(12, tY, 8, 1, gBack.d); d.r(13, tY - 1, 2, 1, gBack.l); } // the scarf round the neck
+    if (gBack && cls === 'monk') { d.r(12, tY + 6, 8, 1, gBack.m); d.r(13, tY + 6, 2, 1, gBack.l); } // the sash at the waist
     if (G.gear && G.gear.amulet && heroLook === 'office') { d.r(15, tY + 2, 2, 1, '#f0c040'); d.r(15, tY + 3, 2, 2, '#e04a6a'); } // the Rejection Amulet
     // head: the same face for every class, unless the knight's helmet covers it
     if (cls === 'knight') knightHelmet();
@@ -3662,10 +3706,75 @@ function fireVolley(h) {
   Sound.sfx('volley');
   const aim = volleyTarget(h, sx, sy);
   const a = aim == null ? VOLLEY_FREE_ANGLE : clamp(aim, -1.2, 1.2), spread = aim == null ? VOLLEY_SPREAD_FREE : VOLLEY_SPREAD;
-  for (const k of [-1, 0, 1]) {
+  for (const k of heroFx().volleyN === 4 ? [-1.5, -0.5, 0.5, 1.5] : [-1, 0, 1]) { // 4 with the ranger's Signature body
     const ang = a + k * spread, ox = -Math.sin(a) * k * VOLLEY_GAP * h.face, oy = Math.cos(a) * k * VOLLEY_GAP;
     spawnProj({ friendly: true, kind: 'arrow', volley: true, x: sx + ox, y: sy + oy, vx: Math.cos(ang) * VOLLEY_SPEED * h.face, vy: Math.sin(ang) * VOLLEY_SPEED, dmg: 1, life: 40 });
   }
+}
+
+/** The ranger's Eagle Eye (Signature back): an arrow turns a little each frame toward the nearest foe ahead of it
+ *  (within SEEK_RANGE and a forward cone), keeping its speed. */
+const SEEK_RANGE = 140;
+function seekTurn(p) {
+  const cx = p.x + p.w / 2, cy = p.y + p.h / 2, sp = Math.hypot(p.vx, p.vy) || 1, ux = p.vx / sp, uy = p.vy / sp;
+  let best = null, bd = Infinity;
+  for (const t of hittables()) {
+    if (!t.enemy && !t.boss) continue;
+    if (p.hitRefs && p.hitRefs.has(t.ref)) continue;
+    const tx = t.box.x + t.box.w / 2 - cx, ty = t.box.y + t.box.h / 2 - cy, d = Math.hypot(tx, ty);
+    if (d > SEEK_RANGE || d < 1 || (tx * ux + ty * uy) / d < 0.5) continue; // ahead, within 60 degrees
+    if (d < bd) { bd = d; best = Math.atan2(ty, tx); }
+  }
+  if (best == null) return;
+  let cur = Math.atan2(p.vy, p.vx), dd = best - cur;
+  while (dd > Math.PI) dd -= Math.PI * 2;
+  while (dd < -Math.PI) dd += Math.PI * 2;
+  cur += clamp(dd, -p.seek, p.seek);
+  p.vx = Math.cos(cur) * sp; p.vy = Math.sin(cur) * sp;
+}
+
+/** The wizard's Arc (Signature back): a fireball's hit jumps to the nearest other enemy within ARC_R, for 1. */
+const ARC_R = 48;
+function arcJump(from) {
+  const fx = from.box.x + from.box.w / 2, fy = from.box.y + from.box.h / 2;
+  let best = null, bd = ARC_R;
+  for (const t of hittables()) {
+    if (!t.enemy || t.ref === from.ref || t.enemy.dead) continue;
+    const d = Math.hypot(t.box.x + t.box.w / 2 - fx, t.box.y + t.box.h / 2 - fy);
+    if (d <= bd) { bd = d; best = t; }
+  }
+  if (!best) return;
+  const tx = best.box.x + best.box.w / 2, ty = best.box.y + best.box.h / 2;
+  best.hit(heroDmg(1), Math.sign(tx - fx) || 1, 1.5, false, {});
+  for (let i = 0; i <= 8; i++) { // a crackling line between them
+    const k = i / 8;
+    G.particles.push({ x: lerp(fx, tx, k) + (Math.random() - 0.5) * 4, y: lerp(fy, ty, k) + (Math.random() - 0.5) * 4, vx: 0, vy: 0, life: 10, max: 10, c: i % 2 ? '#c8f0ff' : '#7af8ff', s: 2, g: 0 });
+  }
+  sparks(tx, ty, 6, ['#ffffff', '#7af8ff'], 1.8);
+}
+
+/** The rogue's Shadowstep (Signature back): special while a thrown dagger flies takes the rogue to it. */
+function shadowstep(h) {
+  const ds = G.projectiles.filter((p) => p.friendly && p.kind === 'dagger' && !p.dead);
+  if (!ds.length) return false;
+  const p = ds[0], tx0 = p.x + p.w / 2 - h.w / 2, ty0 = clamp(p.y + p.h / 2 - h.h / 2, -8, WORLD_H);
+  // the spot: where the dagger is, else the hero's own height there, else a little higher (never into the ground),
+  // backing off toward the hero until it's free
+  let tx = tx0, ty = ty0, ok = false;
+  const back = Math.sign(h.x - tx0) || -h.face;
+  for (let k = 0; k < 16 && !ok; k++, tx += back * 4) {
+    for (const y of [ty0, h.y, ty0 - 6, h.y - 8]) if (!boxSolid(tx, y, h.w, h.h)) { ty = y; ok = true; break; }
+    if (ok) break;
+  }
+  if (!ok) return false;
+  G.particles.push({ x: h.x + h.w / 2, y: h.y + 8, vx: 0, vy: 0, life: 18, max: 18, ghost: { cls: h.cls, pose: 'sp1', face: h.face, tint: 'flash' }, gx: h.x, gy: h.y });
+  puff(h.x + h.w / 2, h.y + 9, 8, '#3a2a5a', 1.6, 0);
+  h.x = tx; h.y = ty; h.vx = 0; h.vy = Math.min(h.vy, 0); h.onMover = null;
+  h.evadeT = Math.max(h.evadeT, 14); h.airJumps = Math.max(h.airJumps, 1);
+  for (const q of ds) q.dead = true;
+  puff(h.x + h.w / 2, h.y + 9, 8, '#3a2a5a', 1.6, 0); sparks(h.x + h.w / 2, h.y + 9, 8, ['#b8a0ff', '#ffffff'], 1.6);
+  Sound.sfx('blink');
+  return true;
 }
 
 function handleAttack(h, inp) {
@@ -3689,14 +3798,19 @@ function handleAttack(h, inp) {
         // the combo only builds while punches connect: a punch that hit nothing starts it over (user decision
         // 2026-12-18, so mashing at the air never reaches the 2-damage finisher)
         h.combo = h.comboT > 0 && h.combo < 3 && h.punchLanded ? h.combo + 1 : 1;
+        if (h.combo === 2 && heroFx().quickFinish) h.combo = 3; // Signature gi: the finisher after one landed jab
         h.punchLanded = false;
         h.atkT = h.atkLen = h.combo === 3 ? 16 : 11; h.atkKind = 'punch' + h.combo;
         h.atkCd = h.combo === 3 ? 22 : 8; h.comboT = 30; Sound.sfx('punch');
-        if (h.combo === 3 && h.onGround) h.vy = -2;
+        // Flurry (Signature sash): the finisher is three blows, a jab, a jab and the uppercut (1, 1, 2)
+        if (h.combo === 3 && heroFx().flurry) { h.atkKind = 'flurry'; h.atkT = h.atkLen = 22; h.atkCd = 28; }
+        if (h.combo === 3 && h.onGround && h.atkKind !== 'flurry') h.vy = -2; // (the flurry hops on its uppercut)
         break;
       default: break;
     }
   }
+  // the rogue's Shadowstep: while a thrown dagger flies, special goes to it (instead of throwing another)
+  if (inp.pressed.special && h.cls === 'rogue' && heroFx().shadowstep && h.backflip === 0 && shadowstep(h)) inp.pressed.special = false;
   if (inp.pressed.special && h.spCd === 0 && h.atkT === 0 && h.backflip === 0) {
     switch (h.cls) {
       case 'ranger':
@@ -3725,7 +3839,9 @@ function handleAttack(h, inp) {
         // flies flat at mid-body height with a box as tall as the fireball's reach, so it hits short
         // enemies (slimes, mimics) as reliably as the wizard's fireball
         // it pierces: flies on through every enemy in its path, hitting each once (user request 2026-12-18)
-        spawnProj({ friendly: true, kind: 'dagger', x: cx + h.face * 6, y: h.y + 9, w: 9, h: 10, vx: 4.6 * h.face, vy: 0, dmg: 1, life: 56, spin: true, pierce: true });
+        if (heroFx().twinDagger) { // the rogue's Signature knives: two, one above the other
+          for (const dy of [3, 14]) spawnProj({ friendly: true, kind: 'dagger', x: cx + h.face * 6, y: h.y + dy, w: 9, h: 10, vx: 4.6 * h.face, vy: 0, dmg: 1, life: 56, spin: true, pierce: true });
+        } else spawnProj({ friendly: true, kind: 'dagger', x: cx + h.face * 6, y: h.y + 9, w: 9, h: 10, vx: 4.6 * h.face, vy: 0, dmg: 1, life: 56, spin: true, pierce: true });
         break;
       case 'wizard': blink(h); break;
       case 'monk':
@@ -3747,6 +3863,14 @@ function handleAttack(h, inp) {
       const upper = h.atkKind === 'punch3';
       const box = upper ? { x: h.face > 0 ? h.x + h.w - 4 : h.x - 12, y: h.y - 10, w: 16, h: 24 } : { x: h.face > 0 ? h.x + h.w : h.x - 15, y: h.y + 3, w: 15, h: 10 };
       if (meleeHit(box, upper ? 2 : 1, upper ? 3.5 : 1.2, upper)) h.punchLanded = true;
+    } else if (h.atkKind === 'flurry') {
+      // three blows, each its own hit: forward jabs at 2-4 and 8-10, the uppercut at 14-17
+      if (el === 8 || el === 14) h.hitIds = new Set();
+      const fwd = { x: h.face > 0 ? h.x + h.w : h.x - 15, y: h.y + 3, w: 15, h: 10 };
+      if (el >= 2 && el <= 4) { if (meleeHit(fwd, 1, 1.0, false)) h.punchLanded = true; }
+      else if (el >= 8 && el <= 10) { if (meleeHit(fwd, 1, 1.0, false)) h.punchLanded = true; }
+      else if (el >= 14 && el <= 17) { if (meleeHit({ x: h.face > 0 ? h.x + h.w - 4 : h.x - 12, y: h.y - 10, w: 16, h: 24 }, 2, 3.5, true)) h.punchLanded = true; if (el === 14) { Sound.sfx('punch'); if (h.onGround) h.vy = -2; } }
+      if (el === 8) Sound.sfx('punch');
     } else if (h.atkKind.startsWith('punch') && el === 7 && !h.punchLanded) {
       // the punch whiffed: endlag. He stays overextended, then pulls back; no punch, dash kick or aimed strike
       // until it ends (about a third of a second from the start of the missed punch)
@@ -3823,6 +3947,7 @@ function blink(h) {
     tx -= 4 * h.face;
   }
   if (!ok || Math.abs(tx - h.x) < 8) { Sound.sfx('clink'); h.spCd = 10; return; }
+  if (heroFx().blinkBurst) { fireBurst(h.x + h.w / 2, h.y + h.h / 2, null); sparks(h.x + h.w / 2, h.y + 9, 8, ['#ffa030', '#ff5a1a', '#fff0a0'], 2); } // Signature gloves
   // afterimage + sparkle burst where the wizard was, and where it lands
   G.particles.push({ x: h.x + h.w / 2, y: h.y + 8, vx: 0, vy: 0, life: 20, max: 20, ghost: { cls: h.cls, pose: 'sp1', face: h.face, tint: 'flash' }, gx: h.x, gy: h.y });
   sparks(h.x + h.w / 2, h.y + 9, 8, ['#7af8ff', '#b8a0ff', '#ffffff'], 1.4);
@@ -3834,6 +3959,16 @@ function blink(h) {
   sparks(h.x + h.w / 2, h.y + 9, 8, ['#7af8ff', '#b8a0ff', '#ffffff'], 1.4);
   h.spCd = specialCd('wizard'); h.atkT = h.atkLen = 12; h.atkKind = 'blink';
   Sound.sfx('blink');
+}
+
+/** The monk's Signature wraps: a landed punch stuns for a moment, at most once a second per enemy (so the combo
+ *  can't pin it: DESIGN-RULES 2.3). */
+function punchStun(h, t) {
+  const n = heroFx().punchStun, e = t.enemy;
+  if (!n || h.cls !== 'monk' || !e || !(h.atkKind.startsWith('punch') || h.atkKind === 'flurry')) return 0;
+  if (e.punchStunAt != null && e.t - e.punchStunAt < 60) return 0;
+  e.punchStunAt = e.t;
+  return n;
 }
 
 /** Apply a melee hitbox to every hittable thing (each once per swing). */
@@ -3848,13 +3983,13 @@ function meleeHit(box, dmg, kb, heavy) {
     h.hitIds.add(t.ref);
     // backstab: the rogue's forward swing at an enemy that faces away does double damage
     const back = h.cls === 'rogue' && h.atkKind === 'stab' && t.face && t.face === Math.sign(t.box.x + t.box.w / 2 - (h.x + h.w / 2));
-    const res = t.hit(heroDmg(dmg) * (back ? BACKSTAB_MUL : 1), h.face, kb, heavy, { melee: true, fromAbove: h.y + h.h <= t.box.y + 6, stun: h.chargeT > 0 ? chargeStun(h) : 0 });
+    const res = t.hit(heroDmg(dmg) * (back ? heroFx().backstabMul || BACKSTAB_MUL : 1), h.face, kb, heavy, { melee: true, fromAbove: h.y + h.h <= t.box.y + 6, stun: h.chargeT > 0 ? chargeStun(h) : punchStun(h, t) });
     if (res !== false) {
       any = true;
       if (back) { floatText(t.box.x + t.box.w / 2, t.box.y - 12, 'BACKSTAB!', '#ffd060'); Sound.sfx('kill'); hitstop(4); }
       // hit and run: slip past for a moment. Bosses too (user report 2026-12-18: the Panel Hydra was nearly
       // impossible for the rogue, whose short swing has to touch a head to hit it)
-      if (h.cls === 'rogue') h.slipT = ROGUE_SLIP;
+      if (h.cls === 'rogue') h.slipT = heroFx().slipLen || ROGUE_SLIP;
       const sx = clamp(h.face > 0 ? box.x + box.w - 4 : box.x + 4, t.box.x, t.box.x + t.box.w);
       sparks(sx, box.y + box.h / 2, heavy ? 8 : 5);
       if (heavy) hitstop(4); else hitstop(2);
@@ -3884,6 +4019,7 @@ function heroPose(h) {
       case 'whiff': return el < 6 ? 'atk1' : 'atk0'; // overextended, then pulling back
       case 'punch2': return 'punch2';
       case 'punch3': return 'upper';
+      case 'flurry': return el < 6 ? 'atk1' : el < 12 ? 'punch2' : 'upper'; // jab, jab, uppercut
       case 'uslash': return el < 3 ? 'atk0' : 'uatk';
       case 'ustab': case 'ushoot': case 'ucast': case 'upalm': return 'uatk';
       case 'dslash': case 'dstab': case 'dshoot': case 'dcast': return 'thrust';
@@ -4016,6 +4152,7 @@ function respawnAtCheckpoint() {
   const wasFight = !!G.fight;
   endFight(false, true);
   respawnFoesPast(G.entry, cp.x); // the stretch ahead is fresh again
+  if (G.run) G.run.lastStand = false; // and the Rejection Amulet's Last Stand comes back (user request 2026-12-19)
   G.projectiles = G.projectiles.filter((p) => p.friendly);
   if (wasFight && G.bossRefill) showMessage(G.bossRefill.name + ' regains its strength.', 180);
   Sound.sfx('rest');
@@ -4039,7 +4176,8 @@ const BREAKABLE = new Set([...REFLECTABLE, 'web', 'rock']);
 /** Send an enemy shot back the way it came, as the hero's (the knight's shield, the monk's punches). */
 /** The wizard's fireball bursts where it lands: 1 damage (with the smith's bonus) to everything else in a small blast. */
 function fireBurst(x, y, skipRef) {
-  const box = { x: x - FIRE_BURST_W / 2, y: y - FIRE_BURST_H / 2, w: FIRE_BURST_W, h: FIRE_BURST_H };
+  const m = heroFx().burstMul || 1, bw = FIRE_BURST_W * m, bh = FIRE_BURST_H * m; // a third bigger with the wizard's Signature robe
+  const box = { x: x - bw / 2, y: y - bh / 2, w: bw, h: bh };
   for (const t of hittables()) {
     if (t.ref === skipRef || !rectsOverlap(box, t.box)) continue;
     t.hit(heroDmg(1), Math.sign(t.box.x + t.box.w / 2 - x) || 1, 1.5, false, {});
@@ -4078,6 +4216,7 @@ function deflectShots(box, face) {
     const away = Math.sign(p.x + p.w / 2 - hx) || face;
     reflectShot(p, away);
     p.vx = away * Math.max(Math.abs(p.vx), 2.5);
+    if (heroFx().reflectDmg) p.dmg = Math.max(p.dmg, heroFx().reflectDmg); // the monk's Signature bracers
     const ix = (Math.max(box.x, p.x) + Math.min(box.x + box.w, p.x + p.w)) / 2, iy = (Math.max(box.y, p.y) + Math.min(box.y + box.h, p.y + p.h)) / 2;
     sparks(ix, iy, 6, ['#ffffff', '#ffd060', '#ffb060'], 1.8);
     n++;
@@ -4109,6 +4248,12 @@ function spawnProj(p) {
   p.x -= p.w / 2; p.y -= p.h / 2;
   p.t = 0;
   if (p.ts == null) p.ts = p.friendly ? 1 : FOE_SLOW; // enemy shots run 10% slower (FOE_SLOW)
+  // the hero's Signature gear on its shots (57-gear.js): the ranger's arrows, the wizard's fireballs
+  if (p.friendly && G.hero && !p.reflected) {
+    const fx = heroFx();
+    if (p.kind === 'arrow' && G.hero.cls === 'ranger') { p.pierceN = fx.pierceN; p.slow = fx.arrowSlow; p.seek = fx.seek; }
+    if (p.kind === 'fire' && G.hero.cls === 'wizard') { p.bounces = fx.fireBounce; p.arc = fx.arc; }
+  }
   if (!p.friendly && p.move == null && G.curBoss) p.move = bossMoveKey(G.curBoss);
   if (!p.friendly && !p.by) p.by = causeNow(); // whose shot it is (the death screen names it)
   G.projectiles.push(p);
@@ -4154,6 +4299,7 @@ function updateProjectiles() {
         cur += clamp(d, -turn, turn);
         p.vx = Math.cos(cur) * sp; p.vy = Math.sin(cur) * sp;
       }
+      if (p.seek > 0 && p.t > 3) seekTurn(p); // the ranger's Eagle Eye
       if (p.accel) { const k = ts === 1 ? p.accel : Math.pow(p.accel, ts); p.vx *= k; p.vy *= k; }
       p.x += p.vx * ts; p.y += p.vy * ts;
     }
@@ -4183,6 +4329,13 @@ function updateProjectiles() {
       sparks(cx, cy, 4, p.friendly ? ['#ffffff', '#ffd060'] : ['#ff8a6a', '#ffffff']);
       if (p.kind === 'fire' && p.friendly) fireBurst(cx, cy, null); // a fireball bursts on walls and floors too
       if (p.kind === 'coin') Sound.sfx('clink');
+      if (p.kind === 'fire' && p.friendly && p.bounces > 0) {
+        // the wizard's Signature staff: it bursts, then bounces back once (off a floor or ceiling going up or down,
+        // off a wall going sideways), stepping back out of the tile first
+        p.bounces--; p.dead = false; p.x -= p.vx * ts; p.y -= p.vy * ts;
+        if (Math.abs(p.vy) > Math.abs(p.vx)) p.vy = -p.vy; else p.vx = -p.vx;
+        p.hitRefs = null; p.life = Math.max(p.life, 50);
+      }
       continue;
     }
     if (p.fade && p.life < p.fade * 0.5) continue; // faded out: harmless
@@ -4197,9 +4350,13 @@ function updateProjectiles() {
         const res = t.hit(heroDmg(p.dmg) + weak, Math.sign(p.vx) || 1, p.kind === 'fire' ? 2 : 1, p.dmg >= 2, { fromAbove: p.vy > 1.5 });
         if (res === false) continue;
         // the burst centres on what it hit, so an enemy right behind is caught too
-        if (p.kind === 'fire') { sparks(cx, cy, 10, ['#ffa030', '#ff5a1a', '#fff0a0'], 2.5); hitstop(3); fireBurst(t.box.x + t.box.w / 2, t.box.y + t.box.h / 2, t.ref); }
-        else sparks(cx, cy, 4);
+        if (p.kind === 'fire') {
+          sparks(cx, cy, 10, ['#ffa030', '#ff5a1a', '#fff0a0'], 2.5); hitstop(3); fireBurst(t.box.x + t.box.w / 2, t.box.y + t.box.h / 2, t.ref);
+          if (p.arc) arcJump(t); // the wizard's Arc
+        } else sparks(cx, cy, 4);
+        if (p.slow && t.enemy) { t.enemy.slowT = Math.max(t.enemy.slowT || 0, p.slow); } // the ranger's Signature bow
         if (p.pierce) { (p.hitRefs = p.hitRefs || new Set()).add(t.ref); continue; }
+        if (p.pierceN > 0) { p.pierceN--; (p.hitRefs = p.hitRefs || new Set()).add(t.ref); continue; } // the ranger's Signature gloves
         p.dead = true;
       }
     } else if (h && h.dead === 0 && rectsOverlap(p, heroHurtBox(h))) {
@@ -4474,6 +4631,12 @@ function updateEnemy(e) {
       if (e.y > WORLD_H + 20) e.dead = true;
     }
     return;
+  }
+  // slowed by the ranger's Signature bow: it acts every other frame (moves, attacks and timers at half speed)
+  if (e.slowT > 0) {
+    e.slowT--;
+    if (e.slowT % 8 === 0) G.particles.push({ x: e.x + Math.random() * e.w, y: e.y + Math.random() * e.h, vx: 0, vy: -0.3, life: 14, max: 14, c: '#9ad8ff', s: 1, g: 0 });
+    if (e.slowT % 2) return;
   }
   const h = G.hero;
   const hx = h.x + h.w / 2, hy = h.y + h.h / 2;
@@ -6075,7 +6238,8 @@ const GEAR_SHARED = {
     { airJump: 1, line: 'One extra jump in the air' },
   ],
 };
-// Signature: each class's own (only the knight's are built; the rest are planned in STANDALONE-PLAN.md)
+// Signature: each class's own move gets better (STANDALONE-PLAN.md has the table). The special recharges are
+// multipliers on SPECIAL_CD (ranger 130 frames, rogue 43, wizard 82, monk 120), so they stack with Swift's.
 const GEAR_SIGNATURE = {
   knight: [
     { burstR: 32, line: 'The charge stuns all within 32 px (was 24)' },
@@ -6083,6 +6247,34 @@ const GEAR_SIGNATURE = {
     { guard: 1, line: '4 guard pips (was 3)' },
     { reflectDmg: 3, line: 'Shots your shield sends back hit for 3 (was 2)' },
     { shieldDrop: true, line: 'Your down strike lands with a shockwave that stuns' },
+  ],
+  ranger: [
+    { volleyN: 4, line: 'The flip volley fires 4 arrows (was 3)' },
+    { pierceN: 1, line: 'Arrows go through the first enemy they hit' },
+    { spCd: 0.77, line: 'The flip volley recharges in 1.7 s (was 2.2)' },
+    { arrowSlow: 60, line: 'An arrow slows the enemy it hits for 1 s' },
+    { seek: 0.06, line: 'Eagle Eye: your arrows curve toward the nearest enemy' },
+  ],
+  rogue: [
+    { spCd: 0.7, line: 'The thrown dagger recharges in 0.5 s (was 0.7)' },
+    { slipLen: 24, line: 'After a hit, you slip past for 0.4 s (was 0.2)' },
+    { backstabMul: 3, line: 'A backstab does triple damage (was double)' },
+    { twinDagger: true, line: 'You throw two daggers, one above the other' },
+    { shadowstep: true, line: 'Shadowstep: special while a dagger flies takes you to it' },
+  ],
+  wizard: [
+    { burstMul: 1.33, line: "The fireball's burst is a third bigger" },
+    { blinkBurst: true, line: 'Blinking leaves a fire burst where you stood' },
+    { spCd: 0.8, line: 'The blink recharges in 1.1 s (was 1.4)' },
+    { fireBounce: 1, line: 'A fireball that hits a wall or floor bursts and bounces back once' },
+    { arc: true, line: "Arc: a fireball's hit jumps to one more enemy within 48 px" },
+  ],
+  monk: [
+    { quickFinish: true, line: 'The finisher comes after 1 landed jab (was 2)' },
+    { reflectDmg: 3, line: 'Shots you punch back hit for 3 (was 2)' },
+    { spCd: 0.8, line: 'The dash kick recharges in 1.6 s (was 2)' },
+    { punchStun: 15, line: 'A landed punch stuns for 0.25 s (once a second per enemy)' },
+    { flurry: true, line: 'Flurry: your finisher hits three times' },
   ],
 };
 const GEAR_NAMES = {
@@ -6092,6 +6284,34 @@ const GEAR_NAMES = {
     ['Iron Sabatons', 'Courier Boots', "Knight's Greaves"],
     ['Iron Tower Shield', 'Buckler', 'Dragon-Scale Shield'],
     ['Iron Mantle', "Traveler's Cape", 'Banner Cape'],
+  ],
+  ranger: [
+    ['Studded Jerkin', 'Scout Vest', "Warden's Jerkin"],
+    ['Hide Bracers', 'Archer Gloves', 'Fletcher Bracers'],
+    ['Hide Boots', 'Trail Runners', "Stalker's Boots"],
+    ['Yew Longbow', 'Recurve Bow', 'Hawkwing Bow'],
+    ['Oilskin Cloak', 'Leaf Cloak', "Warden's Cloak"],
+  ],
+  rogue: [
+    ['Padded Jacket', 'Silk Vest', 'Shadow Jacket'],
+    ['Leather Wraps', 'Quick Gloves', "Cutpurse's Gloves"],
+    ['Hobnail Boots', 'Soft Boots', 'Silent Boots'],
+    ['Heavy Knives', 'Balanced Knives', 'Twin Fangs'],
+    ['Wool Scarf', 'Silk Scarf', 'Shadow Scarf'],
+  ],
+  wizard: [
+    ['Quilted Robe', 'Light Robe', 'Arcane Robe'],
+    ['Warded Gloves', 'Deft Gloves', 'Spellweave Gloves'],
+    ['Thick Boots', 'Skimmer Boots', 'Starstep Boots'],
+    ['Oak Staff', 'Willow Wand-Staff', 'Stormglass Staff'],
+    ['Warded Mantle', 'Drifting Mantle', 'Starfield Mantle'],
+  ],
+  monk: [
+    ['Quilted Gi', 'Light Gi', 'Master\'s Gi'],
+    ['Iron Bracers', 'Cloth Bracers', 'Tiger Bracers'],
+    ['Weighted Trousers', 'Running Wraps', 'Crane Trousers'],
+    ['Iron Knuckle Wraps', 'Silk Wraps', 'Dragon Wraps'],
+    ['Long Sash', 'Wind Sash', 'Flurry Sash'],
   ],
 };
 const SHIELD_DROP_R = 32; // the knight's Shield Drop: stuns within this many px of where the down strike lands
@@ -6112,7 +6332,16 @@ function gearPathsFor(cls) {
   return Array.from({ length: G_.tier }, (_, i) => (GEAR_PATHS.includes(own[i]) ? own[i] : null));
 }
 
-const GEAR_FX_NONE = { hearts: 0, invPlus: 0, potionPlus: 0, speed: 0, spCd: 1, jump: 1, airJump: 0, burstR: 0, chargeDmg: 0, guard: 0, reflectDmg: 0, shieldDrop: false };
+const GEAR_FX_NONE = {
+  hearts: 0, invPlus: 0, potionPlus: 0, speed: 0, spCd: 1, jump: 1, airJump: 0, // Sturdy and Swift
+  burstR: 0, chargeDmg: 0, guard: 0, reflectDmg: 0, shieldDrop: false, // knight (reflectDmg: the monk's too)
+  volleyN: 0, pierceN: 0, arrowSlow: 0, seek: 0, // ranger
+  slipLen: 0, backstabMul: 0, twinDagger: false, shadowstep: false, // rogue
+  burstMul: 0, blinkBurst: false, fireBounce: 0, arc: false, // wizard
+  quickFinish: false, punchStun: 0, flurry: false, // monk
+};
+const GEAR_FX_MUL = new Set(['spCd', 'jump']); // these multiply; the counts below add; every other number takes the largest
+const GEAR_FX_ADD = new Set(['hearts', 'invPlus', 'potionPlus', 'speed', 'airJump', 'guard']);
 let gearFxCache = {};
 /** Everything a class's chosen gear adds up to (GEAR_FX_NONE with no gear). An unchosen slot gives nothing. */
 function gearFx(cls) {
@@ -6122,25 +6351,29 @@ function gearFx(cls) {
   gearPathsFor(cls).forEach((path, slot) => {
     if (!path) return;
     const o = gearOption(cls, slot, path).fx;
-    f.hearts += o.hearts || 0; f.invPlus += o.invPlus || 0; f.potionPlus += o.potionPlus || 0; f.speed += o.speed || 0;
-    f.spCd *= o.spCd || 1; f.jump *= o.jump || 1; f.airJump += o.airJump || 0; f.guard += o.guard || 0;
-    f.burstR = Math.max(f.burstR, o.burstR || 0); f.chargeDmg = Math.max(f.chargeDmg, o.chargeDmg || 0);
-    f.reflectDmg = Math.max(f.reflectDmg, o.reflectDmg || 0); f.shieldDrop = f.shieldDrop || !!o.shieldDrop;
+    for (const k of Object.keys(o)) {
+      if (k === 'line' || !(k in f)) continue;
+      const v = o[k];
+      if (typeof v === 'boolean') f[k] = f[k] || v;
+      else if (GEAR_FX_MUL.has(k)) f[k] *= v;
+      else if (GEAR_FX_ADD.has(k)) f[k] += v;
+      else f[k] = Math.max(f[k], v);
+    }
   });
   return (gearFxCache[cls] = f);
 }
 function heroFx() { return G.hero ? gearFx(G.hero.cls) : GEAR_FX_NONE; }
-function maxHeartsFor(cls) { return (CLASS_DEFS[cls] || CLASS_DEFS.knight).hearts + (G.gear ? G.gear.levelHearts : 0) + gearFx(cls).hearts; }
+function maxHeartsFor(cls) { return (CLASS_DEFS[cls] || CLASS_DEFS.knight).hearts + (G.levelHearts || 0) + gearFx(cls).hearts; }
 function guardMax(h) { return GUARD_MAX + (h && h.cls === 'knight' ? gearFx('knight').guard : 0); }
 function specialCd(cls) { return Math.round((SPECIAL_CD[cls] || 0) * gearFx(cls).spCd); }
 
 /**
- * JQGame.setGear(o): o = { byClass: { knight: ['sturdy', null, ...], ... }, tier: 0-5, amulet, levelHearts,
- * refitCost } or null (no gear: the job tool, or the campaign before gear is live). The hero's hearts and guard follow
- * at once; a raised heart cap fills the new hearts.
+ * JQGame.setGear(o): o = { byClass: { knight: ['sturdy', null, ...], ... }, tier: 0-5, amulet, refitCost } or null
+ * (no gear: the job tool, or the campaign before gear is live). The hero's hearts and guard follow at once; a raised
+ * heart cap fills the new hearts.
  */
 function setGearImpl(o) {
-  const before = G.hero ? { max: G.hero.maxHearts, cls: G.hero.cls } : null;
+  const before = heartsBefore();
   const amuletBefore = !!(G.gear && G.gear.amulet);
   if (!o || typeof o !== 'object') G.gear = null;
   else {
@@ -6151,7 +6384,6 @@ function setGearImpl(o) {
     }
     G.gear = {
       byClass, tier: clamp(Math.floor(Number(o.tier) || 0), 0, GEAR_SLOTS.length), amulet: o.amulet === true,
-      levelHearts: clamp(Math.floor(Number(o.levelHearts) || 0), 0, 3),
       refitCost: Number.isFinite(o.refitCost) ? Math.max(0, Math.round(o.refitCost)) : GEAR_REFIT_COST,
     };
   }
@@ -6161,13 +6393,25 @@ function setGearImpl(o) {
   const changed = setHeroGearPaths(drawn);
   if (amuletBefore !== !!(G.gear && G.gear.amulet)) for (const k of Object.keys(HeroSprites)) { delete HeroSprites[k]; delete HeroFlash[k]; }
   if (G.heroInfo && (changed || !HeroSprites[G.heroInfo.cls])) buildHeroSprites(G.heroInfo.cls);
+  heartsFollow(before);
+}
+
+/** JQGame.setLevelHearts(n): +n hearts (0-3) from hero levels 3, 5 and 7. Separate from gear, so it works while
+ *  gear is off (user request 2026-12-19). The job tool never calls it. */
+function setLevelHeartsImpl(n) {
+  const before = heartsBefore();
+  G.levelHearts = clamp(Math.floor(Number(n) || 0), 0, 3);
+  heartsFollow(before);
+}
+function heartsBefore() { return G.hero ? { max: G.hero.maxHearts, cls: G.hero.cls } : null; }
+/** The hero's heart cap and guard follow a change at once; new hearts come full. */
+function heartsFollow(before) {
   const h = G.hero;
-  if (h) {
-    const max = maxHeartsFor(h.cls);
-    if (before && before.cls === h.cls && max > before.max) h.hearts += max - before.max; // new hearts come full
-    h.maxHearts = max; h.hearts = Math.min(h.hearts, max);
-    h.guard = Math.min(h.guard, guardMax(h));
-  }
+  if (!h) return;
+  const max = maxHeartsFor(h.cls);
+  if (before && before.cls === h.cls && max > before.max) h.hearts += max - before.max;
+  h.maxHearts = max; h.hearts = Math.min(h.hearts, max);
+  h.guard = Math.min(h.guard, guardMax(h));
 }
 function gearPathOk(p) { return GEAR_PATHS.includes(p); }
 
@@ -6906,6 +7150,7 @@ const G = {
   message: null, card: null, bossCard: null, fade: null,
   events: [], run: null, fight: null, checkpoint: null,
   gear: null, gearPick: null, // the campaign's gear (57-gear.js), and its picker while open
+  levelHearts: 0, // the campaign's hearts from hero levels 3, 5 and 7 (JQGame.setLevelHearts; works with gear off)
   mods: { night: false, rain: false, wind: false, movers: false, lowgrav: false },
   spell: null, ripple: null, bossRefill: null, lockHero: false,
   windPush: 0, fx: { night: 0, rain: 0, wind: 0, cave: 0, spell: 0 }, lightning: 0,
@@ -7080,7 +7325,7 @@ function hittables() {
     for (const e of entry.rt.enemies) {
       if (e.dead || e.x + e.w < camL || e.x > camR) continue;
       // face: which way the enemy looks (the rogue's backstab and hit and run read it)
-      out.push({ ref: e.ref, box: e, face: e.face || 0, hit: (d, dir, kb, heavy, info) => enemyHit(e, d, dir, kb, heavy, info) });
+      out.push({ ref: e.ref, box: e, enemy: e, face: e.face || 0, hit: (d, dir, kb, heavy, info) => enemyHit(e, d, dir, kb, heavy, info) });
     }
     for (const dm of entry.rt.dummies) {
       out.push({
@@ -9283,6 +9528,13 @@ function drawHero(g, cx, cy) {
       d.r(px - 2, py, 5, 1, '#fff0a0'); d.r(px, py - 2, 1, 5, '#fff0a0'); d.p(px, py, '#ffffff');
     }
   }
+  if (h.atkT > 0 && h.atkKind === 'flurry') { // the monk's Flurry: a star on each of its three blows
+    const el = h.atkLen - h.atkT, up = el >= 14;
+    if ((el >= 2 && el <= 4) || (el >= 8 && el <= 10) || (el >= 14 && el <= 17)) {
+      const px = x + 16 + h.face * 16, py = up ? y + 2 : y + 17 - (el >= 8 ? 3 : 0);
+      d.r(px - 2, py, 5, 1, '#ffb060'); d.r(px, py - 2, 1, 5, '#ffb060'); d.p(px, py, '#ffffff');
+    }
+  }
   // aimed attacks: an arc overhead, a blade or glint pointing down, speed lines on the monk's dive
   if (h.atkT > 0) {
     const el = h.atkLen - h.atkT, k = h.atkKind;
@@ -10561,7 +10813,7 @@ function freshState() {
     hitstop: 0, particles: [], projectiles: [], ambient: [], rain: [],
     state: 'title', armed: false, started: false, paused: false, autoPaused: false, focused: false,
     message: null, card: null, bossCard: null, fightBanner: null, fade: null,
-    events: [], run: null, fight: null, checkpoint: null, gearPick: null, // (G.gear stays: the page sets it)
+    events: [], run: null, fight: null, checkpoint: null, gearPick: null, // (G.gear and G.levelHearts stay: the page sets them)
     mods: { night: false, rain: false, wind: false, movers: false, lowgrav: false },
     spell: null, ripple: null, bossRefill: null, lockHero: false,
     windPush: 0, fx: { night: 0, rain: 0, wind: 0, cave: 0, spell: 0 }, lightning: 0,
@@ -10603,6 +10855,7 @@ window.JQGame = {
   getStash: () => JSON.parse(JSON.stringify(G.stash)),
   // the heroes' look: 'classic' (default, the job tool) or 'office' (the standalone campaign); any time, mount or not
   setGear: (o) => setGearImpl(o), // the campaign's gear (57-gear.js); null turns it off
+  setLevelHearts: (n) => setLevelHeartsImpl(n), // the campaign's +1 heart at hero levels 3, 5, 7 (0-3), gear or not
   getGear: () => (G.gear ? JSON.parse(JSON.stringify(G.gear)) : null),
   gearPickOpen: () => !!G.gearPick || !!(G.gear && G.state === 'map' && missingGearSlot(G.heroInfo.cls) >= 0), // open, or about to
   setHeroLook: (look) => { setHeroLook(look); if (G.heroInfo) buildHeroSprites(G.heroInfo.cls); },

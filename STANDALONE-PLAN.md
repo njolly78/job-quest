@@ -112,7 +112,7 @@ no API key, no network.
 - An installer version, achievements, more than one save, sharing a run, a hard mode.
 - Publishing the page anywhere (GitHub Pages, itch.io): your call, after v1 works.
 
-## RPG growth: gear for every class (plan, 2026-12-19; step 1 built, off until all five classes are done)
+## RPG growth: gear for every class (2026-12-19; all five classes built and live)
 
 **Goal:** the hero visibly grows, in the player's own way. Each boss adds a piece of gear you can see, and you choose
 one of three versions of it. Hero levels add small steps in between.
@@ -176,8 +176,8 @@ and Signature option. The numbers are first guesses and will be tuned in play.
 | 1 | the charge's area stun reaches 32 px (was 24) | the flip volley fires 4 arrows (was 3) | the thrown dagger recharges in 0.5 s (was 0.7) | the fireball's burst is a third bigger | the finisher comes after 1 landed jab (was 2) |
 | 2 | the charge hits for 2 (was 1) | arrows go through the first enemy they hit | the slip after a hit lasts 0.4 s (was 0.2) | blinking leaves a burst where you were | shots punched back hit for 3 (was 2) |
 | 3 | 4 guard pips (was 3) | the flip volley recharges in 1.7 s (was 2.2) | a backstab does triple damage (was double) | the blink recharges in 1.1 s (was 1.4) | the dash kick recharges in 1.6 s (was 2) |
-| 4 | shots sent back by the shield hit for 3 (was 2) | an arrow slows what it hits for 1 s | throws two daggers, side by side | a fireball bounces once off the floor | landed punches stun for 0.25 s |
-| 5 | **Shield Drop:** down + attack in the air plunges until it lands, stunning everything within 32 px of where it lands or of the foe it bounces off | **Eagle Eye:** arrows curve a little toward the nearest enemy | **Shadowstep:** special again while a thrown dagger is out takes you to it | **Arc:** a fireball's burst jumps to one more enemy within 48 px | **Flurry:** the finisher is a flurry of three hits |
+| 4 | shots sent back by the shield hit for 3 (was 2) | an arrow slows what it hits for 1 s (it acts every other frame) | throws two daggers, one above the other | a fireball that hits a wall or floor bursts, then bounces back once | a landed punch stuns for 0.25 s, at most once a second per enemy (so the combo can't pin it) |
+| 5 | **Shield Drop:** down + attack in the air plunges until it lands, stunning everything within 32 px of where it lands or of the foe it bounces off | **Eagle Eye:** arrows curve toward the nearest enemy ahead (within 140 px) | **Shadowstep:** special while a thrown dagger flies takes you to it | **Arc:** a fireball's hit jumps to one more enemy within 48 px, for 1 | **Flurry:** the finisher is three blows: 1, 1, then the 2-damage uppercut |
 
 ### The amulet: Last Stand for every class
 
@@ -189,19 +189,26 @@ a small pendant on the tie.
 
 ### Engine and campaign changes
 
-As built (step 1, 2026-12-19):
-- `JQGame.setGear({ byClass, tier, amulet, levelHearts, refitCost })`, or `null` for none. The job tool never calls
+As built (2026-12-19):
+- `JQGame.setGear({ byClass, tier, amulet, refitCost })`, or `null` for none. The job tool never calls
   it, so it plays and looks as it does today. `renderer/game/src/57-gear.js` holds the tables (`GEAR_SHARED` for
   Sturdy and Swift, `GEAR_SIGNATURE` and `GEAR_NAMES` per class), the effects, Last Stand, Shield Drop and the
-  picker; the drawings are in `20-heroes.js` (only the knight's so far).
+  picker; the drawings are in `20-heroes.js`. Each class has its own body piece (the knight's breastplate, the
+  ranger's jerkin, the rogue's jacket, the wizard's robe, the monk's gi) and back piece (a cape, or the rogue's
+  scarf and the monk's sash); the item recolours the class's weapon. Colours: steel (Sturdy), teal (Swift), and each
+  class's own for Signature (knight gold, ranger leaf green, rogue violet, wizard magenta, monk saffron).
+- `JQGame.setLevelHearts(n)`: the hearts from hero levels 3, 5 and 7, separate from gear, so they work while gear
+  is off (user request 2026-12-19). The campaign always sends them.
+- Last Stand is once a level, and comes back at a checkpoint respawn (TRY AGAIN), a fresh start from the flag (user
+  request 2026-12-19). The feather revives in place and doesn't reset it.
 - The picker: the three versions side by side, each drawn on your hero, with its name and line; left/right and C.
   It opens on the map whenever an earned slot has no choice for the current class (after a boss, or after switching
   to a class not played since), free; story cards wait for it. At a rest stop the blacksmith has a "Refit gear"
   button: up/down picks the slot, 40 coins a change, free for a slot not chosen yet.
 - The save gains `gear` (each class's five choices). The tier (bosses beaten), the amulet (the second forge, level
   14) and the level hearts are worked out from the save, so older saves get their slots and choose on the map.
-- Off in the campaign (`GEAR_LIVE` in `campaign-core.js`) until every class has its set; `?gear` on the page turns
-  it on for testing.
+- On in the campaign (`GEAR_LIVE` in `campaign-core.js`, turned on 2026-12-19 once every class had its set). Set
+  it false to hide gear again; `?gear` on the page still shows it then, for testing.
 - `scripts/test-campaign.js`: the tier, the amulet level and the level hearts; choices kept per class and cleaned;
   older saves; the job tool's engine starts with no gear.
 
@@ -209,9 +216,10 @@ As built (step 1, 2026-12-19):
 
 1. The system, Sturdy and Swift, the reward picker and the refit row, with the **knight's** five drawings and
    Signature line. You play levels 7–12 with the knight; we tune.
-2. The other four classes, one at a time: their drawings and Signature lines, each checked with the dev hooks and
-   their boss times.
-3. Gear goes live in the campaign only when all five are done.
+2. The other four classes: their drawings and Signature lines, each checked with the dev hooks (built 2026-12-19;
+   boss times not measured yet).
+3. Gear goes live in the campaign only when all five are done, and the user turns it on (`GEAR_LIVE`). Turned on
+   2026-12-19, before the boss-time check; that check is still to do, in play.
 
 ### How we'll know it works
 

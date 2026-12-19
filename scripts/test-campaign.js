@@ -131,8 +131,15 @@ ok('gear: a slot for each boss beaten, the amulet from the second forge, hearts 
   for (const L of K.LEVELS.slice(12, 14)) K.recordClear(s, L.id, { time: 9 });
   assert.strictEqual(K.hasAmulet(s), true);
   assert.deepStrictEqual([1, 2, 3, 4, 5, 6, 7, 9].map(K.levelHearts), [0, 0, 1, 1, 2, 2, 3, 3]);
-  const g = K.gearFor(s, 5);
-  assert.deepStrictEqual({ tier: g.tier, amulet: g.amulet, levelHearts: g.levelHearts, refitCost: g.refitCost }, { tier: 2, amulet: true, levelHearts: 2, refitCost: 40 });
+  const g = K.gearFor(s);
+  assert.deepStrictEqual({ tier: g.tier, amulet: g.amulet, refitCost: g.refitCost }, { tier: 2, amulet: true, refitCost: 40 });
+});
+
+ok('the engine takes level hearts on their own, with gear off (the hearts themselves are checked in the browser)', () => {
+  const J = window.JQGame;
+  assert.strictEqual(J.getGear(), null);
+  assert.strictEqual(typeof J.setLevelHearts, 'function');
+  J.setLevelHearts(2); J.setLevelHearts(9); J.setLevelHearts('x'); J.setLevelHearts(0); // no hero yet: nothing to do, no error
 });
 
 ok('gear choices are kept per class and cleaned; an older save without gear gets none chosen', () => {
@@ -150,9 +157,9 @@ ok('gear choices are kept per class and cleaned; an older save without gear gets
   assert.deepStrictEqual(K.cleanSave(raw).gear.monk, [null, null, null, null, null]);
 });
 
-ok('the job tool never gets gear: the engine starts with none, and a hero has its class hearts', () => {
+ok('the job tool never gets gear: the engine starts with none; the campaign has it on', () => {
   assert.strictEqual(window.JQGame.getGear(), null);
-  assert.strictEqual(K.GEAR_LIVE, false, 'gear stays off in the campaign until every class has its set');
+  assert.strictEqual(K.GEAR_LIVE, true, 'gear is live in the campaign (user decision 2026-12-19)');
 });
 
 console.log(n + ' campaign checks passed.');

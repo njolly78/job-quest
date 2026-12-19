@@ -42,7 +42,8 @@
   // gear (STANDALONE-PLAN.md "RPG growth"): off until every class has its set, or with ?gear for testing. The engine
   // asks for a slot's choice on the map when one is earned and not chosen yet.
   const gearOn = () => K.GEAR_LIVE || /[?&]gear\b/.test(location.search);
-  const syncGear = () => call('setGear', gearOn() ? K.gearFor(save, heroLevel()) : null);
+  // the level hearts (+1 at hero levels 3, 5, 7) are sent whether gear is on or not (user request 2026-12-19)
+  const syncGear = () => { call('setLevelHearts', K.levelHearts(heroLevel())); call('setGear', gearOn() ? K.gearFor(save) : null); };
 
   function mountGame() {
     const g = engine();
