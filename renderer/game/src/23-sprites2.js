@@ -45,31 +45,51 @@ function buildExtraSprites() {
   });
   Spr.keeper = { walk0: keeper('walk0'), walk1: keeper('walk1'), raise: keeper('raise'), strike: keeper('strike'), recover: keeper('recover') };
 
-  /* ---- Unpaid Intern Imp: tiny red imp with a lanyard badge ---- */
-  Spr.intern = [0, 1].map((f) => makeSprite(10, 10, (d) => {
-    const up = f ? 1 : 0;
-    d.disk(5, 5 - up, 3, '#e0503a'); d.r(2, 5 - up, 7, 3, '#e0503a');
-    d.r(2, 1 - up, 1, 2, '#ffd0a0'); d.r(7, 1 - up, 1, 2, '#ffd0a0'); // horns
-    d.r(4, 4 - up, 1, 1, '#ffffff'); d.r(6, 4 - up, 1, 1, '#ffffff');
-    d.r(5, 7 - up, 2, 2, '#f4f4f4'); d.r(5, 6 - up, 1, 1, '#3a8af0'); // badge + lanyard
-    if (f) { d.r(3, 8, 2, 1, '#a03a2a'); d.r(6, 8, 2, 1, '#a03a2a'); }
-    else { d.r(3, 8, 1, 2, '#a03a2a'); d.r(7, 8, 1, 2, '#a03a2a'); }
+  /* ---- Unpaid Intern Imp: a red imp in a white collar with a lanyard badge, fetching someone's coffee
+   *      (2026-12-19, user request: bigger, to show off its props). 16x16 art over the same 8x8 hitbox: the body is
+   *      centred on the hitbox (column 6), the cup sticks out ahead ---- */
+  Spr.intern = [0, 1].map((f) => makeSprite(16, 16, (d) => {
+    const u = f ? 1 : 0; // a hop lifts everything above the legs
+    const red = '#e0503a', redD = '#b8402e';
+    d.p(1, 10 - u, redD); d.p(0, 11 - u, redD); d.r(0, 12 - u, 2, 1, redD); // tail
+    d.r(2, 8 - u, 8, 5, red); d.r(2, 8 - u, 1, 5, redD); // body
+    d.disk(6, 6 - u, 4, red); d.r(2, 5 - u, 1, 3, redD); // head
+    d.r(3, 1 - u, 1, 3, '#ffd0a0'); d.p(2, 0 - u, '#ffd0a0'); d.r(9, 1 - u, 1, 3, '#ffd0a0'); d.p(10, 0 - u, '#ffd0a0'); // horns
+    d.r(4, 4 - u, 2, 2, '#ffffff'); d.r(7, 4 - u, 2, 2, '#ffffff'); d.p(5, 5 - u, '#1a1020'); d.p(8, 5 - u, '#1a1020'); // eager eyes
+    d.r(5, 8 - u, 3, 1, '#6a1a1a'); d.p(5, 8 - u, '#ffffff'); // nervous grin
+    d.r(3, 10 - u, 6, 1, '#f4f4f4'); // white collar
+    d.p(4, 11 - u, '#3a8af0'); d.p(7, 11 - u, '#3a8af0'); // lanyard
+    d.r(4, 12 - u, 4, 2, '#f4f4f4'); d.r(5, 12 - u, 2, 1, '#3a8af0'); // badge
+    d.r(10, 9 - u, 2, 2, red); // arm
+    d.r(11, 5 - u, 4, 5, '#f0ece0'); d.r(11, 5 - u, 4, 1, '#6a3a1a'); d.r(11, 7 - u, 4, 1, '#c8843a'); d.p(15, 7 - u, '#f0ece0'); // coffee
+    if (!f) { d.p(12, 3, '#e8e8f0'); d.p(13, 2, '#e8e8f0'); d.p(12, 1, '#e8e8f0'); } // steam
+    if (f) { d.r(3, 13, 3, 2, '#a03a2a'); d.r(7, 13, 3, 2, '#a03a2a'); }
+    else { d.r(3, 13, 2, 3, '#a03a2a'); d.r(7, 13, 2, 3, '#a03a2a'); }
   }));
 
-  /* ---- Red Tape Spider: red body wrapped in "X" tape, on a thread ---- */
+  /* ---- Red Tape Spider: a bundle of paperwork tied with red tape and a wax seal, on spider legs
+   *      (was a red body with a tape band; redrawn 2026-12-19 so the joke shows) ---- */
   Spr.spider = [0, 1, 2].map((f) => makeSprite(16, 12, (d) => {
     const lg = f === 1 ? 1 : 0;
     for (const [x0, x1] of [[2, 0], [3, 1], [12, 15], [13, 14]]) { d.line(x0 + 1, 5, x1, 2 + lg, '#3a1a1a'); d.line(x0 + 1, 7, x1, 10 - lg, '#3a1a1a'); }
-    d.ellipse(8, 6, 5, 4, f === 2 ? '#ff5a4a' : '#c82a2a');
-    d.r(4, 5, 9, 2, '#f0e8d8'); d.p(6, 5, '#c82a2a'); d.p(10, 6, '#c82a2a'); // tape band
-    d.r(10, 3, 1, 1, '#ffe040'); d.r(12, 3, 1, 1, '#ffe040');
+    // a stack of forms, slightly askew, the top sheet lined with text (a crossed ribbon read as a gift box)
+    const paper = f === 2 ? '#fffaf0' : '#f0e8d4';
+    d.r(3, 4, 11, 6, '#c8b898'); d.r(4, 3, 10, 6, '#ddd2b8'); d.r(3, 2, 10, 6, paper);
+    for (const ly of [3, 5]) d.r(5, ly, 6, 1, '#a89878');
+    d.r(4, 8, 10, 1, '#b8a888'); // sheet edges below
+    d.r(2, 6, 13, 2, '#d82a2a'); d.r(2, 6, 13, 1, '#ff5a4a'); // the red tape round the bundle
+    d.r(7, 5, 3, 3, '#8a1a1a'); d.p(8, 6, '#d84a3a'); // wax seal on the tape
+    d.r(10, 3, 1, 1, '#140c1c'); d.r(12, 3, 1, 1, '#140c1c'); // eyes peeking over the top
   }));
 
   /* ---- Job Scam Mimic: a coin chest with teeth ---- */
   const mimic = (pose) => makeSprite(18, 14, (d) => {
     const open = pose === 'open', tw = pose === 'twitch';
     d.r(1, 6, 16, 8, '#8a5a2a'); d.r(1, 6, 16, 1, '#b07a3a'); d.r(1, 12, 16, 1, '#5a3a1a');
-    d.r(1, 9, 16, 1, '#f0c040'); d.r(8, 8, 3, 3, '#f0c040'); d.p(9, 9, '#5a3a1a');
+    d.r(1, 9, 16, 1, '#f0c040');
+    // a green "$$$" sticker where the lock should be: too good to be true (2026-12-19)
+    d.r(7, 7, 5, 6, '#1e5a2e'); d.r(7, 7, 5, 1, '#2e7a3e');
+    for (const [px, py] of [[9, 7], [9, 8], [10, 8], [8, 9], [9, 10], [10, 11], [8, 12], [9, 12], [9, 11]]) d.p(px, py, '#8aff8a');
     if (open) {
       d.r(1, 0, 16, 4, '#8a5a2a'); d.r(1, 0, 16, 1, '#b07a3a'); d.r(1, 3, 16, 1, '#f0c040');
       d.r(2, 4, 14, 2, '#5a0a14'); for (let x = 2; x < 16; x += 3) { d.p(x, 4, '#ffffff'); d.p(x + 1, 5, '#ffffff'); }

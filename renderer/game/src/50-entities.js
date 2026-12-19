@@ -20,6 +20,9 @@ const ROGUE_SLIP = 12, ROGUE_KB = 3, BACKSTAB_MUL = 2;
 // lich float out of melee reach), so they have no weakness. The flip volley's arrows never get it (6 a volley was too much).
 const BOSS_WEAK_TO = { golem: ['arrow', 'fire'], hydra: ['arrow', 'fire'] }, BOSS_SHOT_BONUS = 1;
 const BAT_GLIDE = 1.2; // the most a patrolling bat moves toward its path in a frame
+// attack wind-ups (user report 2026-12-19: "enemies should have more wind up / indication of attacks"), in frames
+// before FOE_SLOW: the bat's pull-back before a swoop, the warlock's glowing staff before a rune, the goblin's throw
+const BAT_WINDUP = 26, WARLOCK_WINDUP = 22, GOBLIN_WINDUP = 22;
 // Enemy and boss attacks and shots play 10% slower (user request 2026-12-18: the game felt a little too fast; slowing
 // the whole loop to 54 updates/s was choppy). Each attack runs like a slow-motion copy of itself: wind-ups, shot gaps,
 // recoveries and the pauses between attacks take foeT(n) frames instead of n, an attack's own lunge or dash moves at
@@ -41,6 +44,18 @@ const SPECIAL_CD = { knight: 0, ranger: 130, rogue: 43, wizard: 82, monk: 120 };
 // where touching it can't hurt. Contact can't hurt during the rush; shots from the front are still blocked.
 // CHARGE_CD is its own cooldown (the guard pips are untouched).
 const CHARGE_LEN = 16, CHARGE_SPEED = 3.4, CHARGE_CD = 90;
+// the shield charge stuns what it hits (user request 2026-12-19): 0.25 s after a short rush up to 0.5 s after a full
+// one, by distance. Not elites (or bosses), except the Gatekeeper: stunned even on its shield, so the knight can get
+// behind it. A stunned enemy is frozen mid-attack and harmless to touch, with stars swirling over its head.
+const STUN_MIN = 15, STUN_MAX = 30;
+function chargeStun(h) {
+  const full = CHARGE_LEN * CHARGE_SPEED;
+  return Math.round(STUN_MIN + (STUN_MAX - STUN_MIN) * clamp(Math.abs(h.x - (h.chargeX0 ?? h.x)) / full, 0, 1));
+}
+function stunEnemy(e, frames) {
+  if (!frames || e.dead || (e.elite && e.type !== 'keeper')) return;
+  e.stunT = Math.max(e.stunT || 0, frames); e.warn = 0;
+}
 // the wizard's fireball bursts where it hits (user request 2026-12-18): 1 damage to everything else in a small blast
 const FIRE_BURST_W = 30, FIRE_BURST_H = 24;
 
@@ -206,7 +221,7 @@ function updateHero(inp) {
 
   // ---- knight shield charge: attack while the shield is up (overrides movement)
   if (h.cls === 'knight' && h.chargeT === 0 && h.blocking && ctrl && inp.pressed.attack && h.chargeCd === 0 && h.atkCd === 0) {
-    h.chargeT = CHARGE_LEN; h.chargeCd = CHARGE_CD; h.hitIds = new Set();
+    h.chargeT = CHARGE_LEN; h.chargeCd = CHARGE_CD; h.hitIds = new Set(); h.chargeX0 = h.x;
     Sound.sfx('dash'); puff(h.x + h.w / 2, h.y + h.h, 5, '#e8e0d0', 1.6, 0.4);
   }
   if (h.chargeT > 0) {
@@ -566,7 +581,7 @@ function meleeHit(box, dmg, kb, heavy) {
     h.hitIds.add(t.ref);
     // backstab: the rogue's forward swing at an enemy that faces away does double damage
     const back = h.cls === 'rogue' && h.atkKind === 'stab' && t.face && t.face === Math.sign(t.box.x + t.box.w / 2 - (h.x + h.w / 2));
-    const res = t.hit(heroDmg(dmg) * (back ? BACKSTAB_MUL : 1), h.face, kb, heavy, { melee: true, fromAbove: h.y + h.h <= t.box.y + 6 });
+    const res = t.hit(heroDmg(dmg) * (back ? BACKSTAB_MUL : 1), h.face, kb, heavy, { melee: true, fromAbove: h.y + h.h <= t.box.y + 6, stun: h.chargeT > 0 ? chargeStun(h) : 0 });
     if (res !== false) {
       any = true;
       if (back) { floatText(t.box.x + t.box.w / 2, t.box.y - 12, 'BACKSTAB!', '#ffd060'); Sound.sfx('kill'); hitstop(4); }
@@ -676,6 +691,9 @@ function hurtHero(dmg, fromX, opts) {
   h.inv = 80; h.hurtT = 18;
   const kb = h.cls === 'knight' ? 0.3 : 1;
   h.vx = dir * 2.4 * kb; h.vy = -2.6 * (h.cls === 'knight' ? 0.6 : 1);
+  // a hazard can throw the hero clear instead (lava, ember drips: user request 2026-12-19, "hitting lava should have
+  // a knockback, not just do damage"); the same for every class, the knight's sure footing doesn't help here
+  if (opts.launch) { h.vx = opts.launch.vx; h.vy = opts.launch.vy; h.onGround = false; }
   h.dashT = 0; h.backflip = 0; h.chargeT = 0;
   // a hit interrupts: the swing in progress is cancelled and the monk's combo starts over (user report 2026-12-18:
   // the monk's near-constant punches carried on through hits, so they hardly showed)
@@ -754,8 +772,11 @@ function reflectShot(p, face) {
   // a straight shot goes back straight
   if (p.grav) { p.vy = -Math.max(2.4, Math.abs(p.vy) * 0.6); p.life = 120; }
   else { p.vy = -Math.abs(p.vy) * 0.5; p.life = 60; }
-  p.dmg = Math.max(1, p.dmg || 1);
+  // a sent-back shot hits as hard as a heavy attack (2, plus sharpening): timing a block or a punch is worth it
+  // (it was 1, user report 2026-12-19: "reflected projectiles do very little damage compared to attacks")
+  p.dmg = Math.max(REFLECT_DMG, p.dmg || 1); p.reflected = true;
 }
+const REFLECT_DMG = 2;
 
 /** The monk's punches deflect enemy shots they touch (user request 2026-12-18): back the way they came,
  *  away from the monk. Returns how many. */
@@ -977,7 +998,22 @@ const ENEMY_DEFS = {
 const FLIER_KB = 0.75, FLIER_KB_DECAY = 0.75; // a flier's knockback: first-frame speed per kb, then it eases off
 const MELEE_MIN_KB = 1.8; // knockback floor for melee hits: walkers slide ~11 px, fliers shift ~5 px
 const WALKERS = new Set(['slime', 'bot', 'goblin', 'keeper', 'intern', 'mimic']);
-const BUZZWORDS = ['SYNERGY!', 'ROCKSTAR!', 'NINJA!', 'LEVERAGE!', 'DISRUPT!', 'CIRCLE BACK!', 'BANDWIDTH!', 'PIVOT!', 'GO-GETTER!', '10X!'];
+// the Buzzword Bat's vocabulary (more of it, user request 2026-12-19); picked at random, never the same twice in a row
+const BUZZWORDS = [
+  'SYNERGY!', 'ROCKSTAR!', 'NINJA!', 'LEVERAGE!', 'DISRUPT!', 'CIRCLE BACK!', 'BANDWIDTH!', 'PIVOT!', 'GO-GETTER!', '10X!',
+  'SYNERGIZE!', 'DEEP DIVE!', 'MOVE THE NEEDLE!', 'LOW-HANGING FRUIT!', 'PARADIGM SHIFT!', 'THOUGHT LEADER!',
+  'BEST PRACTICES!', 'ALIGNMENT!', 'SELF-STARTER!', 'FAST-PACED!', 'TAKE IT OFFLINE!', 'BOIL THE OCEAN!',
+  'ACTION ITEMS!', 'VALUE-ADD!', 'HOLISTIC!', 'SCALABLE!', 'KPIS!', 'OKRS!', 'PING ME!', 'PER MY LAST EMAIL!',
+  'ALL HANDS!', 'CORE COMPETENCY!', 'BLUE-SKY!', 'GROWTH MINDSET!', 'WE\'RE A FAMILY!', 'UNICORN!', 'GAME CHANGER!',
+  'HUSTLE!', 'OPEN DOOR POLICY!', 'WEAR MANY HATS!', 'QUICK SYNC!', 'LEAN IN!', 'PASSION!', 'TOUCH BASE!',
+];
+let lastBuzz = -1;
+function buzzword() {
+  let i = Math.floor(Math.random() * BUZZWORDS.length);
+  if (i === lastBuzz) i = (i + 1) % BUZZWORDS.length;
+  lastBuzz = i;
+  return BUZZWORDS[i];
+}
 
 function makeEnemy(def, ox) {
   const D = ENEMY_DEFS[def.type] || ENEMY_DEFS.slime;
@@ -998,6 +1034,7 @@ function makeEnemy(def, ox) {
 
 function enemyHarmful(e) {
   if (e.dead) return false;
+  if (e.stunT > 0) return false; // stunned by the knight's charge
   if (e.type === 'ghost') return e.alpha > 0.6;
   if (e.type === 'mimic') return e.state === 'bite';
   if (e.type === 'warlock') return e.state !== 'blink';
@@ -1006,17 +1043,19 @@ function enemyHarmful(e) {
 
 function enemyHit(e, dmg, dir, kb, heavy, info) {
   if (e.dead) return false;
-  if (e.type === 'ghost' && e.alpha <= 0.6) return false;
+  if (e.type === 'ghost' && (e.alpha <= 0.6 || e.shield)) return false;
   if (e.type === 'warlock' && e.state === 'blink') return false;
   info = info || {};
   if (e.type === 'keeper' && e.state !== 'recover' && dir === -e.face && !info.fromAbove) {
     // frontal hit on the Gatekeeper's shield: get behind it, hit it from above, or wait for its strike
     Sound.sfx('clink');
     sparks(e.face > 0 ? e.x + e.w : e.x, e.y + 8, 5, ['#ffffff', '#c8d0e0']);
+    if (info.stun) { stunEnemy(e, info.stun); floatText(e.x + e.w / 2, e.y - 4, 'STUNNED', '#ffe040'); e.vx = dir * 1.2; e.st = 6; return true; } // the knight's charge: get behind it now
     if (!e.blockMsgT || G.t - e.blockMsgT > 50) { floatText(e.x + e.w / 2, e.y - 4, 'BLOCKED', '#c8d0e0'); e.blockMsgT = G.t; }
     e.vx = dir * 0.6; e.st = 6;
     return true;
   }
+  if (info.stun) stunEnemy(e, info.stun);
   if (e.type === 'mimic' && (e.state === 'closed' || e.state === 'idle')) { e.state = 'twitch'; e.st = 14; }
   if (info.melee) kb = Math.max(kb, MELEE_MIN_KB); // every melee hit pushes a little (user request 2026-12-18)
   e.hp -= dmg; e.flash = 8;
@@ -1034,7 +1073,26 @@ function enemyHit(e, dmg, dir, kb, heavy, info) {
     if (e.type === 'mimic') coinBurst(e);
     if (e.type === 'warlock' && G.spell && G.spell.src === e) endSpell(true);
   } else if (e.type === 'warlock') warlockBlink(e);
+  else if (e.type === 'ghost') ghostOut(e);
   return true;
+}
+
+/**
+ * The Ghosting Ghost ghosts you (user report 2026-12-19: "can be chained with attacks too easily. Any competent person
+ * will never see an attack"): when hit, it fades out at once (so it can't be hit), drifts away, fades back in and
+ * opens with its read-receipt orb. At most once every ~4 s, so a tough ghost doesn't drag on, and never while its eyes
+ * already glow: a hit then doesn't stop the orb.
+ */
+const GHOST_OUT_GAP = 240;
+function ghostOut(e) {
+  if (e.glowT > 0 || (e.outAt != null && G.t - e.outAt < GHOST_OUT_GAP)) return;
+  e.outAt = G.t;
+  const ph = e.t % 300;
+  e.t += (165 - ph + 300) % 300; // into the fade: untouchable from now (alpha under 0.6), fully back after ~135 frames
+  e.ghostT = 105; e.comeBack = true; e.glowT = 0;
+  e.shield = e.seq >= 1; // out of reach (drawn see-through) until its orb is out; first-level ghosts don't attack
+  puff(e.x + e.w / 2, e.y + e.h / 2, 5, '#e8e8ff', 1, 0.6);
+  Sound.sfx('boo');
 }
 
 function walkerPhysics(e, speed) {
@@ -1108,11 +1166,22 @@ function updateEnemy(e) {
   if (e.flash > 0) e.flash--;
   if (e.warn > 0) e.warn--;
   if (e.kvx) { e.x += e.kvx; e.kvx *= FLIER_KB_DECAY; if (Math.abs(e.kvx) < 0.05) e.kvx = 0; }
+  if (e.stunT > 0) {
+    // stunned by the knight's charge: frozen mid-attack (its timers wait), sliding to a stop under its knockback
+    e.stunT--;
+    if (!(ENEMY_DEFS[e.type] || {}).fly && e.type !== 'spider') {
+      e.vy = Math.min(e.vy + gravityNow(), 5); e.vx *= 0.85;
+      if (moveX(e, e.vx)) e.vx = 0;
+      moveY(e, e.vy, false);
+      if (e.y > WORLD_H + 20) e.dead = true;
+    }
+    return;
+  }
   const h = G.hero;
   const hx = h.x + h.w / 2, hy = h.y + h.h / 2;
   const ex = e.x + e.w / 2, ey = e.y + e.h / 2;
   const dx = hx - ex, dy = hy - ey;
-  if (e.elite && !e.titled && Math.abs(dx) < 150 && Math.abs(dy) < 100) { e.titled = true; floatText(ex, e.y - 10, enemyTitle(e.type, true).toUpperCase(), '#ffd060'); }
+  // (an elite's title now shows as its name tag, drawEnemyTags in 58-economy.js)
   switch (e.type) {
     case 'slime': {
       if (e.state === 'spit') {
@@ -1164,7 +1233,7 @@ function updateEnemy(e) {
       } else if (--e.cd <= 0 && Math.abs(dx) < 170 && Math.abs(dy) < 80 && e.onGround) {
         e.alt = !e.alt;
         if (e.alt) { e.vy = -3.6; e.vx = e.face * 1.1; e.state = 'hop'; }
-        else { e.state = 'throw'; e.st2 = foeT(14); }
+        else { e.state = 'throw'; e.st2 = foeT(GOBLIN_WINDUP); }
         e.cd = Math.round(90 * e.cdMul);
       }
       if (e.onGround && e.state === 'hop' && e.vy >= 0) { e.vx = 0; e.state = 'idle'; }
@@ -1177,7 +1246,17 @@ function updateEnemy(e) {
       break;
     }
     case 'bat': {
-      if (e.state === 'swoop') {
+      if (e.state === 'windup') {
+        // the swoop's tell (user report 2026-12-19: "the bat rushes you without warning"): it stops, pulls up and
+        // back from the hero, flashes "!" and screeches, then dives at where the hero is when it ends
+        e.warn = e.st; e.face = dx > 0 ? 1 : -1;
+        e.y -= 0.35; e.x -= e.face * 0.25;
+        if (--e.st <= 0) {
+          const d = Math.hypot(dx, dy) || 1, sp = 2.4 * FOE_SLOW;
+          e.vx = (dx / d) * sp; e.vy = (dy / d) * sp; e.state = 'swoop'; e.st = foeT(50); e.cd = foeT(120);
+          Sound.sfx('swoosh');
+        }
+      } else if (e.state === 'swoop') {
         e.x += e.vx; e.y += e.vy; e.vy -= 0.06 * FOE_SLOW * FOE_SLOW; // the swoop in slow motion: same curve
         if (--e.st <= 0 || e.y < e.home.y - 4) { e.state = 'return'; }
       } else if (e.state === 'return') {
@@ -1199,19 +1278,24 @@ function updateEnemy(e) {
             spawnProj({ friendly: false, kind: 'jargon', x: ex, y: e.y + e.h, vx: 0, vy: 0.4, grav: 0.12, dmg: 1, life: 200 });
             Sound.sfx('spit'); e.cd2 = Math.round(170 * e.cdMul);
           }
-        } else if (e.seq >= 1 && --e.cd2 <= 0 && Math.abs(dx) < 16 && dy > 24 && dy < 130) { e.bombT = foeT(16); floatText(ex, e.y - 6, BUZZWORDS[(e.t >> 3) % BUZZWORDS.length], '#e0b8ff'); }
+        } else if (e.seq >= 1 && --e.cd2 <= 0 && Math.abs(dx) < 16 && dy > 24 && dy < 130) { e.bombT = foeT(16); floatText(ex, e.y - 6, buzzword(), '#e0b8ff'); }
         else if (--e.cd <= 0 && Math.abs(dx) < 90 && dy > 10 && dy < 90) {
-          const d = Math.hypot(dx, dy) || 1;
-          const sp = 2.4 * FOE_SLOW;
-          e.vx = (dx / d) * sp; e.vy = (dy / d) * sp; e.state = 'swoop'; e.st = foeT(50); e.cd = foeT(120); e.face = dx > 0 ? 1 : -1;
+          e.state = 'windup'; e.st = foeT(BAT_WINDUP); e.face = dx > 0 ? 1 : -1;
+          if (Math.abs(ex - G.cam.x - W / 2) < W / 2 + 10) Sound.sfx('screech');
         }
       }
-      if (e.t % 240 === 0 && Math.abs(dx) < 200) floatText(ex, e.y - 6, BUZZWORDS[(e.t / 240) % BUZZWORDS.length | 0], '#e0b8ff');
+      if (e.t % 240 === 0 && Math.abs(dx) < 200) floatText(ex, e.y - 6, buzzword(), '#e0b8ff');
       break;
     }
     case 'ghost': {
       const ph = e.t % 300;
       e.alpha = ph < 150 ? 1 : ph < 180 ? 1 - (ph - 150) / 30 * 0.85 : ph < 270 ? 0.15 : 0.15 + ((ph - 270) / 30) * 0.85;
+      if (e.ghostT > 0) {
+        // ghosting you after a hit (ghostOut): faded and untouchable, it drifts away, then fades back in to attack
+        e.ghostT--;
+        e.x -= Math.sign(dx) * 0.55; e.y += (e.home.y - 14 - e.y) * 0.03; e.face = dx > 0 ? 1 : -1;
+        break;
+      }
       if (Math.abs(dx) < 140 && Math.abs(dy) < 100) { e.x += Math.sign(dx) * 0.35; e.y += Math.sign(dy) * 0.2; e.face = dx > 0 ? 1 : -1; }
       else { e.x += Math.sin(e.t * 0.015) * 0.3; e.y = e.home.y + Math.sin(e.t * 0.05) * 6; }
       // "read receipt" orb: the eyes glow, then a slow, weakly homing orb that fades out
@@ -1222,7 +1306,10 @@ function updateEnemy(e) {
           spawnProj({ friendly: false, kind: 'receipt', x: ex, y: ey, vx: v.vx, vy: v.vy, homing: 100, turn: 0.022, dmg: 1, life: 170, fade: 40, ghostly: true });
           Sound.sfx('boo');
         }
+        if (e.glowT === 0) e.shield = false; // the orb is out: it can be hit again
       } else if (e.seq >= 1 && ph < 110 && --e.cd2 <= 0 && Math.abs(dx) < 150 && Math.abs(dy) < 100) { e.glowT = foeT(24); e.cd2 = Math.round(260 * e.cdMul); }
+      else if (e.comeBack && e.seq >= 1 && ph < 110 && Math.abs(dx) < 150 && Math.abs(dy) < 100) { e.comeBack = false; e.glowT = foeT(24); e.cd2 = Math.round(260 * e.cdMul); } // back from ghosting you: attack at once (not on the first level, as before)
+      if (e.shield && G.t - e.outAt > 420) e.shield = false; // the hero never came near: don't stay untouchable
       break;
     }
     case 'wisp': {
@@ -1353,11 +1440,15 @@ function updateEnemy(e) {
         e.y = e.home.y + Math.sin(e.t * 0.05) * 3;
         if (near) {
           if (--e.cd2 <= 0) { if (!G.spell) { e.state = 'cast'; e.st = foeT(60); Sound.sfx('chant'); } else e.cd2 = foeT(60); }
-          if (e.state !== 'cast' && --e.cd <= 0 && Math.abs(dx) < 190) {
-            const v = aimAt(ex, ey, 0.8);
-            spawnProj({ friendly: false, kind: 'rune', x: ex + e.face * 6, y: e.y + 4, vx: v.vx, vy: v.vy, dmg: 1, life: 240, ghostly: true });
-            Sound.sfx('rune'); e.cd = Math.round(170 * e.cdMul);
-          }
+          // a rune bolt, now with a tell: the staff glows and "!" flashes first (2026-12-19)
+          if (e.runeT > 0) {
+            e.warn = e.runeT;
+            if (--e.runeT === 0) {
+              const v = aimAt(ex, ey, 0.8);
+              spawnProj({ friendly: false, kind: 'rune', x: ex + e.face * 6, y: e.y + 4, vx: v.vx, vy: v.vy, dmg: 1, life: 240, ghostly: true });
+              Sound.sfx('rune'); e.cd = Math.round(170 * e.cdMul);
+            }
+          } else if (e.state !== 'cast' && --e.cd <= 0 && Math.abs(dx) < 190) e.runeT = foeT(WARLOCK_WINDUP);
         }
       }
       break;
@@ -1397,7 +1488,7 @@ function drawEnemy(g, e, ox, oy) {
     case 'goblin': g.drawImage(pick(Spr.goblin[e.state === 'throw' ? 2 : !e.onGround ? 1 : e.cd < 10 ? 1 : 0]), x - 2, y + e.h - 18 - el); break;
     case 'bat': g.drawImage(pick(Spr.bat[Math.floor(e.t / 6) % 2]), x - 3, y - 3); break;
     case 'ghost': {
-      g.globalAlpha = clamp(e.alpha, 0.1, 1);
+      g.globalAlpha = clamp(e.shield ? Math.min(e.alpha, 0.6) : e.alpha, 0.1, 1); // see-through while out of reach
       g.drawImage(pick(Spr.ghost[Math.floor(e.t / 12) % 2]), x - 2, y - 2);
       if (e.glowT > 0) { const d = painter(g); d.r(x + 2, y - 3, 3, 2, '#3a8af0'); d.r(x + 7, y - 3, 3, 2, '#3a8af0'); }
       g.globalAlpha = 1;
@@ -1410,7 +1501,7 @@ function drawEnemy(g, e, ox, oy) {
       if (e.state === 'recover' && e.t % 20 < 12) drawText(g, 'OPEN!', x + e.w / 2, y - 10, '#a0ffa0', { align: 'center', outline: '#140c1c' });
       break;
     }
-    case 'intern': g.drawImage(pick(Spr.intern[e.onGround ? 0 : 1]), x - 1, y + e.h - 10 - el); break;
+    case 'intern': g.drawImage(pick(Spr.intern[e.onGround ? 0 : 1]), x + e.w / 2 - (e.face < 0 ? 10 : 6), y + e.h - 16 - el); break; // 16x16 art, body over the 8x8 hitbox, cup ahead
     case 'spider': {
       const d = painter(g);
       const topY = Math.round(e.home.y - 70 - oy);
@@ -1426,7 +1517,7 @@ function drawEnemy(g, e, ox, oy) {
     }
     case 'warlock': {
       g.globalAlpha = clamp(e.alpha, 0, 1);
-      g.drawImage(pick(Spr.warlock[e.state === 'cast' ? 2 : Math.floor(e.t / 16) % 2]), x - 2, y - 3);
+      g.drawImage(pick(Spr.warlock[e.state === 'cast' || e.runeT > 0 ? 2 : Math.floor(e.t / 16) % 2]), x - 2, y - 3);
       g.globalAlpha = 1;
       if (e.state === 'cast') {
         // runes circle the raised staff
@@ -1439,4 +1530,12 @@ function drawEnemy(g, e, ox, oy) {
   }
   // telegraph: blinking "!" over enemies about to attack
   if (e.warn > 0 && e.warn % 6 < 4) drawText(g, '!', x + e.w / 2, y - 9, '#ffe040', { align: 'center', outline: '#3a0a14' });
+  // stunned: three stars circling over its head
+  if (e.stunT > 0) {
+    const d = painter(g), cx = x + Math.round(e.w / 2), cy = y - 5;
+    for (let i = 0; i < 3; i++) {
+      const a = G.t * 0.18 + (i * Math.PI * 2) / 3, sx = Math.round(cx + Math.cos(a) * 7), sy = Math.round(cy + Math.sin(a) * 2.5);
+      d.r(sx - 1, sy, 3, 1, '#ffe040'); d.r(sx, sy - 1, 1, 3, '#ffe040'); d.p(sx, sy, '#ffffff');
+    }
+  }
 }

@@ -12,10 +12,10 @@
   // [milestone, interview round, area, company]. Milestones keep their job-search meaning inside the game:
   // applied = a run, response = the Ghosting Ghost hunt, interview = a boss keep, rejected = a forge, offer = the castle.
   const LEVEL_TABLE = [
-    ['applied', 0, 'caves', 'Dead End Staffing'],
-    ['applied', 0, 'caves', 'Cubicle Kingdom Inc.'],
-    ['applied', 0, 'caves', 'Overtime Unlimited'],
-    ['applied', 0, 'caves', 'Recruit-O-Matic'],
+    ['applied', 0, 'hell', 'Dead End Staffing'],
+    ['applied', 0, 'hell', 'Cubicle Kingdom Inc.'],
+    ['applied', 0, 'hell', 'Overtime Unlimited'],
+    ['applied', 0, 'hell', 'Recruit-O-Matic'],
     ['response', 0, 'swamp', 'Read Receipt Ltd.'],
     ['applied', 0, 'swamp', 'Swampwater Solutions'],
     ['interview', 1, 'forest', 'Hold Music Corp.'],

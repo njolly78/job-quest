@@ -16,7 +16,7 @@ It renders at 320×180 and is integer-scaled with letterboxing onto the app's `<
 | `src/21-monsters.js` | Enemies (ATS Slime, Ghosting Ghost, Auto-Reject Bot, Buzzword Bat, Lowball Goblin), the 5 interview bosses, the hunt ghost, projectiles. |
 | `src/22-props.js` | Exit arch, portcullis, start post, signs, dummies, anvil, forge, pedestal + crown, torches, hearts, class icons; animated flames and banners. |
 | `src/23-sprites2.js` | Revision 2 sprites: the new enemies, hazard parts, World Map icons (flag, tower, castle, anvil, gate, sign), stars, medal, boss faces, modifier icons, shield icons. |
-| `src/30-biomes.js` | 7 biomes (forest, caves, desert, snow, swamp, sky, autumn): palettes, enemy weights, ambient particles, decorations; tilesets; boss names; zone titles. |
+| `src/30-biomes.js` | 7 biomes (forest, caves, desert, snow, swamp, sky, autumn) plus Unemployment Hell (`hell`, the standalone campaign's only, never rolled): palettes, enemy weights, ambient particles, decorations; tilesets; boss names; zone titles. |
 | `src/31-layers.js` | Dithered skies and 3 parallax layers per biome, the golden-castle backdrop, ambient particles. |
 | `src/40-plan.js` | `planZone` and the deterministic level generator (one level per zone, hazard sections, stacked platforms, the checkpoint flag outside each boss arena), plus `verifyJumpPhysics` and `verifyLevelGeo`. |
 | `src/50-entities.js` | Hero movement and class kits, damage/respawn rules, projectiles, enemy AI and drawing. |
@@ -39,7 +39,8 @@ After changing anything in `src/`, run `node renderer/game/build.js` and commit 
 ```js
 planZone({ milestone, round, company, seq, seed, prevZones, biome })
   // -> { biome, modifiers, challenge, boss, seed, name }   (pure, deterministic; `biome` sets the area instead of
-  //    rotating it, for the standalone campaign's climb)
+  //    rotating it, for the standalone campaign's climb. `biome: 'hell'` is Unemployment Hell, the campaign's
+  //    bottom: it is never in the rotation, so only a host that asks for it gets it)
 parTime(milestone, seed)          // speed-challenge par in seconds, from the level's current length (2x since 2026-12-18)
 drawHeroPreview(canvas, cls, t)   // idle animation; t = integer frame counter, or seconds (fractional)
 mount(canvas, { onEvent, text })  // engine owns the loop, keyboard (only while the canvas has focus) and audio.

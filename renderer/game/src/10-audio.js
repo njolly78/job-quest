@@ -181,6 +181,8 @@ const Sound = (function () {
     crumble(t, b) { for (let i = 0; i < 4; i++) noise(t + i * 0.07, 0.06, 0.12, b, { filter: 'lowpass', freq: 800 }); },
     blub(t, b) { osc('sine', 260, t, 0.1, 0.15, b, { slide: 520 }); osc('sine', 300, t + 0.12, 0.08, 0.1, b, { slide: 600 }); },
     bite(t, b) { osc('square', 300, t, 0.05, 0.16, b, { slide: 120 }); noise(t, 0.05, 0.25, b, { filter: 'lowpass', freq: 1500 }); },
+    // the Buzzword Bat's wind-up before a swoop (2026-12-19): two short rising squeaks
+    screech(t, b) { osc('square', 1400, t, 0.06, 0.07, b, { slide: 2100 }); osc('square', 1600, t + 0.09, 0.08, 0.07, b, { slide: 2600 }); },
     rattle(t, b) { for (let i = 0; i < 6; i++) osc('square', i % 2 ? 260 : 220, t + i * 0.04, 0.03, 0.08, b); },
     skitter(t, b) { for (let i = 0; i < 6; i++) noise(t + i * 0.035, 0.02, 0.08, b, { filter: 'highpass', freq: 3500 }); },
     envelope(t, b) { for (let i = 0; i < 3; i++) osc('p25', 880 + i * 220, t + i * 0.05, 0.05, 0.08, b, { slide: 600 }); },
@@ -221,6 +223,8 @@ const Sound = (function () {
     snow: { seed: 52, bpm: 96, root: 64, scale: 'lydian', prog: [0, 1, 0, 1, 3, 4, 0, 0], lead: 'triangle', bass: 'pulse', drums: 'soft', arp: true, echo: true },
     swamp: { seed: 68, bpm: 98, root: 55, scale: 'dorian', prog: [0, 3, 0, 3, 6, 3, 4, 0], lead: 'p12', bass: 'walk', drums: 'shuffle', swing: 0.22 },
     sky: { seed: 75, bpm: 132, root: 65, scale: 'lydian', prog: [0, 1, 4, 0, 3, 4, 5, 4], lead: 'p25', bass: 'eighths', drums: 'rock', arp: true },
+    // Unemployment Hell (the standalone campaign): slow, low and a little ominous, with an office-muzak echo
+    hell: { seed: 141, bpm: 86, root: 52, scale: 'harmonic', prog: [0, 6, 5, 4, 0, 6, 3, 4], lead: 'p12', bass: 'pulse', drums: 'soft', echo: true },
     autumn: { seed: 89, bpm: 108, root: 59, scale: 'minor', prog: [0, 5, 2, 6, 0, 5, 3, 4], lead: 'p50', bass: 'walk', drums: 'march' },
     boss: { seed: 97, bpm: 152, root: 57, scale: 'harmonic', prog: [0, 0, 5, 4, 0, 0, 5, 4], lead: 'p50', bass: 'boss', drums: 'boss', arp: true },
     finale: { seed: 105, bpm: 126, root: 60, scale: 'major', prog: [0, 3, 4, 0, 5, 3, 4, 0], lead: 'p25', bass: 'eighths', drums: 'march', arp: true, harmony: true },

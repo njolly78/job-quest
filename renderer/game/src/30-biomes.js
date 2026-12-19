@@ -1,5 +1,5 @@
 /* ==========================================================================
- * 30-biomes.js — 7 biomes: palettes, tiles, zone titles.
+ * 30-biomes.js — 7 biomes (plus the campaign's Unemployment Hell): palettes, tiles, zone titles.
  * (Parallax layers live in 31-layers.js.)
  * ======================================================================== */
 
@@ -53,7 +53,25 @@ const BIOMES = {
     enemies: [['ghost', 2], ['goblin', 3], ['bot', 2], ['slime', 1]],
     ambient: 'leaves', deco: ['leafPile', 'columnStub', 'mushroom', 'rock'], sun: '#ffd890',
   },
+  // Unemployment Hell (the standalone campaign's bottom of the climb, 2026-12-19): worn office carpet over red rock,
+  // cubicles and filing cabinets in a lava cavern. Not in BIOME_IDS, so the job tool's levels never roll it.
+  hell: {
+    nouns: ['Cubicle Caverns', 'Pit', 'Depths'],
+    sky: [[0, '#12040a'], [0.4, '#2a0a10'], [0.75, '#561812'], [1, '#8a3216']],
+    tile: { top: '#5e5a72', topL: '#8a86a0', topD: '#3e3a50', fill: '#4a1e1c', fillD: '#30100f', fillL: '#6a2e26', plat: '#9a9284', platD: '#625c52', platL: '#c4bca8' },
+    enemies: [['bot', 3], ['slime', 2], ['goblin', 1], ['bat', 1]],
+    ambient: 'embers', deco: ['fileCabinet', 'waterCooler', 'paperStack', 'officeChair', 'deadPlant', 'paperStack'],
+    mapLand: { top: '#7a2e22', topL: '#a84a2e', topD: '#4e1a16', fill: '#3a1210', fillD: '#240a08' }, // red rock on the World Map
+  },
 };
+/**
+ * How dark an area's levels are (the hero's own light still shows the way). A village starts lit; `fade` is the
+ * per-frame target, which (as it always has) lets a village in the caves fade to the caves' gloom.
+ */
+function biomeGloom(seg, fade) {
+  if (!seg || (isTown(seg) && !fade) || seg.milestone === 'offer') return 0;
+  return seg.biome === 'caves' ? 0.5 : seg.biome === 'hell' ? 0.3 : 0;
+}
 
 const SPECIAL_TILES = {
   castle: { top: '#9a94a8', topL: '#c8c2d8', topD: '#6a6478', fill: '#6a6478', fillD: '#4a4458', fillL: '#8a84a0', plat: '#8a84a0', platD: '#5a5470', platL: '#b4aec8', brick: true },
@@ -84,6 +102,7 @@ function buildTileset(key) {
     d.r(0, 0, 16, 1, T.topL);
     if (key === 'snow') { for (let x = 0; x < 16; x += rng.int(3, 6)) d.r(x, 4, rng.int(2, 3), rng.int(1, 3), T.top); }
     else if (key === 'desert') { d.r(rng.int(0, 10), 2, 4, 1, T.topL); }
+    else if (key === 'hell') { for (let x = v % 2; x < 16; x += 3) d.r(x, 2, 1, 1, T.topD); d.r(0, 4, 16, 1, '#2a0c0c'); } // carpet weave, no grass
     else if (!T.brick) { for (let x = rng.int(0, 2); x < 16; x += rng.int(2, 4)) d.r(x, 4, 1, rng.int(1, 3), T.topD); for (let i = 0; i < 3; i++) d.r(rng.int(0, 14), rng.int(1, 2), 2, 1, T.topL); }
     if (key === 'autumn') { d.r(rng.int(0, 12), 1, 2, 1, '#e86a2a'); d.r(rng.int(0, 12), 2, 2, 1, '#d84a2a'); }
     ts.top.push(c);
@@ -93,6 +112,7 @@ function buildTileset(key) {
     d.r(0, 0, 16, 16, T.fill);
     if (T.brick) bricks(d, 0); else speckle(d, 8);
     if (key === 'caves' && v === 1) { d.r(5, 6, 3, 3, '#5af0f8'); d.r(6, 7, 1, 1, '#e0ffff'); }
+    if (key === 'hell' && v === 1) { d.r(3, 8, 6, 1, '#a8301a'); d.r(5, 9, 5, 1, '#e8601e'); d.r(7, 8, 1, 1, '#ffc050'); d.r(9, 10, 2, 1, '#a8301a'); } // ember vein
     if (key === 'desert') { d.r(0, 8 + v * 3, 16, 1, T.fillD); }
     if (key === 'forest' && v === 1) { d.r(4, 9, 4, 3, '#9a9aa8'); d.r(4, 9, 4, 1, '#c8c8d0'); }
     ts.fill.push(c);
@@ -177,6 +197,7 @@ const HAZARD_IDS = Object.keys(HAZARD_INFO);
 const BIOME_HAZARDS = {
   caves: ['stalactite', 'crumble'], forest: ['logs', 'thorns'], desert: ['quicksand', 'devil'],
   snow: ['icicle', 'ice', 'snowball'], swamp: ['geyser', 'lily'], sky: ['lightning', 'cloud'], autumn: ['rubble', 'spikes'],
+  hell: ['lava', 'ember', 'crumble'],
 };
 /** New enemy types by biome (weights) and the first zone seq where each may appear. */
 const BIOME_FOES = {
@@ -187,6 +208,7 @@ const BIOME_FOES = {
   swamp: [['intern', 2], ['wisp', 2], ['mimic', 1]],
   sky: [['wisp', 3], ['intern', 1]],
   autumn: [['spider', 2], ['keeper', 2], ['mimic', 1]],
+  hell: [['intern', 3], ['spider', 1], ['mimic', 1]],
 };
 const FOE_MIN_SEQ = { intern: 1, wisp: 2, mimic: 2, spider: 2, keeper: 3 };
 const NEW_FOES = ['wisp', 'keeper', 'intern', 'spider', 'mimic'];

@@ -5,7 +5,8 @@ and 5: a web page, the Job Quest name and joke, 22 levels, the caves as the bott
 the dev hooks and `scripts/test-campaign.js`; not yet played end to end by hand. Differences from the plan below:
 the hero picks a class on a setup screen after the opening card (not the map's picker), and the engine also takes
 a level `title` so the first four levels are the basements of unemployment hell. Added the same day: the
-office-worker hero look (`setHeroLook('office')`, SPEC §7.20), the base for RPG growth.
+office-worker hero look (`setHeroLook('office')`, SPEC §7.20), the base for RPG growth, and the Unemployment Hell
+area for levels 1–4 (decision 5's second half, with the office touches on the world map).
 
 ## Goal
 
@@ -36,7 +37,7 @@ no API key, no network.
 
   | Levels | What | Area (height) |
   |---|---|---|
-  | 1–4 | Runs (applied) | Caves: unemployment hell, the bottom |
+  | 1–4 | Runs (applied) | Unemployment Hell, the bottom (the caves until the area was built) |
   | 5 | Hunt: the Ghosting Ghost (heard back) | Swamp: the first daylight |
   | 6 | Run | Swamp |
   | 7 | Boss keep, round 1: Phone Screen Imp | Forest |
@@ -53,9 +54,9 @@ no API key, no network.
 
   This needs no engine change: the campaign script sets each level's area, as the dev harness already does. The
   satire stays tongue-in-cheek; the game underneath is a side-scrolling adventure RPG.
-  **The bottom is the weak spot:** no area looks like an office hell yet, so v1's levels 1–4 are the caves under a
-  hell name. A real "Unemployment Hell" area (cubicle caverns, a lava river of unread applications, office
-  furniture in the rock) is new art; see decision 5.
+  **The bottom was the weak spot:** v1 first used the caves under a hell name. **Built 2026-12-19:** a real
+  "Unemployment Hell" area (cubicle caverns, a lava river of unread applications, office furniture in the rock,
+  SPEC §7.20); decision 5.
   Rest stops (shops and the blacksmith) come after every 5th level, as now: after 5, 10, 15 and 20.
   Company names come from a fixed list of made-up companies. The existing difficulty ramp (enemy health and elites
   rising with level number) already fits a campaign of this length.
@@ -99,9 +100,9 @@ no API key, no network.
 
 ## Not in v1 (later backlog items)
 
-- **Office touches on the world map** (user request 2026-12-19): filing cabinets, water coolers and cubicle walls as
-  map decorations around the bottom of the climb (the hell levels), tying in with the "Unemployment Hell" area.
-  Office props inside levels, or across the whole map, are bigger art jobs for the backlog.
+- ~~Office touches on the world map~~ **Done 2026-12-19** with the Unemployment Hell area: the hell levels sit on
+  red rock with filing cabinets, water coolers and cubicle walls, and the levels themselves have office props.
+  Office touches across the whole map (above the hell levels) would be a backlog item.
 - **A world map that visibly rises.** Today the map's path winds left to right; in v1 the climb shows through the
   areas and the chapter cards. A map that climbs upward is an engine change for later.
 - **RPG growth, the step right after v1** (`BACKLOG.md`, grilled 2026-12-19): today hero levels and relics change
@@ -120,9 +121,8 @@ no API key, no network.
    know after playing it.
 4. ~~Opening and ending cards in v1, the full storyline after?~~ **Decided 2026-12-19: the climb is in v1.** In a
    fixed campaign it's cheap (no old saves to re-skin).
-5. **The bottom of the climb: caves under a hell name in v1, or a new "Unemployment Hell" area first?** I recommend
-   the caves for v1 and the new area right after: it's the story's opening image and worth doing well, but it's a
-   whole area of new art and shouldn't hold up finding out whether the campaign is fun.
+5. ~~The bottom of the climb: caves under a hell name in v1, or a new "Unemployment Hell" area first?~~ **Done:**
+   the caves for v1, and the new area built right after (2026-12-19).
 
 Estimated size: the engine options are about an hour's work; the campaign page, saves and cards are the bulk, a
 solid session; testing and docs another session.

@@ -81,6 +81,32 @@ function drawDeco(g, dc, x, y) {
     case 'stump': d.r(x - 3, y - 5, 7, 5, '#6a4a2a'); d.r(x - 3, y - 5, 7, 1, '#a07a4a'); d.r(x - 4, y - 1, 9, 1, '#4a3018'); break;
     case 'leafPile': d.ellipse(x, y - 1, 5, 2, '#d86a2a'); d.p(x - 2, y - 3, '#f0a030'); d.p(x + 2, y - 2, '#e8502a'); break;
     case 'columnStub': d.r(x - 3, y - 9, 7, 9, '#a08a7a'); d.r(x - 3, y - 9, 2, 9, '#c0aa9a'); d.r(x - 4, y - 10, 9, 2, '#b09a8a'); break;
+    // Unemployment Hell's office leftovers (2026-12-19)
+    case 'fileCabinet':
+      d.r(x - 4, y - 14, 9, 14, '#6a6a78'); d.r(x - 4, y - 14, 2, 14, '#8a8a98'); d.r(x + 4, y - 14, 1, 14, '#4a4a58');
+      d.r(x - 4, y - 10, 9, 1, '#3e3e4c'); d.r(x - 4, y - 5, 9, 1, '#3e3e4c');
+      d.r(x, y - 12, 2, 1, '#c8c8d4'); d.r(x, y - 8, 2, 1, '#c8c8d4'); d.r(x, y - 3, 2, 1, '#c8c8d4');
+      if (v === 1) { d.r(x - 3, y - 9, 8, 3, '#4a4a58'); d.r(x - 2, y - 10, 2, 1, '#f0ece0'); d.r(x + 1, y - 10, 2, 1, '#e0dcc8'); } // a drawer left open
+      break;
+    case 'waterCooler':
+      d.r(x - 2, y - 17, 5, 7, '#7ac8f0'); d.r(x - 1, y - 16, 1, 5, '#c8f0ff'); d.r(x - 1, y - 18, 3, 1, '#5aa8d8');
+      d.r(x - 3, y - 10, 7, 10, '#e8e4dc'); d.r(x - 3, y - 10, 1, 10, '#b8b4ac'); d.r(x + 3, y - 10, 1, 10, '#c8c4bc');
+      d.r(x + 1, y - 7, 2, 1, '#3a6ac8'); d.r(x - 1, y - 7, 1, 1, '#e03a3a'); d.r(x - 3, y - 1, 7, 1, '#8a8680');
+      break;
+    case 'paperStack':
+      d.r(x - 3, y - 4 - v, 7, 4 + v, '#f0ece0'); d.r(x - 3, y - 2, 7, 1, '#c8c0b0'); d.r(x - 3, y - 4, 7, 1, '#d8d0c0');
+      d.r(x - 2, y - 5 - v, 6, 1, '#ffffff'); d.r(x - 1, y - 5 - v, 3, 1, '#c8c0b0');
+      break;
+    case 'officeChair':
+      d.r(x + 2, y - 13, 2, 7, '#2a2a36'); d.r(x + 2, y - 13, 1, 7, '#44445a');
+      d.r(x - 3, y - 7, 7, 2, '#2a2a36'); d.r(x - 3, y - 7, 7, 1, '#44445a');
+      d.r(x, y - 5, 1, 3, '#6a6a78'); d.r(x - 3, y - 2, 7, 1, '#6a6a78'); d.r(x - 3, y - 1, 1, 1, '#3a3a46'); d.r(x + 3, y - 1, 1, 1, '#3a3a46');
+      break;
+    case 'deadPlant':
+      d.r(x - 2, y - 4, 5, 4, '#a8643a'); d.r(x - 3, y - 5, 7, 1, '#c8844a'); d.r(x - 2, y - 1, 5, 1, '#7a4422');
+      d.r(x, y - 10, 1, 5, '#6a4a2a'); d.r(x - 2, y - 8, 2, 1, '#6a4a2a'); d.r(x + 1, y - 11, 2, 1, '#7a5a3a');
+      d.r(x - 3, y - 9, 1, 2, '#8a7a3a'); d.r(x + 3, y - 10, 1, 2, '#8a7a3a');
+      break;
     default: break;
   }
 }
@@ -517,6 +543,7 @@ function renderWorld(g) {
   for (const e of list) drawTownNpcs(g, e.rt, cx, cy);
   for (const e of list) for (const en of e.rt.enemies) { drawEnemy(g, en, cx, cy); drawEnemyHp(g, en, cx, cy); }
   for (const e of list) if (e.rt.boss) drawBoss(g, e.rt.boss, cx, cy);
+  drawEnemyTags(g, list.flatMap((e) => e.rt.enemies), cx, cy);
   drawHero(g, cx, cy);
   if (G.hero && G.hero.dead === 0) drawBuffFx(g, G.hero, Math.round(G.hero.x - 11 - cx), Math.round(G.hero.y - 13 - cy));
   for (const e of list) drawHazardsFront(g, e, cx, cy);

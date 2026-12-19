@@ -78,7 +78,10 @@ function updateHazards(entry) {
   if (!rt.hazards || !rt.hazards.length) return;
   const hx = h.x + h.w / 2, hy = h.y + h.h / 2, feet = h.y + h.h;
   const live = h.dead === 0;
-  const hurtBox = (box, fromX, blockable) => (live && rectsOverlap(box, heroHurtBox(h)) ? hurtHero(1, fromX, { blockable: !!blockable }) : false);
+  const hurtBox = (box, fromX, blockable, launch) => (live && rectsOverlap(box, heroHurtBox(h)) ? hurtHero(1, fromX, { blockable: !!blockable, launch }) : false);
+  // burns throw the hero up and away (2026-12-19): out of a lava trough over its nearer edge, away from an ember drip
+  const LAVA_LAUNCH = { vx: 2.8, vy: -5 }, EMBER_LAUNCH = { vx: 2.4, vy: -3.4 };
+  const away = (L, fromX) => ({ vx: (hx < fromX ? -1 : 1) * L.vx, vy: L.vy * gm ** 0.5 });
   rt.platShake.clear();
   for (const z of rt.hazards) {
     z.t++;
@@ -106,7 +109,7 @@ function updateHazards(entry) {
         if (p === 50) { z.fy = z.top + 10; z.vy = 0; z.falling = true; }
         if (z.falling) {
           z.vy = Math.min(z.vy + 0.25 * gm, 5); z.fy += z.vy;
-          hurtBox({ x: z.x - 3, y: z.fy - 4, w: 7, h: 9 }, z.x, false);
+          hurtBox({ x: z.x - 3, y: z.fy - 4, w: 7, h: 9 }, z.x, false, away(EMBER_LAUNCH, z.x));
           if (z.fy >= z.y - 2) { z.falling = false; sparks(z.x, z.y - 2, 8, ['#ffd060', '#ff8a2a', '#e8501a'], 1.6); puff(z.x, z.y - 2, 3, '#6a6a6a', 1, 0.8); if (onScreen(z.x)) Sound.sfx('sizzle'); }
         }
         break;
@@ -245,10 +248,10 @@ function updateHazards(entry) {
           G.particles.push({ x: z.x0 + 4 + Math.random() * (z.x1 - z.x0 - 8), y: z.surf - 1, vx: (Math.random() - 0.5) * 0.3, vy: -0.6 - Math.random() * 0.6, life: 22, max: 22, c: Math.random() < 0.5 ? '#ffd060' : '#ff8a2a', s: 1, g: 0 });
         if (p >= 110) {
           const hgt = Math.min(40, (p - 110) * 4, (150 - p) * 4);
-          hurtBox({ x: z.x0 + 4, y: z.surf - hgt, w: z.x1 - z.x0 - 8, h: hgt }, (z.x0 + z.x1) / 2, false);
+          hurtBox({ x: z.x0 + 4, y: z.surf - hgt, w: z.x1 - z.x0 - 8, h: hgt }, (z.x0 + z.x1) / 2, false, away(LAVA_LAUNCH, (z.x0 + z.x1) / 2));
         }
-        // touching the lava itself: like a pit, minus a heart and back to safe ground
-        if (live && feet > z.surf + 2 && h.x + h.w > z.x0 + 2 && h.x < z.x1 - 2 && G.hero.inv <= 0 && !G.lockHero) lavaBurn(z);
+        // touching the lava itself: a hot-foot bounce out (lavaBurn), invulnerable or not
+        if (live && feet > z.surf + 2 && h.x + h.w > z.x0 + 2 && h.x < z.x1 - 2 && !G.lockHero && G.state === 'play') lavaBurn(z);
         break;
       }
       default: break;
@@ -259,12 +262,19 @@ function updateHazards(entry) {
 const DROPPER_SHAKE = 50; // stalactites, icicles, rubble shake this long before they fall (was 36)
 const ROLLER_WARN = 60;    // logs and snowballs rumble this long before they roll (was 40)
 
+/**
+ * Touching the lava: a hot-foot bounce (user request 2026-12-19, "hitting lava should have a knockback, not just do
+ * damage"; it was a pit fall back to safe ground). A heart, and the hero is flung up and over the trough's nearer
+ * edge. While invulnerable (just hit, dodging, god mode) the hero still bounces out, with no heart lost.
+ */
+const LAVA_BOUNCE = { vx: 2.6, vy: -5.4 };
 function lavaBurn(z) {
-  const h = G.hero;
+  const h = G.hero, mid = (z.x0 + z.x1) / 2, dir = h.x + h.w / 2 < mid ? -1 : 1;
+  const launch = { vx: dir * LAVA_BOUNCE.vx, vy: LAVA_BOUNCE.vy * Math.sqrt(gravityMul()) };
   sparks(h.x + h.w / 2, z.surf, 12, ['#ffd060', '#ff8a2a', '#e8501a'], 2.4);
   Sound.sfx('sizzle');
-  if (G.god) { h.vy = -5; return; }
-  pitFall();
+  if (h.inv <= 0) hurtHero(1, mid, { blockable: false, launch });
+  if (h.dead === 0) { h.vx = launch.vx; h.vy = launch.vy; h.onGround = false; h.y = Math.min(h.y, z.surf - h.h); }
 }
 
 /* ---------------- drawing ---------------- */
@@ -317,10 +327,30 @@ function drawHazardsBack(g, entry, cx, cy) {
       case 'roller': {
         const x = Math.round(z.x - cx), y = Math.round(z.y - cy);
         if (x < -30 || x > W + 30) break;
-        const jig = z.armed && z.cd < ROLLER_WARN && z.cd % 4 < 2 ? 1 : 0;
+        // the source (user report 2026-12-19: "I don't understand what this is rolling things at me"): a woodpile held
+        // by a stake, or a snowdrift with a snowball on top; the top piece wobbles before it goes, and the hazard's name
+        // floats over it the first time it comes on screen in a level
+        const warn = z.armed && z.cd < ROLLER_WARN, jig = warn && z.cd % 4 < 2 ? 1 : 0;
         if (z.armed && z.cd < ROLLER_WARN / 2 && z.cd % 10 < 5) drawText(g, '!', x + 2, y - 30, '#fff0a0', { align: 'center', outline: '#140c1c' });
-        if (z.look === 'snowball') { d.ellipse(x + 4 + jig, y - 5, 10, 5, '#ffffff'); d.ellipse(x + 2 + jig, y - 6, 7, 3, '#e0ecf8'); }
-        else { for (let i = 0; i < 3; i++) { d.disk(x + 6 + jig - i * 3, y - 5 - i * 5, 5, '#8a5a33'); d.disk(x + 6 + jig - i * 3, y - 5 - i * 5, 2, '#c8a070'); } }
+        if (z.look === 'snowball') {
+          d.ellipse(x + 8, y - 4, 13, 5, '#ffffff'); d.ellipse(x + 6, y - 6, 9, 3, '#e0ecf8'); d.r(x - 4, y - 1, 24, 1, '#c8d8ec');
+          d.disk(x + 1 + jig, y - 13, 5, '#ffffff'); d.disk(x + 2 + jig, y - 12, 3, '#e0ecf8'); d.p(x - 1 + jig, y - 15, '#ffffff');
+        } else {
+          const end = (cx2, cy2) => { d.disk(cx2, cy2, 5, '#6a4226'); d.disk(cx2, cy2, 4, '#c8a070'); d.disk(cx2, cy2, 2, '#a87a4a'); d.p(cx2, cy2, '#6a4226'); };
+          d.r(x + 21, y - 22, 3, 22, '#6a4a2a'); d.r(x + 21, y - 22, 1, 22, '#8a6a4a'); // stake
+          end(x + 4, y - 5); end(x + 14, y - 5); end(x + 9, y - 13); // the pile
+          end(x + 2 + jig, y - 21); // the next log, on top, ready to roll left
+        }
+        if (onScreen(z.x, -10)) {
+          const key = 'hz:' + z.look, seen = G.tagSeen || (G.tagSeen = new Set());
+          if (!z.tagAt && !seen.has(key)) { seen.add(key); z.tagAt = G.t; }
+          const age = z.tagAt ? G.t - z.tagAt : 1e9;
+          if (age <= ENEMY_TAG_T) {
+            g.globalAlpha = clamp(Math.min(age / 8, (ENEMY_TAG_T - age) / 30), 0, 1);
+            drawText(g, (HAZARD_INFO[z.look] || 'Rolling logs').toUpperCase(), x + 8, y - 40, '#ffe8b0', { align: 'center', outline: '#140c1c' });
+            g.globalAlpha = 1;
+          }
+        }
         break;
       }
       case 'crumble': {
@@ -375,7 +405,7 @@ function drawHazardsBack(g, entry, cx, cy) {
         }
         break;
       }
-      case 'lily': {
+      case 'lily': case 'pool': { // a pool is swamp water with no pad (2026-12-19)
         const [a, b] = z.water;
         const x0 = Math.round(a * TILE - cx), y = Math.round(z.y - cy) + 4;
         if (x0 < -40 || x0 > W + 10) break;
@@ -483,10 +513,10 @@ function drawHazardsFront(g, entry, cx, cy) {
           if (x < -20 || x > W + 20) continue;
           if (z.look === 'snowball') { d.disk(x, y, r, '#ffffff'); d.disk(x + 1, y + 1, Math.max(1, r - 2), '#e0ecf8'); d.p(x - Math.round(r / 2), y - Math.round(r / 2), '#ffffff'); }
           else {
-            d.disk(x, y, r, '#6a4226'); d.disk(x, y, r - 1, '#8a5a33');
+            // a log end, rings and all (the same as the pile), with a bark notch turning as it rolls
+            d.disk(x, y, r, '#6a4226'); d.disk(x, y, r - 1, '#c8a070'); d.disk(x, y, Math.max(1, r - 3), '#a87a4a'); d.p(x, y, '#6a4226');
             const a = -it.d / r;
-            d.r(x + Math.round(Math.cos(a) * (r - 3)), y + Math.round(Math.sin(a) * (r - 3)), 2, 2, '#c8a070');
-            d.r(x - Math.round(Math.cos(a) * (r - 3)), y - Math.round(Math.sin(a) * (r - 3)), 2, 2, '#c8a070');
+            d.r(x + Math.round(Math.cos(a) * (r - 1)) - 1, y + Math.round(Math.sin(a) * (r - 1)) - 1, 2, 2, '#4a2a16');
           }
         }
         break;

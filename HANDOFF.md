@@ -81,6 +81,7 @@ With the GitHub CLI installed, steps 4–6 can be one command instead:
 * Real Claude API calls (job search, resume, cover letter) have not been tested with a live key yet.
 * Everything in `BACKLOG.md` → Ideas, and the ideas waiting in `IDEAS.md`.
 * The standalone campaign's v1 is built (2026-12-19) but not yet played end to end by hand; its next step is RPG
-  growth (the backlog item), then an "Unemployment Hell" area of its own (`STANDALONE-PLAN.md`, decision 5).
+  growth (the backlog item). Its levels 1–4 are in the Unemployment Hell area (SPEC §7.20), which the job tool's
+  levels never roll.
 * Latest boss timings (bot, seconds to win; it never dodges): imp 4–6, hydra 6–10, golem 9–11, dragon about 16,
   lich 13–22 for every class. The golem and hydra take +1 from arrows and fireballs ("WEAK SPOT!").

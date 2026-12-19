@@ -69,7 +69,7 @@ function planZoneImpl(opts) {
     let n = roll < 0.3 - 0.15 * ramp ? 0 : roll < 0.78 - 0.2 * ramp ? 1 : 2;
     if (milestone === 'rejected' || milestone === 'offer') n = Math.min(n, 1);
     let pool = MODIFIER_IDS.slice();
-    if (biome === 'caves') pool = pool.filter((m) => m !== 'rain' && m !== 'wind');
+    if (biome === 'caves' || biome === 'hell') pool = pool.filter((m) => m !== 'rain' && m !== 'wind'); // underground
     if (milestone === 'offer') pool = pool.filter((m) => m !== 'night');
     if (prev && Array.isArray(prev.modifiers) && prev.modifiers.length && pool.length > 2) {
       // avoid copying the neighbour's exact modifier when possible
@@ -120,7 +120,7 @@ function addDecos(geo, rng, biome, from, to, skip) {
 }
 
 /** Columns each hazard section needs (they build their own flat margins). */
-const HAZARD_ROOM = { stalactite: 13, icicle: 13, rubble: 13, crumble: 9, cloud: 9, logs: 16, snowball: 16, thorns: 9, quicksand: 12, devil: 13, ice: 13, geyser: 8, lily: 9, lightning: 11, spikes: 9, flamejet: 13, blade: 10, ember: 7, lava: 9 };
+const HAZARD_ROOM = { stalactite: 13, icicle: 13, rubble: 13, crumble: 9, cloud: 9, logs: 16, snowball: 16, thorns: 9, quicksand: 12, devil: 13, ice: 13, geyser: 8, lily: 16, lightning: 11, spikes: 9, flamejet: 13, blade: 10, ember: 7, lava: 9 };
 
 function generateGeo(seg) {
   if (isTown(seg)) return generateTownGeo(seg);
@@ -232,10 +232,33 @@ function generateGeo(seg) {
         break;
       }
       case 'lily': {
-        setFlat(3); const a = c; H[c++] = 0; H[c++] = 0; setFlat(3);
-        geo.hazards.push({ type: 'lily', x: a * TILE + 6, y: surfY(h) + 1, w: 20, water: [a, a + 1] });
-        for (let i = -1; i <= 1; i++) coin(a * TILE + 16 + i * 12, surfY(h) - 40 + Math.abs(i) * 6);
-        markCols(a - 2, a + 3);
+        // three kinds of swamp water (user request 2026-12-19: "more water tiles in a row with/without lilypads"),
+        // picked by a hash so the level's own random draws don't shift:
+        //  - one pad over 2 tiles of water (as before)
+        //  - a pad chain: 4 or 6 tiles of water in a row, a pad every 2 tiles (pads sink, so keep hopping)
+        //  - open pools: 2 or 3 pools of 2 tiles, no pads, between grassy islands 2 tiles wide (plain jumps)
+        const roll = hashStr('water|' + seg.seed + '|' + c) % 10;
+        const kind = roll < 3 ? 'one' : roll < 7 ? 'chain' : 'pools';
+        setFlat(3); const a = c;
+        if (kind === 'pools') {
+          const n = 2 + (roll % 2);
+          for (let k = 0; k < n; k++) {
+            const p = c; H[c++] = 0; H[c++] = 0;
+            geo.hazards.push({ type: 'pool', y: surfY(h) + 1, water: [p, p + 1] });
+            coin(p * TILE + 16, surfY(h) - 36);
+            if (k < n - 1) setFlat(2);
+          }
+        } else {
+          const n = kind === 'one' ? 1 : 2 + (roll % 2);
+          for (let k = 0; k < n; k++) {
+            const p = c; H[c++] = 0; H[c++] = 0;
+            geo.hazards.push({ type: 'lily', x: p * TILE + 6, y: surfY(h) + 1, w: 20, water: [p, p + 1] });
+          }
+          if (n === 1) for (let i = -1; i <= 1; i++) coin(a * TILE + 16 + i * 12, surfY(h) - 40 + Math.abs(i) * 6);
+          else for (let k = 0; k < n; k++) coin((a + k * 2) * TILE + 16, surfY(h) - 30);
+        }
+        setFlat(3);
+        markCols(a - 2, c - 3);
         break;
       }
       case 'lightning': {
@@ -573,11 +596,16 @@ function verifyLevelGeo(seg, geo) {
   const apex = jumpApexPx();
   const isPit = (c) => c >= 0 && c < len && !H[c];
   const stepAt = (c) => c > 0 && c < len && H[c] && H[c - 1] && H[c] !== H[c - 1];
+  // a swamp pad chain is wider water, fair while there's a pad over every 2 tiles of it
+  const padded = new Set();
+  for (const z of geo.hazards || []) if (z.type === 'lily') for (let k = z.water[0]; k <= z.water[1]; k++) padded.add(k);
   // pits: <= 2 wide, landing at most one tile higher, flat run-up of >= 2
   for (let c = 1; c < len; c++) {
     if (isPit(c) && !isPit(c - 1)) {
       let w = 0; while (isPit(c + w)) w++;
-      if (w > 2) out.push('pit wider than 2 at col ' + c);
+      let chain = w > 2;
+      for (let k = 0; k < w && chain; k++) if (!padded.has(c + k)) chain = false;
+      if (w > 2 && !chain) out.push('pit wider than 2 at col ' + c);
       const hb = H[c - 1], ha = H[c + w] || 0;
       if (ha > hb + 1) out.push('pit landing too high at col ' + c);
       if (H[c - 2] !== hb) out.push('no flat run-up before pit at col ' + c);
@@ -611,6 +639,8 @@ function verifyLevelGeo(seg, geo) {
       for (let r = 0; r < ROWS; r++) if (geo.plat[r * len + c] && r * TILE > cn.y - 4) best = Math.min(best, r * TILE - cn.y);
     }
     for (const mv of geo.movers) if (cn.x > mv.x - 24 && cn.x < mv.x + mv.w + 24) best = Math.min(best, (mv.axis === 'y' ? mv.y - mv.range : mv.y) - cn.y);
+    // a lily pad is somewhere to stand too (the coins over a pad chain)
+    for (const z of geo.hazards || []) if (z.type === 'lily' && cn.x > z.x - 24 && cn.x < z.x + z.w + 24) best = Math.min(best, z.y - cn.y);
     // hero centre (feet - 9) at apex must come within the 13 px pick-up radius
     if (best - 9 - apex > 13) out.push('coin out of reach at x ' + Math.round(cn.x) + ' (' + Math.round(best) + ' px up)');
   }

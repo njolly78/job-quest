@@ -112,6 +112,8 @@ function generateTownGeo(seg) {
   const gy = surfY(3), X = (c) => c * TILE + 8;
   const prop = (type, c, extra) => geo.props.push(Object.assign({ type, town: true, x: X(c), y: gy }, extra || {}));
   geo.checkpoints.push({ x: X(2), y: gy, kind: 'start' });
+  prop('townGate', 0, { side: -1, open: false }); // the village's edges (2026-12-19): closed to the west
+  prop('townGate', len - 2, { side: 1, open: true }); // open to the east, where you walk out
   prop('startPost', 2);
   prop('sign', 5, { town: false, text: 'Welcome to ' + T.name + '. Rest, trade at the stalls, sharpen your weapon. The road goes on to the east.' });
 
@@ -439,6 +441,31 @@ function drawTownProp(g, p, x, y, rt) {
       const f = Math.floor(G.t / 5) % 3;
       d.r(x - 4, y - 9 - f, 8, 5 + f, '#ff6a2a'); d.r(x - 2, y - 12 - f, 5, 6, '#ffa040'); d.r(x - 1, y - 9, 3, 4, '#fff0a0');
       if (G.t % 6 === 0) G.particles.push({ x: p.x + (Math.random() - 0.5) * 6, y: p.y - 12, vx: (Math.random() - 0.5) * 0.3, vy: -0.7, life: 24, max: 24, c: Math.random() < 0.5 ? '#ffd060' : '#ff8a2a', s: 1, g: -0.01 });
+      break;
+    }
+    case 'townGate': {
+      // a wooden gate in a palisade at each end of the village (user request 2026-12-19: show where the map ends):
+      // closed on the west edge, swung open on the east, where the road leads on
+      const out = p.side; // -1: the west edge, 1: the east edge (the palisade runs off that way)
+      for (let i = 0; i < 6; i++) {
+        const sx = x + out * (16 + i * 6) - 2;
+        d.r(sx - 1, y - 31, 7, 31, OL); d.r(sx, y - 30, 5, 30, '#7a4a22'); d.r(sx, y - 30, 1, 30, '#9a6a3a');
+        d.tri(sx - 1, y - 30, sx + 2, y - 36, sx + 6, y - 30, OL); d.tri(sx, y - 30, sx + 2, y - 35, sx + 5, y - 30, '#8a5a2a');
+      }
+      d.r(x + out * 16 - 2, y - 22, out * 38, 2, '#5a3418'); // a rail along the stakes
+      for (const px of [-13, 9]) { d.r(x + px - 1, y - 41, 7, 41, OL); d.r(x + px, y - 40, 5, 40, '#6a4422'); d.r(x + px, y - 40, 1, 40, '#8a5a32'); }
+      d.r(x - 15, y - 44, 31, 5, OL); d.r(x - 14, y - 43, 29, 3, '#8a5a2a'); d.r(x - 14, y - 43, 29, 1, '#a87a4a'); // lintel
+      if (p.open) {
+        // doors swung outward, the road showing through
+        d.r(x - 9, y - 32, 3, 32, OL); d.r(x - 8, y - 31, 2, 31, '#a8743a');
+        d.r(x + 6, y - 32, 3, 32, OL); d.r(x + 7, y - 31, 2, 31, '#a8743a');
+        d.r(x - 2, y - 51, 7, 7, OL); d.r(x - 1, y - 50, 5, 5, '#f0d890'); d.r(x, y - 48, 3, 1, '#6a4422'); d.p(x + 2, y - 49, '#6a4422'); d.p(x + 2, y - 47, '#6a4422'); // an arrow sign: onward
+      } else {
+        d.r(x - 9, y - 32, 18, 32, OL); d.r(x - 8, y - 31, 16, 31, '#8a5a2a');
+        for (const lx of [-4, 0, 4]) d.r(x + lx, y - 31, 1, 31, '#6a3e1e');
+        for (const ly of [26, 10]) d.r(x - 8, y - ly, 16, 2, '#4a4458');
+        d.p(x - 1, y - 16, '#c8c0b0'); d.p(x + 1, y - 16, '#c8c0b0');
+      }
       break;
     }
     case 'lamp': {

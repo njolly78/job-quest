@@ -20,11 +20,23 @@ ok('22 levels: all five bosses in order, the castle last, unique ids', () => {
   assert.strictEqual(new Set(K.LEVELS.map((L) => L.id)).size, 22);
 });
 
-ok('the climb only goes up: caves, swamp, forest, desert, autumn, snow, sky', () => {
-  const order = ['caves', 'swamp', 'forest', 'desert', 'autumn', 'snow', 'sky'];
+ok('the climb only goes up: hell, swamp, forest, desert, autumn, snow, sky', () => {
+  const order = ['hell', 'swamp', 'forest', 'desert', 'autumn', 'snow', 'sky'];
   const h = K.LEVELS.map((L) => order.indexOf(L.biome));
   assert(h.every((x) => x >= 0));
   for (let i = 1; i < h.length; i++) assert(h[i] >= h[i - 1], 'level ' + (i + 1) + ' is lower than the one before');
+});
+
+ok('Unemployment Hell is only for the campaign: the job tool\'s levels never roll it', () => {
+  let prevZones = [];
+  for (let seq = 0; seq < 400; seq++) {
+    const p = planZone({ milestone: 'applied', round: 1, company: 'Co ' + seq, seq, seed: (seq * 2654435761) >>> 0, prevZones });
+    assert.notStrictEqual(p.biome, 'hell', 'level ' + seq + ' rolled hell');
+    prevZones = prevZones.concat([{ seq, biome: p.biome, modifiers: p.modifiers, challenge: p.challenge }]).slice(-3);
+  }
+  const forced = planZone({ milestone: 'applied', round: 1, company: 'X', seq: 3, biome: 'hell', prevZones: [] });
+  assert.strictEqual(forced.biome, 'hell');
+  assert(!forced.modifiers.includes('rain') && !forced.modifiers.includes('wind'), 'no weather underground');
 });
 
 ok('every chapter card starts on a level, the first at level 1', () => {
@@ -36,7 +48,7 @@ ok('a new game shows level 1 only; the zones use the set areas and the engine', 
   const s = K.newSave({ name: 'Avery', cls: 'wizard' });
   const z = K.zonesFor(s, planZone);
   assert.strictEqual(z.length, 1);
-  assert.strictEqual(z[0].biome, 'caves');
+  assert.strictEqual(z[0].biome, 'hell');
   assert.strictEqual(z[0].title, 'Unemployment Hell, Basement 4');
   assert.strictEqual(z[0].cleared, false);
 });

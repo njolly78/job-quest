@@ -18,6 +18,7 @@ When an idea gets built, move it to **Done** with the date.
 
 ## Done
 
+- [x] 2026-12-19 — Play-test fixes (SPEC 7.21): reflected shots hit for 2; more buzzwords; enemy name tags and job props (bigger intern); lava throws you clear; longer swamp water with and without pads; attack wind-ups (bat, warlock, goblin); the Ghosting Ghost can't be hit-locked; the knight's charge stuns; the map stops at a rest stop; village gates; readable rolling logs.
 - [x] 2026-12-18 — Breakables twinkle every couple of seconds so it's clear they can be broken.
 - [x] 2026-12-18 — Shots thrown in an arc that bounce off the knight's shield (or the monk's punches) fly back in an arc, with gravity.
 - [x] 2026-12-18 — The Golden Castle is never a night or dark stage (from the final boss idea).

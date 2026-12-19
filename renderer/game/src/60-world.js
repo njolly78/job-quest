@@ -228,7 +228,8 @@ function enterLevel(seg) {
   Sound.setWarp(false);
   G.message = null; G.bossCard = null; G.hitstop = 0; G.windPush = 0; G.lightning = 0;
   for (const k of MODIFIER_IDS) G.mods[k] = seg.mods.has(k);
-  G.fx.night = G.mods.night ? 1 : 0; G.fx.rain = G.mods.rain ? 1 : 0; G.fx.cave = seg.biome === 'caves' && !isTown(seg) && seg.milestone !== 'offer' ? 0.5 : 0; G.fx.spell = 0;
+  G.fx.night = G.mods.night ? 1 : 0; G.fx.rain = G.mods.rain ? 1 : 0; G.fx.cave = biomeGloom(seg); G.fx.spell = 0;
+  G.tagSeen = new Set(); // enemy name tags show once per kind per level (58-economy.js)
   G.shop = null;
   G.bg = { cur: seg.biome, prev: null, mix: 1 };
   G.state = 'play'; G.paused = false; G.autoPaused = false;

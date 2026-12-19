@@ -177,6 +177,55 @@ function buildLayers(biome) {
       roundTree(nd, x + Math.round(w / 3), y, 5, '#3aa84a', '#2a884a', null);
     }
     for (let i = 0; i < 6; i++) cloud(nd, rng.int(0, SW), rng.int(162, 176), 3, '#f4f8ff', null);
+  } else if (biome === 'hell') {
+    // far: the cavern ceiling, a row of cubicles in the red haze, distant ember specks
+    for (let x = 0; x < SW; x += rng.int(10, 22)) { const h = rng.int(12, 44); wrapX(x - 6, 12, (xx) => fd.tri(xx, -1, xx + 6, h, xx + 12, -1, '#2a0c12')); }
+    ridge(fd, rng, 126, 10, '#2e0e12', '#4a1816', [3, 6]);
+    for (let x = 0; x < SW; x += rng.int(14, 22)) {
+      const w = rng.int(10, 16), h = rng.int(8, 12);
+      wrapX(x, w, (xx) => { fd.r(xx, 118 - h, w, h + 10, '#3a141a'); fd.r(xx, 118 - h, w, 1, '#5a2626'); fd.r(xx + w - 1, 118 - h, 1, h, '#2a0c12'); });
+    }
+    for (let i = 0; i < 36; i++) fd.r(rng.int(0, SW), rng.int(30, 110), 1, 1, rng.chance(0.5) ? '#c8401a' : '#7a2a1a');
+    // mid: fluorescent tubes hanging from the rock, filing cabinets and cubicle walls
+    for (let x = 12; x < SW; x += rng.int(50, 80)) {
+      const y = rng.int(26, 46), lit = rng.chance(0.75);
+      wrapX(x - 9, 20, (lx) => {
+        const xx = lx + 9;
+        md.r(xx - 6, 0, 1, y, '#3a1a20'); md.r(xx + 6, 0, 1, y, '#3a1a20');
+        md.r(xx - 9, y, 19, 3, '#4a4a56');
+        md.r(xx - 8, y + 3, 17, 1, lit ? '#e8f4d0' : '#7a7a70');
+        if (lit) md.r(xx - 7, y + 4, 15, 1, '#a8b890');
+      });
+    }
+    for (let x = 0; x < SW; x += rng.int(28, 52)) {
+      if (rng.chance(0.5)) { // a stack of filing cabinets
+        const n = rng.int(2, 4), top = 148 - n * 14;
+        wrapX(x, 14, (xx) => {
+          for (let i = 0; i < n; i++) {
+            const y = top + i * 14;
+            md.r(xx, y, 14, 14, '#4e4e5c'); md.r(xx, y, 2, 14, '#6a6a78'); md.r(xx, y + 13, 14, 1, '#2e2e3a');
+            md.r(xx + 2, y + 6, 12, 1, '#363644'); md.r(xx + 6, y + 3, 3, 1, '#8a8a98'); md.r(xx + 6, y + 9, 3, 1, '#8a8a98');
+          }
+          md.r(xx, top + n * 14, 14, 60, '#4e4e5c');
+        });
+      } else { // a cubicle wall, fabric panels with a metal cap
+        const w = rng.int(30, 46), top = rng.int(120, 130);
+        wrapX(x, w, (xx) => {
+          md.r(xx, top, w, 200 - top, '#5a3440'); md.r(xx, top, w, 2, '#8a6a74');
+          for (let k = 12; k < w; k += 14) md.r(xx + k, top + 2, 1, 200 - top, '#42242e');
+          md.r(xx + 4, top + 8, 6, 8, '#d8d0b8'); md.r(xx + 5, top + 10, 4, 1, '#8a8070'); md.r(xx + 5, top + 12, 3, 1, '#8a8070'); // a sticky note
+        });
+      }
+    }
+    // near: the lava river of unread applications, with rock spires
+    nd.r(0, 150, SW, 50, '#b8381a');
+    for (let x = 0; x < SW; x += 2) { const y = 150 + Math.round(Math.sin(x * 0.07) * 1.5); nd.r(x, y - 1, 2, 2, '#f07a22'); }
+    for (let i = 0; i < 30; i++) nd.r(rng.int(0, SW), rng.int(154, 190), rng.int(2, 6), 1, rng.chance(0.5) ? '#ffb040' : '#d8501a');
+    for (let x = 6; x < SW; x += rng.int(24, 44)) { // floating applications
+      const y = rng.int(150, 156);
+      wrapX(x, 7, (xx) => { nd.r(xx, y, 7, 4, '#f0ece0'); nd.r(xx + 1, y + 1, 5, 1, '#a8a090'); nd.r(xx + 1, y + 2, 3, 1, '#a8a090'); nd.r(xx, y + 3, 7, 1, '#d8a080'); });
+    }
+    for (let x = 0; x < SW; x += rng.int(50, 90)) { const h = rng.int(18, 40), w = rng.int(8, 14); wrapX(x - w, w * 2, (xx) => { nd.tri(xx, 162, xx + w, 162 - h, xx + w * 2, 162, '#3a1614'); nd.tri(xx + w - 2, 162 - h * 0.85, xx + w, 162 - h, xx + w + 3, 162, '#5a2a20'); nd.r(xx + 2, 160, w * 2 - 4, 40, '#3a1614'); }); }
   } else if (biome === 'autumn') {
     ridge(fd, rng, 112, 12, '#7a5a8a', '#9a7aa8', [2, 4]);
     ridge(fd, rng, 124, 6, '#6a4a7a', null, [3, 6]);
@@ -237,5 +286,6 @@ function spawnAmbient(list, biome, t) {
   else if (k === 'pollen' && t % 24 === 0) list.push({ x: R() * W, y: 40 + R() * 100, vx: 0.15, vy: -0.05, life: 300, c: '#fff8c0', s: 1, wob: R() * 6 });
   else if (k === 'dust' && t % 18 === 0) list.push({ x: R() * W, y: R() * 140, vx: 0.05, vy: 0.08, life: 300, c: '#8a7ab8', s: 1, wob: R() * 6 });
   else if (k === 'sand' && t % 6 === 0) list.push({ x: W + 4, y: 60 + R() * 110, vx: -1.5 - R(), vy: 0.1, life: 260, c: '#f8e0a8', s: 1, wob: 0 });
+  else if (k === 'embers' && t % 9 === 0) list.push({ x: R() * W, y: H + 2, vx: (R() - 0.5) * 0.3, vy: -0.35 - R() * 0.45, life: 320, c: R() < 0.5 ? '#ff7a2a' : '#ffc050', s: 1, wob: R() * 6, glow: true });
   else if (k === 'wind' && t % 30 === 0) list.push({ x: W + 10, y: 20 + R() * 120, vx: -2.5, vy: 0, life: 200, c: '#ffffff', s: 1, streak: 10, wob: 0 });
 }

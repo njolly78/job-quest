@@ -17,13 +17,16 @@ const Spr = {}; // filled by buildMonsterSprites()/buildPropSprites()
 function buildMonsterSprites() {
   if (Spr.slime) return;
 
-  /* ---- ATS Slime: teal jelly with a scanner visor + barcode belly ---- */
+  /* ---- ATS Slime: teal jelly with a scanner visor and a swallowed resume (with a red reject mark) inside
+   *      (the resume replaced a barcode belly, 2026-12-19: the joke has to show) ---- */
   Spr.slime = [[8, 10, 6, 5], [8, 11, 7, 4], [8, 9, 5, 6]].map(([cx, cy, rx, ry]) => makeSprite(16, 16, (d) => {
     d.ellipse(cx, cy, rx, ry, '#36b89a'); d.r(cx - rx, cy, rx * 2 + 1, 15 - cy, '#36b89a');
     d.r(cx - rx, 14, rx * 2 + 1, 1, '#22806a'); d.r(cx + rx - 1, cy, 1, 15 - cy, '#28927a');
     d.r(cx - rx + 2, cy - ry + 1, 2, 2, '#b4f4e0'); d.r(cx - rx + 1, cy - ry + 3, 1, 1, '#b4f4e0');
     d.r(cx - rx + 1, cy - 2, rx * 2 - 1, 2, '#26304a'); d.r(cx - rx + 1, cy - 2, rx * 2 - 1, 1, '#3a4868');
-    for (const bx of [-2, 0, 1, 3]) d.r(cx + bx, cy + 1, 1, 3, '#1e6a58');
+    const ph = Math.min(4, 14 - (cy + 1)); // the page, seen through the jelly
+    d.r(cx - 2, cy + 1, 5, ph, '#dcf6ee'); d.r(cx - 1, cy + 2, 3, 1, '#6aa898'); if (ph > 2) d.r(cx - 1, cy + 3, 2, 1, '#6aa898');
+    d.p(cx + 2, cy + 1, '#e03a3a'); d.p(cx + 1, cy + 2, '#e03a3a');
   }));
 
   /* ---- Ghosting Ghost (small): sheet ghost with blue "read receipt" eyes ---- */
@@ -62,7 +65,9 @@ function buildMonsterSprites() {
     d.ellipse(8, 7, 3, 3, '#8a4ac8'); d.r(7, 8, 3, 2, '#b88ae8');
     d.r(6, 3, 1, 2, '#8a4ac8'); d.r(10, 3, 1, 2, '#8a4ac8');
     d.r(7, 6, 1, 1, '#ffe040'); d.r(10, 6, 1, 1, '#ffe040');
-    d.r(8, 10, 1, 1, '#ffffff'); d.r(10, 10, 1, 1, '#ffffff');
+    // a corporate necktie on a white collar (2026-12-19)
+    d.p(7, 9, '#ffffff'); d.p(10, 9, '#ffffff');
+    d.r(8, 9, 2, 1, '#ff4a4a'); d.r(8, 10, 2, 2, '#d02a3a'); d.p(8, 12, '#d02a3a');
   }));
 
   /* ---- Lowball Goblin ---- */
@@ -85,7 +90,7 @@ function buildMonsterSprites() {
     d.r(8, 7 + dy, 5, 1, '#3a1a1a'); d.r(9, 7 + dy, 1, 1, '#ffffff'); d.r(11, 7 + dy, 1, 1, '#ffffff');
     // arms
     if (f === 2) { d.r(12, 6, 2, 4, '#6ab04a'); d.r(12, 3, 3, 3, '#f0c040'); d.r(13, 4, 1, 1, '#b08020'); }
-    else d.r(12, 10 + dy, 2, 3, '#6ab04a');
+    else { d.r(12, 8 + dy, 2, 3, '#6ab04a'); d.r(13, 5 + dy, 3, 3, '#c87a3a'); d.p(14, 6 + dy, '#f0a868'); } // holds up one penny: the offer
   }));
 
   /* ---- Coins (collectible, 4-frame spin) ---- */

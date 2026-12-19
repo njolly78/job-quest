@@ -613,6 +613,8 @@ const Sound = (function () {
     crumble(t, b) { for (let i = 0; i < 4; i++) noise(t + i * 0.07, 0.06, 0.12, b, { filter: 'lowpass', freq: 800 }); },
     blub(t, b) { osc('sine', 260, t, 0.1, 0.15, b, { slide: 520 }); osc('sine', 300, t + 0.12, 0.08, 0.1, b, { slide: 600 }); },
     bite(t, b) { osc('square', 300, t, 0.05, 0.16, b, { slide: 120 }); noise(t, 0.05, 0.25, b, { filter: 'lowpass', freq: 1500 }); },
+    // the Buzzword Bat's wind-up before a swoop (2026-12-19): two short rising squeaks
+    screech(t, b) { osc('square', 1400, t, 0.06, 0.07, b, { slide: 2100 }); osc('square', 1600, t + 0.09, 0.08, 0.07, b, { slide: 2600 }); },
     rattle(t, b) { for (let i = 0; i < 6; i++) osc('square', i % 2 ? 260 : 220, t + i * 0.04, 0.03, 0.08, b); },
     skitter(t, b) { for (let i = 0; i < 6; i++) noise(t + i * 0.035, 0.02, 0.08, b, { filter: 'highpass', freq: 3500 }); },
     envelope(t, b) { for (let i = 0; i < 3; i++) osc('p25', 880 + i * 220, t + i * 0.05, 0.05, 0.08, b, { slide: 600 }); },
@@ -653,6 +655,8 @@ const Sound = (function () {
     snow: { seed: 52, bpm: 96, root: 64, scale: 'lydian', prog: [0, 1, 0, 1, 3, 4, 0, 0], lead: 'triangle', bass: 'pulse', drums: 'soft', arp: true, echo: true },
     swamp: { seed: 68, bpm: 98, root: 55, scale: 'dorian', prog: [0, 3, 0, 3, 6, 3, 4, 0], lead: 'p12', bass: 'walk', drums: 'shuffle', swing: 0.22 },
     sky: { seed: 75, bpm: 132, root: 65, scale: 'lydian', prog: [0, 1, 4, 0, 3, 4, 5, 4], lead: 'p25', bass: 'eighths', drums: 'rock', arp: true },
+    // Unemployment Hell (the standalone campaign): slow, low and a little ominous, with an office-muzak echo
+    hell: { seed: 141, bpm: 86, root: 52, scale: 'harmonic', prog: [0, 6, 5, 4, 0, 6, 3, 4], lead: 'p12', bass: 'pulse', drums: 'soft', echo: true },
     autumn: { seed: 89, bpm: 108, root: 59, scale: 'minor', prog: [0, 5, 2, 6, 0, 5, 3, 4], lead: 'p50', bass: 'walk', drums: 'march' },
     boss: { seed: 97, bpm: 152, root: 57, scale: 'harmonic', prog: [0, 0, 5, 4, 0, 0, 5, 4], lead: 'p50', bass: 'boss', drums: 'boss', arp: true },
     finale: { seed: 105, bpm: 126, root: 60, scale: 'major', prog: [0, 3, 4, 0, 5, 3, 4, 0], lead: 'p25', bass: 'eighths', drums: 'march', arp: true, harmony: true },
@@ -1270,13 +1274,16 @@ const Spr = {}; // filled by buildMonsterSprites()/buildPropSprites()
 function buildMonsterSprites() {
   if (Spr.slime) return;
 
-  /* ---- ATS Slime: teal jelly with a scanner visor + barcode belly ---- */
+  /* ---- ATS Slime: teal jelly with a scanner visor and a swallowed resume (with a red reject mark) inside
+   *      (the resume replaced a barcode belly, 2026-12-19: the joke has to show) ---- */
   Spr.slime = [[8, 10, 6, 5], [8, 11, 7, 4], [8, 9, 5, 6]].map(([cx, cy, rx, ry]) => makeSprite(16, 16, (d) => {
     d.ellipse(cx, cy, rx, ry, '#36b89a'); d.r(cx - rx, cy, rx * 2 + 1, 15 - cy, '#36b89a');
     d.r(cx - rx, 14, rx * 2 + 1, 1, '#22806a'); d.r(cx + rx - 1, cy, 1, 15 - cy, '#28927a');
     d.r(cx - rx + 2, cy - ry + 1, 2, 2, '#b4f4e0'); d.r(cx - rx + 1, cy - ry + 3, 1, 1, '#b4f4e0');
     d.r(cx - rx + 1, cy - 2, rx * 2 - 1, 2, '#26304a'); d.r(cx - rx + 1, cy - 2, rx * 2 - 1, 1, '#3a4868');
-    for (const bx of [-2, 0, 1, 3]) d.r(cx + bx, cy + 1, 1, 3, '#1e6a58');
+    const ph = Math.min(4, 14 - (cy + 1)); // the page, seen through the jelly
+    d.r(cx - 2, cy + 1, 5, ph, '#dcf6ee'); d.r(cx - 1, cy + 2, 3, 1, '#6aa898'); if (ph > 2) d.r(cx - 1, cy + 3, 2, 1, '#6aa898');
+    d.p(cx + 2, cy + 1, '#e03a3a'); d.p(cx + 1, cy + 2, '#e03a3a');
   }));
 
   /* ---- Ghosting Ghost (small): sheet ghost with blue "read receipt" eyes ---- */
@@ -1315,7 +1322,9 @@ function buildMonsterSprites() {
     d.ellipse(8, 7, 3, 3, '#8a4ac8'); d.r(7, 8, 3, 2, '#b88ae8');
     d.r(6, 3, 1, 2, '#8a4ac8'); d.r(10, 3, 1, 2, '#8a4ac8');
     d.r(7, 6, 1, 1, '#ffe040'); d.r(10, 6, 1, 1, '#ffe040');
-    d.r(8, 10, 1, 1, '#ffffff'); d.r(10, 10, 1, 1, '#ffffff');
+    // a corporate necktie on a white collar (2026-12-19)
+    d.p(7, 9, '#ffffff'); d.p(10, 9, '#ffffff');
+    d.r(8, 9, 2, 1, '#ff4a4a'); d.r(8, 10, 2, 2, '#d02a3a'); d.p(8, 12, '#d02a3a');
   }));
 
   /* ---- Lowball Goblin ---- */
@@ -1338,7 +1347,7 @@ function buildMonsterSprites() {
     d.r(8, 7 + dy, 5, 1, '#3a1a1a'); d.r(9, 7 + dy, 1, 1, '#ffffff'); d.r(11, 7 + dy, 1, 1, '#ffffff');
     // arms
     if (f === 2) { d.r(12, 6, 2, 4, '#6ab04a'); d.r(12, 3, 3, 3, '#f0c040'); d.r(13, 4, 1, 1, '#b08020'); }
-    else d.r(12, 10 + dy, 2, 3, '#6ab04a');
+    else { d.r(12, 8 + dy, 2, 3, '#6ab04a'); d.r(13, 5 + dy, 3, 3, '#c87a3a'); d.p(14, 6 + dy, '#f0a868'); } // holds up one penny: the offer
   }));
 
   /* ---- Coins (collectible, 4-frame spin) ---- */
@@ -1755,31 +1764,51 @@ function buildExtraSprites() {
   });
   Spr.keeper = { walk0: keeper('walk0'), walk1: keeper('walk1'), raise: keeper('raise'), strike: keeper('strike'), recover: keeper('recover') };
 
-  /* ---- Unpaid Intern Imp: tiny red imp with a lanyard badge ---- */
-  Spr.intern = [0, 1].map((f) => makeSprite(10, 10, (d) => {
-    const up = f ? 1 : 0;
-    d.disk(5, 5 - up, 3, '#e0503a'); d.r(2, 5 - up, 7, 3, '#e0503a');
-    d.r(2, 1 - up, 1, 2, '#ffd0a0'); d.r(7, 1 - up, 1, 2, '#ffd0a0'); // horns
-    d.r(4, 4 - up, 1, 1, '#ffffff'); d.r(6, 4 - up, 1, 1, '#ffffff');
-    d.r(5, 7 - up, 2, 2, '#f4f4f4'); d.r(5, 6 - up, 1, 1, '#3a8af0'); // badge + lanyard
-    if (f) { d.r(3, 8, 2, 1, '#a03a2a'); d.r(6, 8, 2, 1, '#a03a2a'); }
-    else { d.r(3, 8, 1, 2, '#a03a2a'); d.r(7, 8, 1, 2, '#a03a2a'); }
+  /* ---- Unpaid Intern Imp: a red imp in a white collar with a lanyard badge, fetching someone's coffee
+   *      (2026-12-19, user request: bigger, to show off its props). 16x16 art over the same 8x8 hitbox: the body is
+   *      centred on the hitbox (column 6), the cup sticks out ahead ---- */
+  Spr.intern = [0, 1].map((f) => makeSprite(16, 16, (d) => {
+    const u = f ? 1 : 0; // a hop lifts everything above the legs
+    const red = '#e0503a', redD = '#b8402e';
+    d.p(1, 10 - u, redD); d.p(0, 11 - u, redD); d.r(0, 12 - u, 2, 1, redD); // tail
+    d.r(2, 8 - u, 8, 5, red); d.r(2, 8 - u, 1, 5, redD); // body
+    d.disk(6, 6 - u, 4, red); d.r(2, 5 - u, 1, 3, redD); // head
+    d.r(3, 1 - u, 1, 3, '#ffd0a0'); d.p(2, 0 - u, '#ffd0a0'); d.r(9, 1 - u, 1, 3, '#ffd0a0'); d.p(10, 0 - u, '#ffd0a0'); // horns
+    d.r(4, 4 - u, 2, 2, '#ffffff'); d.r(7, 4 - u, 2, 2, '#ffffff'); d.p(5, 5 - u, '#1a1020'); d.p(8, 5 - u, '#1a1020'); // eager eyes
+    d.r(5, 8 - u, 3, 1, '#6a1a1a'); d.p(5, 8 - u, '#ffffff'); // nervous grin
+    d.r(3, 10 - u, 6, 1, '#f4f4f4'); // white collar
+    d.p(4, 11 - u, '#3a8af0'); d.p(7, 11 - u, '#3a8af0'); // lanyard
+    d.r(4, 12 - u, 4, 2, '#f4f4f4'); d.r(5, 12 - u, 2, 1, '#3a8af0'); // badge
+    d.r(10, 9 - u, 2, 2, red); // arm
+    d.r(11, 5 - u, 4, 5, '#f0ece0'); d.r(11, 5 - u, 4, 1, '#6a3a1a'); d.r(11, 7 - u, 4, 1, '#c8843a'); d.p(15, 7 - u, '#f0ece0'); // coffee
+    if (!f) { d.p(12, 3, '#e8e8f0'); d.p(13, 2, '#e8e8f0'); d.p(12, 1, '#e8e8f0'); } // steam
+    if (f) { d.r(3, 13, 3, 2, '#a03a2a'); d.r(7, 13, 3, 2, '#a03a2a'); }
+    else { d.r(3, 13, 2, 3, '#a03a2a'); d.r(7, 13, 2, 3, '#a03a2a'); }
   }));
 
-  /* ---- Red Tape Spider: red body wrapped in "X" tape, on a thread ---- */
+  /* ---- Red Tape Spider: a bundle of paperwork tied with red tape and a wax seal, on spider legs
+   *      (was a red body with a tape band; redrawn 2026-12-19 so the joke shows) ---- */
   Spr.spider = [0, 1, 2].map((f) => makeSprite(16, 12, (d) => {
     const lg = f === 1 ? 1 : 0;
     for (const [x0, x1] of [[2, 0], [3, 1], [12, 15], [13, 14]]) { d.line(x0 + 1, 5, x1, 2 + lg, '#3a1a1a'); d.line(x0 + 1, 7, x1, 10 - lg, '#3a1a1a'); }
-    d.ellipse(8, 6, 5, 4, f === 2 ? '#ff5a4a' : '#c82a2a');
-    d.r(4, 5, 9, 2, '#f0e8d8'); d.p(6, 5, '#c82a2a'); d.p(10, 6, '#c82a2a'); // tape band
-    d.r(10, 3, 1, 1, '#ffe040'); d.r(12, 3, 1, 1, '#ffe040');
+    // a stack of forms, slightly askew, the top sheet lined with text (a crossed ribbon read as a gift box)
+    const paper = f === 2 ? '#fffaf0' : '#f0e8d4';
+    d.r(3, 4, 11, 6, '#c8b898'); d.r(4, 3, 10, 6, '#ddd2b8'); d.r(3, 2, 10, 6, paper);
+    for (const ly of [3, 5]) d.r(5, ly, 6, 1, '#a89878');
+    d.r(4, 8, 10, 1, '#b8a888'); // sheet edges below
+    d.r(2, 6, 13, 2, '#d82a2a'); d.r(2, 6, 13, 1, '#ff5a4a'); // the red tape round the bundle
+    d.r(7, 5, 3, 3, '#8a1a1a'); d.p(8, 6, '#d84a3a'); // wax seal on the tape
+    d.r(10, 3, 1, 1, '#140c1c'); d.r(12, 3, 1, 1, '#140c1c'); // eyes peeking over the top
   }));
 
   /* ---- Job Scam Mimic: a coin chest with teeth ---- */
   const mimic = (pose) => makeSprite(18, 14, (d) => {
     const open = pose === 'open', tw = pose === 'twitch';
     d.r(1, 6, 16, 8, '#8a5a2a'); d.r(1, 6, 16, 1, '#b07a3a'); d.r(1, 12, 16, 1, '#5a3a1a');
-    d.r(1, 9, 16, 1, '#f0c040'); d.r(8, 8, 3, 3, '#f0c040'); d.p(9, 9, '#5a3a1a');
+    d.r(1, 9, 16, 1, '#f0c040');
+    // a green "$$$" sticker where the lock should be: too good to be true (2026-12-19)
+    d.r(7, 7, 5, 6, '#1e5a2e'); d.r(7, 7, 5, 1, '#2e7a3e');
+    for (const [px, py] of [[9, 7], [9, 8], [10, 8], [8, 9], [9, 10], [10, 11], [8, 12], [9, 12], [9, 11]]) d.p(px, py, '#8aff8a');
     if (open) {
       d.r(1, 0, 16, 4, '#8a5a2a'); d.r(1, 0, 16, 1, '#b07a3a'); d.r(1, 3, 16, 1, '#f0c040');
       d.r(2, 4, 14, 2, '#5a0a14'); for (let x = 2; x < 16; x += 3) { d.p(x, 4, '#ffffff'); d.p(x + 1, 5, '#ffffff'); }
@@ -1932,7 +1961,7 @@ function eliteSprite(spr) {
 
 // ---------------------------------------------------------------- 30-biomes.js
 /* ==========================================================================
- * 30-biomes.js \u2014 7 biomes: palettes, tiles, zone titles.
+ * 30-biomes.js \u2014 7 biomes (plus the campaign's Unemployment Hell): palettes, tiles, zone titles.
  * (Parallax layers live in 31-layers.js.)
  * ======================================================================== */
 
@@ -1986,7 +2015,25 @@ const BIOMES = {
     enemies: [['ghost', 2], ['goblin', 3], ['bot', 2], ['slime', 1]],
     ambient: 'leaves', deco: ['leafPile', 'columnStub', 'mushroom', 'rock'], sun: '#ffd890',
   },
+  // Unemployment Hell (the standalone campaign's bottom of the climb, 2026-12-19): worn office carpet over red rock,
+  // cubicles and filing cabinets in a lava cavern. Not in BIOME_IDS, so the job tool's levels never roll it.
+  hell: {
+    nouns: ['Cubicle Caverns', 'Pit', 'Depths'],
+    sky: [[0, '#12040a'], [0.4, '#2a0a10'], [0.75, '#561812'], [1, '#8a3216']],
+    tile: { top: '#5e5a72', topL: '#8a86a0', topD: '#3e3a50', fill: '#4a1e1c', fillD: '#30100f', fillL: '#6a2e26', plat: '#9a9284', platD: '#625c52', platL: '#c4bca8' },
+    enemies: [['bot', 3], ['slime', 2], ['goblin', 1], ['bat', 1]],
+    ambient: 'embers', deco: ['fileCabinet', 'waterCooler', 'paperStack', 'officeChair', 'deadPlant', 'paperStack'],
+    mapLand: { top: '#7a2e22', topL: '#a84a2e', topD: '#4e1a16', fill: '#3a1210', fillD: '#240a08' }, // red rock on the World Map
+  },
 };
+/**
+ * How dark an area's levels are (the hero's own light still shows the way). A village starts lit; `fade` is the
+ * per-frame target, which (as it always has) lets a village in the caves fade to the caves' gloom.
+ */
+function biomeGloom(seg, fade) {
+  if (!seg || (isTown(seg) && !fade) || seg.milestone === 'offer') return 0;
+  return seg.biome === 'caves' ? 0.5 : seg.biome === 'hell' ? 0.3 : 0;
+}
 
 const SPECIAL_TILES = {
   castle: { top: '#9a94a8', topL: '#c8c2d8', topD: '#6a6478', fill: '#6a6478', fillD: '#4a4458', fillL: '#8a84a0', plat: '#8a84a0', platD: '#5a5470', platL: '#b4aec8', brick: true },
@@ -2017,6 +2064,7 @@ function buildTileset(key) {
     d.r(0, 0, 16, 1, T.topL);
     if (key === 'snow') { for (let x = 0; x < 16; x += rng.int(3, 6)) d.r(x, 4, rng.int(2, 3), rng.int(1, 3), T.top); }
     else if (key === 'desert') { d.r(rng.int(0, 10), 2, 4, 1, T.topL); }
+    else if (key === 'hell') { for (let x = v % 2; x < 16; x += 3) d.r(x, 2, 1, 1, T.topD); d.r(0, 4, 16, 1, '#2a0c0c'); } // carpet weave, no grass
     else if (!T.brick) { for (let x = rng.int(0, 2); x < 16; x += rng.int(2, 4)) d.r(x, 4, 1, rng.int(1, 3), T.topD); for (let i = 0; i < 3; i++) d.r(rng.int(0, 14), rng.int(1, 2), 2, 1, T.topL); }
     if (key === 'autumn') { d.r(rng.int(0, 12), 1, 2, 1, '#e86a2a'); d.r(rng.int(0, 12), 2, 2, 1, '#d84a2a'); }
     ts.top.push(c);
@@ -2026,6 +2074,7 @@ function buildTileset(key) {
     d.r(0, 0, 16, 16, T.fill);
     if (T.brick) bricks(d, 0); else speckle(d, 8);
     if (key === 'caves' && v === 1) { d.r(5, 6, 3, 3, '#5af0f8'); d.r(6, 7, 1, 1, '#e0ffff'); }
+    if (key === 'hell' && v === 1) { d.r(3, 8, 6, 1, '#a8301a'); d.r(5, 9, 5, 1, '#e8601e'); d.r(7, 8, 1, 1, '#ffc050'); d.r(9, 10, 2, 1, '#a8301a'); } // ember vein
     if (key === 'desert') { d.r(0, 8 + v * 3, 16, 1, T.fillD); }
     if (key === 'forest' && v === 1) { d.r(4, 9, 4, 3, '#9a9aa8'); d.r(4, 9, 4, 1, '#c8c8d0'); }
     ts.fill.push(c);
@@ -2110,6 +2159,7 @@ const HAZARD_IDS = Object.keys(HAZARD_INFO);
 const BIOME_HAZARDS = {
   caves: ['stalactite', 'crumble'], forest: ['logs', 'thorns'], desert: ['quicksand', 'devil'],
   snow: ['icicle', 'ice', 'snowball'], swamp: ['geyser', 'lily'], sky: ['lightning', 'cloud'], autumn: ['rubble', 'spikes'],
+  hell: ['lava', 'ember', 'crumble'],
 };
 /** New enemy types by biome (weights) and the first zone seq where each may appear. */
 const BIOME_FOES = {
@@ -2120,6 +2170,7 @@ const BIOME_FOES = {
   swamp: [['intern', 2], ['wisp', 2], ['mimic', 1]],
   sky: [['wisp', 3], ['intern', 1]],
   autumn: [['spider', 2], ['keeper', 2], ['mimic', 1]],
+  hell: [['intern', 3], ['spider', 1], ['mimic', 1]],
 };
 const FOE_MIN_SEQ = { intern: 1, wisp: 2, mimic: 2, spider: 2, keeper: 3 };
 const NEW_FOES = ['wisp', 'keeper', 'intern', 'spider', 'mimic'];
@@ -2343,6 +2394,55 @@ function buildLayers(biome) {
       roundTree(nd, x + Math.round(w / 3), y, 5, '#3aa84a', '#2a884a', null);
     }
     for (let i = 0; i < 6; i++) cloud(nd, rng.int(0, SW), rng.int(162, 176), 3, '#f4f8ff', null);
+  } else if (biome === 'hell') {
+    // far: the cavern ceiling, a row of cubicles in the red haze, distant ember specks
+    for (let x = 0; x < SW; x += rng.int(10, 22)) { const h = rng.int(12, 44); wrapX(x - 6, 12, (xx) => fd.tri(xx, -1, xx + 6, h, xx + 12, -1, '#2a0c12')); }
+    ridge(fd, rng, 126, 10, '#2e0e12', '#4a1816', [3, 6]);
+    for (let x = 0; x < SW; x += rng.int(14, 22)) {
+      const w = rng.int(10, 16), h = rng.int(8, 12);
+      wrapX(x, w, (xx) => { fd.r(xx, 118 - h, w, h + 10, '#3a141a'); fd.r(xx, 118 - h, w, 1, '#5a2626'); fd.r(xx + w - 1, 118 - h, 1, h, '#2a0c12'); });
+    }
+    for (let i = 0; i < 36; i++) fd.r(rng.int(0, SW), rng.int(30, 110), 1, 1, rng.chance(0.5) ? '#c8401a' : '#7a2a1a');
+    // mid: fluorescent tubes hanging from the rock, filing cabinets and cubicle walls
+    for (let x = 12; x < SW; x += rng.int(50, 80)) {
+      const y = rng.int(26, 46), lit = rng.chance(0.75);
+      wrapX(x - 9, 20, (lx) => {
+        const xx = lx + 9;
+        md.r(xx - 6, 0, 1, y, '#3a1a20'); md.r(xx + 6, 0, 1, y, '#3a1a20');
+        md.r(xx - 9, y, 19, 3, '#4a4a56');
+        md.r(xx - 8, y + 3, 17, 1, lit ? '#e8f4d0' : '#7a7a70');
+        if (lit) md.r(xx - 7, y + 4, 15, 1, '#a8b890');
+      });
+    }
+    for (let x = 0; x < SW; x += rng.int(28, 52)) {
+      if (rng.chance(0.5)) { // a stack of filing cabinets
+        const n = rng.int(2, 4), top = 148 - n * 14;
+        wrapX(x, 14, (xx) => {
+          for (let i = 0; i < n; i++) {
+            const y = top + i * 14;
+            md.r(xx, y, 14, 14, '#4e4e5c'); md.r(xx, y, 2, 14, '#6a6a78'); md.r(xx, y + 13, 14, 1, '#2e2e3a');
+            md.r(xx + 2, y + 6, 12, 1, '#363644'); md.r(xx + 6, y + 3, 3, 1, '#8a8a98'); md.r(xx + 6, y + 9, 3, 1, '#8a8a98');
+          }
+          md.r(xx, top + n * 14, 14, 60, '#4e4e5c');
+        });
+      } else { // a cubicle wall, fabric panels with a metal cap
+        const w = rng.int(30, 46), top = rng.int(120, 130);
+        wrapX(x, w, (xx) => {
+          md.r(xx, top, w, 200 - top, '#5a3440'); md.r(xx, top, w, 2, '#8a6a74');
+          for (let k = 12; k < w; k += 14) md.r(xx + k, top + 2, 1, 200 - top, '#42242e');
+          md.r(xx + 4, top + 8, 6, 8, '#d8d0b8'); md.r(xx + 5, top + 10, 4, 1, '#8a8070'); md.r(xx + 5, top + 12, 3, 1, '#8a8070'); // a sticky note
+        });
+      }
+    }
+    // near: the lava river of unread applications, with rock spires
+    nd.r(0, 150, SW, 50, '#b8381a');
+    for (let x = 0; x < SW; x += 2) { const y = 150 + Math.round(Math.sin(x * 0.07) * 1.5); nd.r(x, y - 1, 2, 2, '#f07a22'); }
+    for (let i = 0; i < 30; i++) nd.r(rng.int(0, SW), rng.int(154, 190), rng.int(2, 6), 1, rng.chance(0.5) ? '#ffb040' : '#d8501a');
+    for (let x = 6; x < SW; x += rng.int(24, 44)) { // floating applications
+      const y = rng.int(150, 156);
+      wrapX(x, 7, (xx) => { nd.r(xx, y, 7, 4, '#f0ece0'); nd.r(xx + 1, y + 1, 5, 1, '#a8a090'); nd.r(xx + 1, y + 2, 3, 1, '#a8a090'); nd.r(xx, y + 3, 7, 1, '#d8a080'); });
+    }
+    for (let x = 0; x < SW; x += rng.int(50, 90)) { const h = rng.int(18, 40), w = rng.int(8, 14); wrapX(x - w, w * 2, (xx) => { nd.tri(xx, 162, xx + w, 162 - h, xx + w * 2, 162, '#3a1614'); nd.tri(xx + w - 2, 162 - h * 0.85, xx + w, 162 - h, xx + w + 3, 162, '#5a2a20'); nd.r(xx + 2, 160, w * 2 - 4, 40, '#3a1614'); }); }
   } else if (biome === 'autumn') {
     ridge(fd, rng, 112, 12, '#7a5a8a', '#9a7aa8', [2, 4]);
     ridge(fd, rng, 124, 6, '#6a4a7a', null, [3, 6]);
@@ -2403,6 +2503,7 @@ function spawnAmbient(list, biome, t) {
   else if (k === 'pollen' && t % 24 === 0) list.push({ x: R() * W, y: 40 + R() * 100, vx: 0.15, vy: -0.05, life: 300, c: '#fff8c0', s: 1, wob: R() * 6 });
   else if (k === 'dust' && t % 18 === 0) list.push({ x: R() * W, y: R() * 140, vx: 0.05, vy: 0.08, life: 300, c: '#8a7ab8', s: 1, wob: R() * 6 });
   else if (k === 'sand' && t % 6 === 0) list.push({ x: W + 4, y: 60 + R() * 110, vx: -1.5 - R(), vy: 0.1, life: 260, c: '#f8e0a8', s: 1, wob: 0 });
+  else if (k === 'embers' && t % 9 === 0) list.push({ x: R() * W, y: H + 2, vx: (R() - 0.5) * 0.3, vy: -0.35 - R() * 0.45, life: 320, c: R() < 0.5 ? '#ff7a2a' : '#ffc050', s: 1, wob: R() * 6, glow: true });
   else if (k === 'wind' && t % 30 === 0) list.push({ x: W + 10, y: 20 + R() * 120, vx: -2.5, vy: 0, life: 200, c: '#ffffff', s: 1, streak: 10, wob: 0 });
 }
 
@@ -2478,7 +2579,7 @@ function planZoneImpl(opts) {
     let n = roll < 0.3 - 0.15 * ramp ? 0 : roll < 0.78 - 0.2 * ramp ? 1 : 2;
     if (milestone === 'rejected' || milestone === 'offer') n = Math.min(n, 1);
     let pool = MODIFIER_IDS.slice();
-    if (biome === 'caves') pool = pool.filter((m) => m !== 'rain' && m !== 'wind');
+    if (biome === 'caves' || biome === 'hell') pool = pool.filter((m) => m !== 'rain' && m !== 'wind'); // underground
     if (milestone === 'offer') pool = pool.filter((m) => m !== 'night');
     if (prev && Array.isArray(prev.modifiers) && prev.modifiers.length && pool.length > 2) {
       // avoid copying the neighbour's exact modifier when possible
@@ -2529,7 +2630,7 @@ function addDecos(geo, rng, biome, from, to, skip) {
 }
 
 /** Columns each hazard section needs (they build their own flat margins). */
-const HAZARD_ROOM = { stalactite: 13, icicle: 13, rubble: 13, crumble: 9, cloud: 9, logs: 16, snowball: 16, thorns: 9, quicksand: 12, devil: 13, ice: 13, geyser: 8, lily: 9, lightning: 11, spikes: 9, flamejet: 13, blade: 10, ember: 7, lava: 9 };
+const HAZARD_ROOM = { stalactite: 13, icicle: 13, rubble: 13, crumble: 9, cloud: 9, logs: 16, snowball: 16, thorns: 9, quicksand: 12, devil: 13, ice: 13, geyser: 8, lily: 16, lightning: 11, spikes: 9, flamejet: 13, blade: 10, ember: 7, lava: 9 };
 
 function generateGeo(seg) {
   if (isTown(seg)) return generateTownGeo(seg);
@@ -2641,10 +2742,33 @@ function generateGeo(seg) {
         break;
       }
       case 'lily': {
-        setFlat(3); const a = c; H[c++] = 0; H[c++] = 0; setFlat(3);
-        geo.hazards.push({ type: 'lily', x: a * TILE + 6, y: surfY(h) + 1, w: 20, water: [a, a + 1] });
-        for (let i = -1; i <= 1; i++) coin(a * TILE + 16 + i * 12, surfY(h) - 40 + Math.abs(i) * 6);
-        markCols(a - 2, a + 3);
+        // three kinds of swamp water (user request 2026-12-19: "more water tiles in a row with/without lilypads"),
+        // picked by a hash so the level's own random draws don't shift:
+        //  - one pad over 2 tiles of water (as before)
+        //  - a pad chain: 4 or 6 tiles of water in a row, a pad every 2 tiles (pads sink, so keep hopping)
+        //  - open pools: 2 or 3 pools of 2 tiles, no pads, between grassy islands 2 tiles wide (plain jumps)
+        const roll = hashStr('water|' + seg.seed + '|' + c) % 10;
+        const kind = roll < 3 ? 'one' : roll < 7 ? 'chain' : 'pools';
+        setFlat(3); const a = c;
+        if (kind === 'pools') {
+          const n = 2 + (roll % 2);
+          for (let k = 0; k < n; k++) {
+            const p = c; H[c++] = 0; H[c++] = 0;
+            geo.hazards.push({ type: 'pool', y: surfY(h) + 1, water: [p, p + 1] });
+            coin(p * TILE + 16, surfY(h) - 36);
+            if (k < n - 1) setFlat(2);
+          }
+        } else {
+          const n = kind === 'one' ? 1 : 2 + (roll % 2);
+          for (let k = 0; k < n; k++) {
+            const p = c; H[c++] = 0; H[c++] = 0;
+            geo.hazards.push({ type: 'lily', x: p * TILE + 6, y: surfY(h) + 1, w: 20, water: [p, p + 1] });
+          }
+          if (n === 1) for (let i = -1; i <= 1; i++) coin(a * TILE + 16 + i * 12, surfY(h) - 40 + Math.abs(i) * 6);
+          else for (let k = 0; k < n; k++) coin((a + k * 2) * TILE + 16, surfY(h) - 30);
+        }
+        setFlat(3);
+        markCols(a - 2, c - 3);
         break;
       }
       case 'lightning': {
@@ -2982,11 +3106,16 @@ function verifyLevelGeo(seg, geo) {
   const apex = jumpApexPx();
   const isPit = (c) => c >= 0 && c < len && !H[c];
   const stepAt = (c) => c > 0 && c < len && H[c] && H[c - 1] && H[c] !== H[c - 1];
+  // a swamp pad chain is wider water, fair while there's a pad over every 2 tiles of it
+  const padded = new Set();
+  for (const z of geo.hazards || []) if (z.type === 'lily') for (let k = z.water[0]; k <= z.water[1]; k++) padded.add(k);
   // pits: <= 2 wide, landing at most one tile higher, flat run-up of >= 2
   for (let c = 1; c < len; c++) {
     if (isPit(c) && !isPit(c - 1)) {
       let w = 0; while (isPit(c + w)) w++;
-      if (w > 2) out.push('pit wider than 2 at col ' + c);
+      let chain = w > 2;
+      for (let k = 0; k < w && chain; k++) if (!padded.has(c + k)) chain = false;
+      if (w > 2 && !chain) out.push('pit wider than 2 at col ' + c);
       const hb = H[c - 1], ha = H[c + w] || 0;
       if (ha > hb + 1) out.push('pit landing too high at col ' + c);
       if (H[c - 2] !== hb) out.push('no flat run-up before pit at col ' + c);
@@ -3020,6 +3149,8 @@ function verifyLevelGeo(seg, geo) {
       for (let r = 0; r < ROWS; r++) if (geo.plat[r * len + c] && r * TILE > cn.y - 4) best = Math.min(best, r * TILE - cn.y);
     }
     for (const mv of geo.movers) if (cn.x > mv.x - 24 && cn.x < mv.x + mv.w + 24) best = Math.min(best, (mv.axis === 'y' ? mv.y - mv.range : mv.y) - cn.y);
+    // a lily pad is somewhere to stand too (the coins over a pad chain)
+    for (const z of geo.hazards || []) if (z.type === 'lily' && cn.x > z.x - 24 && cn.x < z.x + z.w + 24) best = Math.min(best, z.y - cn.y);
     // hero centre (feet - 9) at apex must come within the 13 px pick-up radius
     if (best - 9 - apex > 13) out.push('coin out of reach at x ' + Math.round(cn.x) + ' (' + Math.round(best) + ' px up)');
   }
@@ -3051,6 +3182,9 @@ const ROGUE_SLIP = 12, ROGUE_KB = 3, BACKSTAB_MUL = 2;
 // lich float out of melee reach), so they have no weakness. The flip volley's arrows never get it (6 a volley was too much).
 const BOSS_WEAK_TO = { golem: ['arrow', 'fire'], hydra: ['arrow', 'fire'] }, BOSS_SHOT_BONUS = 1;
 const BAT_GLIDE = 1.2; // the most a patrolling bat moves toward its path in a frame
+// attack wind-ups (user report 2026-12-19: "enemies should have more wind up / indication of attacks"), in frames
+// before FOE_SLOW: the bat's pull-back before a swoop, the warlock's glowing staff before a rune, the goblin's throw
+const BAT_WINDUP = 26, WARLOCK_WINDUP = 22, GOBLIN_WINDUP = 22;
 // Enemy and boss attacks and shots play 10% slower (user request 2026-12-18: the game felt a little too fast; slowing
 // the whole loop to 54 updates/s was choppy). Each attack runs like a slow-motion copy of itself: wind-ups, shot gaps,
 // recoveries and the pauses between attacks take foeT(n) frames instead of n, an attack's own lunge or dash moves at
@@ -3072,6 +3206,18 @@ const SPECIAL_CD = { knight: 0, ranger: 130, rogue: 43, wizard: 82, monk: 120 };
 // where touching it can't hurt. Contact can't hurt during the rush; shots from the front are still blocked.
 // CHARGE_CD is its own cooldown (the guard pips are untouched).
 const CHARGE_LEN = 16, CHARGE_SPEED = 3.4, CHARGE_CD = 90;
+// the shield charge stuns what it hits (user request 2026-12-19): 0.25 s after a short rush up to 0.5 s after a full
+// one, by distance. Not elites (or bosses), except the Gatekeeper: stunned even on its shield, so the knight can get
+// behind it. A stunned enemy is frozen mid-attack and harmless to touch, with stars swirling over its head.
+const STUN_MIN = 15, STUN_MAX = 30;
+function chargeStun(h) {
+  const full = CHARGE_LEN * CHARGE_SPEED;
+  return Math.round(STUN_MIN + (STUN_MAX - STUN_MIN) * clamp(Math.abs(h.x - (h.chargeX0 ?? h.x)) / full, 0, 1));
+}
+function stunEnemy(e, frames) {
+  if (!frames || e.dead || (e.elite && e.type !== 'keeper')) return;
+  e.stunT = Math.max(e.stunT || 0, frames); e.warn = 0;
+}
 // the wizard's fireball bursts where it hits (user request 2026-12-18): 1 damage to everything else in a small blast
 const FIRE_BURST_W = 30, FIRE_BURST_H = 24;
 
@@ -3237,7 +3383,7 @@ function updateHero(inp) {
 
   // ---- knight shield charge: attack while the shield is up (overrides movement)
   if (h.cls === 'knight' && h.chargeT === 0 && h.blocking && ctrl && inp.pressed.attack && h.chargeCd === 0 && h.atkCd === 0) {
-    h.chargeT = CHARGE_LEN; h.chargeCd = CHARGE_CD; h.hitIds = new Set();
+    h.chargeT = CHARGE_LEN; h.chargeCd = CHARGE_CD; h.hitIds = new Set(); h.chargeX0 = h.x;
     Sound.sfx('dash'); puff(h.x + h.w / 2, h.y + h.h, 5, '#e8e0d0', 1.6, 0.4);
   }
   if (h.chargeT > 0) {
@@ -3597,7 +3743,7 @@ function meleeHit(box, dmg, kb, heavy) {
     h.hitIds.add(t.ref);
     // backstab: the rogue's forward swing at an enemy that faces away does double damage
     const back = h.cls === 'rogue' && h.atkKind === 'stab' && t.face && t.face === Math.sign(t.box.x + t.box.w / 2 - (h.x + h.w / 2));
-    const res = t.hit(heroDmg(dmg) * (back ? BACKSTAB_MUL : 1), h.face, kb, heavy, { melee: true, fromAbove: h.y + h.h <= t.box.y + 6 });
+    const res = t.hit(heroDmg(dmg) * (back ? BACKSTAB_MUL : 1), h.face, kb, heavy, { melee: true, fromAbove: h.y + h.h <= t.box.y + 6, stun: h.chargeT > 0 ? chargeStun(h) : 0 });
     if (res !== false) {
       any = true;
       if (back) { floatText(t.box.x + t.box.w / 2, t.box.y - 12, 'BACKSTAB!', '#ffd060'); Sound.sfx('kill'); hitstop(4); }
@@ -3707,6 +3853,9 @@ function hurtHero(dmg, fromX, opts) {
   h.inv = 80; h.hurtT = 18;
   const kb = h.cls === 'knight' ? 0.3 : 1;
   h.vx = dir * 2.4 * kb; h.vy = -2.6 * (h.cls === 'knight' ? 0.6 : 1);
+  // a hazard can throw the hero clear instead (lava, ember drips: user request 2026-12-19, "hitting lava should have
+  // a knockback, not just do damage"); the same for every class, the knight's sure footing doesn't help here
+  if (opts.launch) { h.vx = opts.launch.vx; h.vy = opts.launch.vy; h.onGround = false; }
   h.dashT = 0; h.backflip = 0; h.chargeT = 0;
   // a hit interrupts: the swing in progress is cancelled and the monk's combo starts over (user report 2026-12-18:
   // the monk's near-constant punches carried on through hits, so they hardly showed)
@@ -3785,8 +3934,11 @@ function reflectShot(p, face) {
   // a straight shot goes back straight
   if (p.grav) { p.vy = -Math.max(2.4, Math.abs(p.vy) * 0.6); p.life = 120; }
   else { p.vy = -Math.abs(p.vy) * 0.5; p.life = 60; }
-  p.dmg = Math.max(1, p.dmg || 1);
+  // a sent-back shot hits as hard as a heavy attack (2, plus sharpening): timing a block or a punch is worth it
+  // (it was 1, user report 2026-12-19: "reflected projectiles do very little damage compared to attacks")
+  p.dmg = Math.max(REFLECT_DMG, p.dmg || 1); p.reflected = true;
 }
+const REFLECT_DMG = 2;
 
 /** The monk's punches deflect enemy shots they touch (user request 2026-12-18): back the way they came,
  *  away from the monk. Returns how many. */
@@ -4008,7 +4160,22 @@ const ENEMY_DEFS = {
 const FLIER_KB = 0.75, FLIER_KB_DECAY = 0.75; // a flier's knockback: first-frame speed per kb, then it eases off
 const MELEE_MIN_KB = 1.8; // knockback floor for melee hits: walkers slide ~11 px, fliers shift ~5 px
 const WALKERS = new Set(['slime', 'bot', 'goblin', 'keeper', 'intern', 'mimic']);
-const BUZZWORDS = ['SYNERGY!', 'ROCKSTAR!', 'NINJA!', 'LEVERAGE!', 'DISRUPT!', 'CIRCLE BACK!', 'BANDWIDTH!', 'PIVOT!', 'GO-GETTER!', '10X!'];
+// the Buzzword Bat's vocabulary (more of it, user request 2026-12-19); picked at random, never the same twice in a row
+const BUZZWORDS = [
+  'SYNERGY!', 'ROCKSTAR!', 'NINJA!', 'LEVERAGE!', 'DISRUPT!', 'CIRCLE BACK!', 'BANDWIDTH!', 'PIVOT!', 'GO-GETTER!', '10X!',
+  'SYNERGIZE!', 'DEEP DIVE!', 'MOVE THE NEEDLE!', 'LOW-HANGING FRUIT!', 'PARADIGM SHIFT!', 'THOUGHT LEADER!',
+  'BEST PRACTICES!', 'ALIGNMENT!', 'SELF-STARTER!', 'FAST-PACED!', 'TAKE IT OFFLINE!', 'BOIL THE OCEAN!',
+  'ACTION ITEMS!', 'VALUE-ADD!', 'HOLISTIC!', 'SCALABLE!', 'KPIS!', 'OKRS!', 'PING ME!', 'PER MY LAST EMAIL!',
+  'ALL HANDS!', 'CORE COMPETENCY!', 'BLUE-SKY!', 'GROWTH MINDSET!', 'WE\'RE A FAMILY!', 'UNICORN!', 'GAME CHANGER!',
+  'HUSTLE!', 'OPEN DOOR POLICY!', 'WEAR MANY HATS!', 'QUICK SYNC!', 'LEAN IN!', 'PASSION!', 'TOUCH BASE!',
+];
+let lastBuzz = -1;
+function buzzword() {
+  let i = Math.floor(Math.random() * BUZZWORDS.length);
+  if (i === lastBuzz) i = (i + 1) % BUZZWORDS.length;
+  lastBuzz = i;
+  return BUZZWORDS[i];
+}
 
 function makeEnemy(def, ox) {
   const D = ENEMY_DEFS[def.type] || ENEMY_DEFS.slime;
@@ -4029,6 +4196,7 @@ function makeEnemy(def, ox) {
 
 function enemyHarmful(e) {
   if (e.dead) return false;
+  if (e.stunT > 0) return false; // stunned by the knight's charge
   if (e.type === 'ghost') return e.alpha > 0.6;
   if (e.type === 'mimic') return e.state === 'bite';
   if (e.type === 'warlock') return e.state !== 'blink';
@@ -4037,17 +4205,19 @@ function enemyHarmful(e) {
 
 function enemyHit(e, dmg, dir, kb, heavy, info) {
   if (e.dead) return false;
-  if (e.type === 'ghost' && e.alpha <= 0.6) return false;
+  if (e.type === 'ghost' && (e.alpha <= 0.6 || e.shield)) return false;
   if (e.type === 'warlock' && e.state === 'blink') return false;
   info = info || {};
   if (e.type === 'keeper' && e.state !== 'recover' && dir === -e.face && !info.fromAbove) {
     // frontal hit on the Gatekeeper's shield: get behind it, hit it from above, or wait for its strike
     Sound.sfx('clink');
     sparks(e.face > 0 ? e.x + e.w : e.x, e.y + 8, 5, ['#ffffff', '#c8d0e0']);
+    if (info.stun) { stunEnemy(e, info.stun); floatText(e.x + e.w / 2, e.y - 4, 'STUNNED', '#ffe040'); e.vx = dir * 1.2; e.st = 6; return true; } // the knight's charge: get behind it now
     if (!e.blockMsgT || G.t - e.blockMsgT > 50) { floatText(e.x + e.w / 2, e.y - 4, 'BLOCKED', '#c8d0e0'); e.blockMsgT = G.t; }
     e.vx = dir * 0.6; e.st = 6;
     return true;
   }
+  if (info.stun) stunEnemy(e, info.stun);
   if (e.type === 'mimic' && (e.state === 'closed' || e.state === 'idle')) { e.state = 'twitch'; e.st = 14; }
   if (info.melee) kb = Math.max(kb, MELEE_MIN_KB); // every melee hit pushes a little (user request 2026-12-18)
   e.hp -= dmg; e.flash = 8;
@@ -4065,7 +4235,26 @@ function enemyHit(e, dmg, dir, kb, heavy, info) {
     if (e.type === 'mimic') coinBurst(e);
     if (e.type === 'warlock' && G.spell && G.spell.src === e) endSpell(true);
   } else if (e.type === 'warlock') warlockBlink(e);
+  else if (e.type === 'ghost') ghostOut(e);
   return true;
+}
+
+/**
+ * The Ghosting Ghost ghosts you (user report 2026-12-19: "can be chained with attacks too easily. Any competent person
+ * will never see an attack"): when hit, it fades out at once (so it can't be hit), drifts away, fades back in and
+ * opens with its read-receipt orb. At most once every ~4 s, so a tough ghost doesn't drag on, and never while its eyes
+ * already glow: a hit then doesn't stop the orb.
+ */
+const GHOST_OUT_GAP = 240;
+function ghostOut(e) {
+  if (e.glowT > 0 || (e.outAt != null && G.t - e.outAt < GHOST_OUT_GAP)) return;
+  e.outAt = G.t;
+  const ph = e.t % 300;
+  e.t += (165 - ph + 300) % 300; // into the fade: untouchable from now (alpha under 0.6), fully back after ~135 frames
+  e.ghostT = 105; e.comeBack = true; e.glowT = 0;
+  e.shield = e.seq >= 1; // out of reach (drawn see-through) until its orb is out; first-level ghosts don't attack
+  puff(e.x + e.w / 2, e.y + e.h / 2, 5, '#e8e8ff', 1, 0.6);
+  Sound.sfx('boo');
 }
 
 function walkerPhysics(e, speed) {
@@ -4139,11 +4328,22 @@ function updateEnemy(e) {
   if (e.flash > 0) e.flash--;
   if (e.warn > 0) e.warn--;
   if (e.kvx) { e.x += e.kvx; e.kvx *= FLIER_KB_DECAY; if (Math.abs(e.kvx) < 0.05) e.kvx = 0; }
+  if (e.stunT > 0) {
+    // stunned by the knight's charge: frozen mid-attack (its timers wait), sliding to a stop under its knockback
+    e.stunT--;
+    if (!(ENEMY_DEFS[e.type] || {}).fly && e.type !== 'spider') {
+      e.vy = Math.min(e.vy + gravityNow(), 5); e.vx *= 0.85;
+      if (moveX(e, e.vx)) e.vx = 0;
+      moveY(e, e.vy, false);
+      if (e.y > WORLD_H + 20) e.dead = true;
+    }
+    return;
+  }
   const h = G.hero;
   const hx = h.x + h.w / 2, hy = h.y + h.h / 2;
   const ex = e.x + e.w / 2, ey = e.y + e.h / 2;
   const dx = hx - ex, dy = hy - ey;
-  if (e.elite && !e.titled && Math.abs(dx) < 150 && Math.abs(dy) < 100) { e.titled = true; floatText(ex, e.y - 10, enemyTitle(e.type, true).toUpperCase(), '#ffd060'); }
+  // (an elite's title now shows as its name tag, drawEnemyTags in 58-economy.js)
   switch (e.type) {
     case 'slime': {
       if (e.state === 'spit') {
@@ -4195,7 +4395,7 @@ function updateEnemy(e) {
       } else if (--e.cd <= 0 && Math.abs(dx) < 170 && Math.abs(dy) < 80 && e.onGround) {
         e.alt = !e.alt;
         if (e.alt) { e.vy = -3.6; e.vx = e.face * 1.1; e.state = 'hop'; }
-        else { e.state = 'throw'; e.st2 = foeT(14); }
+        else { e.state = 'throw'; e.st2 = foeT(GOBLIN_WINDUP); }
         e.cd = Math.round(90 * e.cdMul);
       }
       if (e.onGround && e.state === 'hop' && e.vy >= 0) { e.vx = 0; e.state = 'idle'; }
@@ -4208,7 +4408,17 @@ function updateEnemy(e) {
       break;
     }
     case 'bat': {
-      if (e.state === 'swoop') {
+      if (e.state === 'windup') {
+        // the swoop's tell (user report 2026-12-19: "the bat rushes you without warning"): it stops, pulls up and
+        // back from the hero, flashes "!" and screeches, then dives at where the hero is when it ends
+        e.warn = e.st; e.face = dx > 0 ? 1 : -1;
+        e.y -= 0.35; e.x -= e.face * 0.25;
+        if (--e.st <= 0) {
+          const d = Math.hypot(dx, dy) || 1, sp = 2.4 * FOE_SLOW;
+          e.vx = (dx / d) * sp; e.vy = (dy / d) * sp; e.state = 'swoop'; e.st = foeT(50); e.cd = foeT(120);
+          Sound.sfx('swoosh');
+        }
+      } else if (e.state === 'swoop') {
         e.x += e.vx; e.y += e.vy; e.vy -= 0.06 * FOE_SLOW * FOE_SLOW; // the swoop in slow motion: same curve
         if (--e.st <= 0 || e.y < e.home.y - 4) { e.state = 'return'; }
       } else if (e.state === 'return') {
@@ -4230,19 +4440,24 @@ function updateEnemy(e) {
             spawnProj({ friendly: false, kind: 'jargon', x: ex, y: e.y + e.h, vx: 0, vy: 0.4, grav: 0.12, dmg: 1, life: 200 });
             Sound.sfx('spit'); e.cd2 = Math.round(170 * e.cdMul);
           }
-        } else if (e.seq >= 1 && --e.cd2 <= 0 && Math.abs(dx) < 16 && dy > 24 && dy < 130) { e.bombT = foeT(16); floatText(ex, e.y - 6, BUZZWORDS[(e.t >> 3) % BUZZWORDS.length], '#e0b8ff'); }
+        } else if (e.seq >= 1 && --e.cd2 <= 0 && Math.abs(dx) < 16 && dy > 24 && dy < 130) { e.bombT = foeT(16); floatText(ex, e.y - 6, buzzword(), '#e0b8ff'); }
         else if (--e.cd <= 0 && Math.abs(dx) < 90 && dy > 10 && dy < 90) {
-          const d = Math.hypot(dx, dy) || 1;
-          const sp = 2.4 * FOE_SLOW;
-          e.vx = (dx / d) * sp; e.vy = (dy / d) * sp; e.state = 'swoop'; e.st = foeT(50); e.cd = foeT(120); e.face = dx > 0 ? 1 : -1;
+          e.state = 'windup'; e.st = foeT(BAT_WINDUP); e.face = dx > 0 ? 1 : -1;
+          if (Math.abs(ex - G.cam.x - W / 2) < W / 2 + 10) Sound.sfx('screech');
         }
       }
-      if (e.t % 240 === 0 && Math.abs(dx) < 200) floatText(ex, e.y - 6, BUZZWORDS[(e.t / 240) % BUZZWORDS.length | 0], '#e0b8ff');
+      if (e.t % 240 === 0 && Math.abs(dx) < 200) floatText(ex, e.y - 6, buzzword(), '#e0b8ff');
       break;
     }
     case 'ghost': {
       const ph = e.t % 300;
       e.alpha = ph < 150 ? 1 : ph < 180 ? 1 - (ph - 150) / 30 * 0.85 : ph < 270 ? 0.15 : 0.15 + ((ph - 270) / 30) * 0.85;
+      if (e.ghostT > 0) {
+        // ghosting you after a hit (ghostOut): faded and untouchable, it drifts away, then fades back in to attack
+        e.ghostT--;
+        e.x -= Math.sign(dx) * 0.55; e.y += (e.home.y - 14 - e.y) * 0.03; e.face = dx > 0 ? 1 : -1;
+        break;
+      }
       if (Math.abs(dx) < 140 && Math.abs(dy) < 100) { e.x += Math.sign(dx) * 0.35; e.y += Math.sign(dy) * 0.2; e.face = dx > 0 ? 1 : -1; }
       else { e.x += Math.sin(e.t * 0.015) * 0.3; e.y = e.home.y + Math.sin(e.t * 0.05) * 6; }
       // "read receipt" orb: the eyes glow, then a slow, weakly homing orb that fades out
@@ -4253,7 +4468,10 @@ function updateEnemy(e) {
           spawnProj({ friendly: false, kind: 'receipt', x: ex, y: ey, vx: v.vx, vy: v.vy, homing: 100, turn: 0.022, dmg: 1, life: 170, fade: 40, ghostly: true });
           Sound.sfx('boo');
         }
+        if (e.glowT === 0) e.shield = false; // the orb is out: it can be hit again
       } else if (e.seq >= 1 && ph < 110 && --e.cd2 <= 0 && Math.abs(dx) < 150 && Math.abs(dy) < 100) { e.glowT = foeT(24); e.cd2 = Math.round(260 * e.cdMul); }
+      else if (e.comeBack && e.seq >= 1 && ph < 110 && Math.abs(dx) < 150 && Math.abs(dy) < 100) { e.comeBack = false; e.glowT = foeT(24); e.cd2 = Math.round(260 * e.cdMul); } // back from ghosting you: attack at once (not on the first level, as before)
+      if (e.shield && G.t - e.outAt > 420) e.shield = false; // the hero never came near: don't stay untouchable
       break;
     }
     case 'wisp': {
@@ -4384,11 +4602,15 @@ function updateEnemy(e) {
         e.y = e.home.y + Math.sin(e.t * 0.05) * 3;
         if (near) {
           if (--e.cd2 <= 0) { if (!G.spell) { e.state = 'cast'; e.st = foeT(60); Sound.sfx('chant'); } else e.cd2 = foeT(60); }
-          if (e.state !== 'cast' && --e.cd <= 0 && Math.abs(dx) < 190) {
-            const v = aimAt(ex, ey, 0.8);
-            spawnProj({ friendly: false, kind: 'rune', x: ex + e.face * 6, y: e.y + 4, vx: v.vx, vy: v.vy, dmg: 1, life: 240, ghostly: true });
-            Sound.sfx('rune'); e.cd = Math.round(170 * e.cdMul);
-          }
+          // a rune bolt, now with a tell: the staff glows and "!" flashes first (2026-12-19)
+          if (e.runeT > 0) {
+            e.warn = e.runeT;
+            if (--e.runeT === 0) {
+              const v = aimAt(ex, ey, 0.8);
+              spawnProj({ friendly: false, kind: 'rune', x: ex + e.face * 6, y: e.y + 4, vx: v.vx, vy: v.vy, dmg: 1, life: 240, ghostly: true });
+              Sound.sfx('rune'); e.cd = Math.round(170 * e.cdMul);
+            }
+          } else if (e.state !== 'cast' && --e.cd <= 0 && Math.abs(dx) < 190) e.runeT = foeT(WARLOCK_WINDUP);
         }
       }
       break;
@@ -4428,7 +4650,7 @@ function drawEnemy(g, e, ox, oy) {
     case 'goblin': g.drawImage(pick(Spr.goblin[e.state === 'throw' ? 2 : !e.onGround ? 1 : e.cd < 10 ? 1 : 0]), x - 2, y + e.h - 18 - el); break;
     case 'bat': g.drawImage(pick(Spr.bat[Math.floor(e.t / 6) % 2]), x - 3, y - 3); break;
     case 'ghost': {
-      g.globalAlpha = clamp(e.alpha, 0.1, 1);
+      g.globalAlpha = clamp(e.shield ? Math.min(e.alpha, 0.6) : e.alpha, 0.1, 1); // see-through while out of reach
       g.drawImage(pick(Spr.ghost[Math.floor(e.t / 12) % 2]), x - 2, y - 2);
       if (e.glowT > 0) { const d = painter(g); d.r(x + 2, y - 3, 3, 2, '#3a8af0'); d.r(x + 7, y - 3, 3, 2, '#3a8af0'); }
       g.globalAlpha = 1;
@@ -4441,7 +4663,7 @@ function drawEnemy(g, e, ox, oy) {
       if (e.state === 'recover' && e.t % 20 < 12) drawText(g, 'OPEN!', x + e.w / 2, y - 10, '#a0ffa0', { align: 'center', outline: '#140c1c' });
       break;
     }
-    case 'intern': g.drawImage(pick(Spr.intern[e.onGround ? 0 : 1]), x - 1, y + e.h - 10 - el); break;
+    case 'intern': g.drawImage(pick(Spr.intern[e.onGround ? 0 : 1]), x + e.w / 2 - (e.face < 0 ? 10 : 6), y + e.h - 16 - el); break; // 16x16 art, body over the 8x8 hitbox, cup ahead
     case 'spider': {
       const d = painter(g);
       const topY = Math.round(e.home.y - 70 - oy);
@@ -4457,7 +4679,7 @@ function drawEnemy(g, e, ox, oy) {
     }
     case 'warlock': {
       g.globalAlpha = clamp(e.alpha, 0, 1);
-      g.drawImage(pick(Spr.warlock[e.state === 'cast' ? 2 : Math.floor(e.t / 16) % 2]), x - 2, y - 3);
+      g.drawImage(pick(Spr.warlock[e.state === 'cast' || e.runeT > 0 ? 2 : Math.floor(e.t / 16) % 2]), x - 2, y - 3);
       g.globalAlpha = 1;
       if (e.state === 'cast') {
         // runes circle the raised staff
@@ -4470,6 +4692,14 @@ function drawEnemy(g, e, ox, oy) {
   }
   // telegraph: blinking "!" over enemies about to attack
   if (e.warn > 0 && e.warn % 6 < 4) drawText(g, '!', x + e.w / 2, y - 9, '#ffe040', { align: 'center', outline: '#3a0a14' });
+  // stunned: three stars circling over its head
+  if (e.stunT > 0) {
+    const d = painter(g), cx = x + Math.round(e.w / 2), cy = y - 5;
+    for (let i = 0; i < 3; i++) {
+      const a = G.t * 0.18 + (i * Math.PI * 2) / 3, sx = Math.round(cx + Math.cos(a) * 7), sy = Math.round(cy + Math.sin(a) * 2.5);
+      d.r(sx - 1, sy, 3, 1, '#ffe040'); d.r(sx, sy - 1, 1, 3, '#ffe040'); d.p(sx, sy, '#ffffff');
+    }
+  }
 }
 
 // ---------------------------------------------------------------- 55-bosses.js
@@ -5074,7 +5304,10 @@ function updateHazards(entry) {
   if (!rt.hazards || !rt.hazards.length) return;
   const hx = h.x + h.w / 2, hy = h.y + h.h / 2, feet = h.y + h.h;
   const live = h.dead === 0;
-  const hurtBox = (box, fromX, blockable) => (live && rectsOverlap(box, heroHurtBox(h)) ? hurtHero(1, fromX, { blockable: !!blockable }) : false);
+  const hurtBox = (box, fromX, blockable, launch) => (live && rectsOverlap(box, heroHurtBox(h)) ? hurtHero(1, fromX, { blockable: !!blockable, launch }) : false);
+  // burns throw the hero up and away (2026-12-19): out of a lava trough over its nearer edge, away from an ember drip
+  const LAVA_LAUNCH = { vx: 2.8, vy: -5 }, EMBER_LAUNCH = { vx: 2.4, vy: -3.4 };
+  const away = (L, fromX) => ({ vx: (hx < fromX ? -1 : 1) * L.vx, vy: L.vy * gm ** 0.5 });
   rt.platShake.clear();
   for (const z of rt.hazards) {
     z.t++;
@@ -5102,7 +5335,7 @@ function updateHazards(entry) {
         if (p === 50) { z.fy = z.top + 10; z.vy = 0; z.falling = true; }
         if (z.falling) {
           z.vy = Math.min(z.vy + 0.25 * gm, 5); z.fy += z.vy;
-          hurtBox({ x: z.x - 3, y: z.fy - 4, w: 7, h: 9 }, z.x, false);
+          hurtBox({ x: z.x - 3, y: z.fy - 4, w: 7, h: 9 }, z.x, false, away(EMBER_LAUNCH, z.x));
           if (z.fy >= z.y - 2) { z.falling = false; sparks(z.x, z.y - 2, 8, ['#ffd060', '#ff8a2a', '#e8501a'], 1.6); puff(z.x, z.y - 2, 3, '#6a6a6a', 1, 0.8); if (onScreen(z.x)) Sound.sfx('sizzle'); }
         }
         break;
@@ -5241,10 +5474,10 @@ function updateHazards(entry) {
           G.particles.push({ x: z.x0 + 4 + Math.random() * (z.x1 - z.x0 - 8), y: z.surf - 1, vx: (Math.random() - 0.5) * 0.3, vy: -0.6 - Math.random() * 0.6, life: 22, max: 22, c: Math.random() < 0.5 ? '#ffd060' : '#ff8a2a', s: 1, g: 0 });
         if (p >= 110) {
           const hgt = Math.min(40, (p - 110) * 4, (150 - p) * 4);
-          hurtBox({ x: z.x0 + 4, y: z.surf - hgt, w: z.x1 - z.x0 - 8, h: hgt }, (z.x0 + z.x1) / 2, false);
+          hurtBox({ x: z.x0 + 4, y: z.surf - hgt, w: z.x1 - z.x0 - 8, h: hgt }, (z.x0 + z.x1) / 2, false, away(LAVA_LAUNCH, (z.x0 + z.x1) / 2));
         }
-        // touching the lava itself: like a pit, minus a heart and back to safe ground
-        if (live && feet > z.surf + 2 && h.x + h.w > z.x0 + 2 && h.x < z.x1 - 2 && G.hero.inv <= 0 && !G.lockHero) lavaBurn(z);
+        // touching the lava itself: a hot-foot bounce out (lavaBurn), invulnerable or not
+        if (live && feet > z.surf + 2 && h.x + h.w > z.x0 + 2 && h.x < z.x1 - 2 && !G.lockHero && G.state === 'play') lavaBurn(z);
         break;
       }
       default: break;
@@ -5255,12 +5488,19 @@ function updateHazards(entry) {
 const DROPPER_SHAKE = 50; // stalactites, icicles, rubble shake this long before they fall (was 36)
 const ROLLER_WARN = 60;    // logs and snowballs rumble this long before they roll (was 40)
 
+/**
+ * Touching the lava: a hot-foot bounce (user request 2026-12-19, "hitting lava should have a knockback, not just do
+ * damage"; it was a pit fall back to safe ground). A heart, and the hero is flung up and over the trough's nearer
+ * edge. While invulnerable (just hit, dodging, god mode) the hero still bounces out, with no heart lost.
+ */
+const LAVA_BOUNCE = { vx: 2.6, vy: -5.4 };
 function lavaBurn(z) {
-  const h = G.hero;
+  const h = G.hero, mid = (z.x0 + z.x1) / 2, dir = h.x + h.w / 2 < mid ? -1 : 1;
+  const launch = { vx: dir * LAVA_BOUNCE.vx, vy: LAVA_BOUNCE.vy * Math.sqrt(gravityMul()) };
   sparks(h.x + h.w / 2, z.surf, 12, ['#ffd060', '#ff8a2a', '#e8501a'], 2.4);
   Sound.sfx('sizzle');
-  if (G.god) { h.vy = -5; return; }
-  pitFall();
+  if (h.inv <= 0) hurtHero(1, mid, { blockable: false, launch });
+  if (h.dead === 0) { h.vx = launch.vx; h.vy = launch.vy; h.onGround = false; h.y = Math.min(h.y, z.surf - h.h); }
 }
 
 /* ---------------- drawing ---------------- */
@@ -5313,10 +5553,30 @@ function drawHazardsBack(g, entry, cx, cy) {
       case 'roller': {
         const x = Math.round(z.x - cx), y = Math.round(z.y - cy);
         if (x < -30 || x > W + 30) break;
-        const jig = z.armed && z.cd < ROLLER_WARN && z.cd % 4 < 2 ? 1 : 0;
+        // the source (user report 2026-12-19: "I don't understand what this is rolling things at me"): a woodpile held
+        // by a stake, or a snowdrift with a snowball on top; the top piece wobbles before it goes, and the hazard's name
+        // floats over it the first time it comes on screen in a level
+        const warn = z.armed && z.cd < ROLLER_WARN, jig = warn && z.cd % 4 < 2 ? 1 : 0;
         if (z.armed && z.cd < ROLLER_WARN / 2 && z.cd % 10 < 5) drawText(g, '!', x + 2, y - 30, '#fff0a0', { align: 'center', outline: '#140c1c' });
-        if (z.look === 'snowball') { d.ellipse(x + 4 + jig, y - 5, 10, 5, '#ffffff'); d.ellipse(x + 2 + jig, y - 6, 7, 3, '#e0ecf8'); }
-        else { for (let i = 0; i < 3; i++) { d.disk(x + 6 + jig - i * 3, y - 5 - i * 5, 5, '#8a5a33'); d.disk(x + 6 + jig - i * 3, y - 5 - i * 5, 2, '#c8a070'); } }
+        if (z.look === 'snowball') {
+          d.ellipse(x + 8, y - 4, 13, 5, '#ffffff'); d.ellipse(x + 6, y - 6, 9, 3, '#e0ecf8'); d.r(x - 4, y - 1, 24, 1, '#c8d8ec');
+          d.disk(x + 1 + jig, y - 13, 5, '#ffffff'); d.disk(x + 2 + jig, y - 12, 3, '#e0ecf8'); d.p(x - 1 + jig, y - 15, '#ffffff');
+        } else {
+          const end = (cx2, cy2) => { d.disk(cx2, cy2, 5, '#6a4226'); d.disk(cx2, cy2, 4, '#c8a070'); d.disk(cx2, cy2, 2, '#a87a4a'); d.p(cx2, cy2, '#6a4226'); };
+          d.r(x + 21, y - 22, 3, 22, '#6a4a2a'); d.r(x + 21, y - 22, 1, 22, '#8a6a4a'); // stake
+          end(x + 4, y - 5); end(x + 14, y - 5); end(x + 9, y - 13); // the pile
+          end(x + 2 + jig, y - 21); // the next log, on top, ready to roll left
+        }
+        if (onScreen(z.x, -10)) {
+          const key = 'hz:' + z.look, seen = G.tagSeen || (G.tagSeen = new Set());
+          if (!z.tagAt && !seen.has(key)) { seen.add(key); z.tagAt = G.t; }
+          const age = z.tagAt ? G.t - z.tagAt : 1e9;
+          if (age <= ENEMY_TAG_T) {
+            g.globalAlpha = clamp(Math.min(age / 8, (ENEMY_TAG_T - age) / 30), 0, 1);
+            drawText(g, (HAZARD_INFO[z.look] || 'Rolling logs').toUpperCase(), x + 8, y - 40, '#ffe8b0', { align: 'center', outline: '#140c1c' });
+            g.globalAlpha = 1;
+          }
+        }
         break;
       }
       case 'crumble': {
@@ -5371,7 +5631,7 @@ function drawHazardsBack(g, entry, cx, cy) {
         }
         break;
       }
-      case 'lily': {
+      case 'lily': case 'pool': { // a pool is swamp water with no pad (2026-12-19)
         const [a, b] = z.water;
         const x0 = Math.round(a * TILE - cx), y = Math.round(z.y - cy) + 4;
         if (x0 < -40 || x0 > W + 10) break;
@@ -5479,10 +5739,10 @@ function drawHazardsFront(g, entry, cx, cy) {
           if (x < -20 || x > W + 20) continue;
           if (z.look === 'snowball') { d.disk(x, y, r, '#ffffff'); d.disk(x + 1, y + 1, Math.max(1, r - 2), '#e0ecf8'); d.p(x - Math.round(r / 2), y - Math.round(r / 2), '#ffffff'); }
           else {
-            d.disk(x, y, r, '#6a4226'); d.disk(x, y, r - 1, '#8a5a33');
+            // a log end, rings and all (the same as the pile), with a bark notch turning as it rolls
+            d.disk(x, y, r, '#6a4226'); d.disk(x, y, r - 1, '#c8a070'); d.disk(x, y, Math.max(1, r - 3), '#a87a4a'); d.p(x, y, '#6a4226');
             const a = -it.d / r;
-            d.r(x + Math.round(Math.cos(a) * (r - 3)), y + Math.round(Math.sin(a) * (r - 3)), 2, 2, '#c8a070');
-            d.r(x - Math.round(Math.cos(a) * (r - 3)), y - Math.round(Math.sin(a) * (r - 3)), 2, 2, '#c8a070');
+            d.r(x + Math.round(Math.cos(a) * (r - 1)) - 1, y + Math.round(Math.sin(a) * (r - 1)) - 1, 2, 2, '#4a2a16');
           }
         }
         break;
@@ -5777,6 +6037,7 @@ const BREAKABLE_DEF = {
 const BIOME_BREAKABLES = {
   forest: ['crate', 'barrel', 'box'], caves: ['vase', 'crate', 'vase'], desert: ['vase', 'vase', 'box'],
   snow: ['crate', 'box', 'barrel'], swamp: ['barrel', 'vase', 'crate'], sky: ['vase', 'box', 'box'], autumn: ['crate', 'barrel', 'vase'],
+  hell: ['box', 'box', 'crate'], // archive boxes
 };
 
 /** Scatter breakables on flat ground (its own RNG, so the rest of the layout doesn't change). */
@@ -6088,6 +6349,46 @@ function drawEnemyHp(g, e, ox, oy) {
   d.r(x - 1, y - 1, w + 2, 4, '#140c1c'); d.r(x, y, w, 2, '#4a2030'); d.r(x, y, f, 2, e.elite ? '#ffb040' : '#e83a5a');
 }
 
+/**
+ * Name tags (user request 2026-12-19: "the enemies are not recognizable as what they are"): the first time each kind
+ * of enemy comes on screen in a level, its name floats over it for a few seconds ("ATS SLIME", "SENIOR UNPAID INTERN
+ * IMP"). The Job Scam Mimic is named only once it springs, so the chest still fools you. G.tagSeen resets per level.
+ */
+const ENEMY_TAG_T = 180;
+/** Start an enemy's tag if this is the first of its kind on screen in this level. */
+function startEnemyTag(e, ox, oy) {
+  if (e.dead || e.tagAt) return;
+  const sx = e.x + e.w / 2 - ox;
+  if (sx < 8 || sx > W - 8 || e.y - oy < 0 || e.y - oy > H) return;
+  if ((e.type === 'ghost' || e.type === 'warlock') && e.alpha < 0.6) return;
+  if (e.type === 'mimic' && (e.state === 'closed' || e.state === 'idle')) return;
+  const seen = G.tagSeen || (G.tagSeen = new Set()), key = e.type + (e.elite ? '+' : '');
+  if (seen.has(key)) return;
+  seen.add(key); e.tagAt = G.t;
+}
+/** Draw every tag showing, each over its enemy; one that would overlap a tag already placed moves up until clear. */
+function drawEnemyTags(g, enemies, ox, oy) {
+  const placed = [];
+  for (const e of enemies) {
+    startEnemyTag(e, ox, oy);
+    if (e.dead || !e.tagAt) continue;
+    const age = G.t - e.tagAt;
+    if (age > ENEMY_TAG_T) continue;
+    const a = clamp(Math.min(age / 8, (ENEMY_TAG_T - age) / 30), 0, 1);
+    if (a <= 0) continue;
+    const text = enemyTitle(e.type, e.elite).toUpperCase(), w = textWidth(text, 'small') + 4;
+    const x = Math.round(e.x + e.w / 2 - ox);
+    let y = Math.round(e.y - oy) - 15;
+    for (let k = 0; k < 6 && placed.some((p) => Math.abs(p.x - x) < (p.w + w) / 2 && Math.abs(p.y - y) < 8); k++) {
+      y = Math.min(...placed.filter((p) => Math.abs(p.x - x) < (p.w + w) / 2 && Math.abs(p.y - y) < 8).map((p) => p.y)) - 8;
+    }
+    placed.push({ x, y, w });
+    g.globalAlpha = a;
+    drawText(g, text, x, y, e.elite ? '#ffd890' : '#ffffff', { align: 'center', outline: '#140c1c' });
+  }
+  g.globalAlpha = 1;
+}
+
 // ---------------------------------------------------------------- 60-world.js
 /* ==========================================================================
  * 60-world.js \u2014 engine state, the zone list (G.segs), playing ONE level at a
@@ -6319,7 +6620,8 @@ function enterLevel(seg) {
   Sound.setWarp(false);
   G.message = null; G.bossCard = null; G.hitstop = 0; G.windPush = 0; G.lightning = 0;
   for (const k of MODIFIER_IDS) G.mods[k] = seg.mods.has(k);
-  G.fx.night = G.mods.night ? 1 : 0; G.fx.rain = G.mods.rain ? 1 : 0; G.fx.cave = seg.biome === 'caves' && !isTown(seg) && seg.milestone !== 'offer' ? 0.5 : 0; G.fx.spell = 0;
+  G.fx.night = G.mods.night ? 1 : 0; G.fx.rain = G.mods.rain ? 1 : 0; G.fx.cave = biomeGloom(seg); G.fx.spell = 0;
+  G.tagSeen = new Set(); // enemy name tags show once per kind per level (58-economy.js)
   G.shop = null;
   G.bg = { cur: seg.biome, prev: null, mix: 1 };
   G.state = 'play'; G.paused = false; G.autoPaused = false;
@@ -6788,7 +7090,7 @@ function drawDeath(g) {
 const MAP_DX = 60;          // px between nodes
 const MAP_X0 = 52;          // first node
 const MAP_TOP = 16, MAP_BOT = 114; // map area (the info card sits below)
-const MAP_BIOME_NAME = { forest: 'Forest', caves: 'Caves', desert: 'Desert', snow: 'Snow peaks', swamp: 'Swamp', sky: 'Sky islands', autumn: 'Autumn ruins' };
+const MAP_BIOME_NAME = { forest: 'Forest', caves: 'Caves', desert: 'Desert', snow: 'Snow peaks', swamp: 'Swamp', sky: 'Sky islands', autumn: 'Autumn ruins', hell: 'Unemployment Hell' };
 const MAP_KIND = { applied: 'Run', response: 'Hunt', interview: 'Boss keep', offer: 'Golden castle', rejected: 'Forge' };
 const CHALLENGE_LINE = { nodamage: 'Take no damage', allcoins: 'Collect every coin', speed: 'Beat par' };
 const CHALLENGE_SHORT = { nodamage: 'No damage', allcoins: 'Every coin', speed: 'Beat par' }; // the Level Complete tally
@@ -6829,9 +7131,16 @@ function openMap(opts) {
   const old = G.map;
   G.map = { nodes, sel: 0, hx: 0, hy: 0, face: 1, walk: null, camX: 0, t: 0, unlock: null, stamp: null, banner: null, fx: [], terrain: null, terrainKey: '' };
   if (opts.focusId) sel = mapIndexOf(opts.focusId);
+  let walkTo = -1;
   if (G.pendingUnlock) {
     const k = mapIndexOf(G.pendingUnlock);
-    if (k >= 0) { sel = k; unlock = G.pendingUnlock; }
+    if (k >= 0) {
+      sel = k; unlock = G.pendingUnlock;
+      // a rest stop right after the level just beaten: walk there first, not past it to the new level
+      // (user report 2026-12-19: the hero skipped the rest area)
+      const from = opts.focusId ? mapIndexOf(opts.focusId) : -1;
+      if (from >= 0 && from + 1 < k && nodes[from + 1].town) { sel = from; walkTo = from + 1; }
+    }
     G.pendingUnlock = null;
   }
   if (sel < 0 && old && old.nodes[old.sel]) sel = mapIndexOf(old.nodes[old.sel].id);
@@ -6839,7 +7148,7 @@ function openMap(opts) {
   const m = G.map;
   m.sel = sel; m.hx = nodes[sel].x; m.hy = nodes[sel].y;
   m.camX = mapCamTarget();
-  if (unlock) mapUnlockAnim(unlock);
+  if (unlock) mapUnlockAnim(unlock, walkTo);
   if (opts.stampId && mapIndexOf(opts.stampId) >= 0) m.stamp = { id: opts.stampId, t: 0, star: !!opts.star };
   G.state = 'map'; G.paused = false; G.autoPaused = false;
   G.card = null; G.bossCard = null; G.message = null; G.hero = null;
@@ -6866,14 +7175,16 @@ function mapWorldChanged(fresh) {
   }
 }
 
-function mapUnlockAnim(id) {
+/** The "NEW LEVEL UNLOCKED!" banner and sparkle for level `id`; the hero walks to it, or to `walkK` (a rest stop
+ *  on the way) when given. */
+function mapUnlockAnim(id, walkK) {
   const m = G.map, k = mapIndexOf(id);
   if (k < 0) return;
   m.unlock = { id, t: 0 };
   const seg = m.nodes[k].seg;
   m.banner = { t: 0, len: 170, title: 'NEW LEVEL UNLOCKED!', sub: seg ? seg.company + ' - ' + seg.title : '' };
   Sound.sfx('unlock');
-  mapWalkTo(k);
+  mapWalkTo(walkK != null && walkK >= 0 ? walkK : k);
 }
 
 /* ---------------- movement ---------------- */
@@ -6989,6 +7300,9 @@ function mapBiomeAt(nodes, x) {
   return nodes[i].biome || 'forest';
 }
 
+/** An area's land colours on the World Map (its ground tiles, unless it sets its own). */
+function mapLand(biome) { const B = BIOMES[biome] || BIOMES.forest; return B.mapLand || B.tile; }
+
 function buildMapTerrain() {
   const m = G.map, nodes = m.nodes;
   const key = nodes.map((nd) => nd.id + ':' + nd.biome).join('|');
@@ -7017,11 +7331,11 @@ function buildMapTerrain() {
         const th = (BAYER4[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
         b = (frac - 0.38) / 0.24 > th ? hi : lo;
       }
-      const T = (BIOMES[b] || BIOMES.forest).tile;
+      const T = mapLand(b);
       g.fillStyle = y === yT ? T.topL : (y < yT + 3 ? T.top : ((x * 5 + y * 3) % 23 === 0 ? T.topD : T.top));
       g.fillRect(x, y, 1, 1);
     }
-    const T = (BIOMES[biome] || BIOMES.forest).tile;
+    const T = mapLand(biome);
     d.r(x, yB, 1, 4, T.fill); d.r(x, yB + 3, 1, 1, T.fillD);
   }
   // little landmarks per biome, away from the path
@@ -7072,6 +7386,11 @@ function drawMapLandmark(d, biome, x, y, rng) {
     case 'autumn':
       if (v === 0) { d.r(x - 2, y - 8, 4, 8, '#a8988a'); d.r(x - 3, y - 9, 6, 2, '#c8b8a8'); }
       else { d.r(x, y - 3, 1, 3, '#5a3a20'); d.disk(x, y - 6, 3, '#d86a2a'); d.p(x - 1, y - 8, '#f0a030'); }
+      break;
+    case 'hell': // office leftovers: a filing cabinet, a water cooler, a cubicle wall
+      if (v === 0) { d.r(x - 2, y - 7, 5, 7, '#6a6a78'); d.r(x - 2, y - 7, 1, 7, '#8a8a98'); d.r(x - 2, y - 4, 5, 1, '#3e3e4c'); d.p(x, y - 6, '#c8c8d4'); d.p(x, y - 2, '#c8c8d4'); }
+      else if (v === 1) { d.r(x - 1, y - 9, 3, 3, '#7ac8f0'); d.p(x - 1, y - 9, '#c8f0ff'); d.r(x - 2, y - 6, 5, 6, '#e8e4dc'); d.r(x - 2, y - 6, 1, 6, '#b8b4ac'); }
+      else { d.r(x - 6, y - 5, 13, 5, '#7a5a68'); d.r(x - 6, y - 5, 13, 1, '#a88a98'); d.r(x - 1, y - 5, 1, 5, '#5a3a48'); d.r(x + 2, y - 3, 2, 2, '#f0e8a0'); }
       break;
     default: break;
   }
@@ -7464,6 +7783,8 @@ function generateTownGeo(seg) {
   const gy = surfY(3), X = (c) => c * TILE + 8;
   const prop = (type, c, extra) => geo.props.push(Object.assign({ type, town: true, x: X(c), y: gy }, extra || {}));
   geo.checkpoints.push({ x: X(2), y: gy, kind: 'start' });
+  prop('townGate', 0, { side: -1, open: false }); // the village's edges (2026-12-19): closed to the west
+  prop('townGate', len - 2, { side: 1, open: true }); // open to the east, where you walk out
   prop('startPost', 2);
   prop('sign', 5, { town: false, text: 'Welcome to ' + T.name + '. Rest, trade at the stalls, sharpen your weapon. The road goes on to the east.' });
 
@@ -7793,6 +8114,31 @@ function drawTownProp(g, p, x, y, rt) {
       if (G.t % 6 === 0) G.particles.push({ x: p.x + (Math.random() - 0.5) * 6, y: p.y - 12, vx: (Math.random() - 0.5) * 0.3, vy: -0.7, life: 24, max: 24, c: Math.random() < 0.5 ? '#ffd060' : '#ff8a2a', s: 1, g: -0.01 });
       break;
     }
+    case 'townGate': {
+      // a wooden gate in a palisade at each end of the village (user request 2026-12-19: show where the map ends):
+      // closed on the west edge, swung open on the east, where the road leads on
+      const out = p.side; // -1: the west edge, 1: the east edge (the palisade runs off that way)
+      for (let i = 0; i < 6; i++) {
+        const sx = x + out * (16 + i * 6) - 2;
+        d.r(sx - 1, y - 31, 7, 31, OL); d.r(sx, y - 30, 5, 30, '#7a4a22'); d.r(sx, y - 30, 1, 30, '#9a6a3a');
+        d.tri(sx - 1, y - 30, sx + 2, y - 36, sx + 6, y - 30, OL); d.tri(sx, y - 30, sx + 2, y - 35, sx + 5, y - 30, '#8a5a2a');
+      }
+      d.r(x + out * 16 - 2, y - 22, out * 38, 2, '#5a3418'); // a rail along the stakes
+      for (const px of [-13, 9]) { d.r(x + px - 1, y - 41, 7, 41, OL); d.r(x + px, y - 40, 5, 40, '#6a4422'); d.r(x + px, y - 40, 1, 40, '#8a5a32'); }
+      d.r(x - 15, y - 44, 31, 5, OL); d.r(x - 14, y - 43, 29, 3, '#8a5a2a'); d.r(x - 14, y - 43, 29, 1, '#a87a4a'); // lintel
+      if (p.open) {
+        // doors swung outward, the road showing through
+        d.r(x - 9, y - 32, 3, 32, OL); d.r(x - 8, y - 31, 2, 31, '#a8743a');
+        d.r(x + 6, y - 32, 3, 32, OL); d.r(x + 7, y - 31, 2, 31, '#a8743a');
+        d.r(x - 2, y - 51, 7, 7, OL); d.r(x - 1, y - 50, 5, 5, '#f0d890'); d.r(x, y - 48, 3, 1, '#6a4422'); d.p(x + 2, y - 49, '#6a4422'); d.p(x + 2, y - 47, '#6a4422'); // an arrow sign: onward
+      } else {
+        d.r(x - 9, y - 32, 18, 32, OL); d.r(x - 8, y - 31, 16, 31, '#8a5a2a');
+        for (const lx of [-4, 0, 4]) d.r(x + lx, y - 31, 1, 31, '#6a3e1e');
+        for (const ly of [26, 10]) d.r(x - 8, y - ly, 16, 2, '#4a4458');
+        d.p(x - 1, y - 16, '#c8c0b0'); d.p(x + 1, y - 16, '#c8c0b0');
+      }
+      break;
+    }
     case 'lamp': {
       d.r(x - 1, y - 28, 3, 28, OL); d.r(x, y - 27, 1, 27, '#4a4458'); d.r(x - 3, y - 2, 7, 2, '#4a4458');
       d.r(x - 3, y - 34, 7, 7, OL); d.r(x - 2, y - 33, 5, 5, G.t % 40 < 37 ? '#ffe8a0' : '#ffd070'); d.r(x - 3, y - 35, 7, 1, '#4a4458');
@@ -7991,6 +8337,32 @@ function drawDeco(g, dc, x, y) {
     case 'stump': d.r(x - 3, y - 5, 7, 5, '#6a4a2a'); d.r(x - 3, y - 5, 7, 1, '#a07a4a'); d.r(x - 4, y - 1, 9, 1, '#4a3018'); break;
     case 'leafPile': d.ellipse(x, y - 1, 5, 2, '#d86a2a'); d.p(x - 2, y - 3, '#f0a030'); d.p(x + 2, y - 2, '#e8502a'); break;
     case 'columnStub': d.r(x - 3, y - 9, 7, 9, '#a08a7a'); d.r(x - 3, y - 9, 2, 9, '#c0aa9a'); d.r(x - 4, y - 10, 9, 2, '#b09a8a'); break;
+    // Unemployment Hell's office leftovers (2026-12-19)
+    case 'fileCabinet':
+      d.r(x - 4, y - 14, 9, 14, '#6a6a78'); d.r(x - 4, y - 14, 2, 14, '#8a8a98'); d.r(x + 4, y - 14, 1, 14, '#4a4a58');
+      d.r(x - 4, y - 10, 9, 1, '#3e3e4c'); d.r(x - 4, y - 5, 9, 1, '#3e3e4c');
+      d.r(x, y - 12, 2, 1, '#c8c8d4'); d.r(x, y - 8, 2, 1, '#c8c8d4'); d.r(x, y - 3, 2, 1, '#c8c8d4');
+      if (v === 1) { d.r(x - 3, y - 9, 8, 3, '#4a4a58'); d.r(x - 2, y - 10, 2, 1, '#f0ece0'); d.r(x + 1, y - 10, 2, 1, '#e0dcc8'); } // a drawer left open
+      break;
+    case 'waterCooler':
+      d.r(x - 2, y - 17, 5, 7, '#7ac8f0'); d.r(x - 1, y - 16, 1, 5, '#c8f0ff'); d.r(x - 1, y - 18, 3, 1, '#5aa8d8');
+      d.r(x - 3, y - 10, 7, 10, '#e8e4dc'); d.r(x - 3, y - 10, 1, 10, '#b8b4ac'); d.r(x + 3, y - 10, 1, 10, '#c8c4bc');
+      d.r(x + 1, y - 7, 2, 1, '#3a6ac8'); d.r(x - 1, y - 7, 1, 1, '#e03a3a'); d.r(x - 3, y - 1, 7, 1, '#8a8680');
+      break;
+    case 'paperStack':
+      d.r(x - 3, y - 4 - v, 7, 4 + v, '#f0ece0'); d.r(x - 3, y - 2, 7, 1, '#c8c0b0'); d.r(x - 3, y - 4, 7, 1, '#d8d0c0');
+      d.r(x - 2, y - 5 - v, 6, 1, '#ffffff'); d.r(x - 1, y - 5 - v, 3, 1, '#c8c0b0');
+      break;
+    case 'officeChair':
+      d.r(x + 2, y - 13, 2, 7, '#2a2a36'); d.r(x + 2, y - 13, 1, 7, '#44445a');
+      d.r(x - 3, y - 7, 7, 2, '#2a2a36'); d.r(x - 3, y - 7, 7, 1, '#44445a');
+      d.r(x, y - 5, 1, 3, '#6a6a78'); d.r(x - 3, y - 2, 7, 1, '#6a6a78'); d.r(x - 3, y - 1, 1, 1, '#3a3a46'); d.r(x + 3, y - 1, 1, 1, '#3a3a46');
+      break;
+    case 'deadPlant':
+      d.r(x - 2, y - 4, 5, 4, '#a8643a'); d.r(x - 3, y - 5, 7, 1, '#c8844a'); d.r(x - 2, y - 1, 5, 1, '#7a4422');
+      d.r(x, y - 10, 1, 5, '#6a4a2a'); d.r(x - 2, y - 8, 2, 1, '#6a4a2a'); d.r(x + 1, y - 11, 2, 1, '#7a5a3a');
+      d.r(x - 3, y - 9, 1, 2, '#8a7a3a'); d.r(x + 3, y - 10, 1, 2, '#8a7a3a');
+      break;
     default: break;
   }
 }
@@ -8427,6 +8799,7 @@ function renderWorld(g) {
   for (const e of list) drawTownNpcs(g, e.rt, cx, cy);
   for (const e of list) for (const en of e.rt.enemies) { drawEnemy(g, en, cx, cy); drawEnemyHp(g, en, cx, cy); }
   for (const e of list) if (e.rt.boss) drawBoss(g, e.rt.boss, cx, cy);
+  drawEnemyTags(g, list.flatMap((e) => e.rt.enemies), cx, cy);
   drawHero(g, cx, cy);
   if (G.hero && G.hero.dead === 0) drawBuffFx(g, G.hero, Math.round(G.hero.x - 11 - cx), Math.round(G.hero.y - 13 - cy));
   for (const e of list) drawHazardsFront(g, e, cx, cy);
@@ -9240,7 +9613,7 @@ function stepLevel(inp) {
   const seg = G.level;
   G.fx.night = approach(G.fx.night, G.mods.night ? 1 : 0, 0.02);
   G.fx.rain = approach(G.fx.rain, G.mods.rain ? 1 : 0, 0.02);
-  G.fx.cave = approach(G.fx.cave || 0, seg.biome === 'caves' && seg.milestone !== 'offer' ? 0.5 : 0, 0.02);
+  G.fx.cave = approach(G.fx.cave || 0, biomeGloom(seg, true), 0.02);
   G.fx.spell = approach(G.fx.spell || 0, G.spell ? 1 : 0, 0.05);
   if (G.mods.wind) {
     const cyc = Math.floor(G.t / 300), ph = G.t % 300;

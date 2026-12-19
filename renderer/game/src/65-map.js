@@ -7,7 +7,7 @@
 const MAP_DX = 60;          // px between nodes
 const MAP_X0 = 52;          // first node
 const MAP_TOP = 16, MAP_BOT = 114; // map area (the info card sits below)
-const MAP_BIOME_NAME = { forest: 'Forest', caves: 'Caves', desert: 'Desert', snow: 'Snow peaks', swamp: 'Swamp', sky: 'Sky islands', autumn: 'Autumn ruins' };
+const MAP_BIOME_NAME = { forest: 'Forest', caves: 'Caves', desert: 'Desert', snow: 'Snow peaks', swamp: 'Swamp', sky: 'Sky islands', autumn: 'Autumn ruins', hell: 'Unemployment Hell' };
 const MAP_KIND = { applied: 'Run', response: 'Hunt', interview: 'Boss keep', offer: 'Golden castle', rejected: 'Forge' };
 const CHALLENGE_LINE = { nodamage: 'Take no damage', allcoins: 'Collect every coin', speed: 'Beat par' };
 const CHALLENGE_SHORT = { nodamage: 'No damage', allcoins: 'Every coin', speed: 'Beat par' }; // the Level Complete tally
@@ -48,9 +48,16 @@ function openMap(opts) {
   const old = G.map;
   G.map = { nodes, sel: 0, hx: 0, hy: 0, face: 1, walk: null, camX: 0, t: 0, unlock: null, stamp: null, banner: null, fx: [], terrain: null, terrainKey: '' };
   if (opts.focusId) sel = mapIndexOf(opts.focusId);
+  let walkTo = -1;
   if (G.pendingUnlock) {
     const k = mapIndexOf(G.pendingUnlock);
-    if (k >= 0) { sel = k; unlock = G.pendingUnlock; }
+    if (k >= 0) {
+      sel = k; unlock = G.pendingUnlock;
+      // a rest stop right after the level just beaten: walk there first, not past it to the new level
+      // (user report 2026-12-19: the hero skipped the rest area)
+      const from = opts.focusId ? mapIndexOf(opts.focusId) : -1;
+      if (from >= 0 && from + 1 < k && nodes[from + 1].town) { sel = from; walkTo = from + 1; }
+    }
     G.pendingUnlock = null;
   }
   if (sel < 0 && old && old.nodes[old.sel]) sel = mapIndexOf(old.nodes[old.sel].id);
@@ -58,7 +65,7 @@ function openMap(opts) {
   const m = G.map;
   m.sel = sel; m.hx = nodes[sel].x; m.hy = nodes[sel].y;
   m.camX = mapCamTarget();
-  if (unlock) mapUnlockAnim(unlock);
+  if (unlock) mapUnlockAnim(unlock, walkTo);
   if (opts.stampId && mapIndexOf(opts.stampId) >= 0) m.stamp = { id: opts.stampId, t: 0, star: !!opts.star };
   G.state = 'map'; G.paused = false; G.autoPaused = false;
   G.card = null; G.bossCard = null; G.message = null; G.hero = null;
@@ -85,14 +92,16 @@ function mapWorldChanged(fresh) {
   }
 }
 
-function mapUnlockAnim(id) {
+/** The "NEW LEVEL UNLOCKED!" banner and sparkle for level `id`; the hero walks to it, or to `walkK` (a rest stop
+ *  on the way) when given. */
+function mapUnlockAnim(id, walkK) {
   const m = G.map, k = mapIndexOf(id);
   if (k < 0) return;
   m.unlock = { id, t: 0 };
   const seg = m.nodes[k].seg;
   m.banner = { t: 0, len: 170, title: 'NEW LEVEL UNLOCKED!', sub: seg ? seg.company + ' - ' + seg.title : '' };
   Sound.sfx('unlock');
-  mapWalkTo(k);
+  mapWalkTo(walkK != null && walkK >= 0 ? walkK : k);
 }
 
 /* ---------------- movement ---------------- */
@@ -208,6 +217,9 @@ function mapBiomeAt(nodes, x) {
   return nodes[i].biome || 'forest';
 }
 
+/** An area's land colours on the World Map (its ground tiles, unless it sets its own). */
+function mapLand(biome) { const B = BIOMES[biome] || BIOMES.forest; return B.mapLand || B.tile; }
+
 function buildMapTerrain() {
   const m = G.map, nodes = m.nodes;
   const key = nodes.map((nd) => nd.id + ':' + nd.biome).join('|');
@@ -236,11 +248,11 @@ function buildMapTerrain() {
         const th = (BAYER4[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
         b = (frac - 0.38) / 0.24 > th ? hi : lo;
       }
-      const T = (BIOMES[b] || BIOMES.forest).tile;
+      const T = mapLand(b);
       g.fillStyle = y === yT ? T.topL : (y < yT + 3 ? T.top : ((x * 5 + y * 3) % 23 === 0 ? T.topD : T.top));
       g.fillRect(x, y, 1, 1);
     }
-    const T = (BIOMES[biome] || BIOMES.forest).tile;
+    const T = mapLand(biome);
     d.r(x, yB, 1, 4, T.fill); d.r(x, yB + 3, 1, 1, T.fillD);
   }
   // little landmarks per biome, away from the path
@@ -291,6 +303,11 @@ function drawMapLandmark(d, biome, x, y, rng) {
     case 'autumn':
       if (v === 0) { d.r(x - 2, y - 8, 4, 8, '#a8988a'); d.r(x - 3, y - 9, 6, 2, '#c8b8a8'); }
       else { d.r(x, y - 3, 1, 3, '#5a3a20'); d.disk(x, y - 6, 3, '#d86a2a'); d.p(x - 1, y - 8, '#f0a030'); }
+      break;
+    case 'hell': // office leftovers: a filing cabinet, a water cooler, a cubicle wall
+      if (v === 0) { d.r(x - 2, y - 7, 5, 7, '#6a6a78'); d.r(x - 2, y - 7, 1, 7, '#8a8a98'); d.r(x - 2, y - 4, 5, 1, '#3e3e4c'); d.p(x, y - 6, '#c8c8d4'); d.p(x, y - 2, '#c8c8d4'); }
+      else if (v === 1) { d.r(x - 1, y - 9, 3, 3, '#7ac8f0'); d.p(x - 1, y - 9, '#c8f0ff'); d.r(x - 2, y - 6, 5, 6, '#e8e4dc'); d.r(x - 2, y - 6, 1, 6, '#b8b4ac'); }
+      else { d.r(x - 6, y - 5, 13, 5, '#7a5a68'); d.r(x - 6, y - 5, 13, 1, '#a88a98'); d.r(x - 1, y - 5, 1, 5, '#5a3a48'); d.r(x + 2, y - 3, 2, 2, '#f0e8a0'); }
       break;
     default: break;
   }

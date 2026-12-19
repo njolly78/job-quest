@@ -214,6 +214,7 @@ const BREAKABLE_DEF = {
 const BIOME_BREAKABLES = {
   forest: ['crate', 'barrel', 'box'], caves: ['vase', 'crate', 'vase'], desert: ['vase', 'vase', 'box'],
   snow: ['crate', 'box', 'barrel'], swamp: ['barrel', 'vase', 'crate'], sky: ['vase', 'box', 'box'], autumn: ['crate', 'barrel', 'vase'],
+  hell: ['box', 'box', 'crate'], // archive boxes
 };
 
 /** Scatter breakables on flat ground (its own RNG, so the rest of the layout doesn't change). */
@@ -523,4 +524,44 @@ function drawEnemyHp(g, e, ox, oy) {
   if (x < -20 || x > W + 20) return;
   const d = painter(g), w = 14, f = Math.max(1, Math.round((w * e.hp) / e.maxHp));
   d.r(x - 1, y - 1, w + 2, 4, '#140c1c'); d.r(x, y, w, 2, '#4a2030'); d.r(x, y, f, 2, e.elite ? '#ffb040' : '#e83a5a');
+}
+
+/**
+ * Name tags (user request 2026-12-19: "the enemies are not recognizable as what they are"): the first time each kind
+ * of enemy comes on screen in a level, its name floats over it for a few seconds ("ATS SLIME", "SENIOR UNPAID INTERN
+ * IMP"). The Job Scam Mimic is named only once it springs, so the chest still fools you. G.tagSeen resets per level.
+ */
+const ENEMY_TAG_T = 180;
+/** Start an enemy's tag if this is the first of its kind on screen in this level. */
+function startEnemyTag(e, ox, oy) {
+  if (e.dead || e.tagAt) return;
+  const sx = e.x + e.w / 2 - ox;
+  if (sx < 8 || sx > W - 8 || e.y - oy < 0 || e.y - oy > H) return;
+  if ((e.type === 'ghost' || e.type === 'warlock') && e.alpha < 0.6) return;
+  if (e.type === 'mimic' && (e.state === 'closed' || e.state === 'idle')) return;
+  const seen = G.tagSeen || (G.tagSeen = new Set()), key = e.type + (e.elite ? '+' : '');
+  if (seen.has(key)) return;
+  seen.add(key); e.tagAt = G.t;
+}
+/** Draw every tag showing, each over its enemy; one that would overlap a tag already placed moves up until clear. */
+function drawEnemyTags(g, enemies, ox, oy) {
+  const placed = [];
+  for (const e of enemies) {
+    startEnemyTag(e, ox, oy);
+    if (e.dead || !e.tagAt) continue;
+    const age = G.t - e.tagAt;
+    if (age > ENEMY_TAG_T) continue;
+    const a = clamp(Math.min(age / 8, (ENEMY_TAG_T - age) / 30), 0, 1);
+    if (a <= 0) continue;
+    const text = enemyTitle(e.type, e.elite).toUpperCase(), w = textWidth(text, 'small') + 4;
+    const x = Math.round(e.x + e.w / 2 - ox);
+    let y = Math.round(e.y - oy) - 15;
+    for (let k = 0; k < 6 && placed.some((p) => Math.abs(p.x - x) < (p.w + w) / 2 && Math.abs(p.y - y) < 8); k++) {
+      y = Math.min(...placed.filter((p) => Math.abs(p.x - x) < (p.w + w) / 2 && Math.abs(p.y - y) < 8).map((p) => p.y)) - 8;
+    }
+    placed.push({ x, y, w });
+    g.globalAlpha = a;
+    drawText(g, text, x, y, e.elite ? '#ffd890' : '#ffffff', { align: 'center', outline: '#140c1c' });
+  }
+  g.globalAlpha = 1;
 }
