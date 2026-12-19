@@ -595,7 +595,7 @@ function renderWorld(g) {
   }
   for (const e of list) drawDrops(g, e.rt, cx, cy);
   for (const e of list) drawTownNpcs(g, e.rt, cx, cy);
-  for (const e of list) for (const en of e.rt.enemies) { drawEnemy(g, en, cx, cy); drawEnemyHp(g, en, cx, cy); }
+  for (const e of list) for (const en of e.rt.enemies) { drawEnemy(g, en, cx, cy); drawEnemyHp(g, en, cx, cy); drawStunStars(g, en, cx, cy); }
   for (const e of list) if (e.rt.boss) drawBoss(g, e.rt.boss, cx, cy);
   drawEnemyTags(g, list.flatMap((e) => e.rt.enemies), cx, cy);
   drawHero(g, cx, cy);
@@ -678,9 +678,11 @@ function drawMessageBox(g, bottom) {
   const lines = wrapText(m.text, 240, 'small').slice(0, 3);
   const bh = lines.length * 8 + 8, bw = 256, bx = (W - bw) / 2, by = bottom - bh;
   const a = Math.min(1, m.t / 8, (m.len - m.t) / 12);
-  g.globalAlpha = clamp(a, 0, 1);
+  // see-through, so the level shows behind it while you play; the text stays solid with an outline (user request 2026-12-19)
+  g.globalAlpha = clamp(a, 0, 1) * 0.45;
   panel(g, bx, by, bw, bh, '#1e1830', '#f0e0b0');
-  lines.forEach((ln, i) => drawText(g, ln, bx + 8, by + 5 + i * 8, '#ffffff'));
+  g.globalAlpha = clamp(a, 0, 1);
+  lines.forEach((ln, i) => drawText(g, ln, bx + 8, by + 5 + i * 8, '#ffffff', { outline: '#140c1c' }));
   g.globalAlpha = 1;
 }
 

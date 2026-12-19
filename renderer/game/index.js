@@ -3344,8 +3344,13 @@ function onThinFloor(h) {
   return a !== 1 && b !== 1 && (a === 2 || b === 2);
 }
 
+// after a fall into a pit the hero stands still for 0.5 s, whatever is held (user request 2026-12-19: "players
+// holding the direction keys can accidentally fall back down the same hole"). Not after the last heart (death).
+const PIT_FREEZE = 30; // (NO_INPUT, the empty input, is in 80-api.js)
+
 function updateHero(inp) {
   const h = G.hero;
+  if (h.freezeT > 0) { h.freezeT--; inp = NO_INPUT; }
   if (h.dead > 0) {
     // the hero fades out, then the death screen opens (62-death.js); h.dead stays at 1 until an option is picked
     if (h.dead > 1) h.dead--;
@@ -3883,6 +3888,7 @@ function pitFall() {
   if (h.hearts <= 0) { heroDown(); h.y = WORLD_H; return; }
   const s = h.safe;
   h.x = s.x - h.w / 2; h.y = s.y - h.h; h.vx = 0; h.vy = 0; h.inv = 70; h.onMover = null; h.backflip = 0; h.dropT = 0;
+  h.freezeT = PIT_FREEZE; h.dashT = 0; h.chargeT = 0; h.jumpBuf = 0; // stand still a moment (see PIT_FREEZE)
   G.fade = { t: 0, len: 24, color: '#000000', peak: 8 };
   floatText(s.x, s.y - 26, '-1 \u2665', '#ff8a9a');
 }
@@ -4692,13 +4698,27 @@ function drawEnemy(g, e, ox, oy) {
   }
   // telegraph: blinking "!" over enemies about to attack
   if (e.warn > 0 && e.warn % 6 < 4) drawText(g, '!', x + e.w / 2, y - 9, '#ffe040', { align: 'center', outline: '#3a0a14' });
-  // stunned: three stars circling over its head
-  if (e.stunT > 0) {
-    const d = painter(g), cx = x + Math.round(e.w / 2), cy = y - 5;
-    for (let i = 0; i < 3; i++) {
-      const a = G.t * 0.18 + (i * Math.PI * 2) / 3, sx = Math.round(cx + Math.cos(a) * 7), sy = Math.round(cy + Math.sin(a) * 2.5);
-      d.r(sx - 1, sy, 3, 1, '#ffe040'); d.r(sx, sy - 1, 1, 3, '#ffe040'); d.p(sx, sy, '#ffffff');
-    }
+}
+
+/**
+ * Stunned (the knight's charge): three stars circling over its head. Drawn after the health bar and above it, a dark
+ * edge round each, so the bar doesn't hide them (user report 2026-12-19: "the health bar of enemies covers up the
+ * swirling stun stars").
+ */
+function drawStunStars(g, e, ox, oy) {
+  if (e.dead || !(e.stunT > 0)) return;
+  const d = painter(g), cx = Math.round(e.x + e.w / 2 - ox), cy = Math.round(e.y - oy) - 14;
+  if (cx < -20 || cx > W + 20) return;
+  const stars = [];
+  for (let i = 0; i < 3; i++) {
+    const a = G.t * 0.18 + (i * Math.PI * 2) / 3;
+    stars.push({ x: Math.round(cx + Math.cos(a) * 9), y: Math.round(cy + Math.sin(a) * 3), front: Math.sin(a) > 0 });
+  }
+  stars.sort((p, q) => p.front - q.front); // the near ones over the far ones
+  for (const s of stars) {
+    const c = s.front ? '#fff060' : '#d8b830';
+    d.r(s.x - 3, s.y - 1, 7, 3, '#140c1c'); d.r(s.x - 1, s.y - 3, 3, 7, '#140c1c'); // a dark edge
+    d.r(s.x - 2, s.y, 5, 1, c); d.r(s.x, s.y - 2, 1, 5, c); d.r(s.x - 1, s.y - 1, 3, 3, c); d.p(s.x, s.y, '#ffffff');
   }
 }
 
@@ -6378,7 +6398,7 @@ function drawEnemyTags(g, enemies, ox, oy) {
     if (a <= 0) continue;
     const text = enemyTitle(e.type, e.elite).toUpperCase(), w = textWidth(text, 'small') + 4;
     const x = Math.round(e.x + e.w / 2 - ox);
-    let y = Math.round(e.y - oy) - 15;
+    let y = Math.round(e.y - oy) - (e.stunT > 0 ? 24 : 15); // above the stun stars (drawStunStars) while stunned
     for (let k = 0; k < 6 && placed.some((p) => Math.abs(p.x - x) < (p.w + w) / 2 && Math.abs(p.y - y) < 8); k++) {
       y = Math.min(...placed.filter((p) => Math.abs(p.x - x) < (p.w + w) / 2 && Math.abs(p.y - y) < 8).map((p) => p.y)) - 8;
     }
@@ -8851,7 +8871,7 @@ function renderWorld(g) {
   }
   for (const e of list) drawDrops(g, e.rt, cx, cy);
   for (const e of list) drawTownNpcs(g, e.rt, cx, cy);
-  for (const e of list) for (const en of e.rt.enemies) { drawEnemy(g, en, cx, cy); drawEnemyHp(g, en, cx, cy); }
+  for (const e of list) for (const en of e.rt.enemies) { drawEnemy(g, en, cx, cy); drawEnemyHp(g, en, cx, cy); drawStunStars(g, en, cx, cy); }
   for (const e of list) if (e.rt.boss) drawBoss(g, e.rt.boss, cx, cy);
   drawEnemyTags(g, list.flatMap((e) => e.rt.enemies), cx, cy);
   drawHero(g, cx, cy);
@@ -8934,9 +8954,11 @@ function drawMessageBox(g, bottom) {
   const lines = wrapText(m.text, 240, 'small').slice(0, 3);
   const bh = lines.length * 8 + 8, bw = 256, bx = (W - bw) / 2, by = bottom - bh;
   const a = Math.min(1, m.t / 8, (m.len - m.t) / 12);
-  g.globalAlpha = clamp(a, 0, 1);
+  // see-through, so the level shows behind it while you play; the text stays solid with an outline (user request 2026-12-19)
+  g.globalAlpha = clamp(a, 0, 1) * 0.45;
   panel(g, bx, by, bw, bh, '#1e1830', '#f0e0b0');
-  lines.forEach((ln, i) => drawText(g, ln, bx + 8, by + 5 + i * 8, '#ffffff'));
+  g.globalAlpha = clamp(a, 0, 1);
+  lines.forEach((ln, i) => drawText(g, ln, bx + 8, by + 5 + i * 8, '#ffffff', { outline: '#140c1c' }));
   g.globalAlpha = 1;
 }
 

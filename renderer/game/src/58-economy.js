@@ -555,7 +555,7 @@ function drawEnemyTags(g, enemies, ox, oy) {
     if (a <= 0) continue;
     const text = enemyTitle(e.type, e.elite).toUpperCase(), w = textWidth(text, 'small') + 4;
     const x = Math.round(e.x + e.w / 2 - ox);
-    let y = Math.round(e.y - oy) - 15;
+    let y = Math.round(e.y - oy) - (e.stunT > 0 ? 24 : 15); // above the stun stars (drawStunStars) while stunned
     for (let k = 0; k < 6 && placed.some((p) => Math.abs(p.x - x) < (p.w + w) / 2 && Math.abs(p.y - y) < 8); k++) {
       y = Math.min(...placed.filter((p) => Math.abs(p.x - x) < (p.w + w) / 2 && Math.abs(p.y - y) < 8).map((p) => p.y)) - 8;
     }
