@@ -73,6 +73,13 @@ function shieldBurst(h, frames) {
 }
 function stunEnemy(e, frames) {
   if (!frames || e.dead || (e.elite && e.type !== 'keeper')) return;
+  if (e.type === 'ghost') {
+    // a little Ghosting Ghost bashed by the shield stays solid and hittable through the stun, then ghosts you as
+    // usual when it wears off (user request 2026-12-19: "ghosting ghost should remain tangible when shield bashed",
+    // "specifically the little ones"; the boss is unchanged). Only if it could be hit: faded, it is out of reach
+    if (e.alpha <= 0.6 || e.shield) return;
+    e.bashed = true; e.alpha = 1;
+  }
   e.stunT = Math.max(e.stunT || 0, frames); e.warn = 0;
 }
 // the wizard's fireball bursts where it hits (user request 2026-12-18): 1 damage to everything else in a small blast
@@ -1133,7 +1140,7 @@ function enemyHit(e, dmg, dir, kb, heavy, info) {
     if (e.type === 'mimic') coinBurst(e);
     if (e.type === 'warlock' && G.spell && G.spell.src === e) endSpell(true);
   } else if (e.type === 'warlock') warlockBlink(e);
-  else if (e.type === 'ghost') ghostOut(e);
+  else if (e.type === 'ghost' && !(e.stunT > 0)) ghostOut(e); // bashed and stunned, it stays (stunEnemy)
   return true;
 }
 
@@ -1230,6 +1237,8 @@ function updateEnemy(e) {
   if (e.stunT > 0) {
     // stunned by the knight's charge: frozen mid-attack (its timers wait), sliding to a stop under its knockback
     e.stunT--;
+    // a bashed ghost ghosts you when the stun wears off, so the knight can't keep it pinned (DESIGN-RULES 2.3)
+    if (e.bashed && e.stunT <= 0) { e.bashed = false; e.glowT = 0; ghostOut(e); }
     if (!(ENEMY_DEFS[e.type] || {}).fly && e.type !== 'spider') {
       e.vy = Math.min(e.vy + gravityNow(), 5); e.vx *= 0.85;
       if (moveX(e, e.vx)) e.vx = 0;
