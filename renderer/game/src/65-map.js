@@ -9,7 +9,6 @@ const MAP_X0 = 52;          // first node
 const MAP_TOP = 16, MAP_BOT = 114; // map area (the info card sits below)
 const MAP_BIOME_NAME = { forest: 'Forest', caves: 'Caves', desert: 'Desert', snow: 'Snow peaks', swamp: 'Swamp', sky: 'Sky islands', autumn: 'Autumn ruins', hell: 'Unemployment Hell' };
 const MAP_KIND = { applied: 'Run', response: 'Hunt', interview: 'Boss keep', offer: 'Golden castle', rejected: 'Forge' };
-const CHALLENGE_LINE = { nodamage: 'Take no damage', allcoins: 'Collect every coin', speed: 'Beat par' };
 const CHALLENGE_SHORT = { nodamage: 'No damage', allcoins: 'Every coin', speed: 'Beat par' }; // the Level Complete tally
 
 function mapNodeY(i) { return Math.round(70 + Math.sin(i * 1.15 + 0.5) * 17 + Math.sin(i * 0.37) * 5); }
@@ -551,36 +550,69 @@ function drawMapCard(g, nd) {
     return;
   }
   if (nd.town) { drawMapTownCard(g, nd.seg); return; }
+  // Laid out to scan, not read (user request 2026-12-19: "make the UI on the world map more clear. It's a wall of
+  // text"): the name, one row of tags (area, boss, modifiers with their icons), a hazards line and a new-foes line only
+  // when there are any; on the right a small block of progress, the challenge beside its star.
   const seg = nd.seg, z = seg.zone, ex = seg.extras || { hazards: [], foes: [], elite: 0 };
   panel(g, bx, by, bw, bh, '#1e1830', seg.color);
   g.fillStyle = seg.color; g.fillRect(bx + 1, by + 1, 3, bh - 2);
-  const L = bx + 10, R = bx + bw - 6, colW = 196;
-  drawText(g, fitText('LEVEL ' + (seg.idx + 1) + ' · ' + seg.company.toUpperCase(), colW, 'small'), L, by + 4, shade(seg.color, 0.5));
-  drawText(g, fitText(seg.title, colW, 'big'), L, by + 11, '#ffffff', { font: 'big' });
-  let kind = MAP_KIND[seg.milestone] + ' · ' + (MAP_BIOME_NAME[seg.biome] || seg.biome);
-  if (seg.milestone === 'interview') kind += ' · Round ' + seg.round + ': ' + ((BOSS_INFO[seg.boss] || {}).name || '');
-  if (seg.milestone === 'response') kind += ' · Ghosting Ghost';
-  drawText(g, fitText(kind, colW, 'small'), L, by + 21, '#fff0a0');
-  const mods = [...seg.mods].map((k) => (MOD_INFO[k] || {}).card || (MOD_INFO[k] || {}).name || k);
-  drawText(g, fitText(mods.length ? mods.join(', ') : 'No modifiers', colW, 'small'), L, by + 29, mods.length ? '#d8c8ff' : '#8a84a0');
-  const ch = seg.challenge || {};
-  const chTxt = 'Challenge: ' + (CHALLENGE_LINE[ch.type] || 'none') + (ch.type === 'speed' ? ' ' + fmtTime(ch.par || 0) : '');
-  const star = zoneHasStar(seg);
-  drawText(g, fitText(chTxt, colW, 'small'), L, by + 37, star ? '#f0d070' : '#b8b0d8');
+  const d = painter(g), L = bx + 10, R = bx + bw - 6, DIV = R - 84, colR = DIV - 8;
+  drawText(g, fitText('LEVEL ' + (seg.idx + 1) + ' · ' + seg.company.toUpperCase(), colR - L, 'small'), L, by + 4, shade(seg.color, 0.5));
+  drawText(g, fitText(seg.title, colR - L, 'big'), L, by + 11, '#ffffff', { font: 'big' });
+  // tags
+  let x = L;
+  // a tag: [icon] text; with too little room left for the text, an icon alone (modifiers), else it is left out
+  const tag = (text, col, ic, need) => {
+    const room = colR - x - (ic ? 15 : 7), iconOnly = ic && room < (need || 18) && colR - x >= 12;
+    if (!iconOnly && room < 18) return;
+    const t = iconOnly ? '' : fitText(text, room, 'small'), w = iconOnly ? 12 : textWidth(t, 'small') + (ic ? 15 : 7);
+    d.r(x, by + 23, w, 11, shade(col, -0.55)); d.r(x, by + 23, w, 1, shade(col, -0.25));
+    if (ic) g.drawImage(ic, x + 2, by + 25);
+    if (t) drawText(g, t, x + (ic ? 12 : 4), by + 26, col);
+    x += w + 3;
+  };
+  // the area, plus the kind of level where it isn't said by a boss tag (a run says nothing)
+  const kind = { offer: MAP_KIND.offer, rejected: MAP_KIND.rejected }[seg.milestone] || '';
+  tag((MAP_BIOME_NAME[seg.biome] || seg.biome) + (kind ? ' · ' + kind : ''), '#fff0a0');
+  const mods = MODIFIER_IDS.filter((k) => seg.mods.has(k));
+  const modRoom = mods.length * 15; // keep room for the modifiers' icons at least
+  if (seg.milestone === 'interview') {
+    const f = Spr.bossFace && Spr.bossFace[seg.boss], nm = (BOSS_INFO[seg.boss] || {}).name || '';
+    tag(fitText('Boss: ' + nm, Math.max(30, colR - modRoom - x - 15), 'small'), '#ffb0a0', f && f.r); // gives way to the modifier icons
+  }
+  if (seg.milestone === 'response') tag('Hunt: Ghosting Ghost', '#d8d8ff');
+  for (const k of mods) {
+    const nm = (MOD_INFO[k] || {}).name || k, left = mods.length - mods.indexOf(k) - 1;
+    tag(nm, '#d8c8ff', Spr.modIcon[k] && Spr.modIcon[k].r, textWidth(nm, 'small') + left * 15 + 1); // names while all still fit
+  }
+  // hazards, then new foes: only when there are some
+  let y = by + 38;
   const hz = (ex.hazards || []).map((t) => HAZARD_INFO[t]).filter(Boolean);
-  drawText(g, fitText(hz.length ? 'Hazards: ' + hz.join(', ') : 'Hazards: none', colW, 'small'), L, by + 45, '#ffb898');
+  if (hz.length) {
+    d.tri(L, y + 7, L + 4, y, L + 8, y + 7, '#ff9a50'); d.r(L + 4, y + 2, 1, 3, '#3a1008'); d.p(L + 4, y + 6, '#3a1008'); // a warning sign
+    drawText(g, fitText(hz.join(', '), colR - L - 12, 'small'), L + 12, y + 1, '#ffb898');
+    y += 10;
+  }
   const foes = (ex.foes || []).map((t) => (ENEMY_INFO[t] || {}).name).filter(Boolean);
   if (ex.elite > 0) foes.push('elite foes');
-  drawText(g, fitText(foes.length ? 'New foes: ' + foes.join(', ') : 'Foes: the usual', colW, 'small'), L, by + 53, '#a8e8c8');
-  // right column: progress
-  const cleared = zoneIsCleared(seg);
-  drawText(g, cleared ? 'CLEARED' : 'NOT CLEARED', R, by + 4, cleared ? '#a0ffa0' : '#a8a0c0', { align: 'right' });
-  if (cleared) g.drawImage(Spr.medal.r, R - textWidth('CLEARED', 'small') - 12, by + 2);
+  if (foes.length) {
+    d.r(L - 1, y, 21, 9, '#1e5a3a'); drawText(g, 'NEW', L + 2, y + 2, '#a8ffc8');
+    drawText(g, fitText(foes.join(', '), colR - L - 24, 'small'), L + 24, y + 2, '#a8e8c8');
+  }
+  // right block: progress
+  d.r(DIV, by + 5, 1, bh - 10, shade(seg.color, -0.45));
+  const RL = DIV + 7, cleared = zoneIsCleared(seg);
+  if (cleared) { g.drawImage(Spr.medal.r, RL - 1, by + 3); drawText(g, 'CLEARED', RL + 11, by + 5, '#a0ffa0'); }
+  else drawText(g, 'NOT CLEARED', RL, by + 5, '#8a84a0');
+  // best time: a little clock
+  d.disk(RL + 3, by + 19, 3, '#e0d8f8'); d.disk(RL + 3, by + 19, 2, '#2a2040'); d.r(RL + 3, by + 17, 1, 2, '#e0d8f8'); d.p(RL + 4, by + 19, '#e0d8f8');
   const best = Number(z.bestTime);
-  drawText(g, 'BEST TIME ' + (best > 0 ? fmtTime(best) : '--:--'), R, by + 21, '#ffffff', { align: 'right' });
+  drawText(g, best > 0 ? fmtTime(best) : '--:--', RL + 11, by + 17, best > 0 ? '#ffffff' : '#8a84a0');
+  g.drawImage(Spr.coin[0].r, RL - 1, by + 25);
   const tot = Number(z.coinsTotal) || 0;
-  drawText(g, 'BEST COINS ' + (Number(z.bestCoins) || 0) + (tot ? '/' + tot : ''), R, by + 29, '#fff4b0', { align: 'right' });
-  g.drawImage((star ? Spr.star : Spr.starDim).r, R - 7, by + 36);
-  drawText(g, star ? 'STAR EARNED' : 'NO STAR YET', R - 10, by + 37, star ? '#f0d070' : '#8a84a0', { align: 'right' });
-  if (!G.map.walk && G.t % 50 < 34) drawText(g, 'ENTER: PLAY', R, by + 53, '#7af8ff', { align: 'right' });
+  drawText(g, (Number(z.bestCoins) || 0) + (tot ? ' / ' + tot : ''), RL + 11, by + 27, '#fff4b0');
+  const ch = seg.challenge || {}, star = zoneHasStar(seg);
+  g.drawImage((star ? Spr.star : Spr.starDim).r, RL, by + 36);
+  drawText(g, fitText((CHALLENGE_SHORT[ch.type] || 'No challenge') + (ch.type === 'speed' ? ' ' + fmtTime(ch.par || 0) : ''), R - RL - 11, 'small'), RL + 11, by + 37, star ? '#f0d070' : '#c8c0e0');
+  if (!G.map.walk && G.t % 50 < 34) drawText(g, 'ENTER: PLAY', R, by + 50, '#7af8ff', { align: 'right' });
 }

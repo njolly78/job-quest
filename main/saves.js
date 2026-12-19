@@ -15,6 +15,7 @@ const MODELS = ['claude-sonnet-5-5', 'claude-opus-5-5'];
 const BACKUP_RE = /^slot([1-3])-(\d{13})\.json$/;
 // the in-game economy (2026-12-18): hotbar items the engine knows
 const ITEM_IDS = ['potion', 'elixir', 'tonic', 'whetstone', 'ward', 'bomb', 'feather'];
+const ITEM_STACK_MAX = 5; // the most of one item (the engine's STACK_MAX in 58-economy.js)
 
 /** Today's daily-restock record, by level: { day: 'YYYY-MM-DD', z: { zoneId: [breakables broken] },
  *  c: { zoneId: [coins banked in the purse] } }. Matches cleanLooted() in the engine (58-economy.js). */
@@ -132,16 +133,22 @@ function validateSave(input) {
     if (!isPlainObject(z.challenge)) z.challenge = { type: 'nodamage' };
   }
 
-  // the economy: purse coins, scrap, blacksmith upgrades and the 1-4 hotbar (stacks of up to 9)
+  // the economy: purse coins, scrap, blacksmith upgrades and the 1-4 hotbar: at most 5 of each item, in one slot
+  // (2026-12-19; was 9 a slot. The engine's STACK_MAX, 58-economy.js, is the same; a second slot of an item is merged.)
   const sh = isPlainObject(data.stash) ? data.stash : {};
   const count = (v, max) => Math.min(max, Math.max(0, Math.floor(num(v, 0))));
   const bar = Array.isArray(sh.hotbar) ? sh.hotbar : [];
+  const hotbar = [null, null, null, null];
+  for (let i = 0; i < 4; i++) {
+    const it = bar[i];
+    if (!isPlainObject(it) || !ITEM_IDS.includes(it.id) || count(it.n, ITEM_STACK_MAX) <= 0) continue;
+    const first = hotbar.find((x) => x && x.id === it.id);
+    if (first) first.n = Math.min(ITEM_STACK_MAX, first.n + count(it.n, 999));
+    else hotbar[i] = { id: it.id, n: count(it.n, ITEM_STACK_MAX) };
+  }
   data.stash = {
     coins: count(sh.coins, 999999), scrap: count(sh.scrap, 999999), smith: count(sh.smith, 99),
-    hotbar: [0, 1, 2, 3].map((i) => {
-      const it = bar[i];
-      return isPlainObject(it) && ITEM_IDS.includes(it.id) && count(it.n, 9) > 0 ? { id: it.id, n: count(it.n, 9) } : null;
-    }),
+    hotbar,
     looted: cleanLooted(sh.looted),
   };
 

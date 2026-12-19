@@ -31,12 +31,8 @@ function buildExtraSprites() {
     // helmet with visor slit
     d.r(4, 2, 8, 7, '#a8b0c4'); d.r(5, 1, 6, 1, '#c8d0e0'); d.r(4, 2, 1, 7, '#c8d0e0');
     d.r(7, 5, 5, 1, '#140c1c'); d.r(11, 4, 1, 3, '#6a7488');
-    if (pose === 'raise') {
-      d.r(7, 0, 2, 3, '#8a5a2a'); d.r(5, 0, 6, 1, '#6a6a7a'); // club overhead
-      d.r(6, -1, 4, 2, '#8a8a9a');
-    } else if (pose === 'strike') {
-      d.r(13, 11, 6, 2, '#8a5a2a'); d.r(17, 9, 3, 6, '#8a8a9a');
-    }
+    // (its club is drawn live, drawKeeperClub in 50-entities.js: here it was cut off overhead and hidden behind the
+    // shield in the strike)
     // tower shield (lowered when recovering)
     const sy = pose === 'recover' ? 12 : 5;
     d.r(13, sy, 6, pose === 'recover' ? 9 : 15, '#8a94a8'); d.r(13, sy, 6, 1, '#c8d0e0'); d.r(18, sy, 1, pose === 'recover' ? 9 : 15, '#5a6478');

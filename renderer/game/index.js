@@ -1750,12 +1750,8 @@ function buildExtraSprites() {
     // helmet with visor slit
     d.r(4, 2, 8, 7, '#a8b0c4'); d.r(5, 1, 6, 1, '#c8d0e0'); d.r(4, 2, 1, 7, '#c8d0e0');
     d.r(7, 5, 5, 1, '#140c1c'); d.r(11, 4, 1, 3, '#6a7488');
-    if (pose === 'raise') {
-      d.r(7, 0, 2, 3, '#8a5a2a'); d.r(5, 0, 6, 1, '#6a6a7a'); // club overhead
-      d.r(6, -1, 4, 2, '#8a8a9a');
-    } else if (pose === 'strike') {
-      d.r(13, 11, 6, 2, '#8a5a2a'); d.r(17, 9, 3, 6, '#8a8a9a');
-    }
+    // (its club is drawn live, drawKeeperClub in 50-entities.js: here it was cut off overhead and hidden behind the
+    // shield in the strike)
     // tower shield (lowered when recovering)
     const sy = pose === 'recover' ? 12 : 5;
     d.r(13, sy, 6, pose === 'recover' ? 9 : 15, '#8a94a8'); d.r(13, sy, 6, 1, '#c8d0e0'); d.r(18, sy, 1, pose === 'recover' ? 9 : 15, '#5a6478');
@@ -3214,6 +3210,24 @@ function chargeStun(h) {
   const full = CHARGE_LEN * CHARGE_SPEED;
   return Math.round(STUN_MIN + (STUN_MAX - STUN_MIN) * clamp(Math.abs(h.x - (h.chargeX0 ?? h.x)) / full, 0, 1));
 }
+/**
+ * The charge's impact stuns every enemy within SHIELD_BURST_R px of it, not just the one it hit (user request
+ * 2026-12-19: "should hit in a small aoe to hit multiple enemies at once"). Stun only, no damage; the same exemptions
+ * (stunEnemy). A ring of dust shows the area.
+ */
+const SHIELD_BURST_R = 24;
+function shieldBurst(h, frames) {
+  const cx = h.x + h.w / 2 + h.face * 10, cy = h.y + h.h / 2;
+  for (const ent of G.activeList || []) for (const e of ent.rt.enemies) {
+    if (e.dead) continue;
+    const ex = clamp(cx, e.x, e.x + e.w), ey = clamp(cy, e.y, e.y + e.h); // the nearest point of its box
+    if (Math.hypot(ex - cx, ey - cy) <= SHIELD_BURST_R) stunEnemy(e, frames);
+  }
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2;
+    G.particles.push({ x: cx, y: cy, vx: Math.cos(a) * 1.9, vy: Math.sin(a) * 1.2, life: 12, max: 12, c: k % 2 ? '#ffe040' : '#e8e0d0', s: 1, g: 0 });
+  }
+}
 function stunEnemy(e, frames) {
   if (!frames || e.dead || (e.elite && e.type !== 'keeper')) return;
   e.stunT = Math.max(e.stunT || 0, frames); e.warn = 0;
@@ -3397,7 +3411,8 @@ function updateHero(inp) {
     if (h.animT % 3 === 0) G.particles.push({ x: h.x + h.w / 2, y: h.y + 8, vx: 0, vy: 0, life: 10, max: 10, ghost: { cls: h.cls, pose: 'sp0', face: h.face }, gx: h.x, gy: h.y });
     if (h.onGround && h.animT % 2 === 0) puff(h.x + h.w / 2 - h.face * 4, h.y + h.h, 1, '#e8e0d0', 1, 0.3);
     if (meleeHit({ x: h.face > 0 ? h.x + h.w - 2 : h.x - 10, y: h.y + 1, w: 12, h: h.h - 2 }, 1, 5, true)) {
-      // the shield meets someone: the rush ends there, the enemy is sent flying
+      // the shield meets someone: the rush ends there, the enemy is sent flying, and everyone close by is stunned too
+      shieldBurst(h, chargeStun(h));
       h.chargeT = 0; h.vx = -h.face * 0.8; h.slipT = ROGUE_SLIP; shake(2); Sound.sfx('clink');
     } else if (moveX(h, h.vx)) { h.chargeT = 0; shake(1.5); Sound.sfx('clink'); }
     moveY(h, 0.01, true);
@@ -4229,7 +4244,9 @@ function enemyHit(e, dmg, dir, kb, heavy, info) {
   if (e.type === 'ghost' && (e.alpha <= 0.6 || e.shield)) return false;
   if (e.type === 'warlock' && e.state === 'blink') return false;
   info = info || {};
-  if (e.type === 'keeper' && e.state !== 'recover' && dir === -e.face && !info.fromAbove) {
+  // (stunned, its shield is down as in 'recover': user request 2026-12-19, "stunning the gatekeeper should make him drop
+  // his shield", so front hits land while the stars circle)
+  if (e.type === 'keeper' && e.state !== 'recover' && !(e.stunT > 0) && dir === -e.face && !info.fromAbove) {
     // frontal hit on the Gatekeeper's shield: get behind it, hit it from above, or wait for its strike
     Sound.sfx('clink');
     sparks(e.face > 0 ? e.x + e.w : e.x, e.y + 8, 5, ['#ffffff', '#c8d0e0']);
@@ -4518,9 +4535,9 @@ function updateEnemy(e) {
       const near = Math.abs(dx) < 150 && Math.abs(dy) < 50;
       if (e.state === 'raise') {
         e.vx = 0; e.warn = e.st;
-        if (--e.st <= 0) { e.state = 'strike'; e.st = foeT(10); Sound.sfx('sword'); shake(1); }
+        if (--e.st <= 0) { e.state = 'strike'; e.st = foeT(10); e.strikeT = 0; Sound.sfx('sword'); shake(1); }
       } else if (e.state === 'strike') {
-        e.vx = 0;
+        e.vx = 0; e.strikeT = (e.strikeT || 0) + 1; // drawKeeperClub's swing
         const box = { x: e.face > 0 ? e.x + e.w - 2 : e.x - 20, y: e.y - 2, w: 22, h: e.h + 2 };
         if (h.dead === 0 && rectsOverlap(box, heroHurtBox(h))) hurtHero(1, ex);
         if (--e.st <= 0) { e.state = 'recover'; e.st = foeT(54); }
@@ -4532,7 +4549,7 @@ function updateEnemy(e) {
         // walks slowly and turns to face the hero after a short delay (so you can get behind it)
         if (near) { if (sign(dx) !== e.face) { if (++e.turnT > 40) { e.face = -e.face; e.turnT = 0; } } else e.turnT = 0; }
         if (e.st > 0) { e.st--; e.vx *= 0.9; } else e.vx = (near ? 0.3 : 0.22) * e.face;
-        if (--e.cd <= 0 && near && sign(dx) === e.face && Math.abs(dx) < 34 && Math.abs(dy) < 24) { e.state = 'raise'; e.st = foeT(34 * Math.max(0.8, e.cdMul * FOE_SLOW)); }
+        if (--e.cd <= 0 && near && sign(dx) === e.face && Math.abs(dx) < 34 && Math.abs(dy) < 24) { e.state = 'raise'; e.st = e.raiseLen = foeT(34 * Math.max(0.8, e.cdMul * FOE_SLOW)); }
       }
       const hitWall = moveX(e, e.vx);
       moveY(e, e.vy, false);
@@ -4680,9 +4697,11 @@ function drawEnemy(g, e, ox, oy) {
     }
     case 'wisp': g.drawImage(pick(Spr.wisp[e.state === 'charge' ? 2 : Math.floor(e.t / 7) % 2]), x - 2, y - 2); break;
     case 'keeper': {
-      const f = e.state === 'raise' ? 'raise' : e.state === 'strike' ? 'strike' : e.state === 'recover' ? 'recover' : Math.abs(e.vx) > 0.05 && Math.floor(e.t / 12) % 2 ? 'walk1' : 'walk0';
+      const stun = e.stunT > 0; // stunned: the shield drops (the recover pose), "OPEN!" over the stars
+      const f = stun ? 'recover' : e.state === 'raise' ? 'raise' : e.state === 'strike' ? 'strike' : e.state === 'recover' ? 'recover' : Math.abs(e.vx) > 0.05 && Math.floor(e.t / 12) % 2 ? 'walk1' : 'walk0';
       g.drawImage(pick(Spr.keeper[f]), x - 3, y + e.h - 22 - el);
-      if (e.state === 'recover' && e.t % 20 < 12) drawText(g, 'OPEN!', x + e.w / 2, y - 10, '#a0ffa0', { align: 'center', outline: '#140c1c' });
+      drawKeeperClub(g, e, x, y - el, stun);
+      if ((e.state === 'recover' || stun) && G.t % 20 < 12) drawText(g, 'OPEN!', x + e.w / 2, y - (stun ? 24 : 10), '#a0ffa0', { align: 'center', outline: '#140c1c' });
       break;
     }
     case 'intern': g.drawImage(pick(Spr.intern[e.onGround ? 0 : 1]), x + e.w / 2 - (e.face < 0 ? 10 : 6), y + e.h - 16 - el); break; // 16x16 art, body over the 8x8 hitbox, cup ahead
@@ -4714,6 +4733,42 @@ function drawEnemy(g, e, ox, oy) {
   }
   // telegraph: blinking "!" over enemies about to attack
   if (e.warn > 0 && e.warn % 6 < 4) drawText(g, '!', x + e.w / 2, y - 9, '#ffe040', { align: 'center', outline: '#3a0a14' });
+}
+
+/**
+ * The Gatekeeper's club (user report 2026-12-19: "gatekeeper attacks don't show a weapon being swung"). Drawn live so
+ * it can move: held down at its side while it walks; hauled up behind its head in the wind-up, trembling at the top;
+ * swung over the shield and slammed down in front in the strike, with a white arc over the strike's reach; left in the
+ * ground while it recovers or is stunned (its open moments). The angle is from straight up, toward the way it faces.
+ */
+function drawKeeperClub(g, e, x, y, stun) {
+  const d = painter(g), face = e.face || 1;
+  const px = x + e.w / 2 - face, py = y + 5; // the shoulder
+  let a, arc = 0;
+  const ease = (t) => 1 - (1 - t) * (1 - t);
+  if (e.state === 'raise' && !stun) {
+    const len = Math.max(1, e.raiseLen || 34), p = clamp(1 - e.st / len, 0, 1);
+    a = 2.6 - 3.5 * ease(Math.min(1, p * 1.4)); // up from the side to behind the head
+    if (p > 0.72) a += Math.sin(G.t * 1.7) * 0.06; // trembling, about to come down
+  } else if (e.state === 'strike' && !stun) {
+    const k = clamp((e.strikeT || 0) / 3, 0, 1); // the swing takes 3 frames, then the club lies where it hit
+    a = -0.9 + 2.95 * k; arc = 1 - clamp(((e.strikeT || 0) - 3) / 6, 0, 1);
+  } else if (e.state === 'recover' || stun) a = 2.05; // in the ground in front
+  else a = 2.75 + Math.sin(e.t * 0.08) * 0.05; // at its side
+  const dx = Math.sin(a) * face, dy = -Math.cos(a);
+  if (arc > 0) {
+    // the swing's arc, over the strike's reach
+    g.globalAlpha = 0.75 * arc;
+    for (let s = -0.9; s <= Math.min(a, 2.05); s += 0.08) {
+      const ax = px + Math.sin(s) * face * 19, ay = py - Math.cos(s) * 19;
+      d.r(Math.round(ax), Math.round(ay), 2, 2, s > a - 0.5 ? '#ffffff' : '#c8d8ff');
+    }
+    g.globalAlpha = 1;
+  }
+  for (let r = 2; r <= 11; r++) d.r(Math.round(px + dx * r), Math.round(py + dy * r), 2, 2, '#6a4422'); // the handle
+  const hx = Math.round(px + dx * 14), hy = Math.round(py + dy * 14);
+  d.r(hx - 3, hy - 3, 7, 7, '#140c1c'); d.r(hx - 2, hy - 2, 5, 5, '#8a8a9a'); d.r(hx - 2, hy - 2, 5, 1, '#c8c8d8'); // the iron head
+  d.p(hx - 3, hy, '#c8c8d8'); d.p(hx + 3, hy, '#c8c8d8'); d.p(hx, hy - 3, '#c8c8d8'); d.p(hx, hy + 3, '#c8c8d8'); // studs
 }
 
 /**
@@ -5893,7 +5948,9 @@ const SMITH_PCT = 0.25;
 
 const HOTBAR_SLOTS = 4;
 const POTION_HEAL = 3; // hearts (was 2; user request 2026-12-18)
-const STACK_MAX = 9;
+// at most 5 of each item, in one slot (user request 2026-12-19; it was 9 a slot, and a 10th opened another slot, so
+// one item could fill the whole hotbar). main/saves.js keeps the same limit for the app's saves.
+const STACK_MAX = 5;
 
 /** Consumables. price is the standard price in coins; merchants may sell some for less. Prices doubled in the balance
  *  pass of 2026-12-19 (were 15, 40, 25, 30, 45, 20): a level holds about 54 coins, so a potion was a third of one. */
@@ -5976,7 +6033,10 @@ function cleanStash(s) {
   if (Array.isArray(s.hotbar)) {
     for (let i = 0; i < HOTBAR_SLOTS; i++) {
       const it = s.hotbar[i];
-      if (it && ITEMS[it.id] && Number(it.n) > 0) o.hotbar[i] = { id: it.id, n: Math.min(STACK_MAX, Math.floor(Number(it.n))) };
+      if (!it || !ITEMS[it.id] || !(Number(it.n) >= 1)) continue;
+      const n = Math.floor(Number(it.n)), first = o.hotbar.find((x) => x && x.id === it.id);
+      if (first) first.n = Math.min(STACK_MAX, first.n + n); // an older save's second slot of the same item: merged
+      else o.hotbar[i] = { id: it.id, n: Math.min(STACK_MAX, n) };
     }
   }
   return o;
@@ -5996,15 +6056,18 @@ function heroDmg(base) {
 /** A damage number as shown over a hit: whole numbers as they are, fractions to one decimal (1.25 -> 1.3). */
 function dmgLabel(d) { return Number.isInteger(d) ? String(d) : String(Math.round(d * 10) / 10); }
 
-/** Put an item in the hotbar: onto a stack of the same item, else into the first empty slot. */
+/** Put an item in the hotbar: onto its stack (never a second slot of the same item), else into the first empty slot. */
 function hotbarAdd(id) {
-  const bar = G.stash.hotbar;
-  for (let i = 0; i < HOTBAR_SLOTS; i++) if (bar[i] && bar[i].id === id && bar[i].n < STACK_MAX) { bar[i].n++; return i; }
+  const bar = G.stash.hotbar, have = bar.findIndex((s) => s && s.id === id);
+  if (have >= 0) { if (bar[have].n >= STACK_MAX) return -1; bar[have].n++; return have; }
   for (let i = 0; i < HOTBAR_SLOTS; i++) if (!bar[i]) { bar[i] = { id, n: 1 }; return i; }
   return -1;
 }
-function hotbarHasRoom(id) {
-  return G.stash.hotbar.some((s) => !s || (s.id === id && s.n < STACK_MAX));
+/** '' if the item fits, else why not: 'max' (5 already) or 'full' (no free slot). */
+function hotbarNoRoom(id) {
+  const bar = G.stash.hotbar, s = bar.find((x) => x && x.id === id);
+  if (s) return s.n >= STACK_MAX ? 'max' : '';
+  return bar.some((x) => !x) ? '' : 'full';
 }
 
 /* ---------------- using items (keys 1-4) ---------------- */
@@ -7197,7 +7260,6 @@ const MAP_X0 = 52;          // first node
 const MAP_TOP = 16, MAP_BOT = 114; // map area (the info card sits below)
 const MAP_BIOME_NAME = { forest: 'Forest', caves: 'Caves', desert: 'Desert', snow: 'Snow peaks', swamp: 'Swamp', sky: 'Sky islands', autumn: 'Autumn ruins', hell: 'Unemployment Hell' };
 const MAP_KIND = { applied: 'Run', response: 'Hunt', interview: 'Boss keep', offer: 'Golden castle', rejected: 'Forge' };
-const CHALLENGE_LINE = { nodamage: 'Take no damage', allcoins: 'Collect every coin', speed: 'Beat par' };
 const CHALLENGE_SHORT = { nodamage: 'No damage', allcoins: 'Every coin', speed: 'Beat par' }; // the Level Complete tally
 
 function mapNodeY(i) { return Math.round(70 + Math.sin(i * 1.15 + 0.5) * 17 + Math.sin(i * 0.37) * 5); }
@@ -7739,38 +7801,71 @@ function drawMapCard(g, nd) {
     return;
   }
   if (nd.town) { drawMapTownCard(g, nd.seg); return; }
+  // Laid out to scan, not read (user request 2026-12-19: "make the UI on the world map more clear. It's a wall of
+  // text"): the name, one row of tags (area, boss, modifiers with their icons), a hazards line and a new-foes line only
+  // when there are any; on the right a small block of progress, the challenge beside its star.
   const seg = nd.seg, z = seg.zone, ex = seg.extras || { hazards: [], foes: [], elite: 0 };
   panel(g, bx, by, bw, bh, '#1e1830', seg.color);
   g.fillStyle = seg.color; g.fillRect(bx + 1, by + 1, 3, bh - 2);
-  const L = bx + 10, R = bx + bw - 6, colW = 196;
-  drawText(g, fitText('LEVEL ' + (seg.idx + 1) + ' \u00b7 ' + seg.company.toUpperCase(), colW, 'small'), L, by + 4, shade(seg.color, 0.5));
-  drawText(g, fitText(seg.title, colW, 'big'), L, by + 11, '#ffffff', { font: 'big' });
-  let kind = MAP_KIND[seg.milestone] + ' \u00b7 ' + (MAP_BIOME_NAME[seg.biome] || seg.biome);
-  if (seg.milestone === 'interview') kind += ' \u00b7 Round ' + seg.round + ': ' + ((BOSS_INFO[seg.boss] || {}).name || '');
-  if (seg.milestone === 'response') kind += ' \u00b7 Ghosting Ghost';
-  drawText(g, fitText(kind, colW, 'small'), L, by + 21, '#fff0a0');
-  const mods = [...seg.mods].map((k) => (MOD_INFO[k] || {}).card || (MOD_INFO[k] || {}).name || k);
-  drawText(g, fitText(mods.length ? mods.join(', ') : 'No modifiers', colW, 'small'), L, by + 29, mods.length ? '#d8c8ff' : '#8a84a0');
-  const ch = seg.challenge || {};
-  const chTxt = 'Challenge: ' + (CHALLENGE_LINE[ch.type] || 'none') + (ch.type === 'speed' ? ' ' + fmtTime(ch.par || 0) : '');
-  const star = zoneHasStar(seg);
-  drawText(g, fitText(chTxt, colW, 'small'), L, by + 37, star ? '#f0d070' : '#b8b0d8');
+  const d = painter(g), L = bx + 10, R = bx + bw - 6, DIV = R - 84, colR = DIV - 8;
+  drawText(g, fitText('LEVEL ' + (seg.idx + 1) + ' \u00b7 ' + seg.company.toUpperCase(), colR - L, 'small'), L, by + 4, shade(seg.color, 0.5));
+  drawText(g, fitText(seg.title, colR - L, 'big'), L, by + 11, '#ffffff', { font: 'big' });
+  // tags
+  let x = L;
+  // a tag: [icon] text; with too little room left for the text, an icon alone (modifiers), else it is left out
+  const tag = (text, col, ic, need) => {
+    const room = colR - x - (ic ? 15 : 7), iconOnly = ic && room < (need || 18) && colR - x >= 12;
+    if (!iconOnly && room < 18) return;
+    const t = iconOnly ? '' : fitText(text, room, 'small'), w = iconOnly ? 12 : textWidth(t, 'small') + (ic ? 15 : 7);
+    d.r(x, by + 23, w, 11, shade(col, -0.55)); d.r(x, by + 23, w, 1, shade(col, -0.25));
+    if (ic) g.drawImage(ic, x + 2, by + 25);
+    if (t) drawText(g, t, x + (ic ? 12 : 4), by + 26, col);
+    x += w + 3;
+  };
+  // the area, plus the kind of level where it isn't said by a boss tag (a run says nothing)
+  const kind = { offer: MAP_KIND.offer, rejected: MAP_KIND.rejected }[seg.milestone] || '';
+  tag((MAP_BIOME_NAME[seg.biome] || seg.biome) + (kind ? ' \u00b7 ' + kind : ''), '#fff0a0');
+  const mods = MODIFIER_IDS.filter((k) => seg.mods.has(k));
+  const modRoom = mods.length * 15; // keep room for the modifiers' icons at least
+  if (seg.milestone === 'interview') {
+    const f = Spr.bossFace && Spr.bossFace[seg.boss], nm = (BOSS_INFO[seg.boss] || {}).name || '';
+    tag(fitText('Boss: ' + nm, Math.max(30, colR - modRoom - x - 15), 'small'), '#ffb0a0', f && f.r); // gives way to the modifier icons
+  }
+  if (seg.milestone === 'response') tag('Hunt: Ghosting Ghost', '#d8d8ff');
+  for (const k of mods) {
+    const nm = (MOD_INFO[k] || {}).name || k, left = mods.length - mods.indexOf(k) - 1;
+    tag(nm, '#d8c8ff', Spr.modIcon[k] && Spr.modIcon[k].r, textWidth(nm, 'small') + left * 15 + 1); // names while all still fit
+  }
+  // hazards, then new foes: only when there are some
+  let y = by + 38;
   const hz = (ex.hazards || []).map((t) => HAZARD_INFO[t]).filter(Boolean);
-  drawText(g, fitText(hz.length ? 'Hazards: ' + hz.join(', ') : 'Hazards: none', colW, 'small'), L, by + 45, '#ffb898');
+  if (hz.length) {
+    d.tri(L, y + 7, L + 4, y, L + 8, y + 7, '#ff9a50'); d.r(L + 4, y + 2, 1, 3, '#3a1008'); d.p(L + 4, y + 6, '#3a1008'); // a warning sign
+    drawText(g, fitText(hz.join(', '), colR - L - 12, 'small'), L + 12, y + 1, '#ffb898');
+    y += 10;
+  }
   const foes = (ex.foes || []).map((t) => (ENEMY_INFO[t] || {}).name).filter(Boolean);
   if (ex.elite > 0) foes.push('elite foes');
-  drawText(g, fitText(foes.length ? 'New foes: ' + foes.join(', ') : 'Foes: the usual', colW, 'small'), L, by + 53, '#a8e8c8');
-  // right column: progress
-  const cleared = zoneIsCleared(seg);
-  drawText(g, cleared ? 'CLEARED' : 'NOT CLEARED', R, by + 4, cleared ? '#a0ffa0' : '#a8a0c0', { align: 'right' });
-  if (cleared) g.drawImage(Spr.medal.r, R - textWidth('CLEARED', 'small') - 12, by + 2);
+  if (foes.length) {
+    d.r(L - 1, y, 21, 9, '#1e5a3a'); drawText(g, 'NEW', L + 2, y + 2, '#a8ffc8');
+    drawText(g, fitText(foes.join(', '), colR - L - 24, 'small'), L + 24, y + 2, '#a8e8c8');
+  }
+  // right block: progress
+  d.r(DIV, by + 5, 1, bh - 10, shade(seg.color, -0.45));
+  const RL = DIV + 7, cleared = zoneIsCleared(seg);
+  if (cleared) { g.drawImage(Spr.medal.r, RL - 1, by + 3); drawText(g, 'CLEARED', RL + 11, by + 5, '#a0ffa0'); }
+  else drawText(g, 'NOT CLEARED', RL, by + 5, '#8a84a0');
+  // best time: a little clock
+  d.disk(RL + 3, by + 19, 3, '#e0d8f8'); d.disk(RL + 3, by + 19, 2, '#2a2040'); d.r(RL + 3, by + 17, 1, 2, '#e0d8f8'); d.p(RL + 4, by + 19, '#e0d8f8');
   const best = Number(z.bestTime);
-  drawText(g, 'BEST TIME ' + (best > 0 ? fmtTime(best) : '--:--'), R, by + 21, '#ffffff', { align: 'right' });
+  drawText(g, best > 0 ? fmtTime(best) : '--:--', RL + 11, by + 17, best > 0 ? '#ffffff' : '#8a84a0');
+  g.drawImage(Spr.coin[0].r, RL - 1, by + 25);
   const tot = Number(z.coinsTotal) || 0;
-  drawText(g, 'BEST COINS ' + (Number(z.bestCoins) || 0) + (tot ? '/' + tot : ''), R, by + 29, '#fff4b0', { align: 'right' });
-  g.drawImage((star ? Spr.star : Spr.starDim).r, R - 7, by + 36);
-  drawText(g, star ? 'STAR EARNED' : 'NO STAR YET', R - 10, by + 37, star ? '#f0d070' : '#8a84a0', { align: 'right' });
-  if (!G.map.walk && G.t % 50 < 34) drawText(g, 'ENTER: PLAY', R, by + 53, '#7af8ff', { align: 'right' });
+  drawText(g, (Number(z.bestCoins) || 0) + (tot ? ' / ' + tot : ''), RL + 11, by + 27, '#fff4b0');
+  const ch = seg.challenge || {}, star = zoneHasStar(seg);
+  g.drawImage((star ? Spr.star : Spr.starDim).r, RL, by + 36);
+  drawText(g, fitText((CHALLENGE_SHORT[ch.type] || 'No challenge') + (ch.type === 'speed' ? ' ' + fmtTime(ch.par || 0) : ''), R - RL - 11, 'small'), RL + 11, by + 37, star ? '#f0d070' : '#c8c0e0');
+  if (!G.map.walk && G.t % 50 < 34) drawText(g, 'ENTER: PLAY', R, by + 50, '#7af8ff', { align: 'right' });
 }
 
 // ---------------------------------------------------------------- 66-town.js
@@ -8010,7 +8105,8 @@ function shopChoose(row) {
   if (!e) return;
   const price = shopPrice(e), it = ITEMS[row];
   if (st.coins < price) { shopNote('Not enough coins: ' + it.name + ' costs ' + price + '.', false); Sound.sfx('clink'); return; }
-  if (!hotbarHasRoom(row)) { shopNote('Your hotbar is full. Use something first.', false); Sound.sfx('clink'); return; }
+  const why = hotbarNoRoom(row);
+  if (why) { shopNote(why === 'max' ? 'You can carry ' + STACK_MAX + ' ' + it.name + ' at most.' : 'Hotbar full. Use something first.', false); Sound.sfx('clink'); return; }
   st.coins -= price;
   const slot = hotbarAdd(row);
   stashChanged();

@@ -52,6 +52,24 @@ function chargeStun(h) {
   const full = CHARGE_LEN * CHARGE_SPEED;
   return Math.round(STUN_MIN + (STUN_MAX - STUN_MIN) * clamp(Math.abs(h.x - (h.chargeX0 ?? h.x)) / full, 0, 1));
 }
+/**
+ * The charge's impact stuns every enemy within SHIELD_BURST_R px of it, not just the one it hit (user request
+ * 2026-12-19: "should hit in a small aoe to hit multiple enemies at once"). Stun only, no damage; the same exemptions
+ * (stunEnemy). A ring of dust shows the area.
+ */
+const SHIELD_BURST_R = 24;
+function shieldBurst(h, frames) {
+  const cx = h.x + h.w / 2 + h.face * 10, cy = h.y + h.h / 2;
+  for (const ent of G.activeList || []) for (const e of ent.rt.enemies) {
+    if (e.dead) continue;
+    const ex = clamp(cx, e.x, e.x + e.w), ey = clamp(cy, e.y, e.y + e.h); // the nearest point of its box
+    if (Math.hypot(ex - cx, ey - cy) <= SHIELD_BURST_R) stunEnemy(e, frames);
+  }
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2;
+    G.particles.push({ x: cx, y: cy, vx: Math.cos(a) * 1.9, vy: Math.sin(a) * 1.2, life: 12, max: 12, c: k % 2 ? '#ffe040' : '#e8e0d0', s: 1, g: 0 });
+  }
+}
 function stunEnemy(e, frames) {
   if (!frames || e.dead || (e.elite && e.type !== 'keeper')) return;
   e.stunT = Math.max(e.stunT || 0, frames); e.warn = 0;
@@ -235,7 +253,8 @@ function updateHero(inp) {
     if (h.animT % 3 === 0) G.particles.push({ x: h.x + h.w / 2, y: h.y + 8, vx: 0, vy: 0, life: 10, max: 10, ghost: { cls: h.cls, pose: 'sp0', face: h.face }, gx: h.x, gy: h.y });
     if (h.onGround && h.animT % 2 === 0) puff(h.x + h.w / 2 - h.face * 4, h.y + h.h, 1, '#e8e0d0', 1, 0.3);
     if (meleeHit({ x: h.face > 0 ? h.x + h.w - 2 : h.x - 10, y: h.y + 1, w: 12, h: h.h - 2 }, 1, 5, true)) {
-      // the shield meets someone: the rush ends there, the enemy is sent flying
+      // the shield meets someone: the rush ends there, the enemy is sent flying, and everyone close by is stunned too
+      shieldBurst(h, chargeStun(h));
       h.chargeT = 0; h.vx = -h.face * 0.8; h.slipT = ROGUE_SLIP; shake(2); Sound.sfx('clink');
     } else if (moveX(h, h.vx)) { h.chargeT = 0; shake(1.5); Sound.sfx('clink'); }
     moveY(h, 0.01, true);
@@ -1067,7 +1086,9 @@ function enemyHit(e, dmg, dir, kb, heavy, info) {
   if (e.type === 'ghost' && (e.alpha <= 0.6 || e.shield)) return false;
   if (e.type === 'warlock' && e.state === 'blink') return false;
   info = info || {};
-  if (e.type === 'keeper' && e.state !== 'recover' && dir === -e.face && !info.fromAbove) {
+  // (stunned, its shield is down as in 'recover': user request 2026-12-19, "stunning the gatekeeper should make him drop
+  // his shield", so front hits land while the stars circle)
+  if (e.type === 'keeper' && e.state !== 'recover' && !(e.stunT > 0) && dir === -e.face && !info.fromAbove) {
     // frontal hit on the Gatekeeper's shield: get behind it, hit it from above, or wait for its strike
     Sound.sfx('clink');
     sparks(e.face > 0 ? e.x + e.w : e.x, e.y + 8, 5, ['#ffffff', '#c8d0e0']);
@@ -1356,9 +1377,9 @@ function updateEnemy(e) {
       const near = Math.abs(dx) < 150 && Math.abs(dy) < 50;
       if (e.state === 'raise') {
         e.vx = 0; e.warn = e.st;
-        if (--e.st <= 0) { e.state = 'strike'; e.st = foeT(10); Sound.sfx('sword'); shake(1); }
+        if (--e.st <= 0) { e.state = 'strike'; e.st = foeT(10); e.strikeT = 0; Sound.sfx('sword'); shake(1); }
       } else if (e.state === 'strike') {
-        e.vx = 0;
+        e.vx = 0; e.strikeT = (e.strikeT || 0) + 1; // drawKeeperClub's swing
         const box = { x: e.face > 0 ? e.x + e.w - 2 : e.x - 20, y: e.y - 2, w: 22, h: e.h + 2 };
         if (h.dead === 0 && rectsOverlap(box, heroHurtBox(h))) hurtHero(1, ex);
         if (--e.st <= 0) { e.state = 'recover'; e.st = foeT(54); }
@@ -1370,7 +1391,7 @@ function updateEnemy(e) {
         // walks slowly and turns to face the hero after a short delay (so you can get behind it)
         if (near) { if (sign(dx) !== e.face) { if (++e.turnT > 40) { e.face = -e.face; e.turnT = 0; } } else e.turnT = 0; }
         if (e.st > 0) { e.st--; e.vx *= 0.9; } else e.vx = (near ? 0.3 : 0.22) * e.face;
-        if (--e.cd <= 0 && near && sign(dx) === e.face && Math.abs(dx) < 34 && Math.abs(dy) < 24) { e.state = 'raise'; e.st = foeT(34 * Math.max(0.8, e.cdMul * FOE_SLOW)); }
+        if (--e.cd <= 0 && near && sign(dx) === e.face && Math.abs(dx) < 34 && Math.abs(dy) < 24) { e.state = 'raise'; e.st = e.raiseLen = foeT(34 * Math.max(0.8, e.cdMul * FOE_SLOW)); }
       }
       const hitWall = moveX(e, e.vx);
       moveY(e, e.vy, false);
@@ -1518,9 +1539,11 @@ function drawEnemy(g, e, ox, oy) {
     }
     case 'wisp': g.drawImage(pick(Spr.wisp[e.state === 'charge' ? 2 : Math.floor(e.t / 7) % 2]), x - 2, y - 2); break;
     case 'keeper': {
-      const f = e.state === 'raise' ? 'raise' : e.state === 'strike' ? 'strike' : e.state === 'recover' ? 'recover' : Math.abs(e.vx) > 0.05 && Math.floor(e.t / 12) % 2 ? 'walk1' : 'walk0';
+      const stun = e.stunT > 0; // stunned: the shield drops (the recover pose), "OPEN!" over the stars
+      const f = stun ? 'recover' : e.state === 'raise' ? 'raise' : e.state === 'strike' ? 'strike' : e.state === 'recover' ? 'recover' : Math.abs(e.vx) > 0.05 && Math.floor(e.t / 12) % 2 ? 'walk1' : 'walk0';
       g.drawImage(pick(Spr.keeper[f]), x - 3, y + e.h - 22 - el);
-      if (e.state === 'recover' && e.t % 20 < 12) drawText(g, 'OPEN!', x + e.w / 2, y - 10, '#a0ffa0', { align: 'center', outline: '#140c1c' });
+      drawKeeperClub(g, e, x, y - el, stun);
+      if ((e.state === 'recover' || stun) && G.t % 20 < 12) drawText(g, 'OPEN!', x + e.w / 2, y - (stun ? 24 : 10), '#a0ffa0', { align: 'center', outline: '#140c1c' });
       break;
     }
     case 'intern': g.drawImage(pick(Spr.intern[e.onGround ? 0 : 1]), x + e.w / 2 - (e.face < 0 ? 10 : 6), y + e.h - 16 - el); break; // 16x16 art, body over the 8x8 hitbox, cup ahead
@@ -1552,6 +1575,42 @@ function drawEnemy(g, e, ox, oy) {
   }
   // telegraph: blinking "!" over enemies about to attack
   if (e.warn > 0 && e.warn % 6 < 4) drawText(g, '!', x + e.w / 2, y - 9, '#ffe040', { align: 'center', outline: '#3a0a14' });
+}
+
+/**
+ * The Gatekeeper's club (user report 2026-12-19: "gatekeeper attacks don't show a weapon being swung"). Drawn live so
+ * it can move: held down at its side while it walks; hauled up behind its head in the wind-up, trembling at the top;
+ * swung over the shield and slammed down in front in the strike, with a white arc over the strike's reach; left in the
+ * ground while it recovers or is stunned (its open moments). The angle is from straight up, toward the way it faces.
+ */
+function drawKeeperClub(g, e, x, y, stun) {
+  const d = painter(g), face = e.face || 1;
+  const px = x + e.w / 2 - face, py = y + 5; // the shoulder
+  let a, arc = 0;
+  const ease = (t) => 1 - (1 - t) * (1 - t);
+  if (e.state === 'raise' && !stun) {
+    const len = Math.max(1, e.raiseLen || 34), p = clamp(1 - e.st / len, 0, 1);
+    a = 2.6 - 3.5 * ease(Math.min(1, p * 1.4)); // up from the side to behind the head
+    if (p > 0.72) a += Math.sin(G.t * 1.7) * 0.06; // trembling, about to come down
+  } else if (e.state === 'strike' && !stun) {
+    const k = clamp((e.strikeT || 0) / 3, 0, 1); // the swing takes 3 frames, then the club lies where it hit
+    a = -0.9 + 2.95 * k; arc = 1 - clamp(((e.strikeT || 0) - 3) / 6, 0, 1);
+  } else if (e.state === 'recover' || stun) a = 2.05; // in the ground in front
+  else a = 2.75 + Math.sin(e.t * 0.08) * 0.05; // at its side
+  const dx = Math.sin(a) * face, dy = -Math.cos(a);
+  if (arc > 0) {
+    // the swing's arc, over the strike's reach
+    g.globalAlpha = 0.75 * arc;
+    for (let s = -0.9; s <= Math.min(a, 2.05); s += 0.08) {
+      const ax = px + Math.sin(s) * face * 19, ay = py - Math.cos(s) * 19;
+      d.r(Math.round(ax), Math.round(ay), 2, 2, s > a - 0.5 ? '#ffffff' : '#c8d8ff');
+    }
+    g.globalAlpha = 1;
+  }
+  for (let r = 2; r <= 11; r++) d.r(Math.round(px + dx * r), Math.round(py + dy * r), 2, 2, '#6a4422'); // the handle
+  const hx = Math.round(px + dx * 14), hy = Math.round(py + dy * 14);
+  d.r(hx - 3, hy - 3, 7, 7, '#140c1c'); d.r(hx - 2, hy - 2, 5, 5, '#8a8a9a'); d.r(hx - 2, hy - 2, 5, 1, '#c8c8d8'); // the iron head
+  d.p(hx - 3, hy, '#c8c8d8'); d.p(hx + 3, hy, '#c8c8d8'); d.p(hx, hy - 3, '#c8c8d8'); d.p(hx, hy + 3, '#c8c8d8'); // studs
 }
 
 /**

@@ -28,7 +28,9 @@ const SMITH_PCT = 0.25;
 
 const HOTBAR_SLOTS = 4;
 const POTION_HEAL = 3; // hearts (was 2; user request 2026-12-18)
-const STACK_MAX = 9;
+// at most 5 of each item, in one slot (user request 2026-12-19; it was 9 a slot, and a 10th opened another slot, so
+// one item could fill the whole hotbar). main/saves.js keeps the same limit for the app's saves.
+const STACK_MAX = 5;
 
 /** Consumables. price is the standard price in coins; merchants may sell some for less. Prices doubled in the balance
  *  pass of 2026-12-19 (were 15, 40, 25, 30, 45, 20): a level holds about 54 coins, so a potion was a third of one. */
@@ -111,7 +113,10 @@ function cleanStash(s) {
   if (Array.isArray(s.hotbar)) {
     for (let i = 0; i < HOTBAR_SLOTS; i++) {
       const it = s.hotbar[i];
-      if (it && ITEMS[it.id] && Number(it.n) > 0) o.hotbar[i] = { id: it.id, n: Math.min(STACK_MAX, Math.floor(Number(it.n))) };
+      if (!it || !ITEMS[it.id] || !(Number(it.n) >= 1)) continue;
+      const n = Math.floor(Number(it.n)), first = o.hotbar.find((x) => x && x.id === it.id);
+      if (first) first.n = Math.min(STACK_MAX, first.n + n); // an older save's second slot of the same item: merged
+      else o.hotbar[i] = { id: it.id, n: Math.min(STACK_MAX, n) };
     }
   }
   return o;
@@ -131,15 +136,18 @@ function heroDmg(base) {
 /** A damage number as shown over a hit: whole numbers as they are, fractions to one decimal (1.25 -> 1.3). */
 function dmgLabel(d) { return Number.isInteger(d) ? String(d) : String(Math.round(d * 10) / 10); }
 
-/** Put an item in the hotbar: onto a stack of the same item, else into the first empty slot. */
+/** Put an item in the hotbar: onto its stack (never a second slot of the same item), else into the first empty slot. */
 function hotbarAdd(id) {
-  const bar = G.stash.hotbar;
-  for (let i = 0; i < HOTBAR_SLOTS; i++) if (bar[i] && bar[i].id === id && bar[i].n < STACK_MAX) { bar[i].n++; return i; }
+  const bar = G.stash.hotbar, have = bar.findIndex((s) => s && s.id === id);
+  if (have >= 0) { if (bar[have].n >= STACK_MAX) return -1; bar[have].n++; return have; }
   for (let i = 0; i < HOTBAR_SLOTS; i++) if (!bar[i]) { bar[i] = { id, n: 1 }; return i; }
   return -1;
 }
-function hotbarHasRoom(id) {
-  return G.stash.hotbar.some((s) => !s || (s.id === id && s.n < STACK_MAX));
+/** '' if the item fits, else why not: 'max' (5 already) or 'full' (no free slot). */
+function hotbarNoRoom(id) {
+  const bar = G.stash.hotbar, s = bar.find((x) => x && x.id === id);
+  if (s) return s.n >= STACK_MAX ? 'max' : '';
+  return bar.some((x) => !x) ? '' : 'full';
 }
 
 /* ---------------- using items (keys 1-4) ---------------- */

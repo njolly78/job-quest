@@ -234,7 +234,8 @@ function shopChoose(row) {
   if (!e) return;
   const price = shopPrice(e), it = ITEMS[row];
   if (st.coins < price) { shopNote('Not enough coins: ' + it.name + ' costs ' + price + '.', false); Sound.sfx('clink'); return; }
-  if (!hotbarHasRoom(row)) { shopNote('Your hotbar is full. Use something first.', false); Sound.sfx('clink'); return; }
+  const why = hotbarNoRoom(row);
+  if (why) { shopNote(why === 'max' ? 'You can carry ' + STACK_MAX + ' ' + it.name + ' at most.' : 'Hotbar full. Use something first.', false); Sound.sfx('clink'); return; }
   st.coins -= price;
   const slot = hotbarAdd(row);
   stashChanged();

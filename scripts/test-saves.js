@@ -133,7 +133,10 @@ try {
   ok('validateSave cleans the economy stash', () => {
     const v = validateSave({ ...sample(), stash: { coins: -5, scrap: '12', smith: 3.7, hotbar: [{ id: 'potion', n: 40 }, { id: 'sword', n: 1 }, { id: 'bomb', n: 0 }, { id: 'ward', n: 2 }, { id: 'elixir', n: 1 }] } });
     assert(v.ok);
-    assert.deepStrictEqual(v.data.stash, { coins: 0, scrap: 12, smith: 3, hotbar: [{ id: 'potion', n: 9 }, null, null, { id: 'ward', n: 2 }], looted: { day: '', z: {}, c: {} } });
+    assert.deepStrictEqual(v.data.stash, { coins: 0, scrap: 12, smith: 3, hotbar: [{ id: 'potion', n: 5 }, null, null, { id: 'ward', n: 2 }], looted: { day: '', z: {}, c: {} } });
+    // at most 5 of an item, in one slot (2026-12-19): an older save's second slot of the same item is merged into the first
+    const dup = validateSave({ ...sample(), stash: { hotbar: [{ id: 'potion', n: 4 }, { id: 'bomb', n: 2 }, { id: 'potion', n: 3 }, null] } });
+    assert.deepStrictEqual(dup.data.stash.hotbar, [{ id: 'potion', n: 5 }, { id: 'bomb', n: 2 }, null, null]);
     const empty = validateSave(sample());
     assert.deepStrictEqual(empty.data.stash, { coins: 0, scrap: 0, smith: 0, hotbar: [null, null, null, null], looted: { day: '', z: {}, c: {} } });
     // the Angel Feather (2026-12-19) is a hotbar item like the others
