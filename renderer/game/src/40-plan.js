@@ -453,16 +453,30 @@ function generateGeo(seg) {
     }
     return -1;
   };
+  // intern imps: at most INTERN_CAP within INTERN_SPAN tiles either side of a pack (user request 2026-12-19).
+  // They hop toward the hero from ~10 tiles away, so packs a screen apart still bunch up: the span is 1.5 screens.
+  const INTERN_CAP = 5, INTERN_SPAN = 30;
+  const internsNear = (cc) => geo.enemies.filter((e) => e.type === 'intern' && Math.abs(e.x / TILE - cc) < INTERN_SPAN).length;
   const putEnemy = (type, cc) => {
+    let pack = 3;
+    if (type === 'intern') {
+      pack = Math.min(3, INTERN_CAP - internsNear(cc));
+      if (pack < 2) {
+        // no room for another pack here: place one of the biome's other enemies (no extra rng draw, so the rest of
+        // the level's layout stays as it was)
+        const others = (BIOMES[seg.biome] || BIOMES.forest).enemies.map((w) => w[0]).filter((t) => t !== 'intern');
+        type = others.length ? others[cc % others.length] : 'slime';
+      }
+    }
     const gy = surfY(H[cc]);
     used.add(cc);
     const elite = ex.elite > 0 && rng.next() < ex.elite;
     if (type === 'intern') {
-      // a pack of three tiny hoppers
-      // the outer two stand 12 px to each side: leave out any that would land in a hazard (or off flat ground)
-      for (let i = 0; i < 3; i++) {
-        const x = cc * TILE + 8 + (i - 1) * 12, col = Math.floor(x / TILE);
-        if (i !== 1 && (geo.hzCols.has(col) || H[col] !== H[cc])) continue;
+      // a pack of tiny hoppers (three, or two where the cap leaves room for only two), 12 px apart: leave out any
+      // that would land in a hazard (or off flat ground)
+      for (let i = 0; i < pack; i++) {
+        const off = (i - (pack - 1) / 2) * 12, x = cc * TILE + 8 + off, col = Math.floor(x / TILE);
+        if (off !== 0 && (geo.hzCols.has(col) || H[col] !== H[cc])) continue;
         geo.enemies.push({ type, x, y: gy, elite, pack: i });
       }
       used.add(cc - 1); used.add(cc + 1);

@@ -1,6 +1,7 @@
 # Job Quest backlog
 
 Ideas for later. Add one with `/backlog <idea>` in Claude Code, opened in this repo (`.claude/commands/backlog.md`); newest at the bottom of **Ideas**.
+Rawer ideas go to `IDEAS.md` with `/idea <idea>`, and reach this list only after `/idea` has grilled them.
 When an idea gets built, move it to **Done** with the date.
 
 ## Ideas

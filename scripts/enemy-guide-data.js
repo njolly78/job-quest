@@ -117,7 +117,7 @@ module.exports = {
     },
     {
       id: 'intern', name: 'Unpaid Intern Imp', elite: 'Senior Unpaid Intern Imp', hp: '1 (2 by level 6 and 11)', size: '8 × 8 px', kind: 'hops',
-      where: 'From level 2: forest, caves, desert, snow, swamp, sky. Comes in packs of 3',
+      where: 'From level 2: forest, caves, desert, snow, swamp, sky. Comes in packs of 3, never more than 5 imps close together',
       sprites: ['intern.0', 'intern.1'],
       moves: 'Hops nonstop, every 0.4 to 0.8 s: toward you when you are near, otherwise in a random direction. It won\'t hop into a pit.',
       attacks: ['Touch: 1 heart. No warning.'],

@@ -24,6 +24,8 @@ an old one keeps the player's saves and API key (they live in the app's user dat
 * `SPEC.md`: the design. **§7 "Revision 2"** overrides the older sections; every change since has an entry there.
 * `renderer/game/README.md`: engine API, events, controls and rules, dev hooks, testing.
 * `BACKLOG.md`: ideas for later. `/backlog <idea>` in Claude Code adds one (`.claude/commands/backlog.md`).
+* `IDEAS.md`: raw ideas to grill first. `/idea <idea>` adds one; `/idea` alone grills the oldest with the user and
+  then promotes it to the backlog, parks it or drops it (`.claude/commands/idea.md`).
 * `README.md`: the player's guide (install, API key, controls, saves).
 
 ## Editing rules

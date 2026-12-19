@@ -275,7 +275,7 @@ Fairness rules for everything below: every threat is telegraphed (wind-up pose, 
 **New enemies** (biome-weighted, mixed into the tables)
 - Spam Wisp: hovers at range, fires a 3-envelope spread every ~2.5 s.
 - Gatekeeper: shielded guard that blocks frontal hits; vulnerable from behind, from above, or right after its telegraphed overhead strike.
-- Unpaid Intern Imps: tiny fast hoppers in packs of 3, 1 HP each.
+- Unpaid Intern Imps: tiny fast hoppers in packs of 3, 1 HP each. At most 5 imps within 30 tiles (1.5 screens) either side of a pack (2026-12-19): a pack that would go over shrinks to 2, or another of the biome's enemies takes its place.
 - Red Tape Spider: drops from the ceiling on a thread (caves, ruins, keeps); shoots a web that slows the hero briefly.
 - Job Scam Mimic: looks like a coin chest; twitches when you get close, then bites. Gives a coin burst when defeated.
 - **Elite variants** from zone seq 6 on (about 25% of enemies, more later): gold-trimmed palette swap with a title ("Senior ATS Slime"), +1–2 HP, faster fire rate, slightly bigger.

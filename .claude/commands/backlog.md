@@ -1,5 +1,5 @@
 ---
-description: Add an idea to the Job Quest backlog (jobquest/BACKLOG.md)
+description: Add an idea straight to the Job Quest backlog (BACKLOG.md); use /idea for one to grill first
 argument-hint: <idea>
 ---
 
