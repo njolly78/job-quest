@@ -85,6 +85,7 @@ function updateHazards(entry) {
   rt.platShake.clear();
   for (const z of rt.hazards) {
     z.t++;
+    G.cause = HAZARD_INFO[z.look] || HAZARD_INFO[z.type] || null; // for the death screen (causeNow); droppers and rollers name their look
     switch (z.type) {
       case 'dropper': {
         if (z.state === 'hang') {

@@ -3512,7 +3512,7 @@ function updateHero(inp) {
     h.sinkT++;
     if (h.animT % 8 === 0) puff(h.x + h.w / 2 + (Math.random() - 0.5) * 8, h.y + h.h, 1, '#d8b060', 0.6, 0.3);
     if (h.sinkT === 1) Sound.sfx('sand');
-    if (h.sinkT > 170) { h.sinkT = 0; hurtHero(1, h.x + h.w / 2 - h.face * 6, { blockable: false }); h.vy = -4; }
+    if (h.sinkT > 170) { h.sinkT = 0; hurtHero(1, h.x + h.w / 2 - h.face * 6, { blockable: false, by: HAZARD_INFO.quicksand }); h.vy = -4; }
   } else if (h.sinkT > 0) h.sinkT = Math.max(0, h.sinkT - 4);
 
   // running dust
@@ -3809,6 +3809,18 @@ function guardBreak(h, dir) {
   floatText(cx, h.y - 12, 'GUARD BREAK!', '#ffd060', true);
 }
 
+/**
+ * Who is hurting the hero, for the death screen's "taken out by" (user request 2026-12-19). opts.by names it; else the
+ * enemy, boss or hazard being updated right now (G.cause, set around their updates in 60-world.js and 56-hazards.js).
+ */
+function causeNow() {
+  if (G.cause) return G.cause;
+  if (G.curBoss) return (BOSS_INFO[G.curBoss.id] || {}).name || null;
+  return null;
+}
+function foeCause(e) { return e.title || (e.title = enemyTitle(e.type, e.elite)); }
+const PIT_CAUSE = 'A bottomless pit';
+
 /** Damage the hero. Returns 'blocked', true (hurt), 'slowed' or false (ignored). */
 function hurtHero(dmg, fromX, opts) {
   const h = G.hero;
@@ -3855,6 +3867,7 @@ function hurtHero(dmg, fromX, opts) {
   if (move) h.movesHit.set(move, G.t);
   h.hearts = Math.max(0, h.hearts - dmg);
   if (G.run) G.run.damage += dmg;
+  h.lastHitBy = opts.by || causeNow();
   h.inv = 80; h.hurtT = 18;
   const kb = h.cls === 'knight' ? 0.3 : 1;
   h.vx = dir * 2.4 * kb; h.vy = -2.6 * (h.cls === 'knight' ? 0.6 : 1);
@@ -3884,6 +3897,7 @@ function pitFall() {
   const h = G.hero;
   if (G.run) G.run.damage += 1;
   h.hearts = Math.max(0, h.hearts - 1);
+  h.lastHitBy = PIT_CAUSE;
   Sound.sfx('hurt');
   if (h.hearts <= 0) { heroDown(); h.y = WORLD_H; return; }
   const s = h.safe;
@@ -3988,6 +4002,7 @@ function spawnProj(p) {
   p.t = 0;
   if (p.ts == null) p.ts = p.friendly ? 1 : FOE_SLOW; // enemy shots run 10% slower (FOE_SLOW)
   if (!p.friendly && p.move == null && G.curBoss) p.move = bossMoveKey(G.curBoss);
+  if (!p.friendly && !p.by) p.by = causeNow(); // whose shot it is (the death screen names it)
   G.projectiles.push(p);
   return p;
 }
@@ -4081,7 +4096,7 @@ function updateProjectiles() {
       }
     } else if (h && h.dead === 0 && rectsOverlap(p, heroHurtBox(h))) {
       if (p.kind === 'web') { const r = hurtHero(0, cx, { slow: 90 }); if (r) p.dead = true; continue; }
-      const r = hurtHero(p.dmg || 1, cx, { blockable: REFLECTABLE.has(p.kind), move: p.move });
+      const r = hurtHero(p.dmg || 1, cx, { blockable: REFLECTABLE.has(p.kind), move: p.move, by: p.by });
       // the knight's shield (or the ward) sends it back; a shot that hurts the hero is used up (shockwaves and blasts stay)
       if (r === 'blocked' && (h.blocking || REFLECTABLE.has(p.kind))) reflectShot(p, h.face);
       else if (r) p.dead = p.kind === 'shock' || p.kind === 'boom' ? p.dead : true;
@@ -4248,16 +4263,17 @@ function enemyHit(e, dmg, dir, kb, heavy, info) {
 /**
  * The Ghosting Ghost ghosts you (user report 2026-12-19: "can be chained with attacks too easily. Any competent person
  * will never see an attack"): when hit, it fades out at once (so it can't be hit), drifts away, fades back in and
- * opens with its read-receipt orb. At most once every ~4 s, so a tough ghost doesn't drag on, and never while its eyes
- * already glow: a hit then doesn't stop the orb.
+ * opens with its read-receipt orb. Every hit does it (2026-12-19, second report "can still be hitlocked": a 4 s gap
+ * between fades let a ranger land 5 hits with no orb in between), except while its eyes already glow: those hits land
+ * and the orb still comes. So between any two fades there is always an orb. It comes back quicker to keep a tough
+ * ghost from dragging on.
  */
-const GHOST_OUT_GAP = 240;
 function ghostOut(e) {
-  if (e.glowT > 0 || (e.outAt != null && G.t - e.outAt < GHOST_OUT_GAP)) return;
+  if (e.glowT > 0) return;
   e.outAt = G.t;
   const ph = e.t % 300;
-  e.t += (165 - ph + 300) % 300; // into the fade: untouchable from now (alpha under 0.6), fully back after ~135 frames
-  e.ghostT = 105; e.comeBack = true; e.glowT = 0;
+  e.t += (200 - ph + 300) % 300; // into the dim phase: untouchable from now (alpha under 0.6), fully back after ~100 frames
+  e.ghostT = 75; e.comeBack = true; e.glowT = 0;
   e.shield = e.seq >= 1; // out of reach (drawn see-through) until its orb is out; first-level ghosts don't attack
   puff(e.x + e.w / 2, e.y + e.h / 2, 5, '#e8e8ff', 1, 0.6);
   Sound.sfx('boo');
@@ -4744,7 +4760,7 @@ function makeBoss(id, arena, round) {
     case 'golem': Object.assign(b, { w: 40, h: 44, hp: 12, x: ax1 - 64, y: fy - 44, vy: 0, pounds: 0 }); break;
     case 'dragon': Object.assign(b, { w: 44, h: 28, hp: 18, x: ax1 - 80, y: fy - 120, cycle: 0 }); break;
     case 'lich': Object.assign(b, { w: 22, h: 36, hp: 20 + Math.max(0, (round || 5) - 5) * 5, x: (ax0 + ax1) / 2, y: fy - 90, cycle: 0 }); break;
-    case 'ghost': Object.assign(b, { w: 24, h: 24, hp: 5, x: arena.spotX - 12, y: arena.spotY - 12, state: 'hidden', alpha: 0, intro: 0 }); break;
+    case 'ghost': Object.assign(b, { w: 24, h: 24, hp: 5, x: arena.spotX - 12, y: arena.spotY - 12, state: 'hidden', alpha: 0, intro: 0, guarded: false }); break;
     default: break;
   }
   // health grows 10% a level like the other enemies (user request 2026-12-18)
@@ -4795,7 +4811,7 @@ function bossHittables(b) {
       },
     }));
   }
-  if (b.id === 'ghost' && (b.alpha < 0.6 || b.state === 'fade' || b.state === 'gone')) return [];
+  if (b.id === 'ghost' && (b.alpha < 0.6 || b.state === 'fade' || b.state === 'gone' || b.guarded)) return [];
   return [{
     ref: b.ref, boss: b, box: b,
     hit: (dmg) => {
@@ -5061,7 +5077,9 @@ function updateBoss(b) {
         if (Math.abs(hx - bx) < 100 && Math.abs(hy - by) < 120) { appearNear(b); b.firstShow = true; }
       } else if (b.state === 'appear') {
         b.alpha = Math.min(1, b.st / foeT(40));
-        if (b.st >= foeT(40)) bossSet(b, 'chase');
+        // back after a hit (guarded): it opens fire at once instead of chasing first, and stays out of reach until the
+        // first shot is out (user report 2026-12-19: "still able to hit the ghosting ghost the moment it reappears")
+        if (b.st >= foeT(40)) bossSet(b, b.guarded ? 'shoot' : 'chase');
       } else if (b.state === 'chase') {
         const d = Math.hypot(hx - bx, hy - by) || 1;
         b.x += ((hx - bx) / d) * 0.8; b.y += ((hy - 16 - by) / d) * 0.6 + Math.sin(b.t * 0.08) * 0.4;
@@ -5072,6 +5090,7 @@ function updateBoss(b) {
           const d = Math.hypot(hx - bx, hy - by) || 1;
           spawnProj({ friendly: false, kind: 'typing', x: bx, y: by, vx: ((hx - bx) / d) * 1.7, vy: ((hy - by) / d) * 1.7, dmg: 1, life: 150, ghostly: true });
           Sound.sfx('spit');
+          b.guarded = false; // its attack is out: it can be hit again
         }
         if (b.st > foeT(60)) bossSet(b, 'chase');
       } else if (b.state === 'fade') {
@@ -5101,6 +5120,7 @@ function appearNear(b) {
   b.x = h.x + h.w / 2 + side * (60 + Math.random() * 30) - b.w / 2;
   b.y = clamp(h.y - 24 - Math.random() * 20, 20, WORLD_H - 70);
   b.alpha = 0; b.face = -side;
+  if (b.firstShow) b.guarded = true; // every return after the first: see 'appear'
   bossSet(b, 'appear');
   Sound.sfx('boo');
 }
@@ -5235,6 +5255,7 @@ function drawBoss(g, b, ox, oy) {
       break;
     }
     case 'ghost': {
+      if (b.guarded) g.globalAlpha = Math.min(g.globalAlpha, 0.55); // see-through while out of reach
       g.drawImage(pick(Spr.bigGhost[Math.floor(b.t / 14) % 2]), x - 4, y - 4);
       break;
     }
@@ -5331,6 +5352,7 @@ function updateHazards(entry) {
   rt.platShake.clear();
   for (const z of rt.hazards) {
     z.t++;
+    G.cause = HAZARD_INFO[z.look] || HAZARD_INFO[z.type] || null; // for the death screen (causeNow); droppers and rollers name their look
     switch (z.type) {
       case 'dropper': {
         if (z.state === 'hang') {
@@ -6836,9 +6858,12 @@ function updateEntry(entry) {
   }
   if (geo.hunt && !cleared && !rt.objectiveDone) rt.walls.add(Math.floor(geo.exitX / TILE));
 
-  for (const e of rt.enemies) if (!e.dead && e.x + e.w > camL && e.x < camR) updateEnemy(e);
+  // G.cause: who hurts the hero during this update (the death screen's "taken out by", causeNow in 50-entities.js)
+  for (const e of rt.enemies) if (!e.dead && e.x + e.w > camL && e.x < camR) { G.cause = foeCause(e); updateEnemy(e); }
+  G.cause = null;
   for (const dm of rt.dummies) dm.wob *= 0.88;
   updateHazards(entry);
+  G.cause = null;
   updateCoins(rt, seg);
   updateDrops(rt);
   if (isTown(seg)) updateTown(entry);
@@ -6993,9 +7018,62 @@ function featherBlock() {
 
 function deathRows() { return ['retry', 'feather', 'map']; }
 
+/**
+ * A line for whatever took the last heart, shown under its name (user request 2026-12-19: "Death message should be
+ * more interesting"; then "Keep it to 4 words or less"). Enemies by type (elites share their type's line), bosses and
+ * hazards by name, and the pit. Keep each at 4 words or fewer.
+ */
+const FOE_QUIPS = {
+  slime: 'Filtered out by keyword.',
+  bat: 'Lacked synergy.',
+  ghost: 'Left on read.',
+  bot: 'Did not meet requirements.',
+  goblin: 'Offer rescinded.',
+  wisp: 'Marked as spam.',
+  keeper: 'Stopped at reception.',
+  intern: 'Paid in exposure.',
+  spider: 'Lost in paperwork.',
+  mimic: 'It was a scam.',
+  warlock: 'Position eliminated.',
+};
+const NAMED_QUIPS = {
+  // bosses
+  'Phone Screen Imp': 'The call dropped.',
+  'Panel Hydra': 'Zero callbacks.',
+  'Technical Golem': 'Failed the whiteboard.',
+  'Hiring Manager Dragon': 'Not a culture fit.',
+  'Final Round Lich': 'They hired internally.',
+  'Ghosting Ghost': 'Left on read.',
+  // hazards
+  'Falling stalactites': 'The deal fell through.',
+  'Crumbling ledges': 'The opportunity crumbled.',
+  'Rolling logs': 'Lost in the pipeline.',
+  'Thorn bushes': 'A thorny reference check.',
+  Quicksand: 'Stuck in the process.',
+  'Dust devils': 'Blown off.',
+  'Falling icicles': 'Given the cold shoulder.',
+  'Rolling snowballs': 'Snowed under.',
+  'Poison gas geysers': 'A toxic workplace.',
+  'Lightning strikes': 'Hiring freeze.',
+  'Falling rubble': 'Restructured.',
+  'Spike traps': 'A sharp no.',
+  'Wall flame jets': 'Fired.',
+  'Swinging blades': 'Cut in layoffs.',
+  'Ember drips': 'Got burned.',
+  'Lava trough': 'Burned out.',
+  'A bottomless pit': 'Gap in your resume.',
+};
+function deathQuip(by) {
+  if (!by) return '';
+  if (NAMED_QUIPS[by]) return NAMED_QUIPS[by];
+  for (const t of Object.keys(FOE_QUIPS)) if (ENEMY_INFO[t] && by.endsWith(ENEMY_INFO[t].name)) return FOE_QUIPS[t];
+  return '';
+}
+
 function openDeath() {
   const b = G.fight && G.fight.boss;
-  G.death = { t: 0, sel: 0, note: '', noteT: 0, inFight: !!(b && !b.dead && !b.dying) };
+  // by: what took the last heart (hurtHero / pitFall record it; user request 2026-12-19)
+  G.death = { t: 0, sel: 0, note: '', noteT: 0, inFight: !!(b && !b.dead && !b.dying), by: (G.hero && G.hero.lastHitBy) || '' };
   G.card = null; G.bossCard = null; G.fightBanner = null; G.message = null; // the screen is the menu's
   Sound.setDuck(true);
 }
@@ -7087,7 +7165,14 @@ function drawDeath(g) {
   if (k < 0.3) return;
   const ready = D.t >= DEATH_INPUT_DELAY;
   drawText(g, 'YOU FELL', W / 2, 16, '#ff8a9a', { align: 'center', font: 'big', scale: 2, outline: '#140c1c' });
-  drawText(g, 'Heroes always get back up.', W / 2, 46, '#d8d0ff', { align: 'center' });
+  if (D.by) {
+    const lbl = 'TAKEN OUT BY ', name = D.by.toUpperCase(), lw = textWidth(lbl, 'small'), x0 = Math.round(W / 2 - (lw + textWidth(name, 'small')) / 2);
+    drawText(g, lbl, x0, 40, '#a8a0c8');
+    drawText(g, name, x0 + lw, 40, '#ffd890', { outline: '#140c1c' });
+    const quip = deathQuip(D.by);
+    if (quip) wrapText('"' + quip + '"', 290, 'small').slice(0, 2).forEach((ln, i, a) => drawText(g, ln, W / 2, (a.length > 1 ? 50 : 53) + i * 8, '#d8d0ff', { align: 'center' }));
+    else drawText(g, 'Heroes always get back up.', W / 2, 52, '#d8d0ff', { align: 'center' });
+  } else drawText(g, 'Heroes always get back up.', W / 2, 46, '#d8d0ff', { align: 'center' });
   const blocked = featherBlock();
   deathButtons().forEach((b, i) => {
     const sel = ready && D.sel === i, off = b.id === 'feather' && !!blocked;

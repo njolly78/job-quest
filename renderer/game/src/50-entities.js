@@ -350,7 +350,7 @@ function updateHero(inp) {
     h.sinkT++;
     if (h.animT % 8 === 0) puff(h.x + h.w / 2 + (Math.random() - 0.5) * 8, h.y + h.h, 1, '#d8b060', 0.6, 0.3);
     if (h.sinkT === 1) Sound.sfx('sand');
-    if (h.sinkT > 170) { h.sinkT = 0; hurtHero(1, h.x + h.w / 2 - h.face * 6, { blockable: false }); h.vy = -4; }
+    if (h.sinkT > 170) { h.sinkT = 0; hurtHero(1, h.x + h.w / 2 - h.face * 6, { blockable: false, by: HAZARD_INFO.quicksand }); h.vy = -4; }
   } else if (h.sinkT > 0) h.sinkT = Math.max(0, h.sinkT - 4);
 
   // running dust
@@ -647,6 +647,18 @@ function guardBreak(h, dir) {
   floatText(cx, h.y - 12, 'GUARD BREAK!', '#ffd060', true);
 }
 
+/**
+ * Who is hurting the hero, for the death screen's "taken out by" (user request 2026-12-19). opts.by names it; else the
+ * enemy, boss or hazard being updated right now (G.cause, set around their updates in 60-world.js and 56-hazards.js).
+ */
+function causeNow() {
+  if (G.cause) return G.cause;
+  if (G.curBoss) return (BOSS_INFO[G.curBoss.id] || {}).name || null;
+  return null;
+}
+function foeCause(e) { return e.title || (e.title = enemyTitle(e.type, e.elite)); }
+const PIT_CAUSE = 'A bottomless pit';
+
 /** Damage the hero. Returns 'blocked', true (hurt), 'slowed' or false (ignored). */
 function hurtHero(dmg, fromX, opts) {
   const h = G.hero;
@@ -693,6 +705,7 @@ function hurtHero(dmg, fromX, opts) {
   if (move) h.movesHit.set(move, G.t);
   h.hearts = Math.max(0, h.hearts - dmg);
   if (G.run) G.run.damage += dmg;
+  h.lastHitBy = opts.by || causeNow();
   h.inv = 80; h.hurtT = 18;
   const kb = h.cls === 'knight' ? 0.3 : 1;
   h.vx = dir * 2.4 * kb; h.vy = -2.6 * (h.cls === 'knight' ? 0.6 : 1);
@@ -722,6 +735,7 @@ function pitFall() {
   const h = G.hero;
   if (G.run) G.run.damage += 1;
   h.hearts = Math.max(0, h.hearts - 1);
+  h.lastHitBy = PIT_CAUSE;
   Sound.sfx('hurt');
   if (h.hearts <= 0) { heroDown(); h.y = WORLD_H; return; }
   const s = h.safe;
@@ -826,6 +840,7 @@ function spawnProj(p) {
   p.t = 0;
   if (p.ts == null) p.ts = p.friendly ? 1 : FOE_SLOW; // enemy shots run 10% slower (FOE_SLOW)
   if (!p.friendly && p.move == null && G.curBoss) p.move = bossMoveKey(G.curBoss);
+  if (!p.friendly && !p.by) p.by = causeNow(); // whose shot it is (the death screen names it)
   G.projectiles.push(p);
   return p;
 }
@@ -919,7 +934,7 @@ function updateProjectiles() {
       }
     } else if (h && h.dead === 0 && rectsOverlap(p, heroHurtBox(h))) {
       if (p.kind === 'web') { const r = hurtHero(0, cx, { slow: 90 }); if (r) p.dead = true; continue; }
-      const r = hurtHero(p.dmg || 1, cx, { blockable: REFLECTABLE.has(p.kind), move: p.move });
+      const r = hurtHero(p.dmg || 1, cx, { blockable: REFLECTABLE.has(p.kind), move: p.move, by: p.by });
       // the knight's shield (or the ward) sends it back; a shot that hurts the hero is used up (shockwaves and blasts stay)
       if (r === 'blocked' && (h.blocking || REFLECTABLE.has(p.kind))) reflectShot(p, h.face);
       else if (r) p.dead = p.kind === 'shock' || p.kind === 'boom' ? p.dead : true;
@@ -1086,16 +1101,17 @@ function enemyHit(e, dmg, dir, kb, heavy, info) {
 /**
  * The Ghosting Ghost ghosts you (user report 2026-12-19: "can be chained with attacks too easily. Any competent person
  * will never see an attack"): when hit, it fades out at once (so it can't be hit), drifts away, fades back in and
- * opens with its read-receipt orb. At most once every ~4 s, so a tough ghost doesn't drag on, and never while its eyes
- * already glow: a hit then doesn't stop the orb.
+ * opens with its read-receipt orb. Every hit does it (2026-12-19, second report "can still be hitlocked": a 4 s gap
+ * between fades let a ranger land 5 hits with no orb in between), except while its eyes already glow: those hits land
+ * and the orb still comes. So between any two fades there is always an orb. It comes back quicker to keep a tough
+ * ghost from dragging on.
  */
-const GHOST_OUT_GAP = 240;
 function ghostOut(e) {
-  if (e.glowT > 0 || (e.outAt != null && G.t - e.outAt < GHOST_OUT_GAP)) return;
+  if (e.glowT > 0) return;
   e.outAt = G.t;
   const ph = e.t % 300;
-  e.t += (165 - ph + 300) % 300; // into the fade: untouchable from now (alpha under 0.6), fully back after ~135 frames
-  e.ghostT = 105; e.comeBack = true; e.glowT = 0;
+  e.t += (200 - ph + 300) % 300; // into the dim phase: untouchable from now (alpha under 0.6), fully back after ~100 frames
+  e.ghostT = 75; e.comeBack = true; e.glowT = 0;
   e.shield = e.seq >= 1; // out of reach (drawn see-through) until its orb is out; first-level ghosts don't attack
   puff(e.x + e.w / 2, e.y + e.h / 2, 5, '#e8e8ff', 1, 0.6);
   Sound.sfx('boo');

@@ -424,9 +424,12 @@ function updateEntry(entry) {
   }
   if (geo.hunt && !cleared && !rt.objectiveDone) rt.walls.add(Math.floor(geo.exitX / TILE));
 
-  for (const e of rt.enemies) if (!e.dead && e.x + e.w > camL && e.x < camR) updateEnemy(e);
+  // G.cause: who hurts the hero during this update (the death screen's "taken out by", causeNow in 50-entities.js)
+  for (const e of rt.enemies) if (!e.dead && e.x + e.w > camL && e.x < camR) { G.cause = foeCause(e); updateEnemy(e); }
+  G.cause = null;
   for (const dm of rt.dummies) dm.wob *= 0.88;
   updateHazards(entry);
+  G.cause = null;
   updateCoins(rt, seg);
   updateDrops(rt);
   if (isTown(seg)) updateTown(entry);

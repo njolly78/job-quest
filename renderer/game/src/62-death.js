@@ -22,9 +22,62 @@ function featherBlock() {
 
 function deathRows() { return ['retry', 'feather', 'map']; }
 
+/**
+ * A line for whatever took the last heart, shown under its name (user request 2026-12-19: "Death message should be
+ * more interesting"; then "Keep it to 4 words or less"). Enemies by type (elites share their type's line), bosses and
+ * hazards by name, and the pit. Keep each at 4 words or fewer.
+ */
+const FOE_QUIPS = {
+  slime: 'Filtered out by keyword.',
+  bat: 'Lacked synergy.',
+  ghost: 'Left on read.',
+  bot: 'Did not meet requirements.',
+  goblin: 'Offer rescinded.',
+  wisp: 'Marked as spam.',
+  keeper: 'Stopped at reception.',
+  intern: 'Paid in exposure.',
+  spider: 'Lost in paperwork.',
+  mimic: 'It was a scam.',
+  warlock: 'Position eliminated.',
+};
+const NAMED_QUIPS = {
+  // bosses
+  'Phone Screen Imp': 'The call dropped.',
+  'Panel Hydra': 'Zero callbacks.',
+  'Technical Golem': 'Failed the whiteboard.',
+  'Hiring Manager Dragon': 'Not a culture fit.',
+  'Final Round Lich': 'They hired internally.',
+  'Ghosting Ghost': 'Left on read.',
+  // hazards
+  'Falling stalactites': 'The deal fell through.',
+  'Crumbling ledges': 'The opportunity crumbled.',
+  'Rolling logs': 'Lost in the pipeline.',
+  'Thorn bushes': 'A thorny reference check.',
+  Quicksand: 'Stuck in the process.',
+  'Dust devils': 'Blown off.',
+  'Falling icicles': 'Given the cold shoulder.',
+  'Rolling snowballs': 'Snowed under.',
+  'Poison gas geysers': 'A toxic workplace.',
+  'Lightning strikes': 'Hiring freeze.',
+  'Falling rubble': 'Restructured.',
+  'Spike traps': 'A sharp no.',
+  'Wall flame jets': 'Fired.',
+  'Swinging blades': 'Cut in layoffs.',
+  'Ember drips': 'Got burned.',
+  'Lava trough': 'Burned out.',
+  'A bottomless pit': 'Gap in your resume.',
+};
+function deathQuip(by) {
+  if (!by) return '';
+  if (NAMED_QUIPS[by]) return NAMED_QUIPS[by];
+  for (const t of Object.keys(FOE_QUIPS)) if (ENEMY_INFO[t] && by.endsWith(ENEMY_INFO[t].name)) return FOE_QUIPS[t];
+  return '';
+}
+
 function openDeath() {
   const b = G.fight && G.fight.boss;
-  G.death = { t: 0, sel: 0, note: '', noteT: 0, inFight: !!(b && !b.dead && !b.dying) };
+  // by: what took the last heart (hurtHero / pitFall record it; user request 2026-12-19)
+  G.death = { t: 0, sel: 0, note: '', noteT: 0, inFight: !!(b && !b.dead && !b.dying), by: (G.hero && G.hero.lastHitBy) || '' };
   G.card = null; G.bossCard = null; G.fightBanner = null; G.message = null; // the screen is the menu's
   Sound.setDuck(true);
 }
@@ -116,7 +169,14 @@ function drawDeath(g) {
   if (k < 0.3) return;
   const ready = D.t >= DEATH_INPUT_DELAY;
   drawText(g, 'YOU FELL', W / 2, 16, '#ff8a9a', { align: 'center', font: 'big', scale: 2, outline: '#140c1c' });
-  drawText(g, 'Heroes always get back up.', W / 2, 46, '#d8d0ff', { align: 'center' });
+  if (D.by) {
+    const lbl = 'TAKEN OUT BY ', name = D.by.toUpperCase(), lw = textWidth(lbl, 'small'), x0 = Math.round(W / 2 - (lw + textWidth(name, 'small')) / 2);
+    drawText(g, lbl, x0, 40, '#a8a0c8');
+    drawText(g, name, x0 + lw, 40, '#ffd890', { outline: '#140c1c' });
+    const quip = deathQuip(D.by);
+    if (quip) wrapText('"' + quip + '"', 290, 'small').slice(0, 2).forEach((ln, i, a) => drawText(g, ln, W / 2, (a.length > 1 ? 50 : 53) + i * 8, '#d8d0ff', { align: 'center' }));
+    else drawText(g, 'Heroes always get back up.', W / 2, 52, '#d8d0ff', { align: 'center' });
+  } else drawText(g, 'Heroes always get back up.', W / 2, 46, '#d8d0ff', { align: 'center' });
   const blocked = featherBlock();
   deathButtons().forEach((b, i) => {
     const sel = ready && D.sel === i, off = b.id === 'feather' && !!blocked;

@@ -19,7 +19,7 @@ function makeBoss(id, arena, round) {
     case 'golem': Object.assign(b, { w: 40, h: 44, hp: 12, x: ax1 - 64, y: fy - 44, vy: 0, pounds: 0 }); break;
     case 'dragon': Object.assign(b, { w: 44, h: 28, hp: 18, x: ax1 - 80, y: fy - 120, cycle: 0 }); break;
     case 'lich': Object.assign(b, { w: 22, h: 36, hp: 20 + Math.max(0, (round || 5) - 5) * 5, x: (ax0 + ax1) / 2, y: fy - 90, cycle: 0 }); break;
-    case 'ghost': Object.assign(b, { w: 24, h: 24, hp: 5, x: arena.spotX - 12, y: arena.spotY - 12, state: 'hidden', alpha: 0, intro: 0 }); break;
+    case 'ghost': Object.assign(b, { w: 24, h: 24, hp: 5, x: arena.spotX - 12, y: arena.spotY - 12, state: 'hidden', alpha: 0, intro: 0, guarded: false }); break;
     default: break;
   }
   // health grows 10% a level like the other enemies (user request 2026-12-18)
@@ -70,7 +70,7 @@ function bossHittables(b) {
       },
     }));
   }
-  if (b.id === 'ghost' && (b.alpha < 0.6 || b.state === 'fade' || b.state === 'gone')) return [];
+  if (b.id === 'ghost' && (b.alpha < 0.6 || b.state === 'fade' || b.state === 'gone' || b.guarded)) return [];
   return [{
     ref: b.ref, boss: b, box: b,
     hit: (dmg) => {
@@ -336,7 +336,9 @@ function updateBoss(b) {
         if (Math.abs(hx - bx) < 100 && Math.abs(hy - by) < 120) { appearNear(b); b.firstShow = true; }
       } else if (b.state === 'appear') {
         b.alpha = Math.min(1, b.st / foeT(40));
-        if (b.st >= foeT(40)) bossSet(b, 'chase');
+        // back after a hit (guarded): it opens fire at once instead of chasing first, and stays out of reach until the
+        // first shot is out (user report 2026-12-19: "still able to hit the ghosting ghost the moment it reappears")
+        if (b.st >= foeT(40)) bossSet(b, b.guarded ? 'shoot' : 'chase');
       } else if (b.state === 'chase') {
         const d = Math.hypot(hx - bx, hy - by) || 1;
         b.x += ((hx - bx) / d) * 0.8; b.y += ((hy - 16 - by) / d) * 0.6 + Math.sin(b.t * 0.08) * 0.4;
@@ -347,6 +349,7 @@ function updateBoss(b) {
           const d = Math.hypot(hx - bx, hy - by) || 1;
           spawnProj({ friendly: false, kind: 'typing', x: bx, y: by, vx: ((hx - bx) / d) * 1.7, vy: ((hy - by) / d) * 1.7, dmg: 1, life: 150, ghostly: true });
           Sound.sfx('spit');
+          b.guarded = false; // its attack is out: it can be hit again
         }
         if (b.st > foeT(60)) bossSet(b, 'chase');
       } else if (b.state === 'fade') {
@@ -376,6 +379,7 @@ function appearNear(b) {
   b.x = h.x + h.w / 2 + side * (60 + Math.random() * 30) - b.w / 2;
   b.y = clamp(h.y - 24 - Math.random() * 20, 20, WORLD_H - 70);
   b.alpha = 0; b.face = -side;
+  if (b.firstShow) b.guarded = true; // every return after the first: see 'appear'
   bossSet(b, 'appear');
   Sound.sfx('boo');
 }
@@ -510,6 +514,7 @@ function drawBoss(g, b, ox, oy) {
       break;
     }
     case 'ghost': {
+      if (b.guarded) g.globalAlpha = Math.min(g.globalAlpha, 0.55); // see-through while out of reach
       g.drawImage(pick(Spr.bigGhost[Math.floor(b.t / 14) % 2]), x - 4, y - 4);
       break;
     }
