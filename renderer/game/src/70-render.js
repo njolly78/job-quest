@@ -820,14 +820,14 @@ function renderTitle(g) {
   const logo = buildLogo();
   const ly = 26 + Math.round(Math.sin(G.t * 0.05) * 2);
   g.drawImage(logo, Math.round((W - logo.width) / 2), ly);
-  drawText(g, 'A JOB SEARCH ADVENTURE', W / 2, ly + logo.height + 4, '#ffffff', { align: 'center', outline: '#140c1c' });
+  drawText(g, gameText('subtitle'), W / 2, ly + logo.height + 4, '#ffffff', { align: 'center', outline: '#140c1c' });
   if (G.armed) {
     if (G.t % 60 < 40) drawText(g, 'PRESS START', W / 2, 92, '#fff0a0', { align: 'center', font: 'big', outline: '#3a2008' });
     drawText(g, 'ENTER, SPACE OR CLICK', W / 2, 104, '#e0d8f8', { align: 'center', outline: '#140c1c' });
   }
   // controls hint
   g.fillStyle = 'rgba(10,8,24,0.7)'; g.fillRect(0, 166, W, 14);
-  drawText(g, '←→ MOVE  SPACE JUMP  ↓+JUMP DROP  X ATTACK  Z SPECIAL  ESC PAUSE  M MUTE', W / 2, 170, '#d8d0ff', { align: 'center' });
+  drawText(g, '←→ MOVE  X/SPACE JUMP  ↓+JUMP DROP  C ATTACK  Z SPECIAL  ESC PAUSE  M MUTE', W / 2, 170, '#d8d0ff', { align: 'center' });
 }
 
 function renderFade(g) {

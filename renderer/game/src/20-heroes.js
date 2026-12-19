@@ -12,6 +12,23 @@ const HERO_PAL = {
   monk: { skin: '#e8a46a', skinD: '#b8783e', skinL: '#f8c890', main: '#f08a2a', mainD: '#b85a14', mainL: '#ffb060', sash: '#2a2a3a', band: '#e03a3a', bandD: '#a02828', wrap: '#f4ecd8', wrapD: '#c8bca0', boot: '#e8a46a' },
 };
 
+/* The heroes' look: 'classic' (the job tool) or 'office' (the standalone campaign, 2026-12-19: one office worker in
+ * a white shirt, black tie and slacks, with each class's gear on top). Set with JQGame.setHeroLook, before or after
+ * mount; changing it rebuilds the hero sprites. */
+let heroLook = 'classic';
+const OFFICE_PAL = {
+  skin: '#f2c28e', skinD: '#d8a070', hair: '#4a3020',
+  shirt: '#f4f4f8', shirtD: '#c4c8d8', tie: '#1a1a24', tieL: '#3a3a4c', belt: '#2a2028',
+  slacks: '#4a4a5c', slacksD: '#363646', slacksDD: '#262632', shoe: '#1e1a20', shoeD: '#0e0a10',
+};
+function setHeroLook(look) {
+  const next = look === 'office' ? 'office' : 'classic';
+  if (next === heroLook) return;
+  heroLook = next;
+  for (const k of Object.keys(HeroSprites)) delete HeroSprites[k];
+  for (const k of Object.keys(HeroFlash)) delete HeroFlash[k];
+}
+
 /* pose table: by = body y offset; lb/lf = [dx, lift] for back/front leg;
  * ab/af = arm pose names; w = weapon pose; extra flags for class art */
 const HERO_POSES = {
@@ -88,19 +105,10 @@ function drawHeroFrame(g, cls, poseName, tick) {
   };
   const eye = (x, y) => { if (pose.blink) d.r(x, y + 1, 2, 1, '#2a1a2a'); else { d.r(x, y, 1, 2, '#ffffff'); d.r(x + 1, y, 1, 2, '#1a1020'); } };
 
-  // ---- class art -------------------------------------------------------------
-  if (cls === 'knight') {
-    // shield on back (unless blocking)
-    const blocking = pose.w === 'special' || pose.w === 'special2';
-    if (!blocking) { d.r(7, tY + 1, 6, 8, P.accent); d.r(7, tY + 1, 6, 1, P.gold); d.r(7, tY + 8, 6, 1, P.accentD); d.r(9, tY + 2, 2, 6, P.gold); d.r(8, tY + 4, 4, 1, P.gold); }
-    arm(12, tY + 1, pose.ab, P.metalD, P.metalD);
-    leg(13 + pose.lb[0], pose.lb[1], P.metalD, '#5a6478', P.boot, P.bootD);
-    leg(17 + pose.lf[0], pose.lf[1], P.pants, P.metalD, P.boot, P.bootD, pose.kick);
-    // torso: armour + blue tabard
-    d.r(11, tY, 10, 8, P.metal); d.r(11, tY, 2, 8, P.metalD); d.r(19, tY + 1, 1, 3, P.metalL);
-    d.r(13, tY + 2, 6, 6, P.main); d.r(13, tY + 2, 1, 6, P.mainD); d.r(15, tY + 3, 2, 3, P.gold);
-    d.r(11, tY + 6, 10, 1, '#5a4030'); d.r(16, tY + 6, 2, 1, P.gold);
-    // helmet
+  // ---- class gear, one piece at a time (shared by the classic heroes and the office look) ----------
+  const knightBlocking = cls === 'knight' && (pose.w === 'special' || pose.w === 'special2');
+  const knightBackShield = () => { d.r(7, tY + 1, 6, 8, P.accent); d.r(7, tY + 1, 6, 1, P.gold); d.r(7, tY + 8, 6, 1, P.accentD); d.r(9, tY + 2, 2, 6, P.gold); d.r(8, tY + 4, 4, 1, P.gold); };
+  const knightHelmet = () => {
     d.r(11, hY + 1, 10, 8, P.metal); d.r(12, hY, 8, 1, P.metal);
     d.r(11, hY + 1, 2, 8, P.metalD); d.r(13, hY + 1, 3, 1, P.metalL); d.r(13, hY + 2, 1, 2, P.metalL);
     d.r(15, hY + 4, 6, 2, '#1a1020'); // visor slit
@@ -108,8 +116,8 @@ function drawHeroFrame(g, cls, poseName, tick) {
     d.r(16, hY + 7, 5, 1, P.metalD); d.r(20, hY + 2, 1, 6, P.metalD);
     // plume
     d.r(12, hY - 2, 4, 2, P.accent); d.r(9 - wave, hY - 1, 4, 2, P.accent); d.r(7 - wave, hY + 1, 3, 2, P.accentD); d.r(13, hY - 2, 2, 1, '#ff7a6a');
-    // front arm + sword
-    const [hx, hy] = arm(19, tY + 1, pose.af, P.metal, P.metalD);
+  };
+  const knightSword = (hx, hy) => {
     const blade = '#e8eef8', bladeD = '#9aa4b8';
     if (pose.w === 'rest' || pose.w === 'run' || pose.w === 'drop' || pose.w === 'glide') {
       d.r(hx, hy - 8, 2, 8, blade); d.r(hx + 1, hy - 8, 1, 8, bladeD); d.r(hx - 1, hy, 4, 1, P.gold); d.r(hx, hy + 1, 2, 2, '#6a4a2a');
@@ -127,30 +135,13 @@ function drawHeroFrame(g, cls, poseName, tick) {
       d.r(hx - 2, hy + 1, 4, 1, P.gold);
       d.r(hx - 1, hy + 2, 2, 31 - hy - 2 + 1, blade); d.r(hx, hy + 2, 1, 31 - hy - 2 + 1, bladeD);
     }
-    if (blocking) { // big shield held in front
-      d.r(21, tY - 3, 6, 13, P.accent); d.r(21, tY - 3, 6, 1, P.gold); d.r(21, tY + 9, 6, 1, P.accentD); d.r(26, tY - 2, 1, 11, P.accentD);
-      d.r(23, tY - 2, 2, 11, P.gold); d.r(21, tY + 2, 6, 2, P.gold); d.r(22, tY - 2, 1, 3, '#ff8a7a');
-    }
-  } else if (cls === 'ranger') {
-    // cloak behind
-    d.r(9 - wave, tY + 1, 4, 9, P.hoodD); d.r(10 - wave, tY + 1, 3, 1, P.hood);
-    // quiver
-    d.r(10, tY - 1, 3, 8, P.leather); d.r(10, tY - 3, 1, 2, P.accent); d.r(12, tY - 3, 1, 2, '#e04040'); d.r(11, tY - 2, 1, 1, P.accent);
-    arm(12, tY + 1, pose.ab, P.mainD, P.skin);
-    leg(13 + pose.lb[0], pose.lb[1], '#5a4a32', '#4a3a24', P.boot, P.bootD);
-    leg(17 + pose.lf[0], pose.lf[1], P.pants, '#5a4a32', P.boot, P.bootD, pose.kick);
-    d.r(12, tY, 8, 8, P.main); d.r(12, tY, 2, 8, P.mainD); d.r(18, tY + 1, 1, 4, P.mainL);
-    d.r(12, tY + 5, 8, 1, P.leather); d.r(16, tY + 5, 2, 1, '#f0c040'); d.r(12, tY + 7, 8, 1, P.mainD);
-    d.r(14, tY, 4, 1, P.mainL); // collar
-    // head: face + hood
-    d.r(12, hY + 1, 9, 8, P.skin);
-    d.r(11, hY, 8, 3, P.hood); d.r(11, hY + 2, 4, 6, P.hood); d.r(12, hY - 1, 6, 1, P.hood); d.r(19, hY + 1, 1, 2, P.hood);
-    d.r(8 - wave, hY + 3, 3, 2, P.hood); d.r(7 - wave, hY + 5, 2, 1, P.hoodD); // hood tip
-    d.r(11, hY + 2, 1, 6, P.hoodD); d.r(15, hY + 2, 4, 1, P.hair);
-    eye(18, hY + 4);
-    d.r(20, hY + 6, 1, 1, '#d89a6a'); d.r(17, hY + 7, 2, 1, '#c07a5a');
-    // bow
-    const [hx, hy] = arm(19, tY + 1, pose.af, P.main, P.skin);
+  };
+  const knightFrontShield = () => { // big shield held in front
+    d.r(21, tY - 3, 6, 13, P.accent); d.r(21, tY - 3, 6, 1, P.gold); d.r(21, tY + 9, 6, 1, P.accentD); d.r(26, tY - 2, 1, 11, P.accentD);
+    d.r(23, tY - 2, 2, 11, P.gold); d.r(21, tY + 2, 6, 2, P.gold); d.r(22, tY - 2, 1, 3, '#ff8a7a');
+  };
+  const rangerQuiver = () => { d.r(10, tY - 1, 3, 8, P.leather); d.r(10, tY - 3, 1, 2, P.accent); d.r(12, tY - 3, 1, 2, '#e04040'); d.r(11, tY - 2, 1, 1, P.accent); };
+  const rangerBow = (hx, hy) => {
     if (pose.w === 'up' || pose.w === 'down') {
       // bow held flat, arrow nocked and pointing straight up (overhead) or straight down (below the hand)
       const up = pose.w === 'up', bx = hx - 1, s = up ? -1 : 1, byy = up ? hy - 2 : hy + 2;
@@ -169,6 +160,127 @@ function drawHeroFrame(g, cls, poseName, tick) {
       d.r(hx, hy - 6, 1, 2, P.bow); d.r(hx + 1, hy - 4, 1, 3, P.bow); d.r(hx + 2, hy - 1, 1, 3, P.bow); d.r(hx + 1, hy + 2, 1, 2, P.bow); d.r(hx, hy + 4, 1, 2, P.bow);
       d.line(hx, hy - 6, hx, hy + 5, P.string);
     }
+  };
+  const rogueHood = (scarf) => { // hood + mask (+ the scarf round the neck)
+    d.r(11, hY, 10, 9, P.main); d.r(12, hY - 1, 7, 1, P.main); d.r(11, hY, 2, 9, P.mainD); d.r(14, hY, 4, 1, P.mainL);
+    d.r(15, hY + 3, 6, 3, P.skin);                 // eye strip
+    d.r(15, hY + 6, 6, 3, P.mask);                 // mask
+    if (scarf) { d.r(11, hY + 8, 10, 2, P.scarf); d.r(11, hY + 9, 10, 1, P.scarfD); }
+    if (pose.blink) d.r(18, hY + 4, 2, 1, '#1a1020'); else { d.r(18, hY + 4, 2, 1, P.eye); d.r(19, hY + 4, 1, 1, '#1a1020'); }
+    d.r(16, hY + 3, 4, 1, P.mainD);               // brow
+  };
+  const rogueDagger = (hx, hy) => {
+    if (pose.w === 'strike') { d.r(hx + 1, hy, 6, 1, P.metal); d.r(hx + 1, hy + 1, 5, 1, P.metalD); d.r(hx, hy - 1, 1, 3, '#c8a040'); }
+    else if (pose.w === 'special2' || pose.w === 'windup') { d.r(hx, hy - 4, 1, 4, P.metal); d.r(hx + 1, hy - 3, 1, 3, P.metalD); }
+    else if (pose.w === 'up') { d.r(hx - 2, hy - 1, 3, 1, '#c8a040'); d.r(hx - 1, hy - 6, 1, 5, P.metal); d.r(hx, hy - 5, 1, 4, P.metalD); }
+    else if (pose.w === 'down') { d.r(hx - 1, hy + 1, 3, 1, '#c8a040'); d.r(hx, hy + 2, 1, 6, P.metal); d.r(hx + 1, hy + 2, 1, 5, P.metalD); }
+    else if (pose.w !== 'special') { d.r(hx, hy + 1, 1, 4, P.metal); d.r(hx + 1, hy + 1, 1, 3, P.metalD); }
+  };
+  const wizardHat = () => { // brim + cone bending back
+    d.r(9, hY + 1, 14, 2, P.main); d.r(9, hY + 2, 14, 1, P.mainD);
+    d.r(12, hY - 2, 8, 3, P.main); d.r(12, hY - 2, 8, 1, P.gold);
+    d.r(12, hY - 5, 6, 3, P.main); d.r(11, hY - 7, 4, 2, P.main); d.r(9 - wave, hY - 8, 3, 2, P.main); d.r(8 - wave, hY - 8, 1, 1, P.mainD);
+    d.r(15, hY - 5, 1, 1, P.gold); d.r(13, hY - 4, 1, 1, P.mainL); d.r(12, hY - 2, 1, 3, P.mainD);
+  };
+  const wizardStaff = (hx, hy) => {
+    if (pose.w === 'up') { // raised overhead, gem to the sky
+      d.r(hx - 1, hy - 6, 1, 13, P.staff); d.r(hx - 2, hy - 9, 3, 3, P.gem); d.r(hx - 2, hy - 9, 1, 1, '#ffffff'); d.r(hx, hy - 7, 1, 1, P.gemD);
+    } else if (pose.w === 'down') { // pointed at the ground, gem at the bottom
+      d.r(hx - 1, hy - 5, 1, 12, P.staff); d.r(hx - 2, hy + 7, 3, 3, P.gem); d.r(hx - 2, hy + 7, 1, 1, '#ffffff'); d.r(hx, hy + 9, 1, 1, P.gemD);
+    } else if (pose.w === 'strike' || pose.w === 'special' || pose.w === 'special2') {
+      d.r(hx - 4, hy, 10, 1, P.staff); d.r(hx + 6, hy - 1, 2, 3, P.gem); d.r(hx + 7, hy - 1, 1, 1, '#ffffff');
+    } else if (pose.w === 'windup') {
+      d.r(hx, hy - 8, 1, 14, P.staff); d.r(hx - 1, hy - 10, 3, 3, P.gem); d.r(hx, hy - 10, 1, 1, '#ffffff');
+    } else {
+      d.r(hx, hy - 10, 1, 16, P.staff); d.r(hx, hy - 3, 1, 9, P.staffD); d.r(hx - 1, hy - 12, 3, 3, P.gem); d.r(hx - 1, hy - 12, 1, 1, '#ffffff'); d.r(hx + 1, hy - 10, 1, 1, P.gemD);
+    }
+  };
+  const monkBandTails = () => { d.r(8 - wave, hY + 3, 4, 1, P.band); d.r(6 - wave * 2, hY + 4 + wave, 3, 1, P.bandD); d.r(9, hY + 4, 2, 1, P.bandD); };
+  const monkHands = (hx, hy, skin, skinL) => {
+    if (pose.af === 'high') { d.r(hx - 2, hy - 2, 2, 2, skin); d.r(hx - 2, hy - 2, 1, 1, skinL); } // open palm, fingers up
+    if (pose.stomp) d.r(18 + pose.lf[0], 31, 2, 1, P.wrapD); // toes driven down
+  };
+
+  // ---- the office look (the standalone campaign, 2026-12-19) ----------------------------------------
+  // The hero woke up in unemployment hell in office clothes, and switching weapon switches class, so every class is
+  // the same office worker (white shirt, black tie, slacks, short dark hair) with that class's gear on top.
+  if (heroLook === 'office') {
+    const O = OFFICE_PAL;
+    const backHand = cls === 'monk' ? P.wrapD : O.skin, frontHand = cls === 'monk' ? P.wrap : O.skin;
+    if (cls === 'knight' && !knightBlocking) knightBackShield();
+    if (cls === 'ranger') rangerQuiver();
+    if (cls === 'monk') monkBandTails();
+    arm(12, tY + 1, pose.ab, O.shirtD, backHand);
+    leg(13 + pose.lb[0], pose.lb[1], O.slacksD, O.slacksDD, O.shoe, O.shoeD);
+    leg(17 + pose.lf[0], pose.lf[1], O.slacks, O.slacksD, O.shoe, O.shoeD, pose.kick);
+    // white shirt, black tie, belt
+    d.r(12, tY, 8, 8, O.shirt); d.r(12, tY, 2, 8, O.shirtD); d.r(18, tY + 1, 1, 4, '#ffffff');
+    d.r(14, tY, 1, 1, O.shirtD); d.r(17, tY, 1, 1, O.shirtD); // collar points
+    d.r(15, tY, 2, 1, O.tie); d.r(15, tY + 1, 2, 4, O.tie); d.r(16, tY + 1, 1, 4, O.tieL); d.r(15, tY + 5, 2, 1, O.tie);
+    d.r(12, tY + 6, 8, 1, O.belt); d.r(17, tY + 6, 1, 1, '#c8a040'); d.r(12, tY + 7, 8, 1, O.slacks);
+    // head: the same face for every class, unless the knight's helmet covers it
+    if (cls === 'knight') knightHelmet();
+    else {
+      d.r(12, hY + 1, 9, 8, O.skin); d.r(12, hY + 1, 1, 7, O.skinD);
+      d.r(12, hY, 8, 2, O.hair); d.r(11, hY + 1, 3, 5, O.hair); d.r(15, hY + 2, 4, 1, O.hair); d.r(20, hY + 1, 1, 1, O.hair);
+      d.r(14, hY + 5, 1, 2, O.skinD); // ear
+      eye(18, hY + 4);
+      d.r(20, hY + 6, 1, 1, '#d89a6a'); d.r(17, hY + 7, 2, 1, '#c07a5a');
+      if (cls === 'ranger') {
+        // a green feathered cap, tipped back
+        d.r(11, hY + 1, 10, 1, P.hoodD); d.r(12, hY - 1, 8, 2, P.main); d.r(13, hY - 2, 6, 1, P.main); d.r(14, hY - 2, 3, 1, P.mainL);
+        d.r(9, hY, 3, 1, P.main); d.r(8, hY + 1, 2, 1, P.mainD);
+        d.r(10 - wave, hY - 3, 1, 1, '#e04040'); d.r(11 - wave, hY - 2, 2, 1, '#e04040'); d.r(13, hY - 1, 1, 1, '#a02828');
+      } else if (cls === 'rogue') rogueHood(false);
+      else if (cls === 'wizard') wizardHat();
+      else if (cls === 'monk') { d.r(12, hY + 2, 9, 1, P.band); d.r(12, hY + 3, 9, 1, P.bandD); }
+    }
+    const [hx, hy] = arm(19, tY + 1, pose.af, O.shirt, frontHand);
+    if (cls === 'knight') { knightSword(hx, hy); if (knightBlocking) knightFrontShield(); }
+    else if (cls === 'ranger') rangerBow(hx, hy);
+    else if (cls === 'rogue') rogueDagger(hx, hy);
+    else if (cls === 'wizard') wizardStaff(hx, hy);
+    else if (cls === 'monk') monkHands(hx, hy, O.skin, '#ffd8b0');
+    if (pose.hurt) { d.r(23, hY, 1, 2, '#ffffff'); d.r(25, hY + 3, 1, 1, '#ffffff'); }
+    return;
+  }
+
+  // ---- class art (the classic heroes) ---------------------------------------------------------------
+  if (cls === 'knight') {
+    // shield on back (unless blocking)
+    if (!knightBlocking) knightBackShield();
+    arm(12, tY + 1, pose.ab, P.metalD, P.metalD);
+    leg(13 + pose.lb[0], pose.lb[1], P.metalD, '#5a6478', P.boot, P.bootD);
+    leg(17 + pose.lf[0], pose.lf[1], P.pants, P.metalD, P.boot, P.bootD, pose.kick);
+    // torso: armour + blue tabard
+    d.r(11, tY, 10, 8, P.metal); d.r(11, tY, 2, 8, P.metalD); d.r(19, tY + 1, 1, 3, P.metalL);
+    d.r(13, tY + 2, 6, 6, P.main); d.r(13, tY + 2, 1, 6, P.mainD); d.r(15, tY + 3, 2, 3, P.gold);
+    d.r(11, tY + 6, 10, 1, '#5a4030'); d.r(16, tY + 6, 2, 1, P.gold);
+    knightHelmet();
+    // front arm + sword
+    const [hx, hy] = arm(19, tY + 1, pose.af, P.metal, P.metalD);
+    knightSword(hx, hy);
+    if (knightBlocking) knightFrontShield();
+  } else if (cls === 'ranger') {
+    // cloak behind
+    d.r(9 - wave, tY + 1, 4, 9, P.hoodD); d.r(10 - wave, tY + 1, 3, 1, P.hood);
+    rangerQuiver();
+    arm(12, tY + 1, pose.ab, P.mainD, P.skin);
+    leg(13 + pose.lb[0], pose.lb[1], '#5a4a32', '#4a3a24', P.boot, P.bootD);
+    leg(17 + pose.lf[0], pose.lf[1], P.pants, '#5a4a32', P.boot, P.bootD, pose.kick);
+    d.r(12, tY, 8, 8, P.main); d.r(12, tY, 2, 8, P.mainD); d.r(18, tY + 1, 1, 4, P.mainL);
+    d.r(12, tY + 5, 8, 1, P.leather); d.r(16, tY + 5, 2, 1, '#f0c040'); d.r(12, tY + 7, 8, 1, P.mainD);
+    d.r(14, tY, 4, 1, P.mainL); // collar
+    // head: face + hood
+    d.r(12, hY + 1, 9, 8, P.skin);
+    d.r(11, hY, 8, 3, P.hood); d.r(11, hY + 2, 4, 6, P.hood); d.r(12, hY - 1, 6, 1, P.hood); d.r(19, hY + 1, 1, 2, P.hood);
+    d.r(8 - wave, hY + 3, 3, 2, P.hood); d.r(7 - wave, hY + 5, 2, 1, P.hoodD); // hood tip
+    d.r(11, hY + 2, 1, 6, P.hoodD); d.r(15, hY + 2, 4, 1, P.hair);
+    eye(18, hY + 4);
+    d.r(20, hY + 6, 1, 1, '#d89a6a'); d.r(17, hY + 7, 2, 1, '#c07a5a');
+    // bow
+    const [hx, hy] = arm(19, tY + 1, pose.af, P.main, P.skin);
+    rangerBow(hx, hy);
   } else if (cls === 'rogue') {
     // scarf tails flowing behind
     d.r(7 - wave, hY + 8, 5, 2, P.scarf); d.r(5 - wave * 2, hY + 9 + wave, 3, 2, P.scarfD); d.r(4 - wave, hY + 11, 2, 1, P.scarf);
@@ -177,19 +289,9 @@ function drawHeroFrame(g, cls, poseName, tick) {
     leg(17 + pose.lf[0], pose.lf[1], P.pants, '#2a2438', P.boot, P.bootD, pose.kick);
     d.r(12, tY, 8, 8, P.main); d.r(12, tY, 2, 8, P.mainD); d.r(18, tY + 1, 1, 4, P.mainL);
     d.r(12, tY + 5, 8, 1, P.belt); d.r(13, tY + 6, 2, 2, P.metalD); d.r(15, tY + 1, 1, 4, P.mainD);
-    // hood + mask
-    d.r(11, hY, 10, 9, P.main); d.r(12, hY - 1, 7, 1, P.main); d.r(11, hY, 2, 9, P.mainD); d.r(14, hY, 4, 1, P.mainL);
-    d.r(15, hY + 3, 6, 3, P.skin);                 // eye strip
-    d.r(15, hY + 6, 6, 3, P.mask);                 // mask
-    d.r(11, hY + 8, 10, 2, P.scarf); d.r(11, hY + 9, 10, 1, P.scarfD);
-    if (pose.blink) d.r(18, hY + 4, 2, 1, '#1a1020'); else { d.r(18, hY + 4, 2, 1, P.eye); d.r(19, hY + 4, 1, 1, '#1a1020'); }
-    d.r(16, hY + 3, 4, 1, P.mainD);               // brow
+    rogueHood(true);
     const [hx, hy] = arm(19, tY + 1, pose.af, P.main, P.mask);
-    if (pose.w === 'strike') { d.r(hx + 1, hy, 6, 1, P.metal); d.r(hx + 1, hy + 1, 5, 1, P.metalD); d.r(hx, hy - 1, 1, 3, '#c8a040'); }
-    else if (pose.w === 'special2' || pose.w === 'windup') { d.r(hx, hy - 4, 1, 4, P.metal); d.r(hx + 1, hy - 3, 1, 3, P.metalD); }
-    else if (pose.w === 'up') { d.r(hx - 2, hy - 1, 3, 1, '#c8a040'); d.r(hx - 1, hy - 6, 1, 5, P.metal); d.r(hx, hy - 5, 1, 4, P.metalD); }
-    else if (pose.w === 'down') { d.r(hx - 1, hy + 1, 3, 1, '#c8a040'); d.r(hx, hy + 2, 1, 6, P.metal); d.r(hx + 1, hy + 2, 1, 5, P.metalD); }
-    else if (pose.w !== 'special') { d.r(hx, hy + 1, 1, 4, P.metal); d.r(hx + 1, hy + 1, 1, 3, P.metalD); }
+    rogueDagger(hx, hy);
   } else if (cls === 'wizard') {
     arm(12, tY + 1, pose.ab, P.mainD, P.skin);
     // robe covers legs: feet peek out according to leg offsets
@@ -211,27 +313,11 @@ function drawHeroFrame(g, cls, poseName, tick) {
     d.r(20, hY + 6, 1, 1, '#d89a6a');
     d.r(15, hY + 6, 7, 3, P.beard); d.r(15, hY + 9, 6, 2, P.beard); d.r(16, hY + 11, 4, 2, P.beard); d.r(17, hY + 13, 2, 1, P.beardD); d.r(15, hY + 8, 1, 3, P.beardD);
     d.r(17, hY + 5, 4, 1, P.beard); // moustache
-    // hat: brim + cone bending back
-    d.r(9, hY + 1, 14, 2, P.main); d.r(9, hY + 2, 14, 1, P.mainD);
-    d.r(12, hY - 2, 8, 3, P.main); d.r(12, hY - 2, 8, 1, P.gold);
-    d.r(12, hY - 5, 6, 3, P.main); d.r(11, hY - 7, 4, 2, P.main); d.r(9 - wave, hY - 8, 3, 2, P.main); d.r(8 - wave, hY - 8, 1, 1, P.mainD);
-    d.r(15, hY - 5, 1, 1, P.gold); d.r(13, hY - 4, 1, 1, P.mainL); d.r(12, hY - 2, 1, 3, P.mainD);
+    wizardHat();
     const [hx, hy] = arm(19, tY + 1, pose.af, P.main, P.skin);
-    // staff
-    if (pose.w === 'up') { // raised overhead, gem to the sky
-      d.r(hx - 1, hy - 6, 1, 13, P.staff); d.r(hx - 2, hy - 9, 3, 3, P.gem); d.r(hx - 2, hy - 9, 1, 1, '#ffffff'); d.r(hx, hy - 7, 1, 1, P.gemD);
-    } else if (pose.w === 'down') { // pointed at the ground, gem at the bottom
-      d.r(hx - 1, hy - 5, 1, 12, P.staff); d.r(hx - 2, hy + 7, 3, 3, P.gem); d.r(hx - 2, hy + 7, 1, 1, '#ffffff'); d.r(hx, hy + 9, 1, 1, P.gemD);
-    } else if (pose.w === 'strike' || pose.w === 'special' || pose.w === 'special2') {
-      d.r(hx - 4, hy, 10, 1, P.staff); d.r(hx + 6, hy - 1, 2, 3, P.gem); d.r(hx + 7, hy - 1, 1, 1, '#ffffff');
-    } else if (pose.w === 'windup') {
-      d.r(hx, hy - 8, 1, 14, P.staff); d.r(hx - 1, hy - 10, 3, 3, P.gem); d.r(hx, hy - 10, 1, 1, '#ffffff');
-    } else {
-      d.r(hx, hy - 10, 1, 16, P.staff); d.r(hx, hy - 3, 1, 9, P.staffD); d.r(hx - 1, hy - 12, 3, 3, P.gem); d.r(hx - 1, hy - 12, 1, 1, '#ffffff'); d.r(hx + 1, hy - 10, 1, 1, P.gemD);
-    }
+    wizardStaff(hx, hy);
   } else if (cls === 'monk') {
-    // headband tails
-    d.r(8 - wave, hY + 3, 4, 1, P.band); d.r(6 - wave * 2, hY + 4 + wave, 3, 1, P.bandD); d.r(9, hY + 4, 2, 1, P.bandD);
+    monkBandTails();
     arm(12, tY + 1, pose.ab, P.skinD, P.wrapD);
     leg(13 + pose.lb[0], pose.lb[1], P.mainD, '#94480e', P.wrap, P.wrapD);
     leg(17 + pose.lf[0], pose.lf[1], P.main, P.mainD, P.wrap, P.wrapD, pose.kick);
@@ -247,8 +333,7 @@ function drawHeroFrame(g, cls, poseName, tick) {
     d.r(20, hY + 7, 1, 1, P.skinD); d.r(17, hY + 8, 3, 1, '#a0502a');
     d.r(11, hY + 5, 1, 2, P.skinD); // ear
     const [hx, hy] = arm(19, tY + 1, pose.af, P.skin, P.wrap);
-    if (pose.af === 'high') { d.r(hx - 2, hy - 2, 2, 2, P.skin); d.r(hx - 2, hy - 2, 1, 1, P.skinL); } // open palm, fingers up
-    if (pose.stomp) d.r(18 + pose.lf[0], 31, 2, 1, P.wrapD); // toes driven down
+    monkHands(hx, hy, P.skin, P.skinL);
   }
 
   // hurt: little sweat drops / stars

@@ -30,7 +30,8 @@ function buildMapNodes() {
   return nodes;
 }
 
-function mapWidth(nodes) { return nodes[nodes.length - 1].x + 70; }
+// at least a screen wide: a short world (a new save, or the campaign's first level) left the right of the map black
+function mapWidth(nodes) { return Math.max(W, nodes[nodes.length - 1].x + 70); }
 
 function mapIndexOf(id) { return G.map ? G.map.nodes.findIndex((nd) => nd.id === id) : -1; }
 
@@ -131,7 +132,7 @@ function mapEnter() {
   if (!nd || m.walk) return;
   if (nd.gate) {
     Sound.sfx('gate');
-    showMessage('The gate is locked. Send an application to open the path.', 200);
+    showMessage(gameText('gateMessage'), 200);
     if (G.gateCooldown <= 0) { emit({ type: 'gateInteract' }); G.gateCooldown = 60; }
     return;
   }
@@ -527,9 +528,9 @@ function drawMapCard(g, nd) {
     g.fillStyle = '#c8a060'; g.fillRect(bx + 1, by + 1, 3, bh - 2);
     drawText(g, "THE WORLD'S EDGE", bx + 10, by + 5, '#e8d0a0');
     drawText(g, 'The locked gate', bx + 10, by + 13, '#ffffff', { font: 'big' });
-    drawText(g, 'Send an application to open the path.', bx + 10, by + 26, '#fff0a0');
-    drawText(g, 'Every real milestone you log adds a new level to this map.', bx + 10, by + 35, '#b8b0d8');
-    drawText(g, 'ENTER: open the Job Board', bx + 10, by + 47, '#7af8ff');
+    drawText(g, gameText('gateLine'), bx + 10, by + 26, '#fff0a0');
+    drawText(g, gameText('gateHint'), bx + 10, by + 35, '#b8b0d8');
+    if (gameText('gateAction')) drawText(g, gameText('gateAction'), bx + 10, by + 47, '#7af8ff');
     return;
   }
   if (nd.town) { drawMapTownCard(g, nd.seg); return; }

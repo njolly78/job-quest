@@ -56,7 +56,9 @@ function planZoneImpl(opts) {
   const fresh = cands.filter((b) => recent.indexOf(b) < 0);
   if (fresh.length) cands = fresh;
   if (milestone === 'offer' && cands.length > 1) cands = cands.filter((b) => b !== 'caves'); // the Golden Castle is never dark
-  const biome = cands[Math.floor(rng.next() * cands.length)];
+  let biome = cands[Math.floor(rng.next() * cands.length)];
+  // a set biome (the standalone campaign picks each level's area by its height on the climb, 2026-12-19)
+  if (typeof o.biome === 'string' && BIOMES[o.biome]) biome = o.biome;
 
   // --- modifiers: none on the first two zones, then 0–2 (slowly ramping)
   const index = sorted.length;

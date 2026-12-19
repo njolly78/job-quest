@@ -65,7 +65,9 @@ function buildSegs(zones) {
     const force = window.JQ_DEV && z.devExtras && typeof z.devExtras === 'object' ? z.devExtras : undefined;
     segs.push({
       kind: 'zone', zone: z, idx: i, x0: 0, len, biome, milestone: ms, seed, mods, boss, round, company, seq,
-      color: bannerColor(company), title: zoneTitle(ms, biome, seed, boss),
+      // `title` is a host's own level name (the standalone campaign's basements of unemployment hell, 2026-12-19);
+      // the job tool doesn't set it, so its levels keep the engine's names
+      color: bannerColor(company), title: typeof z.title === 'string' && z.title.trim() ? z.title.trim().slice(0, 40) : zoneTitle(ms, biome, seed, boss),
       // the par is worked out from the level's current length, not the one saved when the level was made (saved
       // pars predate the 2x level length)
       challenge: z.challenge && z.challenge.type ? (z.challenge.type === 'speed' ? { ...z.challenge, par: parFor(ms, len) } : z.challenge) : { type: 'nodamage' },

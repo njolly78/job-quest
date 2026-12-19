@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Job Quest: Climb Out of Unemployment Hell</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="standalone.css">
+<script>
+  // ?dev turns on the engine's test hooks (window.JQGameDev); players never need it
+  if (/[?&]dev\b/.test(location.search)) window.JQ_DEV = true;
+</script>
+</head>
+<body>
+<header>
+  <h1>Job Quest <small>Climb out of unemployment hell</small></h1>
+  <nav>
+    <button id="btnSave" type="button">Save to file</button>
+    <button id="btnLoad" type="button">Load from file</button>
+    <button id="btnNew" type="button">New game</button>
+    <input id="fileIn" type="file" accept=".json,application/json" hidden>
+  </nav>
+</header>
+<main>
+  <div id="stage">
+    <canvas id="game" width="960" height="540" tabindex="0" aria-label="Job Quest. Click here to play with the keyboard."></canvas>
+    <div id="placeholder" class="overlay" hidden><div class="box"><h2>The game didn't load</h2><p>Reload the page. If it keeps happening, this browser may be blocking scripts.</p></div></div>
+
+    <div id="card" class="overlay" hidden>
+      <div class="box card">
+        <h2 id="cardTitle"></h2>
+        <p id="cardText"></p>
+        <ul id="cardStats" hidden></ul>
+        <button id="cardBtn" type="button" class="primary">Continue</button>
+      </div>
+    </div>
+
+    <div id="setup" class="overlay" hidden>
+      <form id="setupForm" class="box setup">
+        <h2>Who climbs out?</h2>
+        <label>Your hero's name <input id="heroName" maxlength="16" value="" placeholder="Hero" autocomplete="off"></label>
+        <p class="hint">You're still in your office clothes. Pick what you'll fight with; you can switch any time on the world map (Z).</p>
+        <div id="classes" class="classes"></div>
+        <p id="clsInfo" class="hint"></p>
+        <button type="submit" class="primary">Start the climb</button>
+      </form>
+    </div>
+  </div>
+  <p id="note" class="note" hidden></p>
+  <p class="help">
+    <kbd>←</kbd><kbd>→</kbd> or <kbd>A</kbd><kbd>D</kbd> move · <kbd>X</kbd>, <kbd>Space</kbd> or <kbd>W</kbd> jump ·
+    <kbd>C</kbd> or <kbd>J</kbd> attack (hold <kbd>↑</kbd>, or <kbd>↓</kbd> in the air, to aim) · <kbd>Z</kbd> or <kbd>K</kbd> special ·
+    <kbd>1</kbd>–<kbd>4</kbd> items · <kbd>↑</kbd> or <kbd>E</kbd> use · <kbd>Esc</kbd> pause · <kbd>M</kbd> mute.
+    Your game saves in this browser as you play.
+  </p>
+</main>
+<script src="../core.js"></script>
+<script src="../game/index.js"></script>
+<script src="campaign-core.js"></script>
+<script src="campaign.js"></script>
+</body>
+</html>

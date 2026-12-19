@@ -9,7 +9,8 @@
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
-    "test": "node scripts/test-saves.js && node scripts/test-files.js",
+    "test": "node scripts/test-saves.js && node scripts/test-files.js && node scripts/test-campaign.js",
+    "build-web": "node scripts/build-web.js",
     "icon": "node build/make-icon.js",
     "dist": "node build/make-icon.js && electron-builder --win nsis"
   },
@@ -37,6 +38,7 @@
       "renderer/**/*",
       "package.json",
       "!renderer/game/dev.html",
+      "!renderer/standalone/**",
       "!**/*.map"
     ],
     "win": {

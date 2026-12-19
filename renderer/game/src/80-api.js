@@ -337,9 +337,24 @@ function blit() {
 }
 
 /* ---------------- public API ---------------- */
+/** Texts a host can replace with mount(canvas, { text: { ... } }) (the standalone campaign, 2026-12-19).
+ *  The job tool passes none and keeps these. An empty gateAction hides that line. */
+const GAME_TEXT = {
+  subtitle: 'A JOB SEARCH ADVENTURE',
+  gateMessage: 'The gate is locked. Send an application to open the path.',
+  gateLine: 'Send an application to open the path.',
+  gateHint: 'Every real milestone you log adds a new level to this map.',
+  gateAction: 'ENTER: open the Job Board',
+};
+let gameTextNow = Object.assign({}, GAME_TEXT);
+function gameText(key) { return gameTextNow[key] != null ? gameTextNow[key] : GAME_TEXT[key]; }
+
 function mount(canvas, opts) {
   if (!canvas || !canvas.getContext) throw new Error('JQGame.mount: a <canvas> element is required');
   if (G.mounted) unmountDom();
+  gameTextNow = Object.assign({}, GAME_TEXT);
+  const tx = opts && opts.text && typeof opts.text === 'object' ? opts.text : {};
+  for (const k of Object.keys(GAME_TEXT)) if (typeof tx[k] === 'string') gameTextNow[k] = tx[k].slice(0, 80);
   G.canvas = canvas;
   G.ctx = canvas.getContext('2d');
   G.onEvent = opts && typeof opts.onEvent === 'function' ? opts.onEvent : null;
@@ -515,6 +530,13 @@ window.JQGame = {
   // The engine reports every change with a { type: 'stash', stash } event.
   setStash: (s) => { G.stash = cleanStash(s); },
   getStash: () => JSON.parse(JSON.stringify(G.stash)),
+  // the heroes' look: 'classic' (default, the job tool) or 'office' (the standalone campaign); any time, mount or not
+  setHeroLook: (look) => { setHeroLook(look); if (G.heroInfo) buildHeroSprites(G.heroInfo.cls); },
+  // the host's texts (title subtitle, the locked gate), as mount's `text` option; only the keys given change
+  setText: (tx) => {
+    if (!tx || typeof tx !== 'object') return;
+    for (const k of Object.keys(GAME_TEXT)) if (typeof tx[k] === 'string') gameTextNow[k] = tx[k].slice(0, 80);
+  },
 };
 
 // Optional test hooks for renderer/game/dev.html (only when window.JQ_DEV is set before loading).

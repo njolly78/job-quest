@@ -10,10 +10,12 @@ an old one keeps the player's saves and API key (they live in the app's user dat
 1. `git clone https://github.com/njolly78/job-quest.git`, then `npm install` in the `job-quest` folder.
 2. Set the commit identity in the clone (it is per-repo, so it does not come with the clone):
    `git config user.name njolly78` and `git config user.email 268055301+njolly78@users.noreply.github.com`.
-3. `npm start` runs the Electron app. `npm test` runs the save and file checks.
+3. `npm start` runs the Electron app. `npm test` runs the save, file and campaign checks.
 4. Browser preview (no Electron): `node scripts/preview.js`, then
    * `http://127.0.0.1:5178/?dev` is the whole app with mock saves in localStorage, plus dev hooks.
    * `http://127.0.0.1:5178/game/dev.html` is the engine test harness (presets, god mode, every boss, …).
+   * `http://127.0.0.1:5178/standalone/` is the standalone campaign (add `?dev` for the engine's dev hooks and
+     `JQStandalone.clearUpTo(n)` to skip ahead). Its save lives in that address's localStorage.
    * In the Claude desktop app, `.claude/launch.json` starts it as `jobquest-preview` when this folder is open.
 5. Open the `job-quest` folder in Claude Code and ask it to read this file first. The conversation and Claude's own
    notes from the first PC don't move over; this file and `SPEC.md` carry what matters.
@@ -27,6 +29,9 @@ an old one keeps the player's saves and API key (they live in the app's user dat
 * `IDEAS.md`: raw ideas to grill first. `/idea <idea>` adds one; `/idea` alone grills the oldest with the user and
   then promotes it to the backlog, parks it or drops it (`.claude/commands/idea.md`).
 * `README.md`: the player's guide (install, API key, controls, saves).
+* `STANDALONE-PLAN.md` and `renderer/standalone/`: Job Quest as a standalone web game (no job search): a 22-level
+  campaign that climbs out of unemployment hell, sharing the one engine. `campaign-core.js` is the level list, saves
+  and rules (tested by `scripts/test-campaign.js`); `campaign.js` is the page. It isn't part of the installer.
 
 ## Editing rules
 
@@ -44,6 +49,8 @@ an old one keeps the player's saves and API key (they live in the app's user dat
 * Boss balance bot: copy `scripts/boss-bot.js` into `test-saves/` and follow the comment at its top.
 * `exports/`: `npx electron scripts/enemy-guide.js` writes `exports/Job Quest - Enemy Guide.pdf`.
 * `dist/`: `npm run dist` builds the installer. See **Publish a release** below.
+* `dist-web/`: `npm run build-web` builds the standalone campaign as a static web page (rebuild the engine first).
+  It isn't published anywhere yet: that's the user's call.
 
 ## Publish a release
 
@@ -72,6 +79,8 @@ With the GitHub CLI installed, steps 4–6 can be one command instead:
   and 2× prices, and the flip volley kept at 3 arrows. Enemy attacks and shots are 10% slower (§7.17). Still open:
   gamepad support (there is none today, and no key rebinding).
 * Real Claude API calls (job search, resume, cover letter) have not been tested with a live key yet.
-* Everything in `BACKLOG.md` → Ideas.
+* Everything in `BACKLOG.md` → Ideas, and the ideas waiting in `IDEAS.md`.
+* The standalone campaign's v1 is built (2026-12-19) but not yet played end to end by hand; its next step is RPG
+  growth (the backlog item), then an "Unemployment Hell" area of its own (`STANDALONE-PLAN.md`, decision 5).
 * Latest boss timings (bot, seconds to win; it never dodges): imp 4–6, hydra 6–10, golem 9–11, dragon about 16,
   lich 13–22 for every class. The golem and hydra take +1 from arrows and fireballs ("WEAK SPOT!").

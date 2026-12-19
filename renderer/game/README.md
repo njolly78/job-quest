@@ -37,13 +37,22 @@ After changing anything in `src/`, run `node renderer/game/build.js` and commit 
 ## API (`window.JQGame`)
 
 ```js
-planZone({ milestone, round, company, seq, seed, prevZones })
-  // -> { biome, modifiers, challenge, boss, seed, name }   (pure, deterministic)
+planZone({ milestone, round, company, seq, seed, prevZones, biome })
+  // -> { biome, modifiers, challenge, boss, seed, name }   (pure, deterministic; `biome` sets the area instead of
+  //    rotating it, for the standalone campaign's climb)
 parTime(milestone, seed)          // speed-challenge par in seconds, from the level's current length (2x since 2026-12-18)
 drawHeroPreview(canvas, cls, t)   // idle animation; t = integer frame counter, or seconds (fractional)
-mount(canvas, { onEvent })        // engine owns the loop, keyboard (only while the canvas has focus) and audio
+mount(canvas, { onEvent, text })  // engine owns the loop, keyboard (only while the canvas has focus) and audio.
+                                  // text (optional): { subtitle, gateMessage, gateLine, gateHint, gateAction } replace
+                                  // the title's "A JOB SEARCH ADVENTURE" and the locked gate's job-board lines
+                                  // ('' hides gateAction). The job tool passes none.
+setText(text)                     // the same texts, changed later (only the keys given)
+setHeroLook(look)                 // 'classic' (default) or 'office': every class as the same office worker (white
+                                  // shirt, black tie, slacks) with its class gear on top (the standalone campaign).
+                                  // Any time, before or after mount; drawHeroPreview uses it too
 setHero({ name, cls, level })     // class change swaps the hero in place; a higher level plays a level-up flourish
-setWorld(zones)                   // full zone list; call after load and after every change
+setWorld(zones)                   // full zone list; call after load and after every change. A zone's optional
+                                  // `title` replaces the engine's level name (the campaign's hell basements)
 start()                           // title screen shows "Press Start"; Enter/Space/click opens the World Map
 pause(), resume(), isPaused()
 showRewards({ firstClear, xp, breakdown: [{ label, xp }], relic: { id, name, rarity } | null,

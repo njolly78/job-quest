@@ -1,0 +1,111 @@
+'use strict';
+// Self-test for the standalone campaign (renderer/standalone/campaign-core.js) with the real engine's level maker:
+// the campaign is the same every time, the climb goes up, levels open only in order, and saves are cleaned.
+// Usage: node scripts/test-campaign.js
+
+const assert = require('assert');
+global.window = {};
+require('../renderer/game/index.js');
+const planZone = window.JQGame.planZone;
+const K = require('../renderer/standalone/campaign-core.js');
+
+let n = 0;
+function ok(name, fn) { fn(); n++; console.log('  ok  ' + name); }
+
+ok('22 levels: all five bosses in order, the castle last, unique ids', () => {
+  assert.strictEqual(K.LEVELS.length, 22);
+  const rounds = K.LEVELS.filter((L) => L.milestone === 'interview').map((L) => L.round);
+  assert.deepStrictEqual(rounds, [1, 2, 3, 4, 5]);
+  assert.strictEqual(K.LEVELS[21].milestone, 'offer');
+  assert.strictEqual(new Set(K.LEVELS.map((L) => L.id)).size, 22);
+});
+
+ok('the climb only goes up: caves, swamp, forest, desert, autumn, snow, sky', () => {
+  const order = ['caves', 'swamp', 'forest', 'desert', 'autumn', 'snow', 'sky'];
+  const h = K.LEVELS.map((L) => order.indexOf(L.biome));
+  assert(h.every((x) => x >= 0));
+  for (let i = 1; i < h.length; i++) assert(h[i] >= h[i - 1], 'level ' + (i + 1) + ' is lower than the one before');
+});
+
+ok('every chapter card starts on a level, the first at level 1', () => {
+  assert.strictEqual(K.CHAPTERS[0].from, 1);
+  for (const c of K.CHAPTERS) assert(c.from >= 1 && c.from <= 22 && c.title && c.text);
+});
+
+ok('a new game shows level 1 only; the zones use the set areas and the engine', () => {
+  const s = K.newSave({ name: 'Avery', cls: 'wizard' });
+  const z = K.zonesFor(s, planZone);
+  assert.strictEqual(z.length, 1);
+  assert.strictEqual(z[0].biome, 'caves');
+  assert.strictEqual(z[0].title, 'Unemployment Hell, Basement 4');
+  assert.strictEqual(z[0].cleared, false);
+});
+
+ok('the campaign is the same every time (same levels for every player)', () => {
+  const s = K.newSave({ name: 'A', cls: 'knight' });
+  for (const L of K.LEVELS) s.cleared[L.id] = { at: 1, bestTime: 30, bestCoins: 1, coinsTotal: 2, challengeMet: false };
+  const a = JSON.stringify(K.zonesFor(s, planZone)), b = JSON.stringify(K.zonesFor(s, planZone));
+  assert.strictEqual(a, b);
+  const z = JSON.parse(a);
+  assert.strictEqual(z.length, 22);
+  z.forEach((x, i) => assert.strictEqual(x.biome, K.LEVELS[i].biome));
+  assert.deepStrictEqual(z.filter((x) => x.boss && x.boss !== 'ghost').map((x) => x.boss), ['imp', 'hydra', 'golem', 'dragon', 'lich']);
+});
+
+ok('levels open in order: a locked level can\'t be recorded; beating one opens the next', () => {
+  const s = K.newSave({ name: 'A', cls: 'knight' });
+  assert.strictEqual(K.recordClear(s, 'sa-03', { time: 10 }), null);
+  assert.strictEqual(K.recordClear(s, 'nope', { time: 10 }), null);
+  const r = K.recordClear(s, 'sa-01', { time: 42.37, coins: 12, coinsTotal: 30, challengeMet: true });
+  assert.strictEqual(r.firstClear, true);
+  assert.strictEqual(K.unlockedCount(s), 2);
+  assert.deepStrictEqual(s.cleared['sa-01'].bestTime, 42.4);
+  const again = K.recordClear(s, 'sa-01', { time: 50, coins: 3, challengeMet: false });
+  assert.strictEqual(again.firstClear, false);
+  assert.strictEqual(s.cleared['sa-01'].bestTime, 42.4);
+  assert.strictEqual(s.cleared['sa-01'].challengeMet, true, 'a star stays once earned');
+});
+
+ok('first-clear XP matches the job tool: 20 + coins (max 50) + boss 40 + challenge 25', () => {
+  assert.strictEqual(K.firstClearXp(K.LEVELS[0], { coins: 80, challengeMet: false }).xp, 70);
+  assert.strictEqual(K.firstClearXp(K.LEVELS[6], { coins: 10, challengeMet: true }).xp, 95);
+});
+
+ok('story cards: a chapter when its first level opens, the ending once, nothing after it', () => {
+  const s = K.newSave({ name: 'A', cls: 'knight' });
+  assert.strictEqual(K.pendingCard(s), null);
+  for (let i = 0; i < 4; i++) K.recordClear(s, K.LEVELS[i].id, { time: 9 });
+  assert.deepStrictEqual(K.pendingCard(s), { kind: 'chapter', index: 1 });
+  s.seen.chapters.push(1);
+  for (const L of K.LEVELS) K.recordClear(s, L.id, { time: 9 });
+  assert.deepStrictEqual(K.pendingCard(s), { kind: 'ending' });
+  s.seen.ending = true;
+  assert.strictEqual(K.pendingCard(s), null);
+});
+
+ok('cleanSave keeps a good save and rejects junk', () => {
+  const s = K.newSave({ name: 'Avery', cls: 'monk' });
+  K.recordClear(s, 'sa-01', { time: 30, coins: 5 });
+  s.relics.push('quill');
+  const back = K.cleanSave(JSON.parse(JSON.stringify(s)));
+  assert.deepStrictEqual(back, s);
+  for (const bad of [null, 5, 'x', [], {}, { v: 2, hero: {} }, { v: 1 }]) assert.strictEqual(K.cleanSave(bad), null);
+});
+
+ok('cleanSave trims bad fields and drops levels beaten out of order', () => {
+  const raw = {
+    v: 1, hero: { name: '  A very long hero name indeed  ', cls: 'dragon' }, xp: -50, relics: ['quill', 7, '<b>', 'owl'],
+    cleared: { 'sa-01': { at: 1, bestTime: 30 }, 'sa-03': { at: 1, bestTime: 30 }, 'sa-99': {} },
+    settings: { muted: 'yes', musicVolume: 9 }, seen: { chapters: [3, 99, 'x'], ending: true },
+  };
+  const s = K.cleanSave(raw);
+  assert.strictEqual(s.hero.name, 'A very long hero');
+  assert.strictEqual(s.hero.cls, 'knight');
+  assert.strictEqual(s.xp, 0);
+  assert.deepStrictEqual(s.relics, ['quill', 'owl']);
+  assert.deepStrictEqual(Object.keys(s.cleared), ['sa-01']);
+  assert.deepStrictEqual(s.settings, { muted: false, musicVolume: 1, sfxVolume: 0.7 });
+  assert.deepStrictEqual(s.seen, { chapters: [0, 3], ending: false });
+});
+
+console.log(n + ' campaign checks passed.');

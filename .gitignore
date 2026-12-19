@@ -3,6 +3,8 @@ node_modules/
 
 # build output (the installer is ~130 MB, over GitHub's 100 MB file limit: publish it as a Release asset)
 dist/
+# the standalone campaign's web build (npm run build-web)
+dist-web/
 
 # local handoff copies and zips (duplicates of this repo plus an old installer)
 exports/
