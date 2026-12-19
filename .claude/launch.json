@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "jobquest-preview",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["scripts/preview.js"],
+      "port": 5178
+    }
+  ]
+}

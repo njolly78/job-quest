@@ -1,0 +1,69 @@
+// Dev-only balance bot (not shipped): fights a boss with a class in the dev harness and times it.
+// Use: copy this file into test-saves/, open http://127.0.0.1:5178/game/dev.html (node scripts/preview.js), then in the console:
+//   (0, eval)(await fetch("/__test-saves/boss-bot.js", { cache: "no-store" }).then((r) => r.text()));
+//   __fight("golem", "ranger", 60 * 120)   // -> { s: seconds to win, hearts: hearts lost (the bot never dodges) }
+// Bosses: imp, hydra, golem, dragon, lich, ghost. Classes: knight, ranger, rogue, wizard, monk.
+(() => {
+  const D = window.JQGameDev, G = D.G;
+  const KEYS = ['left', 'right', 'up', 'down', 'jump', 'attack', 'special'];
+  const loadPreset = (p) => { const sel = document.getElementById('preset'); sel.value = p; sel.dispatchEvent(new Event('change')); document.getElementById('load').click(); D.step(2); };
+  const hitBoxes = (b) => {
+    if (b.dead || b.dying || b.state === 'hidden') return [];
+    if (b.heads) return b.heads.filter((x) => x.alive).map((x) => ({ x: x.x, y: x.y, w: x.w, h: x.h }));
+    if ((b.alpha ?? 1) < 0.5) return [];
+    return [{ x: b.x, y: b.y, w: b.w, h: b.h }];
+  };
+  const target = (b) => { const hs = hitBoxes(b); if (!hs.length) return null; const h = G.hero, hx = h.x + h.w / 2, hy = h.y + h.h / 2; hs.sort((p, q) => Math.hypot(p.x + p.w / 2 - hx, p.y + p.h / 2 - hy) - Math.hypot(q.x + q.w / 2 - hx, q.y + q.h / 2 - hy)); return hs[0]; };
+  const bot = (b, cls) => {
+    const h = G.hero, A = b.arena, want = {}, tg = target(b);
+    const hx = h.x + h.w / 2, hy = h.y + h.h / 2, ranged = cls === 'ranger' || cls === 'wizard';
+    let goal = (A.ax0 + A.ax1) / 2;
+    if (tg) {
+      const tx = tg.x + tg.w / 2, ty = tg.y + tg.h / 2, dx = tx - hx, dy = ty - hy, side = dx >= 0 ? 1 : -1, above = dy < -24;
+      goal = above ? tx : ranged ? tx - side * 90 : tx - side * (tg.w / 2 + h.w / 2 + (cls === 'knight' ? 12 : 6));
+      goal = Math.max(A.ax0 + 8, Math.min(A.ax1 - 8, goal));
+      const m = goal - hx;
+      if (Math.abs(m) > 3) want[m > 0 ? 'right' : 'left'] = true; else if (h.face !== side && !above) want[side > 0 ? 'right' : 'left'] = true;
+      const facing = h.face === side;
+      if (above) {
+        if (Math.abs(dx) < 16) {
+          if (!ranged && h.onGround) want.jump = true;
+          if (!ranged && !h.onGround) want.jump = h.vy < 0;
+          if (ranged || (!h.onGround && h.vy > -2.5)) { want.up = true; if (h.atkCd === 0) want.attack = true; }
+        } else if (!ranged && dy > -60 && Math.abs(dx) < 40 && h.onGround) want.jump = true;
+      } else {
+        const reach = ranged ? 200 : tg.w / 2 + h.w / 2 + (cls === 'knight' ? 26 : cls === 'rogue' ? 20 : 16);
+        if (facing && Math.abs(dx) < reach && Math.abs(dy) < 26 && h.atkCd === 0) want.attack = true;
+      }
+      if (h.spCd === 0 && facing) {
+        if (cls === 'ranger' && Math.abs(dx) < 180 && Math.abs(dy) < 100) want.special = true;
+        if (cls === 'rogue' && Math.abs(dy) < 10 && Math.abs(dx) < 160) want.special = true;
+        if (cls === 'monk' && Math.abs(dy) < 14 && Math.abs(dx) < 70) want.special = true;
+      }
+    } else { const m = goal - hx; if (Math.abs(m) > 3) want[m > 0 ? 'right' : 'left'] = true; }
+    for (const k of KEYS) D.hold(k, !!want[k]);
+  };
+  const enterFight = (bossId, cls) => {
+    loadPreset(bossId === 'ghost' ? 'milestones' : 'bosses');
+    const idx = G.segs.findIndex((s) => s.boss === bossId);
+    JQGame.setHero({ name: 'Avery', cls, level: 3 }); D.gotoZone(idx); D.step(5); G.card = null; G.message = null;
+    for (const e of G.entry.rt.enemies) { e.dead = true; e.hp = 0; }
+    const h = G.hero;
+    if (bossId === 'ghost') {
+      const b = G.entry.rt.boss; h.x = b.arena.spotX - 60; h.y = b.y - 10; h.vy = 0;
+      let f0 = 0; while (b.state === 'hidden' && f0++ < 300) D.step(1); f0 = 0; while (G.fight && G.fight.intro && f0++ < 600) D.step(1);
+      b.arena = Object.assign({}, b.arena, { ax0: b.arena.spotX - 160, ax1: b.arena.spotX + 160 }); return b;
+    }
+    const A = G.entry.geo.arena; h.x = A.x0 + 20; h.y = A.floorY - h.h - 2; h.vy = 0; D.step(3);
+    let f = 0; while (!G.fight && f++ < 600) { D.hold('right', true); D.step(1); } D.hold('right', false);
+    f = 0; while (G.fight && (G.fight.intro || G.fight.boss.state === 'intro') && f++ < 600) D.step(1);
+    return G.fight && G.fight.boss;
+  };
+  window.__fight = (bossId, cls, maxFrames) => {
+    const b = enterFight(bossId, cls); if (!b) return null;
+    const h = G.hero; h.maxHearts = 99; h.hearts = 99; let f = 0, lost = 0;
+    while (!b.dead && !b.dying && f < maxFrames) { bot(b, cls); D.step(1); f++; if (h.hearts < 99) { lost += 99 - h.hearts; h.hearts = 99; } }
+    for (const k of KEYS) D.hold(k, false);
+    return { s: b.dead || b.dying ? f / 60 : maxFrames / 60, hearts: lost };
+  };
+})();

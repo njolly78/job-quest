@@ -1,6 +1,6 @@
 # Job Quest backlog
 
-Ideas for later. Add one with `/backlog <idea>` in Claude Code (run from `C:\DEV`); newest at the bottom of **Ideas**.
+Ideas for later. Add one with `/backlog <idea>` in Claude Code, opened in this repo (`.claude/commands/backlog.md`); newest at the bottom of **Ideas**.
 When an idea gets built, move it to **Done** with the date.
 
 ## Ideas
