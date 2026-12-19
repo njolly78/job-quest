@@ -1,8 +1,8 @@
 # Picking up Job Quest on another device
 
-State on 2026-12-18: `main` on GitHub has all local work. The GitHub release (pre-release **v0.1.0**, with
-`Job.Quest.Setup.0.1.0.exe`) is older than `main`, and the friend's installed copy is that 0.1.0 alpha. The installer
-has not been rebuilt since.
+State on 2026-12-18: `main` on GitHub has all local work. The latest GitHub release is pre-release **v0.2.0**
+(`Job.Quest.Setup.0.2.0.exe`), built from the `v0.2.0` tag. The friend had the 0.1.0 alpha. Installing a new version over
+an old one keeps the player's saves and API key (they live in the app's user data, which the installer leaves alone).
 
 ## Set up
 
