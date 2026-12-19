@@ -556,29 +556,53 @@ function drawMapTownIcon(g, kind, x, y) {
   if (kind !== 'camp' && G.t % 30 === 0 && G.map) G.map.fx.push({ x: G.map.camX + x + 4, y: y - 14, vx: 0.1, vy: -0.4, life: 34, c: '#8a8090', smoke: true });
 }
 
+/**
+ * The rest stop's card, laid out like a level's (user request 2026-12-19: "fix the rest stop card too", after the
+ * level card's "it's a wall of text"): the name, a row of tags (the kind of stop and its area, the blacksmith with an
+ * anvil, the merchant with a bag), the merchant's wares as icons with prices; on the right the purse and the damage
+ * the blacksmith has added, each beside its icon.
+ */
 function drawMapTownCard(g, seg) {
-  const T = seg.town, bx = 4, by = 117, bw = W - 8, bh = 60;
-  panel(g, bx, by, bw, bh, '#1e1830', '#c8a060');
-  g.fillStyle = '#c8a060'; g.fillRect(bx + 1, by + 1, 3, bh - 2);
-  const L = bx + 10, R = bx + bw - 6, colW = 196;
+  const T = seg.town, bx = 4, by = 117, bw = W - 8, bh = 60, col = '#c8a060';
+  panel(g, bx, by, bw, bh, '#1e1830', col);
+  g.fillStyle = col; g.fillRect(bx + 1, by + 1, 3, bh - 2);
+  const d = painter(g), L = bx + 10, R = bx + bw - 6, DIV = R - 84, colR = DIV - 8;
   drawText(g, 'REST STOP · AFTER LEVEL ' + (seg.idx + 1), L, by + 4, '#e8d0a0');
-  drawText(g, fitText(T.name, colW, 'big'), L, by + 11, '#ffffff', { font: 'big' });
-  drawText(g, fitText(TOWN_KIND_NAME[T.kind] + ' · ' + (MAP_BIOME_NAME[seg.biome] || seg.biome) + ' · ' + T.villagers.length + ' villagers', colW, 'small'), L, by + 21, '#fff0a0');
-  drawText(g, fitText('Blacksmith: ' + SMITHS[T.smith].name, colW, 'small'), L, by + 30, '#ffd0a0');
-  const M = MERCHANTS[T.merchant];
-  drawText(g, fitText('Merchant: ' + M.name, colW, 'small'), L, by + 38, '#a8e8c8');
-  // the merchant's wares as icons with their prices
+  drawText(g, fitText(T.name, colR - L, 'big'), L, by + 11, '#ffffff', { font: 'big' });
+  // tags, as on the level card: [icon] text, cut to fit
   let x = L;
+  const tag = (text, c, draw) => {
+    const room = colR - x - (draw ? 17 : 7);
+    if (room < 18) return;
+    const t = fitText(text, room, 'small'), w = textWidth(t, 'small') + (draw ? 17 : 7);
+    d.r(x, by + 23, w, 11, shade(c, -0.55)); d.r(x, by + 23, w, 1, shade(c, -0.25));
+    if (draw) draw(x + 2, by + 24);
+    drawText(g, t, x + (draw ? 15 : 4), by + 26, c);
+    x += w + 3;
+  };
+  const M = MERCHANTS[T.merchant];
+  tag(TOWN_KIND_NAME[T.kind] + ' · ' + (MAP_BIOME_NAME[seg.biome] || seg.biome), '#fff0a0');
+  // first names: the anvil and the bag say who is who, and full names were cut off
+  tag(SMITHS[T.smith].name.split(' ')[0], '#ffd0a0', (ix, iy) => g.drawImage(Spr.anvil.r, ix, iy + 2, 12, 7)); // the blacksmith
+  tag(M.name.split(' ')[0], '#a8e8c8', (ix, iy) => g.drawImage(purseIcon().c, ix + 1, iy)); // the merchant
+  // the merchant's wares as icons with their prices
+  x = L;
+  drawText(g, 'SELLS', L, by + 41, '#8a84a0');
+  x = L + textWidth('SELLS', 'small') + 5;
   for (const e of M.stock) {
-    g.drawImage(itemIcon(e[0]).c, x, by + 46);
-    const p = String(shopPrice(e));
-    drawText(g, p, x + 12, by + 49, '#fff4b0');
-    x += 14 + textWidth(p, 'small') + 6;
+    const p = String(shopPrice(e)), w = 12 + textWidth(p, 'small');
+    if (x + w > colR) break;
+    g.drawImage(itemIcon(e[0]).c, x, by + 38);
+    drawText(g, p, x + 12, by + 41, '#fff4b0');
+    x += w + 7;
   }
-  // right: purse
-  drawText(g, 'YOUR PURSE', R, by + 4, '#a8a0c0', { align: 'right' });
-  drawText(g, G.stash.coins + ' COINS', R, by + 14, '#fff4b0', { align: 'right' });
-  drawText(g, G.stash.scrap + ' SCRAP', R, by + 22, '#d8e0f0', { align: 'right' });
-  drawText(g, 'DAMAGE +' + Math.round(G.stash.smith * SMITH_PCT * 100) + '%', R, by + 30, '#ffd060', { align: 'right' });
-  if (!G.map.walk && G.t % 50 < 34) drawText(g, 'ENTER: VISIT', R, by + 53, '#7af8ff', { align: 'right' });
+  // right block: the purse and the blacksmith's work so far
+  d.r(DIV, by + 5, 1, bh - 10, shade(col, -0.45));
+  const RL = DIV + 7;
+  drawText(g, 'YOUR PURSE', RL, by + 5, '#a8a0c0');
+  g.drawImage(purseIcon().c, RL - 1, by + 14); drawText(g, String(G.stash.coins), RL + 11, by + 16, '#fff4b0');
+  g.drawImage(scrapIcon().c, RL - 1, by + 24); drawText(g, String(G.stash.scrap), RL + 11, by + 26, '#d8e0f0');
+  g.drawImage(Spr.anvil.r, RL - 2, by + 36, 12, 7);
+  drawText(g, 'DAMAGE +' + Math.round(G.stash.smith * SMITH_PCT * 100) + '%', RL + 11, by + 36, '#ffd060');
+  if (!G.map.walk && G.t % 50 < 34) drawText(g, 'ENTER: VISIT', R, by + 50, '#7af8ff', { align: 'right' });
 }

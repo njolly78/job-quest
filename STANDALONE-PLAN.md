@@ -112,6 +112,124 @@ no API key, no network.
 - An installer version, achievements, more than one save, sharing a run, a hard mode.
 - Publishing the page anywhere (GitHub Pages, itch.io): your call, after v1 works.
 
+## RPG growth: gear for every class (plan, 2026-12-19; not built)
+
+**Goal:** the hero visibly grows, in the player's own way. Each boss adds a piece of gear you can see, and you choose
+one of three versions of it. Hero levels add small steps in between.
+
+**Decided with the user (2026-12-19):**
+- **+1 heart at hero levels 3, 5 and 7.** A full climb earns about 2,000 XP (about hero level 7). The levels in
+  between give only the new title.
+- **The knight's shield charge is in the starting kit.** Each class starts with its whole core kit; gear adds to it
+  and never gates the class's main moves.
+- **All five classes get their sets before gear ships.** There's no stopgap. The knight's set is built first, as the
+  test that the system plays well.
+- **Every piece comes in three options**, for customization.
+- **Each class keeps its own choices.**
+- **Changing a choice costs coins at a rest stop's blacksmith** (scrap is too scarce for it).
+- **Last Stand is an amulet for every class**, and each class's tier 5 is its own, distinct piece.
+
+### How it works
+
+- **Gear tier = bosses beaten (0–5)**, worked out from the save's cleared levels (7, 12, 16, 19, 21). Older saves
+  get their tier at once and can't disagree with it.
+- **Each tier is a slot:** 1 body, 2 hands, 3 legs, 4 the class's item (the shield, bow, daggers, staff or hand
+  wraps), 5 the back. Every class has its own drawing of each slot, so 25 drawings in all.
+- **Three paths at every tier, the same three for every class:**
+  - **Sturdy:** survive more.
+  - **Swift:** move and recover faster.
+  - **Signature:** the class's own move gets better.
+
+  The path also sets the piece's colours: steel for Sturdy, light blue for Swift, the class's own colour and gold for
+  Signature. You can read a hero's build at a glance, and there are 25 drawings, not 75.
+- **Each class keeps its own choices** (user decision), so a ranger can be Swift where the knight is Sturdy. The save
+  gains one field, `gearPaths`: up to 5 choices for each class.
+- **You choose when you earn a piece.** The reward screen after a boss shows the three options, each drawn on your
+  hero.
+  - **The first time you play a class at a tier,** the same picker asks for its choices, free, so trying a class
+    still costs nothing (DESIGN-RULES 3.4). It asks when you switch to the class, or at the next rest stop if you
+    skip it; until then that class uses Signature.
+  - **Changing a choice you've made costs 40 coins a slot at a rest stop's blacksmith** (user decision: coins, not
+    scrap). That's a little more than a potion, so a choice carries weight but is never a trap.
+- **Gear never raises damage across the board.** Sharpening at the blacksmith stays the one way to do that. A
+  Signature option may change one move's numbers (the knight's charge hitting for 2), never every attack.
+- **Each option is felt in the first fight after you take it** (DESIGN-RULES 3.2). Its line on the reward screen
+  says what it does, with a number.
+
+### Sturdy and Swift (the same for every class)
+
+| Tier, slot | Sturdy | Swift |
+|---|---|---|
+| 1 body | +1 heart | runs 8% faster |
+| 2 hands | after a hit, untouchable 0.5 s longer | the special recharges 15% faster |
+| 3 legs | +1 heart | jumps 8% higher (a bonus only: nothing required needs it, DESIGN-RULES 2.4) |
+| 4 item | potions heal 1 more heart | runs 8% faster |
+| 5 back | +1 heart | one extra jump in the air |
+
+All Sturdy gives +3 hearts. With the level hearts that's +6 (the knight 6 → 12); the cost is giving up every Swift
+and Signature option. The numbers are first guesses and will be tuned in play.
+
+### Signature (one line per class)
+
+| Tier | Knight | Ranger | Rogue | Wizard | Monk |
+|---|---|---|---|---|---|
+| 1 | the charge's area stun reaches 32 px (was 24) | the flip volley fires 4 arrows (was 3) | the thrown dagger recharges in 0.5 s (was 0.7) | the fireball's burst is a third bigger | the finisher comes after 1 landed jab (was 2) |
+| 2 | the charge hits for 2 (was 1) | arrows go through the first enemy they hit | the slip after a hit lasts 0.4 s (was 0.2) | blinking leaves a burst where you were | shots punched back hit for 3 (was 2) |
+| 3 | 4 guard pips (was 3) | the flip volley recharges in 1.7 s (was 2.2) | a backstab does triple damage (was double) | the blink recharges in 1.1 s (was 1.4) | the dash kick recharges in 1.6 s (was 2) |
+| 4 | shots sent back by the shield hit for 3 (was 2) | an arrow slows what it hits for 1 s | throws two daggers, side by side | a fireball bounces once off the floor | landed punches stun for 0.25 s |
+| 5 | **Shield Drop:** down + attack in the air plunges shield-first, stunning everything near where you land | **Eagle Eye:** arrows curve a little toward the nearest enemy | **Shadowstep:** special again while a thrown dagger is out takes you to it | **Arc:** a fireball's burst jumps to one more enemy within 48 px | **Flurry:** the finisher is a flurry of three hits |
+
+### The amulet: Last Stand for every class
+
+**The Rejection Amulet** ("rejected, but not out"): once per level, a hit that would take your last heart leaves you
+on 1 instead, with a flash and "LAST STAND". Every class gets it, outside the five slots. It's the reward for the
+second forge (level 15, the rejection level), so it lands before the snow peaks and the last three bosses. The
+user asked for Last Stand as an amulet for every class; the forge is my pick for where it comes from. It's drawn as
+a small pendant on the tie.
+
+### Engine and campaign changes
+
+- `JQGame.setHero({ ..., gearPaths, levelHearts })`. The engine applies the class's options for each chosen path,
+  draws the pieces, and adds `levelHearts`. The job tool never passes these, so it plays and looks as it does today.
+- One table, `GEAR[cls][tier][path]`, holds every number and line of text, so tuning an option is one edit
+  (DESIGN-RULES 7.4).
+- The reward screen after a boss: the three options side by side, each on your hero, with its line; choose with
+  left/right, confirm with C. At a rest stop the blacksmith gets a second row, "Refit gear": the same picker for
+  each slot, 40 coins a change, and free for a slot this class hasn't chosen yet.
+- The campaign keeps `gearPaths` (per class) and whether the amulet is earned in the save. It works out the tier and
+  level hearts, and sends them all on load, after a boss, after a refit and after a class change. A save whose tier
+  has run ahead of a class's choices (an old save, or a class not played since) asks for the missing choices, free.
+- `scripts/test-campaign.js`: the tier follows the beaten bosses; old saves load; bad `gearPaths` are cleaned; the
+  job tool's `setHero` without gear is unchanged.
+
+### Build order
+
+1. The system, Sturdy and Swift, the reward picker and the refit row, with the **knight's** five drawings and
+   Signature line. You play levels 7–12 with the knight; we tune.
+2. The other four classes, one at a time: their drawings and Signature lines, each checked with the dev hooks and
+   their boss times.
+3. Gear goes live in the campaign only when all five are done.
+
+### How we'll know it works
+
+- Each option is checked on its own with the dev hooks, with numbers: hearts, speeds, recharge times, the Signature
+  effects, and the once-per-level saves firing once.
+- Boss times for each class with each path on arrival. A boss should still take about as long as today with any
+  path, and no path should be clearly best: if everyone would pick it, it's tuned down.
+- All three options of each piece are drawn on all five classes. They must read apart at play size, and the hero
+  must still read as the class.
+
+### Settled in round 2 (2026-12-19)
+
+1. Path choices: **each class keeps its own** (user).
+2. Changing a choice: **coins at the blacksmith** (user), **40 coins a slot** (my pick); a class's first choices are
+   free.
+3. Tier 5: **Last Stand becomes the Rejection Amulet for every class** (user), from the second forge (my pick); each
+   class's tier-5 Signature is now its own distinct move (my picks, in the table).
+
+Estimated size: the system, the pickers and the knight's set are a solid session or two; each other class is about
+half a session (five drawings in three colours, five effects, tests). All five come to about four sessions.
+
 ## Decisions for you
 
 1. **Web page first, or an installer like the job tool?** I recommend web: nothing to install, easiest to share.
