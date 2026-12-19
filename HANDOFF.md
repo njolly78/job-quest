@@ -6,7 +6,8 @@ an old one keeps the player's saves and API key (they live in the app's user dat
 
 ## Set up
 
-1. `git clone https://github.com/njolly78/job-quest.git`, then `npm install`.
+0. Install **Git** and **Node.js** (this was built and tested with Node 24.14). Building the installer needs Windows.
+1. `git clone https://github.com/njolly78/job-quest.git`, then `npm install` in the `job-quest` folder.
 2. Set the commit identity in the clone (it is per-repo, so it does not come with the clone):
    `git config user.name njolly78` and `git config user.email 268055301+njolly78@users.noreply.github.com`.
 3. `npm start` runs the Electron app. `npm test` runs the save and file checks.
@@ -14,6 +15,9 @@ an old one keeps the player's saves and API key (they live in the app's user dat
    * `http://127.0.0.1:5178/?dev` is the whole app with mock saves in localStorage, plus dev hooks.
    * `http://127.0.0.1:5178/game/dev.html` is the engine test harness (presets, god mode, every boss, …).
    * In the Claude desktop app, `.claude/launch.json` starts it as `jobquest-preview` when this folder is open.
+5. Open the `job-quest` folder in Claude Code and ask it to read this file first. The conversation and Claude's own
+   notes from the first PC don't move over; this file and `SPEC.md` carry what matters.
+6. The first `git push` from a new machine asks you to sign in to GitHub (a browser window opens).
 
 ## Where things are
 
@@ -37,8 +41,28 @@ an old one keeps the player's saves and API key (they live in the app's user dat
   Load it with Settings → Saves → Import.
 * Boss balance bot: copy `scripts/boss-bot.js` into `test-saves/` and follow the comment at its top.
 * `exports/`: `npx electron scripts/enemy-guide.js` writes `exports/Job Quest - Enemy Guide.pdf`.
-* `dist/`: `npm run dist` builds the installer (about 124 MB, over GitHub's file limit, so attach it to a Release
-  in the browser).
+* `dist/`: `npm run dist` builds the installer. See **Publish a release** below.
+
+## Publish a release
+
+Versions follow SemVer 0.x for the alphas: the minor number for new features (0.2.0 → 0.3.0), the patch number for
+fixes only (0.2.0 → 0.2.1). Every release so far is marked **Pre-release**.
+
+1. `npm test` must pass. Then `npm version 0.X.0 --no-git-tag-version` (changes `package.json` and
+   `package-lock.json`), and update the version in the first lines of this file.
+2. `npm run dist` builds `dist/Job Quest Setup 0.X.0.exe` (a few minutes, about 124 MB). It isn't code-signed.
+3. Commit ("Version 0.X.0"), then `git tag -a v0.X.0 -m "Job Quest 0.X.0 (alpha)"` and `git push origin main v0.X.0`.
+4. Open https://github.com/njolly78/job-quest/releases/new?tag=v0.X.0 and fill in the title "Job Quest 0.X.0 (alpha)",
+   the notes (same sections as v0.2.0: Install or update, Controls changed, What's new, Fixes) and tick **Pre-release**.
+5. Drag the installer from `dist` onto "Attach binaries". File Explorer hides `.exe` by default, so the right file shows as
+   "Job Quest Setup 0.X.0", type **Application**, about 124 MB. The small file that shows as "…0.X.0.exe" is the
+   `.exe.blockmap`: leave it. The file is over GitHub's 100 MB repo limit, which is why it's attached to a release
+   rather than committed. GitHub renames it `Job.Quest.Setup.0.X.0.exe`.
+6. When the upload finishes, click **Publish release**. Check that the SHA-256 GitHub shows under Assets matches
+   `certutil -hashfile "dist\Job Quest Setup 0.X.0.exe" SHA256`.
+
+With the GitHub CLI installed, steps 4–6 can be one command instead:
+`gh release create v0.X.0 "dist/Job Quest Setup 0.X.0.exe" --prerelease --title "Job Quest 0.X.0 (alpha)" --notes-file notes.md`.
 
 ## Open threads
 
