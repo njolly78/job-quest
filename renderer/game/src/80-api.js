@@ -174,6 +174,18 @@ function update() {
     return done();
   }
 
+  // the gear picker (57-gear.js) takes the keys while it is open; the map or the town keeps moving behind it
+  if (G.gearPick) {
+    updateGearPick(P);
+    if (G.state === 'map') { updateMap({}); tickCards(); Sound.music('map'); } else if (G.state === 'play') stepLevel(NO_INPUT);
+    return done();
+  }
+  // a gear slot earned and not chosen yet (a boss beaten, or a class not played since): choose it on the map
+  if (G.state === 'map' && G.gear && G.map && !G.map.picker && !G.map.walk && !G.map.banner && !G.fade && missingGearSlot(G.heroInfo.cls) >= 0) {
+    openGearPick('earn');
+    return done();
+  }
+
   if (G.state === 'map') {
     // the hero picker takes the keys while it is open (the map keeps animating behind it)
     if (G.map && G.map.picker) { updateHeroPicker(P); updateMap({}); tickCards(); Sound.music('map'); return done(); }
@@ -305,6 +317,7 @@ function render() {
       if (!G.results || G.results.delay <= 0) drawParticles(g, Math.round(G.cam.x), Math.round(G.cam.y));
     } else { renderHUD(g); drawShop(g); drawDeath(g); }
   } else { g.fillStyle = '#07050d'; g.fillRect(0, 0, W, H); }
+  if (G.gearPick && (G.state === 'map' || G.state === 'play')) drawGearPick(g);
   if (G.paused || G.autoPaused) renderPause(g);
   renderFade(g);
   blit();
@@ -490,7 +503,7 @@ function freshState() {
     hitstop: 0, particles: [], projectiles: [], ambient: [], rain: [],
     state: 'title', armed: false, started: false, paused: false, autoPaused: false, focused: false,
     message: null, card: null, bossCard: null, fightBanner: null, fade: null,
-    events: [], run: null, fight: null, checkpoint: null,
+    events: [], run: null, fight: null, checkpoint: null, gearPick: null, // (G.gear stays: the page sets it)
     mods: { night: false, rain: false, wind: false, movers: false, lowgrav: false },
     spell: null, ripple: null, bossRefill: null, lockHero: false,
     windPush: 0, fx: { night: 0, rain: 0, wind: 0, cave: 0, spell: 0 }, lightning: 0,
@@ -531,6 +544,9 @@ window.JQGame = {
   setStash: (s) => { G.stash = cleanStash(s); },
   getStash: () => JSON.parse(JSON.stringify(G.stash)),
   // the heroes' look: 'classic' (default, the job tool) or 'office' (the standalone campaign); any time, mount or not
+  setGear: (o) => setGearImpl(o), // the campaign's gear (57-gear.js); null turns it off
+  getGear: () => (G.gear ? JSON.parse(JSON.stringify(G.gear)) : null),
+  gearPickOpen: () => !!G.gearPick || !!(G.gear && G.state === 'map' && missingGearSlot(G.heroInfo.cls) >= 0), // open, or about to
   setHeroLook: (look) => { setHeroLook(look); if (G.heroInfo) buildHeroSprites(G.heroInfo.cls); },
   // the host's texts (title subtitle, the locked gate), as mount's `text` option; only the keys given change
   setText: (tx) => {

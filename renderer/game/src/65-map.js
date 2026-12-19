@@ -19,8 +19,10 @@ function buildMapNodes() {
   const nodes = [];
   for (const seg of G.segs) {
     nodes.push({ id: seg.zone.id, seg, biome: seg.biome });
+    // a rest stop shows once the level before it is beaten, or when a later level is on the map already (the job tool
+    // lists every level at once). User report 2026-12-19: the stop after level 15 showed as soon as 15 opened.
     const t = townAfter.get(seg.idx);
-    if (t) nodes.push({ id: t.zone.id, seg: t, town: true, biome: t.biome });
+    if (t && (zoneIsCleared(seg) || seg.idx + 1 < G.segs.length)) nodes.push({ id: t.zone.id, seg: t, town: true, biome: t.biome });
   }
   nodes.forEach((nd, i) => { nd.x = MAP_X0 + i * MAP_DX; nd.y = mapNodeY(i); });
   const n = nodes.length;

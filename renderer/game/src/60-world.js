@@ -14,6 +14,7 @@ const G = {
   state: 'title', armed: false, started: false, paused: false, autoPaused: false, focused: false,
   message: null, card: null, bossCard: null, fade: null,
   events: [], run: null, fight: null, checkpoint: null,
+  gear: null, gearPick: null, // the campaign's gear (57-gear.js), and its picker while open
   mods: { night: false, rain: false, wind: false, movers: false, lowgrav: false },
   spell: null, ripple: null, bossRefill: null, lockHero: false,
   windPush: 0, fx: { night: 0, rain: 0, wind: 0, cave: 0, spell: 0 }, lightning: 0,

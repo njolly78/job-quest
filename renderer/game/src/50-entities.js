@@ -14,6 +14,7 @@ const CLASS_DEFS = {
 // the rogue's hit and run (user request 2026-12-18): a blade hit that lands lets the rogue slip past for a moment
 // (touching an enemy doesn't hurt) and shoves the enemy about a tile away; a forward swing from behind is a backstab
 const ROGUE_SLIP = 12, ROGUE_KB = 3, BACKSTAB_MUL = 2;
+const JUMP_CUT = 1.2; // the upward speed kept when jump is let go early (sets the short hop)
 // Two bosses are weak to arrows and fireballs: +1 damage a hit (user request 2026-12-18). Measured with a bot, the ranger
 // and wizard took about twice as long as the melee classes on the Technical Golem (only hurt while stunned, a short
 // window) and the wizard on the Panel Hydra. The other bosses were even or favoured shots already (the dragon and the
@@ -60,11 +61,11 @@ function chargeStun(h) {
  */
 const SHIELD_BURST_R = 24;
 function shieldBurst(h, frames) {
-  const cx = h.x + h.w / 2 + h.face * 10, cy = h.y + h.h / 2;
+  const cx = h.x + h.w / 2 + h.face * 10, cy = h.y + h.h / 2, R = heroFx().burstR || SHIELD_BURST_R; // (gear: 57-gear.js)
   for (const ent of G.activeList || []) for (const e of ent.rt.enemies) {
     if (e.dead) continue;
     const ex = clamp(cx, e.x, e.x + e.w), ey = clamp(cy, e.y, e.y + e.h); // the nearest point of its box
-    if (Math.hypot(ex - cx, ey - cy) <= SHIELD_BURST_R) stunEnemy(e, frames);
+    if (Math.hypot(ex - cx, ey - cy) <= R) stunEnemy(e, frames);
   }
   for (let k = 0; k < 16; k++) {
     const a = (k / 16) * Math.PI * 2;
@@ -184,10 +185,10 @@ function makeHero(cls, x, y) {
   const def = CLASS_DEFS[cls] || CLASS_DEFS.knight;
   return {
     cls, x: x - 5, y: y - 18, w: 10, h: 18, vx: 0, vy: 0, face: 1, onGround: false, onMover: null,
-    coyote: 0, jumpBuf: 0, airJumps: 0, hearts: def.hearts, maxHearts: def.hearts,
+    coyote: 0, jumpBuf: 0, airJumps: 0, hearts: maxHeartsFor(cls), maxHearts: maxHeartsFor(cls), // (gear and level hearts: 57-gear.js)
     inv: 0, hurtT: 0, atkT: 0, atkLen: 1, atkKind: '', atkCd: 0, spCd: 0, combo: 0, comboT: 0, punchLanded: false,
     blocking: false, dashT: 0, blinkT: 0, gliding: false, flipT: 0, flipLen: 18, flipDir: 1, hitIds: new Set(),
-    evadeT: 0, duck: false, speedT: 0, whetT: 0, wardT: 0, movesHit: new Map(), backflip: 0, flipVx: 0, volleyAt: 0, flipGrace: 0, slipT: 0, chargeT: 0, chargeCd: 0, pogoT: 0, stagger: 0, shieldCd: 0, guard: GUARD_MAX, guardWait: 0, guardRegen: 0, blockCool: 0, flashT: 0,
+    evadeT: 0, duck: false, speedT: 0, whetT: 0, wardT: 0, movesHit: new Map(), backflip: 0, flipVx: 0, volleyAt: 0, flipGrace: 0, slipT: 0, chargeT: 0, chargeCd: 0, pogoT: 0, stagger: 0, shieldCd: 0, guard: guardMax({ cls }), guardWait: 0, guardRegen: 0, blockCool: 0, flashT: 0,
     dropT: 0, slowT: 0, sinkT: 0, surface: null,
     animT: 0, dead: 0, runDust: 0, safe: { x, y }, wasGround: false, fallPeak: 0,
   };
@@ -245,7 +246,7 @@ function updateHero(inp) {
   if (h.shieldCd > 0) h.shieldCd--;
   tickBuffs(h);
   // guard pips refill: wait 1 s after the last blocked hit, then 1 per second (also while knocked away)
-  if (h.guard < GUARD_MAX) {
+  if (h.guard < guardMax(h)) {
     if (h.guardWait > 0) h.guardWait--;
     else if (++h.guardRegen >= GUARD_REGEN_STEP) { h.guard++; h.guardRegen = 0; }
   } else h.guardRegen = 0;
@@ -268,7 +269,7 @@ function updateHero(inp) {
 
   // ---- knight shield charge: attack while the shield is up (overrides movement)
   if (h.cls === 'knight' && h.chargeT === 0 && h.blocking && ctrl && inp.pressed.attack && h.chargeCd === 0 && h.atkCd === 0) {
-    h.chargeT = CHARGE_LEN; h.chargeCd = CHARGE_CD; h.hitIds = new Set(); h.chargeX0 = h.x;
+    h.chargeT = CHARGE_LEN; h.chargeCd = Math.round(CHARGE_CD * heroFx().spCd); h.hitIds = new Set(); h.chargeX0 = h.x;
     Sound.sfx('dash'); puff(h.x + h.w / 2, h.y + h.h, 5, '#e8e0d0', 1.6, 0.4);
   }
   if (h.chargeT > 0) {
@@ -276,7 +277,9 @@ function updateHero(inp) {
     h.vx = CHARGE_SPEED * h.face; h.vy = 0;
     if (h.animT % 3 === 0) G.particles.push({ x: h.x + h.w / 2, y: h.y + 8, vx: 0, vy: 0, life: 10, max: 10, ghost: { cls: h.cls, pose: 'sp0', face: h.face }, gx: h.x, gy: h.y });
     if (h.onGround && h.animT % 2 === 0) puff(h.x + h.w / 2 - h.face * 4, h.y + h.h, 1, '#e8e0d0', 1, 0.3);
-    if (meleeHit({ x: h.face > 0 ? h.x + h.w - 2 : h.x - 10, y: h.y + 1, w: 12, h: h.h - 2 }, 1, 5, true)) {
+    const shieldBox = { x: h.face > 0 ? h.x + h.w - 2 : h.x - 10, y: h.y + 1, w: 12, h: h.h - 2 };
+    smashBreakables(shieldBox, h.face); // crates and pots don't stop the rush (58-economy.js)
+    if (meleeHit(shieldBox, heroFx().chargeDmg || 1, 5, true)) {
       // the shield meets someone: the rush ends there, the enemy is sent flying, and everyone close by is stunned too
       shieldBurst(h, chargeStun(h));
       h.chargeT = 0; h.vx = -h.face * 0.8; h.slipT = ROGUE_SLIP; shake(2); Sound.sfx('clink');
@@ -316,7 +319,7 @@ function updateHero(inp) {
     if (h.flipLen - h.flipT === h.volleyAt && h.volleyAt > 0) { fireVolley(h); h.volleyAt = 0; }
     if (h.onGround && h.backflip < h.flipLen - 4) h.backflip = 0;
   } else {
-    const maxSp = def.speed * (h.speedT > 0 ? 1.35 : 1) * (h.blocking ? 0.5 : 1) * (h.slowT > 0 ? 0.55 : 1) * (sand ? 0.4 : 1);
+    const maxSp = def.speed * (1 + heroFx().speed) * (h.speedT > 0 ? 1.35 : 1) * (h.blocking ? 0.5 : 1) * (h.slowT > 0 ? 0.55 : 1) * (sand ? 0.4 : 1);
     const acc = (h.onGround ? PHYS.accel : PHYS.airAccel) * (ice ? 0.3 : sand ? 0.6 : 1);
     if (move && !h.duck) {
       const v = h.vx * move; // speed along the input direction
@@ -333,7 +336,7 @@ function updateHero(inp) {
   // ---- jumping
   if (jumpPressed && !dropped) h.jumpBuf = PHYS.buffer;
   if (!dropped && h.jumpBuf > 0 && (h.onGround || h.coyote > 0) && h.dropT === 0) {
-    h.vy = -PHYS.jumpV * (sand ? 0.85 : 1) * (h.slowT > 0 ? 0.9 : 1); h.onGround = false; h.onMover = null; h.coyote = 0; h.jumpBuf = 0;
+    h.vy = -PHYS.jumpV * heroFx().jump * (sand ? 0.85 : 1) * (h.slowT > 0 ? 0.9 : 1); h.onGround = false; h.onMover = null; h.coyote = 0; h.jumpBuf = 0;
     h.sinkT = 0;
     Sound.sfx('jump');
     puff(h.x + h.w / 2, h.y + h.h, 4, sand ? '#e8c880' : '#e8e0d0', 1.2, 0.4);
@@ -343,8 +346,15 @@ function updateHero(inp) {
     h.evadeT = Math.max(h.evadeT, 21);
     Sound.sfx('shadowflip');
     for (let i = 0; i < 10; i++) G.particles.push({ x: h.x + h.w / 2 + (Math.random() - 0.5) * 12, y: h.y + 4 + Math.random() * 14, vx: (Math.random() - 0.5) * 1.2, vy: (Math.random() - 0.5) * 0.8, life: 22 + Math.random() * 10, max: 32, c: i % 3 ? '#4a4458' : '#8a84a0', s: 2 + (i % 2), g: -0.01 });
+  } else if (!dropped && jumpPressed && h.airJumps > 0 && !h.onGround && h.coyote === 0) {
+    // an extra jump in the air (Swift gear, back slot: 57-gear.js)
+    h.vy = -PHYS.dblJumpV; h.airJumps--; h.jumpBuf = 0;
+    Sound.sfx('jump');
+    puff(h.x + h.w / 2, h.y + h.h, 6, '#c8ecff', 1.6, 0.2);
   }
-  if (!jumpHeld && h.vy < -2.4 && h.backflip === 0 && h.pogoT === 0) h.vy = -2.4; // variable jump height (not after a bounce)
+  // variable jump height (not after a bounce). Letting go keeps only JUMP_CUT of the rise (user request 2026-12-19: was
+  // 2.4; a lower short hop makes up-attacks in the air easier to land). A full jump is unchanged.
+  if (!jumpHeld && h.vy < -JUMP_CUT && h.backflip === 0 && h.pogoT === 0) h.vy = -JUMP_CUT;
 
   // ---- gravity / glide
   h.vy += grav;
@@ -356,9 +366,12 @@ function updateHero(inp) {
   h.vy = Math.min(h.vy, PHYS.maxFall * (G.spell ? PHYS.lowFall : 1));
 
   // ---- attacks / specials
+  // the knight's Shield Drop (Signature gear, back slot): the down strike plunges until it lands, then shieldDrop
+  if (h.cls === 'knight' && h.atkKind === 'dslash' && h.atkT > 0 && !h.onGround && heroFx().shieldDrop) { h.atkT = Math.max(h.atkT, 2); h.vy = Math.max(h.vy, 3.2); }
   // downward strikes end when the hero lands (the monk's dive lands with a thump)
   if (h.onGround && h.atkT > 0 && (h.atkKind === 'dslash' || h.atkKind === 'dstab' || h.atkKind === 'dive')) {
     if (h.atkKind === 'dive') { puff(h.x + h.w / 2, h.y + h.h, 8, '#e8e0d0', 2, 0.3); shake(2); }
+    if (h.atkKind === 'dslash' && h.cls === 'knight' && heroFx().shieldDrop) shieldDrop(h); // Signature gear, back slot
     h.atkT = 0;
   }
   if (ctrl) handleAttack(h, inp);
@@ -386,7 +399,7 @@ function updateHero(inp) {
   }
   // a flip that outlasts its spin (off a ledge, or from high in the air) stays untouchable until it lands
   if (h.flipGrace > 0 && !h.onGround && h.backflip === 0) h.evadeT = Math.max(h.evadeT, 1);
-  if (h.onGround) { h.coyote = PHYS.coyote; h.airJumps = h.cls === 'rogue' ? 1 : 0; }
+  if (h.onGround) { h.coyote = PHYS.coyote; h.airJumps = (h.cls === 'rogue' ? 1 : 0) + heroFx().airJump; }
 
   // quicksand: slow sink; jumping gets you out. Sinking all the way costs a heart (forgiving).
   if (h.onGround && hazardSurfaceAt(h) === 'sand') {
@@ -482,7 +495,7 @@ function handleAttack(h, inp) {
   if (inp.pressed.special && h.spCd === 0 && h.atkT === 0 && h.backflip === 0) {
     switch (h.cls) {
       case 'ranger':
-        h.spCd = SPECIAL_CD.ranger;
+        h.spCd = specialCd('ranger');
         {
           // flip volley (SPEC 7.6): leap toward the held direction (backward when nothing is held),
           // invulnerable, and fire the volley the way the hero faces at the top of the flip. On the
@@ -503,7 +516,7 @@ function handleAttack(h, inp) {
         }
         break;
       case 'rogue':
-        h.spCd = SPECIAL_CD.rogue; h.atkT = h.atkLen = 10; h.atkKind = 'throw'; Sound.sfx('throw');
+        h.spCd = specialCd('rogue'); h.atkT = h.atkLen = 10; h.atkKind = 'throw'; Sound.sfx('throw');
         // flies flat at mid-body height with a box as tall as the fireball's reach, so it hits short
         // enemies (slimes, mimics) as reliably as the wizard's fireball
         // it pierces: flies on through every enemy in its path, hitting each once (user request 2026-12-18)
@@ -511,7 +524,7 @@ function handleAttack(h, inp) {
         break;
       case 'wizard': blink(h); break;
       case 'monk':
-        h.spCd = SPECIAL_CD.monk; h.dashT = 14; h.evadeT = Math.max(h.evadeT, 16); h.hitIds = new Set(); Sound.sfx('dash');
+        h.spCd = specialCd('monk'); h.dashT = 14; h.evadeT = Math.max(h.evadeT, 16); h.hitIds = new Set(); Sound.sfx('dash');
         break;
       default: break;
     }
@@ -587,6 +600,7 @@ function recoil(h) { if (!h.onGround) { h.vy = Math.min(h.vy, -2.2); h.pogoT = 6
 
 /** A downward strike connected: bounce off it. */
 function pogo(h) {
+  if (h.cls === 'knight' && h.atkKind === 'dslash' && heroFx().shieldDrop) shieldDrop(h); // a Shield Drop onto a foe shakes the rest too
   h.vy = -4.8; h.pogoT = 14; h.coyote = 0; h.onGround = false;
   if (h.cls === 'rogue') h.airJumps = Math.max(h.airJumps, 1); // the shadow flip comes back
   h.atkT = 0; h.atkCd = Math.min(h.atkCd, 6); // chain bounces
@@ -613,7 +627,7 @@ function blink(h) {
   }
   h.x = tx; h.vy = Math.min(h.vy, 0); h.blinkT = 12; h.evadeT = Math.max(h.evadeT, 12);
   sparks(h.x + h.w / 2, h.y + 9, 8, ['#7af8ff', '#b8a0ff', '#ffffff'], 1.4);
-  h.spCd = SPECIAL_CD.wizard; h.atkT = h.atkLen = 12; h.atkKind = 'blink';
+  h.spCd = specialCd('wizard'); h.atkT = h.atkLen = 12; h.atkKind = 'blink';
   Sound.sfx('blink');
 }
 
@@ -749,7 +763,7 @@ function hurtHero(dmg, fromX, opts) {
   h.hearts = Math.max(0, h.hearts - dmg);
   if (G.run) G.run.damage += dmg;
   h.lastHitBy = opts.by || causeNow();
-  h.inv = 80; h.hurtT = 18;
+  h.inv = 80 + heroFx().invPlus; h.hurtT = 18;
   const kb = h.cls === 'knight' ? 0.3 : 1;
   h.vx = dir * 2.4 * kb; h.vy = -2.6 * (h.cls === 'knight' ? 0.6 : 1);
   // a hazard can throw the hero clear instead (lava, ember drips: user request 2026-12-19, "hitting lava should have
@@ -761,7 +775,7 @@ function hurtHero(dmg, fromX, opts) {
   h.atkT = 0; h.combo = 0; h.comboT = 0;
   Sound.sfx('hurt'); shake(3); hitstop(5);
   sparks(cx, h.y + 8, 6, ['#ff6a6a', '#ffffff']);
-  if (h.hearts <= 0) heroDown();
+  if (h.hearts <= 0 && !lastStand(h)) heroDown(); // (the Rejection Amulet: 57-gear.js)
   return true;
 }
 
@@ -780,7 +794,7 @@ function pitFall() {
   h.hearts = Math.max(0, h.hearts - 1);
   h.lastHitBy = PIT_CAUSE;
   Sound.sfx('hurt');
-  if (h.hearts <= 0) { heroDown(); h.y = WORLD_H; return; }
+  if (h.hearts <= 0 && !lastStand(h)) { heroDown(); h.y = WORLD_H; return; }
   const s = h.safe;
   h.x = s.x - h.w / 2; h.y = s.y - h.h; h.vx = 0; h.vy = 0; h.inv = 70; h.onMover = null; h.backflip = 0; h.dropT = 0;
   h.freezeT = PIT_FREEZE; h.dashT = 0; h.chargeT = 0; h.jumpBuf = 0; // stand still a moment (see PIT_FREEZE)
@@ -792,7 +806,7 @@ function respawnAtCheckpoint() {
   const h = G.hero, cp = G.checkpoint || { x: 2 * TILE + 8, y: surfY(3) };
   h.x = cp.x - h.w / 2 + 12; h.y = cp.y - h.h; h.vx = 0; h.vy = 0; h.dead = 0;
   h.hearts = h.maxHearts; h.inv = 90; h.hurtT = 0; h.onMover = null; h.dashT = 0; h.backflip = 0; h.chargeT = 0;
-  h.stagger = 0; h.shieldCd = 0; h.guard = GUARD_MAX; h.guardWait = 0; h.guardRegen = 0; h.evadeT = 0; h.flipGrace = 0; h.slipT = 0; h.slowT = 0; h.sinkT = 0; h.dropT = 0;
+  h.stagger = 0; h.shieldCd = 0; h.guard = guardMax(h); h.guardWait = 0; h.guardRegen = 0; h.evadeT = 0; h.flipGrace = 0; h.slipT = 0; h.slowT = 0; h.sinkT = 0; h.dropT = 0;
   h.safe = { x: cp.x + 12, y: cp.y };
   const wasFight = !!G.fight;
   endFight(false, true);
@@ -980,8 +994,10 @@ function updateProjectiles() {
       if (p.kind === 'web') { const r = hurtHero(0, cx, { slow: 90 }); if (r) p.dead = true; continue; }
       const r = hurtHero(p.dmg || 1, cx, { blockable: REFLECTABLE.has(p.kind), move: p.move, by: p.by });
       // the knight's shield (or the ward) sends it back; a shot that hurts the hero is used up (shockwaves and blasts stay)
-      if (r === 'blocked' && (h.blocking || REFLECTABLE.has(p.kind))) reflectShot(p, h.face);
-      else if (r) p.dead = p.kind === 'shock' || p.kind === 'boom' ? p.dead : true;
+      if (r === 'blocked' && (h.blocking || REFLECTABLE.has(p.kind))) {
+        reflectShot(p, h.face);
+        if (h.blocking && heroFx().reflectDmg) p.dmg = Math.max(p.dmg, heroFx().reflectDmg); // the knight's Signature shield
+      } else if (r) p.dead = p.kind === 'shock' || p.kind === 'boom' ? p.dead : true;
     }
   }
   G.projectiles = G.projectiles.filter((p) => !p.dead);

@@ -427,8 +427,8 @@ function drawHero(g, cx, cy) {
   }
   if (h.blocking) { d.r(x + 16 + h.face * 12, y + 10 + (G.t % 20 < 10 ? 0 : 1), 1, 1, '#ffffff'); }
   // knight guard pips (SPEC 7.1): three shields over the helmet, one cracks per blocked hit; the one refilling blinks
-  if (h.cls === 'knight' && h.shieldCd === 0 && (h.blocking || h.guard < GUARD_MAX)) {
-    for (let i = 0; i < GUARD_MAX; i++) {
+  if (h.cls === 'knight' && h.shieldCd === 0 && (h.blocking || h.guard < guardMax(h))) {
+    for (let i = 0; i < guardMax(h); i++) {
       const px = x + 11 + i * 4, py = y + 2;
       const cracked = i >= h.guard;
       const refilling = i === h.guard && h.guardWait === 0 && G.t % 20 < 10;
@@ -720,16 +720,16 @@ function renderHUD(g) {
     if (broken) drawRing(g, 9, y + 3, 6, h.shieldCd / GUARD_COOLDOWN, '#ffd060');
     drawText(g, 'Z', 16, y, broken ? '#6a6478' : '#c8d0e0', { outline: '#140c1c' });
     // guard pips: full, empty, and the one refilling shown filling up from the bottom
-    if (h.guard < GUARD_MAX || h.blocking) for (let i = 0; i < GUARD_MAX; i++) {
+    if (h.guard < guardMax(h) || h.blocking) for (let i = 0; i < guardMax(h); i++) {
       g.fillStyle = i < h.guard ? '#c8d0e0' : '#5a5470'; g.fillRect(24 + i * 4, y + 1, 3, 3);
       if (i === h.guard && h.guardWait === 0) { const f = Math.ceil((3 * h.guardRegen) / GUARD_REGEN_STEP); if (f > 0) { g.fillStyle = '#9aa4c0'; g.fillRect(24 + i * 4, y + 4 - f, 3, f); } }
     }
     // the shield charge (Z + C) recharges like the other classes' specials
-    const frac = 1 - h.chargeCd / CHARGE_CD, cy2 = y + 8, d = painter(g);
+    const frac = 1 - h.chargeCd / Math.max(1, Math.round(CHARGE_CD * heroFx().spCd)), cy2 = y + 8, d = painter(g);
     d.r(5, cy2, 28, 5, '#140c1c'); d.r(6, cy2 + 1, Math.round(26 * frac), 3, frac >= 1 ? '#7af8ff' : '#4a7a9a');
     drawText(g, 'Z+C', 36, cy2, frac >= 1 ? '#7af8ff' : '#6a8aa0', { outline: '#140c1c' });
   } else {
-    const cd = SPECIAL_CD[h.cls];
+    const cd = specialCd(h.cls);
     if (cd) {
       const frac = 1 - h.spCd / cd;
       const d = painter(g);

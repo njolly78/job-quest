@@ -1,7 +1,7 @@
 /*!
  * Job Quest game engine (window.JQGame)
  * GENERATED FILE - edit renderer/game/src/*.js and run `node renderer/game/build.js`.
- * Parts: 00-core.js, 01-font.js, 10-audio.js, 20-heroes.js, 21-monsters.js, 22-props.js, 23-sprites2.js, 30-biomes.js, 31-layers.js, 40-plan.js, 50-entities.js, 55-bosses.js, 56-hazards.js, 58-economy.js, 60-world.js, 62-death.js, 65-map.js, 66-town.js, 70-render.js, 75-results.js, 80-api.js
+ * Parts: 00-core.js, 01-font.js, 10-audio.js, 20-heroes.js, 21-monsters.js, 22-props.js, 23-sprites2.js, 30-biomes.js, 31-layers.js, 40-plan.js, 50-entities.js, 55-bosses.js, 56-hazards.js, 57-gear.js, 58-economy.js, 60-world.js, 62-death.js, 65-map.js, 66-town.js, 70-render.js, 75-results.js, 80-api.js
  */
 (function () {
 'use strict';
@@ -896,6 +896,31 @@ function setHeroLook(look) {
   for (const k of Object.keys(HeroFlash)) delete HeroFlash[k];
 }
 
+/* Gear drawn on the office worker (the standalone campaign's RPG growth, 57-gear.js): HERO_GEAR[cls] is the path
+ * chosen for each slot (0 body, 1 hands, 2 legs, 3 the class's item, 4 the back), or null; only earned slots are
+ * drawn. The path sets the piece's colours. Only the knight's pieces are drawn so far. */
+const HERO_GEAR = {};
+let heroGearPreview = null; // { cls, paths }: drawHeroFrame draws these instead (the gear picker's previews)
+function heroGearOf(cls) { return heroGearPreview && heroGearPreview.cls === cls ? heroGearPreview.paths : HERO_GEAR[cls] || []; }
+function setHeroGearPaths(byClass) {
+  let changed = false;
+  for (const cls of Object.keys(HERO_PAL)) {
+    const next = (byClass && byClass[cls]) || [];
+    if (JSON.stringify(next) !== JSON.stringify(HERO_GEAR[cls] || [])) { HERO_GEAR[cls] = next.slice(); changed = true; delete HeroSprites[cls]; delete HeroFlash[cls]; }
+  }
+  return changed;
+}
+const GEAR_STEEL = { m: '#a8b0c4', d: '#6a7488', l: '#e8ecf4' }, GEAR_SKY = { m: '#5ab0e8', d: '#2a6aa8', l: '#d8f4ff' };
+const GEAR_SIG_TINT = { knight: { m: '#3a5ad8', d: '#263c98', l: '#f0c040' } };
+/** The colours of a gear piece: steel (sturdy), sky blue (swift), the class's own (signature; the knight's
+ *  signature shield is dragon-scale green). */
+function gearTint(cls, slot, path) {
+  if (path === 'sturdy') return GEAR_STEEL;
+  if (path === 'swift') return GEAR_SKY;
+  if (cls === 'knight' && slot === 3) return { m: '#3a9a5a', d: '#1e6a3a', l: '#f0c040' };
+  return GEAR_SIG_TINT[cls] || { m: '#f0c040', d: '#b08020', l: '#ffffff' };
+}
+
 /* pose table: by = body y offset; lb/lf = [dx, lift] for back/front leg;
  * ab/af = arm pose names; w = weapon pose; extra flags for class art */
 const HERO_POSES = {
@@ -973,8 +998,12 @@ function drawHeroFrame(g, cls, poseName, tick) {
   const eye = (x, y) => { if (pose.blink) d.r(x, y + 1, 2, 1, '#2a1a2a'); else { d.r(x, y, 1, 2, '#ffffff'); d.r(x + 1, y, 1, 2, '#1a1020'); } };
 
   // ---- class gear, one piece at a time (shared by the classic heroes and the office look) ----------
+  // earned gear (the office look only; 57-gear.js): the colours of each slot's piece, or null
+  const GP = heroLook === 'office' && cls === 'knight' ? heroGearOf(cls) : [];
+  const gt = (slot) => (GP[slot] ? gearTint(cls, slot, GP[slot]) : null);
+  const shieldT = gt(3), SH = shieldT ? { a: shieldT.m, ad: shieldT.d, g: shieldT.l } : { a: P.accent, ad: P.accentD, g: P.gold };
   const knightBlocking = cls === 'knight' && (pose.w === 'special' || pose.w === 'special2');
-  const knightBackShield = () => { d.r(7, tY + 1, 6, 8, P.accent); d.r(7, tY + 1, 6, 1, P.gold); d.r(7, tY + 8, 6, 1, P.accentD); d.r(9, tY + 2, 2, 6, P.gold); d.r(8, tY + 4, 4, 1, P.gold); };
+  const knightBackShield = () => { d.r(7, tY + 1, 6, 8, SH.a); d.r(7, tY + 1, 6, 1, SH.g); d.r(7, tY + 8, 6, 1, SH.ad); d.r(9, tY + 2, 2, 6, SH.g); d.r(8, tY + 4, 4, 1, SH.g); };
   const knightHelmet = () => {
     d.r(11, hY + 1, 10, 8, P.metal); d.r(12, hY, 8, 1, P.metal);
     d.r(11, hY + 1, 2, 8, P.metalD); d.r(13, hY + 1, 3, 1, P.metalL); d.r(13, hY + 2, 1, 2, P.metalL);
@@ -1004,8 +1033,9 @@ function drawHeroFrame(g, cls, poseName, tick) {
     }
   };
   const knightFrontShield = () => { // big shield held in front
-    d.r(21, tY - 3, 6, 13, P.accent); d.r(21, tY - 3, 6, 1, P.gold); d.r(21, tY + 9, 6, 1, P.accentD); d.r(26, tY - 2, 1, 11, P.accentD);
-    d.r(23, tY - 2, 2, 11, P.gold); d.r(21, tY + 2, 6, 2, P.gold); d.r(22, tY - 2, 1, 3, '#ff8a7a');
+    d.r(21, tY - 3, 6, 13, SH.a); d.r(21, tY - 3, 6, 1, SH.g); d.r(21, tY + 9, 6, 1, SH.ad); d.r(26, tY - 2, 1, 11, SH.ad);
+    d.r(23, tY - 2, 2, 11, SH.g); d.r(21, tY + 2, 6, 2, SH.g); d.r(22, tY - 2, 1, 3, shieldT ? shieldT.l : '#ff8a7a');
+    if (GP[3] === 'signature') for (let k = 0; k < 4; k++) d.r(22 + (k % 2) * 2, tY + k * 2 - 1, 1, 1, shieldT.d); // dragon scales
   };
   const rangerQuiver = () => { d.r(10, tY - 1, 3, 8, P.leather); d.r(10, tY - 3, 1, 2, P.accent); d.r(12, tY - 3, 1, 2, '#e04040'); d.r(11, tY - 2, 1, 1, P.accent); };
   const rangerBow = (hx, hy) => {
@@ -1073,18 +1103,33 @@ function drawHeroFrame(g, cls, poseName, tick) {
   // the same office worker (white shirt, black tie, slacks, short dark hair) with that class's gear on top.
   if (heroLook === 'office') {
     const O = OFFICE_PAL;
-    const backHand = cls === 'monk' ? P.wrapD : O.skin, frontHand = cls === 'monk' ? P.wrap : O.skin;
+    const gBody = gt(0), gHands = gt(1), gLegs = gt(2), gBack = gt(4);
+    const backHand = cls === 'monk' ? P.wrapD : gHands ? gHands.d : O.skin, frontHand = cls === 'monk' ? P.wrap : gHands ? gHands.m : O.skin;
+    if (gBack) { // a cape from the shoulders, long and wide enough to show past the shield on the back
+      d.r(8 - wave, tY + 1, 5, 11, gBack.m); d.r(8 - wave, tY + 1, 1, 11, gBack.d);
+      d.r(5 - wave * 2, tY + 6, 4, 7, gBack.m); d.r(5 - wave * 2, tY + 12, 4, 1, gBack.d); d.r(9 - wave, tY + 11, 4, 1, gBack.d);
+    }
     if (cls === 'knight' && !knightBlocking) knightBackShield();
     if (cls === 'ranger') rangerQuiver();
     if (cls === 'monk') monkBandTails();
-    arm(12, tY + 1, pose.ab, O.shirtD, backHand);
-    leg(13 + pose.lb[0], pose.lb[1], O.slacksD, O.slacksDD, O.shoe, O.shoeD);
-    leg(17 + pose.lf[0], pose.lf[1], O.slacks, O.slacksD, O.shoe, O.shoeD, pose.kick);
+    arm(12, tY + 1, pose.ab, gHands ? gHands.d : O.shirtD, backHand);
+    const shoe = gLegs ? gLegs.m : O.shoe, shoeD = gLegs ? gLegs.d : O.shoeD;
+    leg(13 + pose.lb[0], pose.lb[1], O.slacksD, O.slacksDD, shoe, shoeD);
+    leg(17 + pose.lf[0], pose.lf[1], O.slacks, O.slacksD, shoe, shoeD, pose.kick);
+    if (gLegs && !pose.kick && !pose.duck) { // greaves: plates up the shins
+      for (const [lx, lift] of [[13 + pose.lb[0], pose.lb[1]], [17 + pose.lf[0], pose.lf[1]]]) { const b = 30 - lift; d.r(lx, b - 4, 3, 3, gLegs.m); d.r(lx + 2, b - 4, 1, 3, gLegs.l); }
+    }
     // white shirt, black tie, belt
     d.r(12, tY, 8, 8, O.shirt); d.r(12, tY, 2, 8, O.shirtD); d.r(18, tY + 1, 1, 4, '#ffffff');
     d.r(14, tY, 1, 1, O.shirtD); d.r(17, tY, 1, 1, O.shirtD); // collar points
     d.r(15, tY, 2, 1, O.tie); d.r(15, tY + 1, 2, 4, O.tie); d.r(16, tY + 1, 1, 4, O.tieL); d.r(15, tY + 5, 2, 1, O.tie);
     d.r(12, tY + 6, 8, 1, O.belt); d.r(17, tY + 6, 1, 1, '#c8a040'); d.r(12, tY + 7, 8, 1, O.slacks);
+    if (gBody) { // a breastplate over the shirt, the knot of the tie still showing at the collar
+      d.r(12, tY + 1, 8, 5, gBody.m); d.r(12, tY + 1, 2, 5, gBody.d); d.r(14, tY + 1, 5, 1, gBody.l); d.r(18, tY + 2, 1, 3, gBody.l);
+      d.r(15, tY, 2, 2, O.tie); d.r(16, tY + 3, 1, 2, gBody.d);
+    }
+    if (gBack) { d.r(12, tY, 3, 1, gBack.m); d.r(13, tY, 1, 1, gBack.l); } // the cape's clasp on the shoulder
+    if (G.gear && G.gear.amulet && heroLook === 'office') { d.r(15, tY + 2, 2, 1, '#f0c040'); d.r(15, tY + 3, 2, 2, '#e04a6a'); } // the Rejection Amulet
     // head: the same face for every class, unless the knight's helmet covers it
     if (cls === 'knight') knightHelmet();
     else {
@@ -1102,7 +1147,7 @@ function drawHeroFrame(g, cls, poseName, tick) {
       else if (cls === 'wizard') wizardHat();
       else if (cls === 'monk') { d.r(12, hY + 2, 9, 1, P.band); d.r(12, hY + 3, 9, 1, P.bandD); }
     }
-    const [hx, hy] = arm(19, tY + 1, pose.af, O.shirt, frontHand);
+    const [hx, hy] = arm(19, tY + 1, pose.af, gHands ? gHands.m : O.shirt, frontHand);
     if (cls === 'knight') { knightSword(hx, hy); if (knightBlocking) knightFrontShield(); }
     else if (cls === 'ranger') rangerBow(hx, hy);
     else if (cls === 'rogue') rogueDagger(hx, hy);
@@ -3172,6 +3217,7 @@ const CLASS_DEFS = {
 // the rogue's hit and run (user request 2026-12-18): a blade hit that lands lets the rogue slip past for a moment
 // (touching an enemy doesn't hurt) and shoves the enemy about a tile away; a forward swing from behind is a backstab
 const ROGUE_SLIP = 12, ROGUE_KB = 3, BACKSTAB_MUL = 2;
+const JUMP_CUT = 1.2; // the upward speed kept when jump is let go early (sets the short hop)
 // Two bosses are weak to arrows and fireballs: +1 damage a hit (user request 2026-12-18). Measured with a bot, the ranger
 // and wizard took about twice as long as the melee classes on the Technical Golem (only hurt while stunned, a short
 // window) and the wizard on the Panel Hydra. The other bosses were even or favoured shots already (the dragon and the
@@ -3218,11 +3264,11 @@ function chargeStun(h) {
  */
 const SHIELD_BURST_R = 24;
 function shieldBurst(h, frames) {
-  const cx = h.x + h.w / 2 + h.face * 10, cy = h.y + h.h / 2;
+  const cx = h.x + h.w / 2 + h.face * 10, cy = h.y + h.h / 2, R = heroFx().burstR || SHIELD_BURST_R; // (gear: 57-gear.js)
   for (const ent of G.activeList || []) for (const e of ent.rt.enemies) {
     if (e.dead) continue;
     const ex = clamp(cx, e.x, e.x + e.w), ey = clamp(cy, e.y, e.y + e.h); // the nearest point of its box
-    if (Math.hypot(ex - cx, ey - cy) <= SHIELD_BURST_R) stunEnemy(e, frames);
+    if (Math.hypot(ex - cx, ey - cy) <= R) stunEnemy(e, frames);
   }
   for (let k = 0; k < 16; k++) {
     const a = (k / 16) * Math.PI * 2;
@@ -3342,10 +3388,10 @@ function makeHero(cls, x, y) {
   const def = CLASS_DEFS[cls] || CLASS_DEFS.knight;
   return {
     cls, x: x - 5, y: y - 18, w: 10, h: 18, vx: 0, vy: 0, face: 1, onGround: false, onMover: null,
-    coyote: 0, jumpBuf: 0, airJumps: 0, hearts: def.hearts, maxHearts: def.hearts,
+    coyote: 0, jumpBuf: 0, airJumps: 0, hearts: maxHeartsFor(cls), maxHearts: maxHeartsFor(cls), // (gear and level hearts: 57-gear.js)
     inv: 0, hurtT: 0, atkT: 0, atkLen: 1, atkKind: '', atkCd: 0, spCd: 0, combo: 0, comboT: 0, punchLanded: false,
     blocking: false, dashT: 0, blinkT: 0, gliding: false, flipT: 0, flipLen: 18, flipDir: 1, hitIds: new Set(),
-    evadeT: 0, duck: false, speedT: 0, whetT: 0, wardT: 0, movesHit: new Map(), backflip: 0, flipVx: 0, volleyAt: 0, flipGrace: 0, slipT: 0, chargeT: 0, chargeCd: 0, pogoT: 0, stagger: 0, shieldCd: 0, guard: GUARD_MAX, guardWait: 0, guardRegen: 0, blockCool: 0, flashT: 0,
+    evadeT: 0, duck: false, speedT: 0, whetT: 0, wardT: 0, movesHit: new Map(), backflip: 0, flipVx: 0, volleyAt: 0, flipGrace: 0, slipT: 0, chargeT: 0, chargeCd: 0, pogoT: 0, stagger: 0, shieldCd: 0, guard: guardMax({ cls }), guardWait: 0, guardRegen: 0, blockCool: 0, flashT: 0,
     dropT: 0, slowT: 0, sinkT: 0, surface: null,
     animT: 0, dead: 0, runDust: 0, safe: { x, y }, wasGround: false, fallPeak: 0,
   };
@@ -3403,7 +3449,7 @@ function updateHero(inp) {
   if (h.shieldCd > 0) h.shieldCd--;
   tickBuffs(h);
   // guard pips refill: wait 1 s after the last blocked hit, then 1 per second (also while knocked away)
-  if (h.guard < GUARD_MAX) {
+  if (h.guard < guardMax(h)) {
     if (h.guardWait > 0) h.guardWait--;
     else if (++h.guardRegen >= GUARD_REGEN_STEP) { h.guard++; h.guardRegen = 0; }
   } else h.guardRegen = 0;
@@ -3426,7 +3472,7 @@ function updateHero(inp) {
 
   // ---- knight shield charge: attack while the shield is up (overrides movement)
   if (h.cls === 'knight' && h.chargeT === 0 && h.blocking && ctrl && inp.pressed.attack && h.chargeCd === 0 && h.atkCd === 0) {
-    h.chargeT = CHARGE_LEN; h.chargeCd = CHARGE_CD; h.hitIds = new Set(); h.chargeX0 = h.x;
+    h.chargeT = CHARGE_LEN; h.chargeCd = Math.round(CHARGE_CD * heroFx().spCd); h.hitIds = new Set(); h.chargeX0 = h.x;
     Sound.sfx('dash'); puff(h.x + h.w / 2, h.y + h.h, 5, '#e8e0d0', 1.6, 0.4);
   }
   if (h.chargeT > 0) {
@@ -3434,7 +3480,9 @@ function updateHero(inp) {
     h.vx = CHARGE_SPEED * h.face; h.vy = 0;
     if (h.animT % 3 === 0) G.particles.push({ x: h.x + h.w / 2, y: h.y + 8, vx: 0, vy: 0, life: 10, max: 10, ghost: { cls: h.cls, pose: 'sp0', face: h.face }, gx: h.x, gy: h.y });
     if (h.onGround && h.animT % 2 === 0) puff(h.x + h.w / 2 - h.face * 4, h.y + h.h, 1, '#e8e0d0', 1, 0.3);
-    if (meleeHit({ x: h.face > 0 ? h.x + h.w - 2 : h.x - 10, y: h.y + 1, w: 12, h: h.h - 2 }, 1, 5, true)) {
+    const shieldBox = { x: h.face > 0 ? h.x + h.w - 2 : h.x - 10, y: h.y + 1, w: 12, h: h.h - 2 };
+    smashBreakables(shieldBox, h.face); // crates and pots don't stop the rush (58-economy.js)
+    if (meleeHit(shieldBox, heroFx().chargeDmg || 1, 5, true)) {
       // the shield meets someone: the rush ends there, the enemy is sent flying, and everyone close by is stunned too
       shieldBurst(h, chargeStun(h));
       h.chargeT = 0; h.vx = -h.face * 0.8; h.slipT = ROGUE_SLIP; shake(2); Sound.sfx('clink');
@@ -3474,7 +3522,7 @@ function updateHero(inp) {
     if (h.flipLen - h.flipT === h.volleyAt && h.volleyAt > 0) { fireVolley(h); h.volleyAt = 0; }
     if (h.onGround && h.backflip < h.flipLen - 4) h.backflip = 0;
   } else {
-    const maxSp = def.speed * (h.speedT > 0 ? 1.35 : 1) * (h.blocking ? 0.5 : 1) * (h.slowT > 0 ? 0.55 : 1) * (sand ? 0.4 : 1);
+    const maxSp = def.speed * (1 + heroFx().speed) * (h.speedT > 0 ? 1.35 : 1) * (h.blocking ? 0.5 : 1) * (h.slowT > 0 ? 0.55 : 1) * (sand ? 0.4 : 1);
     const acc = (h.onGround ? PHYS.accel : PHYS.airAccel) * (ice ? 0.3 : sand ? 0.6 : 1);
     if (move && !h.duck) {
       const v = h.vx * move; // speed along the input direction
@@ -3491,7 +3539,7 @@ function updateHero(inp) {
   // ---- jumping
   if (jumpPressed && !dropped) h.jumpBuf = PHYS.buffer;
   if (!dropped && h.jumpBuf > 0 && (h.onGround || h.coyote > 0) && h.dropT === 0) {
-    h.vy = -PHYS.jumpV * (sand ? 0.85 : 1) * (h.slowT > 0 ? 0.9 : 1); h.onGround = false; h.onMover = null; h.coyote = 0; h.jumpBuf = 0;
+    h.vy = -PHYS.jumpV * heroFx().jump * (sand ? 0.85 : 1) * (h.slowT > 0 ? 0.9 : 1); h.onGround = false; h.onMover = null; h.coyote = 0; h.jumpBuf = 0;
     h.sinkT = 0;
     Sound.sfx('jump');
     puff(h.x + h.w / 2, h.y + h.h, 4, sand ? '#e8c880' : '#e8e0d0', 1.2, 0.4);
@@ -3501,8 +3549,15 @@ function updateHero(inp) {
     h.evadeT = Math.max(h.evadeT, 21);
     Sound.sfx('shadowflip');
     for (let i = 0; i < 10; i++) G.particles.push({ x: h.x + h.w / 2 + (Math.random() - 0.5) * 12, y: h.y + 4 + Math.random() * 14, vx: (Math.random() - 0.5) * 1.2, vy: (Math.random() - 0.5) * 0.8, life: 22 + Math.random() * 10, max: 32, c: i % 3 ? '#4a4458' : '#8a84a0', s: 2 + (i % 2), g: -0.01 });
+  } else if (!dropped && jumpPressed && h.airJumps > 0 && !h.onGround && h.coyote === 0) {
+    // an extra jump in the air (Swift gear, back slot: 57-gear.js)
+    h.vy = -PHYS.dblJumpV; h.airJumps--; h.jumpBuf = 0;
+    Sound.sfx('jump');
+    puff(h.x + h.w / 2, h.y + h.h, 6, '#c8ecff', 1.6, 0.2);
   }
-  if (!jumpHeld && h.vy < -2.4 && h.backflip === 0 && h.pogoT === 0) h.vy = -2.4; // variable jump height (not after a bounce)
+  // variable jump height (not after a bounce). Letting go keeps only JUMP_CUT of the rise (user request 2026-12-19: was
+  // 2.4; a lower short hop makes up-attacks in the air easier to land). A full jump is unchanged.
+  if (!jumpHeld && h.vy < -JUMP_CUT && h.backflip === 0 && h.pogoT === 0) h.vy = -JUMP_CUT;
 
   // ---- gravity / glide
   h.vy += grav;
@@ -3514,9 +3569,12 @@ function updateHero(inp) {
   h.vy = Math.min(h.vy, PHYS.maxFall * (G.spell ? PHYS.lowFall : 1));
 
   // ---- attacks / specials
+  // the knight's Shield Drop (Signature gear, back slot): the down strike plunges until it lands, then shieldDrop
+  if (h.cls === 'knight' && h.atkKind === 'dslash' && h.atkT > 0 && !h.onGround && heroFx().shieldDrop) { h.atkT = Math.max(h.atkT, 2); h.vy = Math.max(h.vy, 3.2); }
   // downward strikes end when the hero lands (the monk's dive lands with a thump)
   if (h.onGround && h.atkT > 0 && (h.atkKind === 'dslash' || h.atkKind === 'dstab' || h.atkKind === 'dive')) {
     if (h.atkKind === 'dive') { puff(h.x + h.w / 2, h.y + h.h, 8, '#e8e0d0', 2, 0.3); shake(2); }
+    if (h.atkKind === 'dslash' && h.cls === 'knight' && heroFx().shieldDrop) shieldDrop(h); // Signature gear, back slot
     h.atkT = 0;
   }
   if (ctrl) handleAttack(h, inp);
@@ -3544,7 +3602,7 @@ function updateHero(inp) {
   }
   // a flip that outlasts its spin (off a ledge, or from high in the air) stays untouchable until it lands
   if (h.flipGrace > 0 && !h.onGround && h.backflip === 0) h.evadeT = Math.max(h.evadeT, 1);
-  if (h.onGround) { h.coyote = PHYS.coyote; h.airJumps = h.cls === 'rogue' ? 1 : 0; }
+  if (h.onGround) { h.coyote = PHYS.coyote; h.airJumps = (h.cls === 'rogue' ? 1 : 0) + heroFx().airJump; }
 
   // quicksand: slow sink; jumping gets you out. Sinking all the way costs a heart (forgiving).
   if (h.onGround && hazardSurfaceAt(h) === 'sand') {
@@ -3640,7 +3698,7 @@ function handleAttack(h, inp) {
   if (inp.pressed.special && h.spCd === 0 && h.atkT === 0 && h.backflip === 0) {
     switch (h.cls) {
       case 'ranger':
-        h.spCd = SPECIAL_CD.ranger;
+        h.spCd = specialCd('ranger');
         {
           // flip volley (SPEC 7.6): leap toward the held direction (backward when nothing is held),
           // invulnerable, and fire the volley the way the hero faces at the top of the flip. On the
@@ -3661,7 +3719,7 @@ function handleAttack(h, inp) {
         }
         break;
       case 'rogue':
-        h.spCd = SPECIAL_CD.rogue; h.atkT = h.atkLen = 10; h.atkKind = 'throw'; Sound.sfx('throw');
+        h.spCd = specialCd('rogue'); h.atkT = h.atkLen = 10; h.atkKind = 'throw'; Sound.sfx('throw');
         // flies flat at mid-body height with a box as tall as the fireball's reach, so it hits short
         // enemies (slimes, mimics) as reliably as the wizard's fireball
         // it pierces: flies on through every enemy in its path, hitting each once (user request 2026-12-18)
@@ -3669,7 +3727,7 @@ function handleAttack(h, inp) {
         break;
       case 'wizard': blink(h); break;
       case 'monk':
-        h.spCd = SPECIAL_CD.monk; h.dashT = 14; h.evadeT = Math.max(h.evadeT, 16); h.hitIds = new Set(); Sound.sfx('dash');
+        h.spCd = specialCd('monk'); h.dashT = 14; h.evadeT = Math.max(h.evadeT, 16); h.hitIds = new Set(); Sound.sfx('dash');
         break;
       default: break;
     }
@@ -3745,6 +3803,7 @@ function recoil(h) { if (!h.onGround) { h.vy = Math.min(h.vy, -2.2); h.pogoT = 6
 
 /** A downward strike connected: bounce off it. */
 function pogo(h) {
+  if (h.cls === 'knight' && h.atkKind === 'dslash' && heroFx().shieldDrop) shieldDrop(h); // a Shield Drop onto a foe shakes the rest too
   h.vy = -4.8; h.pogoT = 14; h.coyote = 0; h.onGround = false;
   if (h.cls === 'rogue') h.airJumps = Math.max(h.airJumps, 1); // the shadow flip comes back
   h.atkT = 0; h.atkCd = Math.min(h.atkCd, 6); // chain bounces
@@ -3771,7 +3830,7 @@ function blink(h) {
   }
   h.x = tx; h.vy = Math.min(h.vy, 0); h.blinkT = 12; h.evadeT = Math.max(h.evadeT, 12);
   sparks(h.x + h.w / 2, h.y + 9, 8, ['#7af8ff', '#b8a0ff', '#ffffff'], 1.4);
-  h.spCd = SPECIAL_CD.wizard; h.atkT = h.atkLen = 12; h.atkKind = 'blink';
+  h.spCd = specialCd('wizard'); h.atkT = h.atkLen = 12; h.atkKind = 'blink';
   Sound.sfx('blink');
 }
 
@@ -3907,7 +3966,7 @@ function hurtHero(dmg, fromX, opts) {
   h.hearts = Math.max(0, h.hearts - dmg);
   if (G.run) G.run.damage += dmg;
   h.lastHitBy = opts.by || causeNow();
-  h.inv = 80; h.hurtT = 18;
+  h.inv = 80 + heroFx().invPlus; h.hurtT = 18;
   const kb = h.cls === 'knight' ? 0.3 : 1;
   h.vx = dir * 2.4 * kb; h.vy = -2.6 * (h.cls === 'knight' ? 0.6 : 1);
   // a hazard can throw the hero clear instead (lava, ember drips: user request 2026-12-19, "hitting lava should have
@@ -3919,7 +3978,7 @@ function hurtHero(dmg, fromX, opts) {
   h.atkT = 0; h.combo = 0; h.comboT = 0;
   Sound.sfx('hurt'); shake(3); hitstop(5);
   sparks(cx, h.y + 8, 6, ['#ff6a6a', '#ffffff']);
-  if (h.hearts <= 0) heroDown();
+  if (h.hearts <= 0 && !lastStand(h)) heroDown(); // (the Rejection Amulet: 57-gear.js)
   return true;
 }
 
@@ -3938,7 +3997,7 @@ function pitFall() {
   h.hearts = Math.max(0, h.hearts - 1);
   h.lastHitBy = PIT_CAUSE;
   Sound.sfx('hurt');
-  if (h.hearts <= 0) { heroDown(); h.y = WORLD_H; return; }
+  if (h.hearts <= 0 && !lastStand(h)) { heroDown(); h.y = WORLD_H; return; }
   const s = h.safe;
   h.x = s.x - h.w / 2; h.y = s.y - h.h; h.vx = 0; h.vy = 0; h.inv = 70; h.onMover = null; h.backflip = 0; h.dropT = 0;
   h.freezeT = PIT_FREEZE; h.dashT = 0; h.chargeT = 0; h.jumpBuf = 0; // stand still a moment (see PIT_FREEZE)
@@ -3950,7 +4009,7 @@ function respawnAtCheckpoint() {
   const h = G.hero, cp = G.checkpoint || { x: 2 * TILE + 8, y: surfY(3) };
   h.x = cp.x - h.w / 2 + 12; h.y = cp.y - h.h; h.vx = 0; h.vy = 0; h.dead = 0;
   h.hearts = h.maxHearts; h.inv = 90; h.hurtT = 0; h.onMover = null; h.dashT = 0; h.backflip = 0; h.chargeT = 0;
-  h.stagger = 0; h.shieldCd = 0; h.guard = GUARD_MAX; h.guardWait = 0; h.guardRegen = 0; h.evadeT = 0; h.flipGrace = 0; h.slipT = 0; h.slowT = 0; h.sinkT = 0; h.dropT = 0;
+  h.stagger = 0; h.shieldCd = 0; h.guard = guardMax(h); h.guardWait = 0; h.guardRegen = 0; h.evadeT = 0; h.flipGrace = 0; h.slipT = 0; h.slowT = 0; h.sinkT = 0; h.dropT = 0;
   h.safe = { x: cp.x + 12, y: cp.y };
   const wasFight = !!G.fight;
   endFight(false, true);
@@ -4138,8 +4197,10 @@ function updateProjectiles() {
       if (p.kind === 'web') { const r = hurtHero(0, cx, { slow: 90 }); if (r) p.dead = true; continue; }
       const r = hurtHero(p.dmg || 1, cx, { blockable: REFLECTABLE.has(p.kind), move: p.move, by: p.by });
       // the knight's shield (or the ward) sends it back; a shot that hurts the hero is used up (shockwaves and blasts stay)
-      if (r === 'blocked' && (h.blocking || REFLECTABLE.has(p.kind))) reflectShot(p, h.face);
-      else if (r) p.dead = p.kind === 'shock' || p.kind === 'boom' ? p.dead : true;
+      if (r === 'blocked' && (h.blocking || REFLECTABLE.has(p.kind))) {
+        reflectShot(p, h.face);
+        if (h.blocking && heroFx().reflectDmg) p.dmg = Math.max(p.dmg, heroFx().reflectDmg); // the knight's Signature shield
+      } else if (r) p.dead = p.kind === 'shock' || p.kind === 'boom' ? p.dead : true;
     }
   }
   G.projectiles = G.projectiles.filter((p) => !p.dead);
@@ -5971,6 +6032,263 @@ function drawHazardsFront(g, entry, cx, cy) {
   }
 }
 
+// ---------------------------------------------------------------- 57-gear.js
+/* ==========================================================================
+ * 57-gear.js \u2014 RPG growth for the standalone campaign (STANDALONE-PLAN.md, "RPG growth: gear for every class").
+ * Each boss beaten opens a gear slot (1 body, 2 hands, 3 legs, 4 the class's item, 5 the back); each slot's piece
+ * comes in three versions, chosen per class: Sturdy (survive more), Swift (move and recover faster) and Signature
+ * (the class's own move gets better). The Rejection Amulet (the second forge) gives every class a Last Stand, and
+ * hero levels 3, 5 and 7 a heart each. Off unless the page calls JQGame.setGear: the job tool never does, so it plays
+ * as before. Every number and line is in the tables below (DESIGN-RULES 7.4).
+ * Built so far: the system, Sturdy and Swift for every class, the knight's Signature and drawings.
+ * ======================================================================== */
+
+const GEAR_PATHS = ['sturdy', 'swift', 'signature'];
+const GEAR_PATH_NAME = { sturdy: 'STURDY', swift: 'SWIFT', signature: 'SIGNATURE' };
+const GEAR_SLOTS = ['BODY', 'HANDS', 'LEGS', 'ITEM', 'BACK'];
+const GEAR_REFIT_COST = 40; // coins to change a choice at a blacksmith (user decision 2026-12-19: coins, not scrap)
+const LAST_STAND_INV = 90;
+
+// Sturdy and Swift: the same for every class, slot by slot
+const GEAR_SHARED = {
+  sturdy: [
+    { hearts: 1, line: '+1 heart' },
+    { invPlus: 30, line: 'After a hit, untouchable 0.5 s longer' },
+    { hearts: 1, line: '+1 heart' },
+    { potionPlus: 1, line: 'Potions heal 1 more heart' },
+    { hearts: 1, line: '+1 heart' },
+  ],
+  swift: [
+    { speed: 0.08, line: 'Run 8% faster' },
+    { spCd: 0.85, line: 'Your special recharges 15% faster' },
+    { jump: 1.04, line: 'Jump a little higher' },
+    { speed: 0.08, line: 'Run 8% faster' },
+    { airJump: 1, line: 'One extra jump in the air' },
+  ],
+};
+// Signature: each class's own (only the knight's are built; the rest are planned in STANDALONE-PLAN.md)
+const GEAR_SIGNATURE = {
+  knight: [
+    { burstR: 32, line: 'The charge stuns all within 32 px (was 24)' },
+    { chargeDmg: 2, line: 'The shield charge hits for 2 (was 1)' },
+    { guard: 1, line: '4 guard pips (was 3)' },
+    { reflectDmg: 3, line: 'Shots your shield sends back hit for 3 (was 2)' },
+    { shieldDrop: true, line: 'Your down strike lands with a shockwave that stuns' },
+  ],
+};
+const GEAR_NAMES = {
+  knight: [
+    ['Iron Breastplate', 'Light Mail', "Knight's Cuirass"],
+    ['Iron Gauntlets', 'Riding Gloves', "Charger's Gauntlets"],
+    ['Iron Sabatons', 'Courier Boots', "Knight's Greaves"],
+    ['Iron Tower Shield', 'Buckler', 'Dragon-Scale Shield'],
+    ['Iron Mantle', "Traveler's Cape", 'Banner Cape'],
+  ],
+};
+const SHIELD_DROP_R = 32; // the knight's Shield Drop: stuns within this many px of where the down strike lands
+
+/** One option's data: { name, line, fx, built }. */
+function gearOption(cls, slot, path) {
+  const names = GEAR_NAMES[cls], sig = GEAR_SIGNATURE[cls];
+  const fx = path === 'signature' ? (sig ? sig[slot] : null) : GEAR_SHARED[path][slot];
+  const name = names ? names[slot][GEAR_PATHS.indexOf(path)] : GEAR_PATH_NAME[path][0] + GEAR_PATH_NAME[path].slice(1).toLowerCase() + ' ' + GEAR_SLOTS[slot].toLowerCase();
+  return { name, line: fx ? fx.line : 'Not built yet', fx: fx || {}, built: !!fx };
+}
+
+/** The paths that count for a class: its choices for each earned slot (null: not chosen yet). */
+function gearPathsFor(cls) {
+  const G_ = G.gear;
+  if (!G_) return [];
+  const own = G_.byClass[cls] || [];
+  return Array.from({ length: G_.tier }, (_, i) => (GEAR_PATHS.includes(own[i]) ? own[i] : null));
+}
+
+const GEAR_FX_NONE = { hearts: 0, invPlus: 0, potionPlus: 0, speed: 0, spCd: 1, jump: 1, airJump: 0, burstR: 0, chargeDmg: 0, guard: 0, reflectDmg: 0, shieldDrop: false };
+let gearFxCache = {};
+/** Everything a class's chosen gear adds up to (GEAR_FX_NONE with no gear). An unchosen slot gives nothing. */
+function gearFx(cls) {
+  if (!G.gear) return GEAR_FX_NONE;
+  if (gearFxCache[cls]) return gearFxCache[cls];
+  const f = Object.assign({}, GEAR_FX_NONE);
+  gearPathsFor(cls).forEach((path, slot) => {
+    if (!path) return;
+    const o = gearOption(cls, slot, path).fx;
+    f.hearts += o.hearts || 0; f.invPlus += o.invPlus || 0; f.potionPlus += o.potionPlus || 0; f.speed += o.speed || 0;
+    f.spCd *= o.spCd || 1; f.jump *= o.jump || 1; f.airJump += o.airJump || 0; f.guard += o.guard || 0;
+    f.burstR = Math.max(f.burstR, o.burstR || 0); f.chargeDmg = Math.max(f.chargeDmg, o.chargeDmg || 0);
+    f.reflectDmg = Math.max(f.reflectDmg, o.reflectDmg || 0); f.shieldDrop = f.shieldDrop || !!o.shieldDrop;
+  });
+  return (gearFxCache[cls] = f);
+}
+function heroFx() { return G.hero ? gearFx(G.hero.cls) : GEAR_FX_NONE; }
+function maxHeartsFor(cls) { return (CLASS_DEFS[cls] || CLASS_DEFS.knight).hearts + (G.gear ? G.gear.levelHearts : 0) + gearFx(cls).hearts; }
+function guardMax(h) { return GUARD_MAX + (h && h.cls === 'knight' ? gearFx('knight').guard : 0); }
+function specialCd(cls) { return Math.round((SPECIAL_CD[cls] || 0) * gearFx(cls).spCd); }
+
+/**
+ * JQGame.setGear(o): o = { byClass: { knight: ['sturdy', null, ...], ... }, tier: 0-5, amulet, levelHearts,
+ * refitCost } or null (no gear: the job tool, or the campaign before gear is live). The hero's hearts and guard follow
+ * at once; a raised heart cap fills the new hearts.
+ */
+function setGearImpl(o) {
+  const before = G.hero ? { max: G.hero.maxHearts, cls: G.hero.cls } : null;
+  const amuletBefore = !!(G.gear && G.gear.amulet);
+  if (!o || typeof o !== 'object') G.gear = null;
+  else {
+    const byClass = {};
+    for (const cls of Object.keys(CLASS_DEFS)) {
+      const a = o.byClass && Array.isArray(o.byClass[cls]) ? o.byClass[cls] : [];
+      byClass[cls] = Array.from({ length: GEAR_SLOTS.length }, (_, i) => (gearPathOk(a[i]) ? a[i] : null));
+    }
+    G.gear = {
+      byClass, tier: clamp(Math.floor(Number(o.tier) || 0), 0, GEAR_SLOTS.length), amulet: o.amulet === true,
+      levelHearts: clamp(Math.floor(Number(o.levelHearts) || 0), 0, 3),
+      refitCost: Number.isFinite(o.refitCost) ? Math.max(0, Math.round(o.refitCost)) : GEAR_REFIT_COST,
+    };
+  }
+  gearFxCache = {};
+  const drawn = {};
+  if (G.gear) for (const cls of Object.keys(CLASS_DEFS)) drawn[cls] = gearPathsFor(cls);
+  const changed = setHeroGearPaths(drawn);
+  if (amuletBefore !== !!(G.gear && G.gear.amulet)) for (const k of Object.keys(HeroSprites)) { delete HeroSprites[k]; delete HeroFlash[k]; }
+  if (G.heroInfo && (changed || !HeroSprites[G.heroInfo.cls])) buildHeroSprites(G.heroInfo.cls);
+  const h = G.hero;
+  if (h) {
+    const max = maxHeartsFor(h.cls);
+    if (before && before.cls === h.cls && max > before.max) h.hearts += max - before.max; // new hearts come full
+    h.maxHearts = max; h.hearts = Math.min(h.hearts, max);
+    h.guard = Math.min(h.guard, guardMax(h));
+  }
+}
+function gearPathOk(p) { return GEAR_PATHS.includes(p); }
+
+/** The first earned slot the current class hasn't chosen for, or -1. */
+function missingGearSlot(cls) { return gearPathsFor(cls).indexOf(null); }
+
+/* ---------------- the Rejection Amulet: Last Stand ---------------- */
+/** Once a level, the hit that would take the last heart leaves one instead. True if it saved the hero. */
+function lastStand(h) {
+  if (!G.gear || !G.gear.amulet || !G.run || G.run.lastStand) return false;
+  G.run.lastStand = true;
+  h.hearts = 1; h.inv = Math.max(h.inv, LAST_STAND_INV);
+  floatText(h.x + h.w / 2, h.y - 16, 'LAST STAND', '#ff9ab8', true);
+  sparks(h.x + h.w / 2, h.y + 6, 18, ['#ffffff', '#ff9ab8', '#f0c040'], 2.6);
+  G.fade = G.fade || { t: 0, len: 16, color: '#ffffff', peak: 3 };
+  Sound.sfx('levelup'); shake(3);
+  return true;
+}
+
+/* ---------------- the knight's Shield Drop ---------------- */
+/** The knight's down strike lands with a shockwave: every enemy near the feet is stunned (Signature, back slot). */
+function shieldDrop(h) {
+  const cx = h.x + h.w / 2, cy = h.y + h.h - 2;
+  for (const ent of G.activeList || []) for (const e of ent.rt.enemies) {
+    if (e.dead) continue;
+    const nx = clamp(cx, e.x, e.x + e.w), ny = clamp(cy, e.y, e.y + e.h);
+    if (Math.hypot(nx - cx, ny - cy) <= SHIELD_DROP_R) stunEnemy(e, STUN_MAX);
+  }
+  for (let k = 0; k < 2; k++) G.particles.push({ ring: true, x: cx, y: cy, vx: 0, vy: 0, r: 4 + k * 6, vr: 2.2, life: 12, max: 12, c: k ? '#f0c040' : '#ffffff' });
+  puff(cx, cy, 10, '#e8e0d0', 2.6, 0.5);
+  shake(3); Sound.sfx('clink');
+}
+
+/* ---------------- the picker: a new piece, or a refit at the blacksmith ---------------- */
+/**
+ * mode 'earn': the first earned slot this class hasn't chosen for; free, and it must be chosen (Esc does nothing).
+ * mode 'refit': any earned slot; up/down picks the slot, a change costs G.gear.refitCost coins (free for a slot not
+ * chosen yet), Esc leaves.
+ */
+function openGearPick(mode, slot) {
+  const h = G.hero, cls = h ? h.cls : (G.heroInfo && G.heroInfo.cls) || 'knight';
+  const paths = gearPathsFor(cls);
+  if (!paths.length) return;
+  const s = clamp(slot == null ? Math.max(0, paths.indexOf(null)) : slot, 0, paths.length - 1);
+  G.gearPick = { mode, cls, slot: s, sel: Math.max(0, GEAR_PATHS.indexOf(paths[s] || 'signature')), t: 0, note: '', noteT: 0, good: true };
+  if (h) h.vx = 0;
+  Sound.sfx(mode === 'earn' ? 'levelup' : 'menuSelect');
+}
+
+function updateGearPick(P) {
+  const k = G.gearPick, paths = gearPathsFor(k.cls);
+  k.t++; if (k.noteT > 0) k.noteT--;
+  if (k.t < 12) return; // a moment to look before a held key picks
+  if (k.mode === 'refit') {
+    if (P.pause || P.quit) { G.gearPick = null; Sound.sfx('menuMove'); return; }
+    if (P.up || P.down) {
+      k.slot = (k.slot + (P.up ? paths.length - 1 : 1)) % paths.length;
+      k.sel = Math.max(0, GEAR_PATHS.indexOf(paths[k.slot] || 'signature')); Sound.sfx('menuMove');
+    }
+  }
+  if (P.left) { k.sel = (k.sel + 2) % 3; Sound.sfx('menuMove'); }
+  if (P.right) { k.sel = (k.sel + 1) % 3; Sound.sfx('menuMove'); }
+  if (P.attack || P.start || P.jump || P.interact) chooseGear(k);
+}
+
+function chooseGear(k) {
+  const path = GEAR_PATHS[k.sel], cur = gearPathsFor(k.cls)[k.slot];
+  const note = (t, good) => { k.note = t; k.noteT = 150; k.good = good; Sound.sfx(good ? 'coin' : 'clink'); };
+  if (path === cur) { if (k.mode === 'refit') note('You already wear that one.', false); else G.gearPick = null; return; }
+  const cost = k.mode === 'refit' && cur ? G.gear.refitCost : 0;
+  if (cost > G.stash.coins) { note('A refit costs ' + cost + ' coins. You have ' + G.stash.coins + '.', false); return; }
+  if (cost) { G.stash.coins -= cost; stashChanged(); }
+  G.gear.byClass[k.cls][k.slot] = path;
+  const o = gearOption(k.cls, k.slot, path);
+  setGearImpl(Object.assign({}, G.gear)); // effects, hearts and drawing follow
+  emit({ type: 'gearPicked', cls: k.cls, slot: k.slot, path, cost });
+  if (G.hero) { sparks(G.hero.x + G.hero.w / 2, G.hero.y + 6, 14, ['#ffffff', '#f0c040', '#7af8ff'], 2.2); }
+  if (k.mode === 'refit') { note('Refitted: ' + o.name + (cost ? ' (-' + cost + ' coins)' : '') + '.', true); return; }
+  Sound.sfx('forge');
+  const next = missingGearSlot(k.cls);
+  if (next >= 0) openGearPick('earn', next); else G.gearPick = null;
+}
+
+/** The hero in a given option, for the picker: one idle frame, cached. */
+const gearPreviewCache = {};
+function gearPreview(cls, slot, path) {
+  const paths = gearPathsFor(cls).slice(); paths[slot] = path;
+  const key = cls + ':' + paths.join(',') + ':' + (G.gear && G.gear.amulet ? 1 : 0);
+  if (gearPreviewCache[key]) return gearPreviewCache[key];
+  const c = makeCanvas(32, 32);
+  heroGearPreview = { cls, paths };
+  try { drawHeroFrame(ctx2d(c), cls, 'idle0', 0); } finally { heroGearPreview = null; }
+  outlineCanvas(c, '#140c1c');
+  return (gearPreviewCache[key] = c);
+}
+
+function drawGearPick(g) {
+  const k = G.gearPick;
+  if (!k) return;
+  const d = painter(g), paths = gearPathsFor(k.cls);
+  g.fillStyle = 'rgba(10,6,20,0.62)'; g.fillRect(0, 0, W, H);
+  const pw = 300, ph = 158, px = (W - pw) / 2, py = 10;
+  panel(g, px, py, pw, ph, '#1e1830', '#f0c040');
+  const top = k.mode === 'earn' ? 'NEW GEAR \u00b7 ' + GEAR_SLOTS[k.slot] : 'REFIT GEAR \u00b7 ' + GEAR_SLOTS[k.slot] + '  (' + (k.slot + 1) + ' OF ' + paths.length + ')';
+  drawText(g, top, px + 8, py + 5, '#f0c040');
+  drawText(g, k.mode === 'earn' ? 'Choose one' : 'Choose a version', px + 8, py + 13, '#ffffff', { font: 'big' });
+  // the three versions, side by side
+  const cw = 92, gap = 4, cx0 = px + (pw - (cw * 3 + gap * 2)) / 2, cy = py + 30, ch = 96;
+  GEAR_PATHS.forEach((path, i) => {
+    const x = cx0 + i * (cw + gap), sel = k.sel === i, o = gearOption(k.cls, k.slot, path), tint = gearTint(k.cls, k.slot, path);
+    const wearing = paths[k.slot] === path;
+    d.r(x, cy, cw, ch, sel ? '#fff0a0' : '#140c1c'); d.r(x + 1, cy + 1, cw - 2, ch - 2, sel ? '#3a3050' : '#241e36');
+    d.r(x + 1, cy + 1, cw - 2, 3, tint.m); d.r(x + 1, cy + 3, cw - 2, 1, tint.d);
+    drawText(g, GEAR_PATH_NAME[path], x + cw / 2, cy + 7, sel ? '#fff0a0' : '#b8b0d8', { align: 'center' });
+    const img = gearPreview(k.cls, k.slot, path);
+    g.drawImage(img, 0, 0, 32, 32, x + cw / 2 - 24, cy + 12, 48, 48);
+    drawText(g, fitText(o.name, cw - 6, 'small'), x + cw / 2, cy + 62, '#ffffff', { align: 'center' });
+    wrapText(o.line, cw - 8, 'small').slice(0, 3).forEach((l, j) => drawText(g, l, x + 4, cy + 71 + j * 7, o.built ? '#c8f0d0' : '#8a84a0'));
+    if (wearing) drawText(g, 'WEARING', x + cw - 3, cy + 7, '#a0ffa0', { align: 'right' });
+  });
+  const fy = py + ph - 11;
+  if (k.noteT > 0) drawText(g, fitText(k.note, pw - 16, 'small'), px + 8, fy, k.good ? '#a0ffa0' : '#ff9a9a');
+  else if (k.mode === 'earn') drawText(g, '< > choose   C take it   (change it later at a blacksmith)', px + 8, fy, '#8a84a0');
+  else {
+    const cost = paths[k.slot] ? G.gear.refitCost : 0;
+    drawText(g, 'UP/DN slot  < > choose  C refit ' + (cost ? '(' + cost + ' coins)' : '(free)') + '  ESC leave', px + 8, fy, '#8a84a0');
+    drawText(g, G.stash.coins + ' COINS', px + pw - 8, py + 5, '#fff4b0', { align: 'right' });
+  }
+}
+
 // ---------------------------------------------------------------- 58-economy.js
 /* ==========================================================================
  * Economy (user request 2026-12-18)
@@ -6137,7 +6455,7 @@ function useItem(slot) {
     case 'elixir': {
       if (h.hearts >= h.maxHearts) { showMessage('Your hearts are already full.', 120); used = false; break; }
       const before = h.hearts;
-      h.hearts = s.id === 'elixir' ? h.maxHearts : Math.min(h.maxHearts, h.hearts + POTION_HEAL);
+      h.hearts = s.id === 'elixir' ? h.maxHearts : Math.min(h.maxHearts, h.hearts + POTION_HEAL + heroFx().potionPlus); // (Sturdy gear: 57-gear.js)
       Sound.sfx('rest');
       floatText(cx, h.y - 12, '+' + (h.hearts - before) + ' HEART' + (h.hearts - before > 1 ? 'S' : ''), '#ff9aaa');
       for (let i = 0; i < 10; i++) G.particles.push({ x: cx + (Math.random() - 0.5) * 12, y: h.y + 14, vx: 0, vy: -0.6 - Math.random() * 0.6, life: 30, max: 30, c: i % 2 ? '#ff6a7a' : '#ffd0d8', s: 1, g: 0 });
@@ -6238,6 +6556,19 @@ function breakableHittables(rt) {
 }
 
 const BREAK_COLORS = { vase: ['#c8743c', '#8a4a24', '#f0b070'], box: ['#c8a060', '#8a6a3a', '#e8d0a0'], crate: ['#a8743a', '#6a4422', '#d8a868'], barrel: ['#8a5a2a', '#5a3a1a', '#9aa0a8'] };
+
+/** The knight's shield charge smashes every breakable it touches in one go and keeps going (user report 2026-12-19:
+ *  a crate takes 2 hits, so the 1-damage charge used to stop dead on it). Returns how many broke. */
+function smashBreakables(box, dir) {
+  const h = G.hero; let n = 0;
+  for (const a of G.activeList) for (const b of a.rt.breakables || []) {
+    if (b.dead || h.hitIds.has(b.ref)) continue;
+    if (!rectsOverlap(box, { x: b.x - b.w / 2, y: b.y - b.h, w: b.w, h: b.h })) continue;
+    h.hitIds.add(b.ref); hitBreakable(a.rt, b, b.hp, dir); n++;
+  }
+  if (n) { shake(1); hitstop(2); }
+  return n;
+}
 
 function hitBreakable(rt, b, dmg, dir) {
   b.hp -= Math.max(1, dmg || 1);
@@ -6565,6 +6896,7 @@ const G = {
   state: 'title', armed: false, started: false, paused: false, autoPaused: false, focused: false,
   message: null, card: null, bossCard: null, fade: null,
   events: [], run: null, fight: null, checkpoint: null,
+  gear: null, gearPick: null, // the campaign's gear (57-gear.js), and its picker while open
   mods: { night: false, rain: false, wind: false, movers: false, lowgrav: false },
   spell: null, ripple: null, bossRefill: null, lockHero: false,
   windPush: 0, fx: { night: 0, rain: 0, wind: 0, cave: 0, spell: 0 }, lightning: 0,
@@ -7253,7 +7585,7 @@ function featherRevive() {
   if (G.run) G.run.featherUsed = true;
   if (h.y >= WORLD_H - 2) { const s = h.safe; h.x = s.x - h.w / 2; h.y = s.y - h.h; } // fell in a pit: the last safe ground
   h.dead = 0; h.hearts = h.maxHearts; h.inv = FEATHER_INV; h.hurtT = 0; h.vx = 0; h.vy = -1.5;
-  h.onMover = null; h.dashT = 0; h.backflip = 0; h.chargeT = 0; h.stagger = 0; h.shieldCd = 0; h.guard = GUARD_MAX;
+  h.onMover = null; h.dashT = 0; h.backflip = 0; h.chargeT = 0; h.stagger = 0; h.shieldCd = 0; h.guard = guardMax(h);
   h.guardWait = 0; h.guardRegen = 0; h.slowT = 0; h.sinkT = 0; h.dropT = 0;
   G.projectiles = G.projectiles.filter((p) => p.friendly); // a moment's peace
   const cx = h.x + h.w / 2, cy = h.y + h.h / 2;
@@ -7335,8 +7667,10 @@ function buildMapNodes() {
   const nodes = [];
   for (const seg of G.segs) {
     nodes.push({ id: seg.zone.id, seg, biome: seg.biome });
+    // a rest stop shows once the level before it is beaten, or when a later level is on the map already (the job tool
+    // lists every level at once). User report 2026-12-19: the stop after level 15 showed as soon as 15 opened.
     const t = townAfter.get(seg.idx);
-    if (t) nodes.push({ id: t.zone.id, seg: t, town: true, biome: t.biome });
+    if (t && (zoneIsCleared(seg) || seg.idx + 1 < G.segs.length)) nodes.push({ id: t.zone.id, seg: t, town: true, biome: t.biome });
   }
   nodes.forEach((nd, i) => { nd.x = MAP_X0 + i * MAP_DX; nd.y = mapNodeY(i); });
   const n = nodes.length;
@@ -8135,7 +8469,7 @@ function closeShop() { G.shop = null; Sound.sfx('menuMove'); }
 
 function shopRows() {
   const s = G.shop;
-  if (s.kind === 'smith') return ['upgrade', 'leave'];
+  if (s.kind === 'smith') return G.gear && G.gear.tier > 0 ? ['upgrade', 'refit', 'leave'] : ['upgrade', 'leave']; // refit: 57-gear.js
   return s.who.stock.map((e) => e[0]).concat(['leave']);
 }
 function shopPrice(e) { return e[1] || ITEMS[e[0]].price; }
@@ -8155,6 +8489,7 @@ function updateShop(P) {
 function shopChoose(row) {
   const s = G.shop, st = G.stash;
   if (row === 'leave') { closeShop(); return; }
+  if (row === 'refit') { G.shop = null; openGearPick('refit', 0); return; } // change a gear choice for coins
   if (s.kind === 'smith') {
     const cost = smithCost(st.smith);
     if (st.scrap < cost) { shopNote('You need ' + cost + ' scrap. You have ' + st.scrap + '.', false); Sound.sfx('clink'); return; }
@@ -8447,7 +8782,8 @@ function drawShop(g) {
       return w;
     };
     const w1 = btn('SHARPEN (' + cost + ' SCRAP)', 0, L);
-    btn('LEAVE', 1, L + w1 + 6);
+    if (rows.includes('refit')) { const w2 = btn('REFIT GEAR', 1, L + w1 + 6); btn('LEAVE', 2, L + w1 + w2 + 12); }
+    else btn('LEAVE', 1, L + w1 + 6);
   } else {
     drawText(g, 'Your coins: ' + st.coins, R, py + 6, '#fff4b0', { align: 'right' });
     let y = py + 40;
@@ -8973,8 +9309,8 @@ function drawHero(g, cx, cy) {
   }
   if (h.blocking) { d.r(x + 16 + h.face * 12, y + 10 + (G.t % 20 < 10 ? 0 : 1), 1, 1, '#ffffff'); }
   // knight guard pips (SPEC 7.1): three shields over the helmet, one cracks per blocked hit; the one refilling blinks
-  if (h.cls === 'knight' && h.shieldCd === 0 && (h.blocking || h.guard < GUARD_MAX)) {
-    for (let i = 0; i < GUARD_MAX; i++) {
+  if (h.cls === 'knight' && h.shieldCd === 0 && (h.blocking || h.guard < guardMax(h))) {
+    for (let i = 0; i < guardMax(h); i++) {
       const px = x + 11 + i * 4, py = y + 2;
       const cracked = i >= h.guard;
       const refilling = i === h.guard && h.guardWait === 0 && G.t % 20 < 10;
@@ -9266,16 +9602,16 @@ function renderHUD(g) {
     if (broken) drawRing(g, 9, y + 3, 6, h.shieldCd / GUARD_COOLDOWN, '#ffd060');
     drawText(g, 'Z', 16, y, broken ? '#6a6478' : '#c8d0e0', { outline: '#140c1c' });
     // guard pips: full, empty, and the one refilling shown filling up from the bottom
-    if (h.guard < GUARD_MAX || h.blocking) for (let i = 0; i < GUARD_MAX; i++) {
+    if (h.guard < guardMax(h) || h.blocking) for (let i = 0; i < guardMax(h); i++) {
       g.fillStyle = i < h.guard ? '#c8d0e0' : '#5a5470'; g.fillRect(24 + i * 4, y + 1, 3, 3);
       if (i === h.guard && h.guardWait === 0) { const f = Math.ceil((3 * h.guardRegen) / GUARD_REGEN_STEP); if (f > 0) { g.fillStyle = '#9aa4c0'; g.fillRect(24 + i * 4, y + 4 - f, 3, f); } }
     }
     // the shield charge (Z + C) recharges like the other classes' specials
-    const frac = 1 - h.chargeCd / CHARGE_CD, cy2 = y + 8, d = painter(g);
+    const frac = 1 - h.chargeCd / Math.max(1, Math.round(CHARGE_CD * heroFx().spCd)), cy2 = y + 8, d = painter(g);
     d.r(5, cy2, 28, 5, '#140c1c'); d.r(6, cy2 + 1, Math.round(26 * frac), 3, frac >= 1 ? '#7af8ff' : '#4a7a9a');
     drawText(g, 'Z+C', 36, cy2, frac >= 1 ? '#7af8ff' : '#6a8aa0', { outline: '#140c1c' });
   } else {
-    const cd = SPECIAL_CD[h.cls];
+    const cd = specialCd(h.cls);
     if (cd) {
       const frac = 1 - h.spCd / cd;
       const d = painter(g);
@@ -9887,6 +10223,18 @@ function update() {
     return done();
   }
 
+  // the gear picker (57-gear.js) takes the keys while it is open; the map or the town keeps moving behind it
+  if (G.gearPick) {
+    updateGearPick(P);
+    if (G.state === 'map') { updateMap({}); tickCards(); Sound.music('map'); } else if (G.state === 'play') stepLevel(NO_INPUT);
+    return done();
+  }
+  // a gear slot earned and not chosen yet (a boss beaten, or a class not played since): choose it on the map
+  if (G.state === 'map' && G.gear && G.map && !G.map.picker && !G.map.walk && !G.map.banner && !G.fade && missingGearSlot(G.heroInfo.cls) >= 0) {
+    openGearPick('earn');
+    return done();
+  }
+
   if (G.state === 'map') {
     // the hero picker takes the keys while it is open (the map keeps animating behind it)
     if (G.map && G.map.picker) { updateHeroPicker(P); updateMap({}); tickCards(); Sound.music('map'); return done(); }
@@ -10018,6 +10366,7 @@ function render() {
       if (!G.results || G.results.delay <= 0) drawParticles(g, Math.round(G.cam.x), Math.round(G.cam.y));
     } else { renderHUD(g); drawShop(g); drawDeath(g); }
   } else { g.fillStyle = '#07050d'; g.fillRect(0, 0, W, H); }
+  if (G.gearPick && (G.state === 'map' || G.state === 'play')) drawGearPick(g);
   if (G.paused || G.autoPaused) renderPause(g);
   renderFade(g);
   blit();
@@ -10203,7 +10552,7 @@ function freshState() {
     hitstop: 0, particles: [], projectiles: [], ambient: [], rain: [],
     state: 'title', armed: false, started: false, paused: false, autoPaused: false, focused: false,
     message: null, card: null, bossCard: null, fightBanner: null, fade: null,
-    events: [], run: null, fight: null, checkpoint: null,
+    events: [], run: null, fight: null, checkpoint: null, gearPick: null, // (G.gear stays: the page sets it)
     mods: { night: false, rain: false, wind: false, movers: false, lowgrav: false },
     spell: null, ripple: null, bossRefill: null, lockHero: false,
     windPush: 0, fx: { night: 0, rain: 0, wind: 0, cave: 0, spell: 0 }, lightning: 0,
@@ -10244,6 +10593,9 @@ window.JQGame = {
   setStash: (s) => { G.stash = cleanStash(s); },
   getStash: () => JSON.parse(JSON.stringify(G.stash)),
   // the heroes' look: 'classic' (default, the job tool) or 'office' (the standalone campaign); any time, mount or not
+  setGear: (o) => setGearImpl(o), // the campaign's gear (57-gear.js); null turns it off
+  getGear: () => (G.gear ? JSON.parse(JSON.stringify(G.gear)) : null),
+  gearPickOpen: () => !!G.gearPick || !!(G.gear && G.state === 'map' && missingGearSlot(G.heroInfo.cls) >= 0), // open, or about to
   setHeroLook: (look) => { setHeroLook(look); if (G.heroInfo) buildHeroSprites(G.heroInfo.cls); },
   // the host's texts (title subtitle, the locked gate), as mount's `text` option; only the keys given change
   setText: (tx) => {

@@ -199,7 +199,7 @@ function closeShop() { G.shop = null; Sound.sfx('menuMove'); }
 
 function shopRows() {
   const s = G.shop;
-  if (s.kind === 'smith') return ['upgrade', 'leave'];
+  if (s.kind === 'smith') return G.gear && G.gear.tier > 0 ? ['upgrade', 'refit', 'leave'] : ['upgrade', 'leave']; // refit: 57-gear.js
   return s.who.stock.map((e) => e[0]).concat(['leave']);
 }
 function shopPrice(e) { return e[1] || ITEMS[e[0]].price; }
@@ -219,6 +219,7 @@ function updateShop(P) {
 function shopChoose(row) {
   const s = G.shop, st = G.stash;
   if (row === 'leave') { closeShop(); return; }
+  if (row === 'refit') { G.shop = null; openGearPick('refit', 0); return; } // change a gear choice for coins
   if (s.kind === 'smith') {
     const cost = smithCost(st.smith);
     if (st.scrap < cost) { shopNote('You need ' + cost + ' scrap. You have ' + st.scrap + '.', false); Sound.sfx('clink'); return; }
@@ -511,7 +512,8 @@ function drawShop(g) {
       return w;
     };
     const w1 = btn('SHARPEN (' + cost + ' SCRAP)', 0, L);
-    btn('LEAVE', 1, L + w1 + 6);
+    if (rows.includes('refit')) { const w2 = btn('REFIT GEAR', 1, L + w1 + 6); btn('LEAVE', 2, L + w1 + w2 + 12); }
+    else btn('LEAVE', 1, L + w1 + 6);
   } else {
     drawText(g, 'Your coins: ' + st.coins, R, py + 6, '#fff4b0', { align: 'right' });
     let y = py + 40;

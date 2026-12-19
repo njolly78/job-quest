@@ -70,13 +70,41 @@
 
   const chapterIndexFor = (n) => { let k = 0; CHAPTERS.forEach((c, i) => { if (n >= c.from) k = i; }); return k; };
 
+  // ------------------------------------------------------------------ gear (STANDALONE-PLAN.md, "RPG growth")
+  // Gear goes live when all five classes have their sets (user decision 2026-12-19); until then only a page opened
+  // with ?gear turns it on, for testing.
+  const GEAR_LIVE = false;
+  const GEAR_PATHS = ['sturdy', 'swift', 'signature'];
+  const GEAR_SLOTS = 5;
+  const GEAR_REFIT_COST = 40;
+  const BOSS_LEVEL_IDS = LEVELS.filter((L) => L.milestone === 'interview').map((L) => L.id); // one gear slot each
+  const AMULET_LEVEL_ID = LEVELS.filter((L) => L.milestone === 'rejected')[1].id; // the second forge: the Rejection Amulet
+  /** Gear slots earned: one for each boss beaten. */
+  const gearTier = (s) => BOSS_LEVEL_IDS.filter((id) => s.cleared[id]).length;
+  const hasAmulet = (s) => !!s.cleared[AMULET_LEVEL_ID];
+  /** +1 heart at hero levels 3, 5 and 7. */
+  const levelHearts = (heroLevel) => (heroLevel >= 3 ? 1 : 0) + (heroLevel >= 5 ? 1 : 0) + (heroLevel >= 7 ? 1 : 0);
+  const emptyGear = () => Object.fromEntries(CLASS_IDS.map((c) => [c, Array(GEAR_SLOTS).fill(null)]));
+  /** Each class's choice for each slot ('sturdy', 'swift', 'signature' or null); anything else is dropped. */
+  function cleanGear(raw) {
+    const g = emptyGear();
+    if (!raw || typeof raw !== 'object') return g;
+    for (const c of CLASS_IDS) {
+      const a = Array.isArray(raw[c]) ? raw[c] : [];
+      for (let i = 0; i < GEAR_SLOTS; i++) g[c][i] = GEAR_PATHS.includes(a[i]) ? a[i] : null;
+    }
+    return g;
+  }
+  /** What JQGame.setGear takes for this save. */
+  const gearFor = (s, heroLevel) => ({ byClass: s.gear, tier: gearTier(s), amulet: hasAmulet(s), levelHearts: levelHearts(heroLevel), refitCost: GEAR_REFIT_COST });
+
   // ------------------------------------------------------------------ saves
   function newSave(hero) {
     const now = Date.now();
     return {
       v: SAVE_VERSION, createdAt: now, updatedAt: now,
       hero: { name: cleanName(hero && hero.name), cls: CLASS_IDS.includes(hero && hero.cls) ? hero.cls : 'knight' },
-      xp: 0, relics: [], cleared: {}, stash: null,
+      xp: 0, relics: [], cleared: {}, stash: null, gear: emptyGear(),
       settings: { muted: false, musicVolume: 0.5, sfxVolume: 0.7 },
       seen: { chapters: [0], ending: false },
     };
@@ -108,6 +136,7 @@
       };
     }
     if (raw.stash && typeof raw.stash === 'object' && !Array.isArray(raw.stash)) s.stash = raw.stash; // the engine's setStash cleans it
+    s.gear = cleanGear(raw.gear); // an older save has none: its earned slots are chosen on the map, free
     const st = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
     s.settings = { muted: st.muted === true, musicVolume: num(st.musicVolume, 0, 1, 0.5), sfxVolume: num(st.sfxVolume, 0, 1, 0.7) };
     const seen = raw.seen && typeof raw.seen === 'object' ? raw.seen : {};
@@ -193,6 +222,7 @@
     SAVE_KEY, SAVE_VERSION, CLASS_IDS, LEVELS, CHAPTERS, ENDING, GAME_TEXT, GAME_TEXT_DONE,
     newSave, cleanSave, cleanName, clearedCount, unlockedCount, isComplete, zonesFor, firstClearXp, recordClear,
     pendingCard, chapterIndexFor, stats,
+    GEAR_LIVE, GEAR_PATHS, GEAR_REFIT_COST, BOSS_LEVEL_IDS, AMULET_LEVEL_ID, gearTier, hasAmulet, levelHearts, cleanGear, gearFor,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.JQCampaign = API;

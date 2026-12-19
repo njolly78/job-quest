@@ -163,7 +163,7 @@ function useItem(slot) {
     case 'elixir': {
       if (h.hearts >= h.maxHearts) { showMessage('Your hearts are already full.', 120); used = false; break; }
       const before = h.hearts;
-      h.hearts = s.id === 'elixir' ? h.maxHearts : Math.min(h.maxHearts, h.hearts + POTION_HEAL);
+      h.hearts = s.id === 'elixir' ? h.maxHearts : Math.min(h.maxHearts, h.hearts + POTION_HEAL + heroFx().potionPlus); // (Sturdy gear: 57-gear.js)
       Sound.sfx('rest');
       floatText(cx, h.y - 12, '+' + (h.hearts - before) + ' HEART' + (h.hearts - before > 1 ? 'S' : ''), '#ff9aaa');
       for (let i = 0; i < 10; i++) G.particles.push({ x: cx + (Math.random() - 0.5) * 12, y: h.y + 14, vx: 0, vy: -0.6 - Math.random() * 0.6, life: 30, max: 30, c: i % 2 ? '#ff6a7a' : '#ffd0d8', s: 1, g: 0 });
@@ -264,6 +264,19 @@ function breakableHittables(rt) {
 }
 
 const BREAK_COLORS = { vase: ['#c8743c', '#8a4a24', '#f0b070'], box: ['#c8a060', '#8a6a3a', '#e8d0a0'], crate: ['#a8743a', '#6a4422', '#d8a868'], barrel: ['#8a5a2a', '#5a3a1a', '#9aa0a8'] };
+
+/** The knight's shield charge smashes every breakable it touches in one go and keeps going (user report 2026-12-19:
+ *  a crate takes 2 hits, so the 1-damage charge used to stop dead on it). Returns how many broke. */
+function smashBreakables(box, dir) {
+  const h = G.hero; let n = 0;
+  for (const a of G.activeList) for (const b of a.rt.breakables || []) {
+    if (b.dead || h.hitIds.has(b.ref)) continue;
+    if (!rectsOverlap(box, { x: b.x - b.w / 2, y: b.y - b.h, w: b.w, h: b.h })) continue;
+    h.hitIds.add(b.ref); hitBreakable(a.rt, b, b.hp, dir); n++;
+  }
+  if (n) { shake(1); hitstop(2); }
+  return n;
+}
 
 function hitBreakable(rt, b, dmg, dir) {
   b.hp -= Math.max(1, dmg || 1);

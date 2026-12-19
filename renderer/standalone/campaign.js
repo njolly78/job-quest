@@ -39,12 +39,17 @@
   }
   const syncHero = () => call('setHero', { name: save.hero.name, cls: save.hero.cls, level: heroLevel() });
   const syncWorld = () => call('setWorld', K.zonesFor(save, engine().planZone));
+  // gear (STANDALONE-PLAN.md "RPG growth"): off until every class has its set, or with ?gear for testing. The engine
+  // asks for a slot's choice on the map when one is earned and not chosen yet.
+  const gearOn = () => K.GEAR_LIVE || /[?&]gear\b/.test(location.search);
+  const syncGear = () => call('setGear', gearOn() ? K.gearFor(save, heroLevel()) : null);
 
   function mountGame() {
     const g = engine();
     if (!g || typeof g.mount !== 'function') { $('placeholder').hidden = false; return; }
     g.mount($('game'), { onEvent, text: K.GAME_TEXT });
     mounted = true;
+    syncGear();
     syncHero();
     syncWorld();
     if (save.stash) call('setStash', save.stash);
@@ -60,6 +65,12 @@
       switch (evt.type) {
         case 'heroChanged':
           if (K.CLASS_IDS.includes(evt.cls)) { save.hero.cls = evt.cls; persist(); }
+          break;
+        case 'gearPicked':
+          // a slot's version chosen (after a boss, or a refit at a blacksmith; the engine took any coins)
+          if (gearOn() && K.CLASS_IDS.includes(evt.cls) && K.GEAR_PATHS.includes(evt.path) && Number.isInteger(evt.slot) && evt.slot >= 0 && evt.slot < K.gearTier(save)) {
+            save.gear[evt.cls][evt.slot] = evt.path; persist();
+          }
           break;
         case 'stash':
           if (evt.stash && typeof evt.stash === 'object') { save.stash = evt.stash; persist(); }
@@ -112,6 +123,7 @@
       levelUp: after > before ? { level: after, title: C.title(after) } : null, totalXp: save.xp,
     });
     if (after > before) syncHero();
+    syncGear(); // a boss opens a gear slot, the second forge gives the amulet, a level can give a heart
     if (K.isComplete(save)) call('setText', K.GAME_TEXT_DONE);
   }
 
@@ -127,6 +139,7 @@
   // ------------------------------------------------------------------ story cards
   function maybeShowCard() {
     if (cardOpen || !save) return;
+    if (call('gearPickOpen')) { setTimeout(maybeShowCard, 600); return; } // after the new gear is chosen
     const p = K.pendingCard(save);
     if (!p) return;
     if (p.kind === 'ending') {
@@ -268,9 +281,10 @@
         const L = K.LEVELS[i];
         if (!save.cleared[L.id]) save.cleared[L.id] = { at: Date.now(), bestTime: 60, bestCoins: 0, coinsTotal: 0, challengeMet: false };
       }
-      persist(); syncWorld();
+      persist(); syncWorld(); syncGear();
       if (K.isComplete(save)) call('setText', K.GAME_TEXT_DONE);
     },
+    syncGear() { syncGear(); },
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

@@ -112,7 +112,7 @@ no API key, no network.
 - An installer version, achievements, more than one save, sharing a run, a hard mode.
 - Publishing the page anywhere (GitHub Pages, itch.io): your call, after v1 works.
 
-## RPG growth: gear for every class (plan, 2026-12-19; not built)
+## RPG growth: gear for every class (plan, 2026-12-19; step 1 built, off until all five classes are done)
 
 **Goal:** the hero visibly grows, in the player's own way. Each boss adds a piece of gear you can see, and you choose
 one of three versions of it. Hero levels add small steps in between.
@@ -177,30 +177,33 @@ and Signature option. The numbers are first guesses and will be tuned in play.
 | 2 | the charge hits for 2 (was 1) | arrows go through the first enemy they hit | the slip after a hit lasts 0.4 s (was 0.2) | blinking leaves a burst where you were | shots punched back hit for 3 (was 2) |
 | 3 | 4 guard pips (was 3) | the flip volley recharges in 1.7 s (was 2.2) | a backstab does triple damage (was double) | the blink recharges in 1.1 s (was 1.4) | the dash kick recharges in 1.6 s (was 2) |
 | 4 | shots sent back by the shield hit for 3 (was 2) | an arrow slows what it hits for 1 s | throws two daggers, side by side | a fireball bounces once off the floor | landed punches stun for 0.25 s |
-| 5 | **Shield Drop:** down + attack in the air plunges shield-first, stunning everything near where you land | **Eagle Eye:** arrows curve a little toward the nearest enemy | **Shadowstep:** special again while a thrown dagger is out takes you to it | **Arc:** a fireball's burst jumps to one more enemy within 48 px | **Flurry:** the finisher is a flurry of three hits |
+| 5 | **Shield Drop:** down + attack in the air plunges until it lands, stunning everything within 32 px of where it lands or of the foe it bounces off | **Eagle Eye:** arrows curve a little toward the nearest enemy | **Shadowstep:** special again while a thrown dagger is out takes you to it | **Arc:** a fireball's burst jumps to one more enemy within 48 px | **Flurry:** the finisher is a flurry of three hits |
 
 ### The amulet: Last Stand for every class
 
 **The Rejection Amulet** ("rejected, but not out"): once per level, a hit that would take your last heart leaves you
 on 1 instead, with a flash and "LAST STAND". Every class gets it, outside the five slots. It's the reward for the
-second forge (level 15, the rejection level), so it lands before the snow peaks and the last three bosses. The
+second forge (level 14, the rejection level), so it lands before the snow peaks and the last three bosses. The
 user asked for Last Stand as an amulet for every class; the forge is my pick for where it comes from. It's drawn as
 a small pendant on the tie.
 
 ### Engine and campaign changes
 
-- `JQGame.setHero({ ..., gearPaths, levelHearts })`. The engine applies the class's options for each chosen path,
-  draws the pieces, and adds `levelHearts`. The job tool never passes these, so it plays and looks as it does today.
-- One table, `GEAR[cls][tier][path]`, holds every number and line of text, so tuning an option is one edit
-  (DESIGN-RULES 7.4).
-- The reward screen after a boss: the three options side by side, each on your hero, with its line; choose with
-  left/right, confirm with C. At a rest stop the blacksmith gets a second row, "Refit gear": the same picker for
-  each slot, 40 coins a change, and free for a slot this class hasn't chosen yet.
-- The campaign keeps `gearPaths` (per class) and whether the amulet is earned in the save. It works out the tier and
-  level hearts, and sends them all on load, after a boss, after a refit and after a class change. A save whose tier
-  has run ahead of a class's choices (an old save, or a class not played since) asks for the missing choices, free.
-- `scripts/test-campaign.js`: the tier follows the beaten bosses; old saves load; bad `gearPaths` are cleaned; the
-  job tool's `setHero` without gear is unchanged.
+As built (step 1, 2026-12-19):
+- `JQGame.setGear({ byClass, tier, amulet, levelHearts, refitCost })`, or `null` for none. The job tool never calls
+  it, so it plays and looks as it does today. `renderer/game/src/57-gear.js` holds the tables (`GEAR_SHARED` for
+  Sturdy and Swift, `GEAR_SIGNATURE` and `GEAR_NAMES` per class), the effects, Last Stand, Shield Drop and the
+  picker; the drawings are in `20-heroes.js` (only the knight's so far).
+- The picker: the three versions side by side, each drawn on your hero, with its name and line; left/right and C.
+  It opens on the map whenever an earned slot has no choice for the current class (after a boss, or after switching
+  to a class not played since), free; story cards wait for it. At a rest stop the blacksmith has a "Refit gear"
+  button: up/down picks the slot, 40 coins a change, free for a slot not chosen yet.
+- The save gains `gear` (each class's five choices). The tier (bosses beaten), the amulet (the second forge, level
+  14) and the level hearts are worked out from the save, so older saves get their slots and choose on the map.
+- Off in the campaign (`GEAR_LIVE` in `campaign-core.js`) until every class has its set; `?gear` on the page turns
+  it on for testing.
+- `scripts/test-campaign.js`: the tier, the amulet level and the level hearts; choices kept per class and cleaned;
+  older saves; the job tool's engine starts with no gear.
 
 ### Build order
 

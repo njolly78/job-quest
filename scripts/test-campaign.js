@@ -120,4 +120,39 @@ ok('cleanSave trims bad fields and drops levels beaten out of order', () => {
   assert.deepStrictEqual(s.seen, { chapters: [0, 3], ending: false });
 });
 
+ok('gear: a slot for each boss beaten, the amulet from the second forge, hearts at hero levels 3, 5 and 7', () => {
+  const s = K.newSave({ name: 'A', cls: 'knight' });
+  assert.strictEqual(K.gearTier(s), 0);
+  assert.strictEqual(K.BOSS_LEVEL_IDS.length, 5);
+  assert.strictEqual(K.AMULET_LEVEL_ID, 'sa-14');
+  for (const L of K.LEVELS.slice(0, 12)) K.recordClear(s, L.id, { time: 9 });
+  assert.strictEqual(K.gearTier(s), 2, 'levels 7 and 12 are bosses');
+  assert.strictEqual(K.hasAmulet(s), false);
+  for (const L of K.LEVELS.slice(12, 14)) K.recordClear(s, L.id, { time: 9 });
+  assert.strictEqual(K.hasAmulet(s), true);
+  assert.deepStrictEqual([1, 2, 3, 4, 5, 6, 7, 9].map(K.levelHearts), [0, 0, 1, 1, 2, 2, 3, 3]);
+  const g = K.gearFor(s, 5);
+  assert.deepStrictEqual({ tier: g.tier, amulet: g.amulet, levelHearts: g.levelHearts, refitCost: g.refitCost }, { tier: 2, amulet: true, levelHearts: 2, refitCost: 40 });
+});
+
+ok('gear choices are kept per class and cleaned; an older save without gear gets none chosen', () => {
+  const s = K.newSave({ name: 'A', cls: 'knight' });
+  s.gear.knight[0] = 'sturdy'; s.gear.ranger[1] = 'swift';
+  const back = K.cleanSave(JSON.parse(JSON.stringify(s)));
+  assert.deepStrictEqual(back.gear, s.gear);
+  const raw = JSON.parse(JSON.stringify(s));
+  raw.gear = { knight: ['signature', 'bogus', 7, null, 'swift', 'sturdy'], dragon: ['sturdy'], wizard: 'nope' };
+  const c = K.cleanSave(raw);
+  assert.deepStrictEqual(c.gear.knight, ['signature', null, null, null, 'swift']);
+  assert.deepStrictEqual(c.gear.wizard, [null, null, null, null, null]);
+  assert(!('dragon' in c.gear));
+  delete raw.gear;
+  assert.deepStrictEqual(K.cleanSave(raw).gear.monk, [null, null, null, null, null]);
+});
+
+ok('the job tool never gets gear: the engine starts with none, and a hero has its class hearts', () => {
+  assert.strictEqual(window.JQGame.getGear(), null);
+  assert.strictEqual(K.GEAR_LIVE, false, 'gear stays off in the campaign until every class has its set');
+});
+
 console.log(n + ' campaign checks passed.');
