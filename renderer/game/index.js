@@ -8313,6 +8313,9 @@ function nightShade(src, tint) {
   x.drawImage(src, 0, 0);
   x.globalCompositeOperation = 'multiply'; x.fillStyle = tint; x.fillRect(0, 0, c.width, c.height);
   x.globalCompositeOperation = 'destination-in'; x.drawImage(src, 0, 0); // keep the layer's own see-through parts
+  // back to normal drawing: left on, the stars drawn next wiped the whole night sky, so nothing covered the last
+  // frame and the hero and the lights left trails (user report 2026-12-19)
+  x.globalCompositeOperation = 'source-over';
   return c;
 }
 function buildNightLayers(biome) {
