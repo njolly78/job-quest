@@ -13,7 +13,7 @@ function makeBoss(id, arena, round) {
       // the low head rests within reach of a swing from the ground (was fy - 30: only the knight's tall slash reached it)
       const bx = b.x + 10, rests = [[bx - 46, fy - 25], [bx - 58, fy - 62], [bx - 34, fy - 94]];
       b.heads = rests.map(([rx, ry], i) => ({ i, hp: 5, maxHp: 5, alive: true, rx, ry, x: rx, y: ry, state: 'idle', st: 0, open: false, flash: 0, ref: {}, w: 18, h: 14 }));
-      b.cd = 60;
+      b.cd = foeT(60);
       break;
     }
     case 'golem': Object.assign(b, { w: 40, h: 44, hp: 12, x: ax1 - 64, y: fy - 44, vy: 0, pounds: 0 }); break;
@@ -135,47 +135,47 @@ function updateBoss(b) {
       if (b.state === 'idle') {
         b.face = hx > bx ? 1 : -1;
         b.y = A.floorY - b.h - 4 + Math.sin(b.t * 0.15) * 3;
-        if (b.st > 36) { const r = Math.random(); bossSet(b, r < 0.36 ? 'dashWind' : r < 0.7 ? 'tpOut' : 'fanWind'); }
+        if (b.st > foeT(36)) { const r = Math.random(); bossSet(b, r < 0.36 ? 'dashWind' : r < 0.7 ? 'tpOut' : 'fanWind'); }
       } else if (b.state === 'dashWind') {
         b.face = hx > bx ? 1 : -1;
         b.x += Math.sin(b.t) * 0.8;
-        if (b.st > 24) { bossSet(b, 'dash'); b.vx = 4.2 * b.face; Sound.sfx('dash'); }
+        if (b.st > foeT(24)) { bossSet(b, 'dash'); b.vx = 4.2 * FOE_SLOW * b.face; Sound.sfx('dash'); }
       } else if (b.state === 'dash') {
         b.x += b.vx;
         if (b.t % 2 === 0) G.particles.push({ x: bx, y: by, vx: 0, vy: 0, life: 12, max: 12, c: '#ff6a5a', s: 3, g: 0 });
         if (b.x < A.ax0 + 4 || b.x + b.w > A.ax1 - 4) { b.x = clamp(b.x, A.ax0 + 4, A.ax1 - 4 - b.w); bossSet(b, 'tired'); shake(2); }
       } else if (b.state === 'tpOut') {
-        b.alpha = 1 - b.st / 18;
-        if (b.st >= 18) {
+        b.alpha = 1 - b.st / foeT(18);
+        if (b.st >= foeT(18)) {
           const side = Math.random() < 0.5 ? -1 : 1;
           b.x = clamp(hx + side * (50 + Math.random() * 40) - b.w / 2, A.ax0 + 8, A.ax1 - 8 - b.w);
           b.y = Math.random() < 0.5 ? A.floorY - b.h - 4 : A.floorY - b.h - 56;
           bossSet(b, 'tpIn'); puff(b.x + b.w / 2, b.y + b.h / 2, 10, '#ff8a8a', 2, 1);
         }
       } else if (b.state === 'tpIn') {
-        b.alpha = b.st / 18; b.face = hx > bx ? 1 : -1;
-        if (b.st >= 18) { b.alpha = 1; bossSet(b, 'ring'); }
+        b.alpha = b.st / foeT(18); b.face = hx > bx ? 1 : -1;
+        if (b.st >= foeT(18)) { b.alpha = 1; bossSet(b, 'ring'); }
       } else if (b.state === 'ring') {
         b.face = hx > bx ? 1 : -1;
-        if (b.st % 14 === 1 && b.st < 40) {
+        if (b.st % foeT(14) === 1 && b.st < foeT(40)) {
           const d = Math.hypot(hx - bx, hy - by) || 1;
           spawnProj({ friendly: false, kind: 'ring', x: bx, y: by - 4, vx: ((hx - bx) / d) * 2.2, vy: ((hy - by) / d) * 2.2, dmg: 1, life: 140, ghostly: true });
           Sound.sfx('ring');
         }
-        if (b.st > 48) bossSet(b, 'tired');
+        if (b.st > foeT(48)) bossSet(b, 'tired');
       } else if (b.state === 'fanWind') {
         // Revision 2: a fan of 5 sparks (telegraph: the imp glows and sparks gather)
         b.face = hx > bx ? 1 : -1;
         if (b.st % 4 === 0) G.particles.push({ x: bx + (Math.random() - 0.5) * 24, y: by + (Math.random() - 0.5) * 24, vx: 0, vy: 0, life: 10, max: 10, c: '#ffd060', s: 2, g: 0, home: { x: bx, y: by } });
-        if (b.st === 30) {
+        if (b.st === foeT(30)) {
           const a0 = Math.atan2(hy - by, hx - bx), sp = 1.7 + Math.min(0.4, (b.round - 1) * 0.1);
           for (let i = -2; i <= 2; i++) spawnProj({ friendly: false, kind: 'spark', x: bx, y: by, vx: Math.cos(a0 + i * 0.3) * sp, vy: Math.sin(a0 + i * 0.3) * sp, dmg: 1, life: 160, ghostly: true });
           Sound.sfx('fireball');
         }
-        if (b.st > 44) bossSet(b, 'tired');
+        if (b.st > foeT(44)) bossSet(b, 'tired');
       } else if (b.state === 'tired') {
         b.y = Math.min(A.floorY - b.h, b.y + 2);
-        if (b.st > 50) bossSet(b, 'idle');
+        if (b.st > foeT(50)) bossSet(b, 'idle');
       }
       break;
     }
@@ -197,7 +197,7 @@ function updateBoss(b) {
             const rx = xs.length === 0 ? clamp(hx, A.ax0 + 16, A.ax1 - 16) : A.ax0 + 16 + Math.random() * (A.ax1 - A.ax0 - 32);
             if (xs.every((o) => Math.abs(o - rx) > 40)) xs.push(rx);
           }
-          xs.forEach((rx, k) => spawnProj({ friendly: false, kind: 'rock', x: rx, y: A.floorY - 150, vx: 0, vy: 0, grav: 0.22, dmg: 1, life: 260, warn: 46 + k * 12, markY: A.floorY }));
+          xs.forEach((rx, k) => spawnProj({ friendly: false, kind: 'rock', x: rx, y: A.floorY - 150, vx: 0, vy: 0, grav: 0.22, dmg: 1, life: 260, warn: foeT(46 + k * 12), markY: A.floorY }));
           puff(bx, A.floorY, 16, '#c8b8a0', 4, 2);
         }
       }
@@ -205,15 +205,15 @@ function updateBoss(b) {
         b.face = hx > bx ? 1 : -1;
         b.x = clamp(b.x + 0.35 * b.face, A.ax0 + 2, A.ax1 - b.w - 2);
         if (b.t % 30 === 0) shake(1);
-        if (b.st > 100) bossSet(b, 'raise');
+        if (b.st > foeT(100)) bossSet(b, 'raise');
       } else if (b.state === 'raise') {
         b.x += Math.sin(b.t * 1.3) * 0.5;
-        if (b.st > 40) { bossSet(b, 'jump'); b.vy = -4.2; }
+        if (b.st > foeT(40)) { bossSet(b, 'jump'); b.vy = -4.2; }
       } else if (b.state === 'pound') {
-        if (b.st > 34) { if (b.pounds >= 3) { bossSet(b, 'stun'); b.pounds = 0; floatText(bx, b.y - 10, 'STUNNED!', '#ff8aa0', true); } else bossSet(b, 'raise'); }
+        if (b.st > foeT(34)) { if (b.pounds >= 3) { bossSet(b, 'stun'); b.pounds = 0; floatText(bx, b.y - 10, 'STUNNED!', '#ff8aa0', true); } else bossSet(b, 'raise'); }
       } else if (b.state === 'stun') {
         if (b.t % 10 === 0) G.particles.push({ x: bx + Math.cos(b.t * 0.2) * 12, y: b.y - 4, vx: 0, vy: -0.2, life: 16, max: 16, c: '#fff0a0', s: 2, g: 0 });
-        if (b.st > 210) bossSet(b, 'walk');
+        if (b.st > foeT(210)) bossSet(b, 'walk');
       }
       break;
     }
@@ -224,42 +224,42 @@ function updateBoss(b) {
         const tx = cx + Math.sin(b.t * 0.018) * 100 - b.w / 2, ty = A.floorY - 112 + Math.sin(b.t * 0.036) * 14;
         b.x = lerp(b.x, tx, 0.05); b.y = lerp(b.y, ty, 0.05);
         b.face = hx > bx ? 1 : -1;
-        if (b.st > 110) { b.cycle++; bossSet(b, ['land', 'volley', 'swoopWind', 'strafeUp'][b.cycle % 4]); }
+        if (b.st > foeT(110)) { b.cycle++; bossSet(b, ['land', 'volley', 'swoopWind', 'strafeUp'][b.cycle % 4]); }
       } else if (b.state === 'volley') {
         b.face = hx > bx ? 1 : -1;
         b.y += Math.sin(b.t * 0.1) * 0.3;
-        if (b.st % 24 === 12 && b.st < 80) {
+        if (b.st % foeT(24) === foeT(12) && b.st < foeT(80)) {
           const mx = b.face > 0 ? b.x + b.w : b.x, my = b.y + 8;
           spawnProj({ friendly: false, kind: 'dfire', x: mx, y: my, vx: clamp((hx - mx) / 55, -3, 3), vy: -1.6, grav: 0.1, dmg: 1, life: 160 });
           Sound.sfx('fireball');
         }
-        if (b.st > 90) bossSet(b, 'fly');
+        if (b.st > foeT(90)) bossSet(b, 'fly');
       } else if (b.state === 'swoopWind') {
         b.face = hx > bx ? 1 : -1;
         b.y -= 0.4;
-        if (b.st > 30) { bossSet(b, 'swoop'); b.vx = 3.2 * b.face; Sound.sfx('roar'); }
+        if (b.st > foeT(30)) { bossSet(b, 'swoop'); b.vx = 3.2 * FOE_SLOW * b.face; Sound.sfx('roar'); }
       } else if (b.state === 'swoop') {
         b.x += b.vx;
-        b.y = lerp(b.y, A.floorY - b.h - 10, 0.08);
+        b.y = lerp(b.y, A.floorY - b.h - 10, foeLerp(0.08));
         if (b.x < A.ax0 - 10 || b.x + b.w > A.ax1 + 10) { b.x = clamp(b.x, A.ax0 - 10, A.ax1 + 10 - b.w); bossSet(b, 'fly'); }
       } else if (b.state === 'strafeUp') {
         // Revision 2: climb to the far side, then strafe across raining fireballs (shadows mark them)
         if (b.st === 1) { b.side = hx > cx ? -1 : 1; Sound.sfx('roar'); }
         b.x = lerp(b.x, b.side < 0 ? A.ax0 + 4 : A.ax1 - b.w - 4, 0.06); b.y = lerp(b.y, A.floorY - 134, 0.06);
         b.face = -b.side;
-        if (b.st > 50) { bossSet(b, 'strafe'); b.vx = -b.side * 1.6; }
+        if (b.st > foeT(50)) { bossSet(b, 'strafe'); b.vx = -b.side * 1.6 * FOE_SLOW; }
       } else if (b.state === 'strafe') {
         b.x += b.vx; b.y = A.floorY - 134 + Math.sin(b.t * 0.1) * 3;
-        if (b.st % 22 === 6) {
+        if (b.st % foeT(22) === foeT(6)) {
           spawnProj({ friendly: false, kind: 'dfire', x: bx, y: b.y + b.h, vx: 0, vy: 0.8, grav: 0.06, dmg: 1, life: 200, markY: A.floorY });
           Sound.sfx('fireball');
         }
-        if ((b.vx > 0 && b.x + b.w >= A.ax1 - 4) || (b.vx < 0 && b.x <= A.ax0 + 4) || b.st > 300) bossSet(b, 'fly');
+        if ((b.vx > 0 && b.x + b.w >= A.ax1 - 4) || (b.vx < 0 && b.x <= A.ax0 + 4) || b.st > foeT(300)) bossSet(b, 'fly');
       } else if (b.state === 'land') {
         b.y = Math.min(A.floorY - b.h, b.y + 2.5);
-        if (b.y >= A.floorY - b.h && b.st < 200) { if (b.st % 50 === 0) { Sound.sfx('roar'); shake(3); } }
+        if (b.y >= A.floorY - b.h && b.st < foeT(200)) { if (b.st % 50 === 0) { Sound.sfx('roar'); shake(3); } }
         b.face = hx > bx ? 1 : -1;
-        if (b.st > 190) bossSet(b, 'fly');
+        if (b.st > foeT(190)) bossSet(b, 'fly');
       }
       break;
     }
@@ -268,18 +268,18 @@ function updateBoss(b) {
       const P = [A.ax0 + 30, (A.ax0 + A.ax1) / 2 - b.w / 2, A.ax1 - 30 - b.w];
       b.face = hx > bx ? 1 : -1;
       if (b.state === 'tpOut') {
-        b.alpha = 1 - b.st / 20;
-        if (b.st >= 20) {
+        b.alpha = 1 - b.st / foeT(20);
+        if (b.st >= foeT(20)) {
           let nx; do { nx = P[Math.floor(Math.random() * 3)]; } while (Math.abs(nx - b.x) < 10);
           b.x = nx; b.y = A.floorY - (Math.random() < 0.5 ? 92 : 64);
           bossSet(b, 'tpIn');
         }
       } else if (b.state === 'tpIn') {
-        b.alpha = b.st / 20;
-        if (b.st >= 20) { b.alpha = 1; b.cycle++; bossSet(b, ['ring', 'bolts', 'spiral', 'summon', 'low'][b.cycle % 5]); }
+        b.alpha = b.st / foeT(20);
+        if (b.st >= foeT(20)) { b.alpha = 1; b.cycle++; bossSet(b, ['ring', 'bolts', 'spiral', 'summon', 'low'][b.cycle % 5]); }
       } else if (b.state === 'ring') {
         b.y += Math.sin(b.t * 0.08) * 0.3;
-        if (b.st === 30) {
+        if (b.st === foeT(30)) {
           const n = 10 + Math.min(4, Math.max(0, b.round - 5)), gap = Math.floor(Math.random() * n);
           for (let i = 0; i < n; i++) {
             if (i === gap || i === (gap + 1) % n) continue;
@@ -288,11 +288,11 @@ function updateBoss(b) {
           }
           Sound.sfx('summon');
         }
-        if (b.st > 90) bossSet(b, 'tpOut');
+        if (b.st > foeT(90)) bossSet(b, 'tpOut');
       } else if (b.state === 'spiral') {
         // Revision 2: a rotating ring of orbs that expands outward (one slot is always open)
         b.y += Math.sin(b.t * 0.08) * 0.3;
-        if (b.st === 30) {
+        if (b.st === foeT(30)) {
           const n = 9, gap = Math.floor(Math.random() * n), dir = Math.random() < 0.5 ? -1 : 1;
           for (let i = 0; i < n; i++) {
             if (i === gap) continue;
@@ -300,16 +300,16 @@ function updateBoss(b) {
           }
           Sound.sfx('summon');
         }
-        if (b.st > 100) bossSet(b, 'tpOut');
+        if (b.st > foeT(100)) bossSet(b, 'tpOut');
       } else if (b.state === 'bolts') {
-        if (b.st % 16 === 8 && b.st < 56) {
+        if (b.st % foeT(16) === foeT(8) && b.st < foeT(56)) {
           const d = Math.hypot(hx - bx, hy - by) || 1;
           spawnProj({ friendly: false, kind: 'skull', x: bx, y: by - 6, vx: ((hx - bx) / d) * 2, vy: ((hy - by) / d) * 2, dmg: 1, life: 160, ghostly: true });
           Sound.sfx('spit');
         }
-        if (b.st > 70) bossSet(b, 'tpOut');
+        if (b.st > foeT(70)) bossSet(b, 'tpOut');
       } else if (b.state === 'summon') {
-        if (b.st === 30) {
+        if (b.st === foeT(30)) {
           const adds = (G.fight && G.fight.entry.rt.enemies.filter((e) => e.summoned && !e.dead).length) || 0;
           for (let i = 0; i < Math.min(2, 3 - adds); i++) {
             const sx = A.ax0 + 30 + Math.random() * (A.ax1 - A.ax0 - 60);
@@ -320,12 +320,12 @@ function updateBoss(b) {
           }
           Sound.sfx('summon');
         }
-        if (b.st > 60) bossSet(b, 'tpOut');
+        if (b.st > foeT(60)) bossSet(b, 'tpOut');
       } else if (b.state === 'low') {
         b.y = lerp(b.y, A.floorY - b.h - 6, 0.06);
-        if (b.st > 130) bossSet(b, 'tpOut');
+        if (b.st > foeT(130)) bossSet(b, 'tpOut');
       } else if (b.state === 'idle') {
-        if (b.st > 30) bossSet(b, 'tpOut');
+        if (b.st > foeT(30)) bossSet(b, 'tpOut');
       }
       break;
     }
@@ -335,25 +335,25 @@ function updateBoss(b) {
         if (b.t % 20 === 0) G.particles.push({ x: b.x + b.w / 2 + (Math.random() - 0.5) * 30, y: b.y + b.h / 2 + (Math.random() - 0.5) * 20, vx: 0, vy: -0.2, life: 40, max: 40, c: '#c4c4ec', s: 2, g: 0 });
         if (Math.abs(hx - bx) < 100 && Math.abs(hy - by) < 120) { appearNear(b); b.firstShow = true; }
       } else if (b.state === 'appear') {
-        b.alpha = Math.min(1, b.st / 40);
-        if (b.st >= 40) bossSet(b, 'chase');
+        b.alpha = Math.min(1, b.st / foeT(40));
+        if (b.st >= foeT(40)) bossSet(b, 'chase');
       } else if (b.state === 'chase') {
         const d = Math.hypot(hx - bx, hy - by) || 1;
         b.x += ((hx - bx) / d) * 0.8; b.y += ((hy - 16 - by) / d) * 0.6 + Math.sin(b.t * 0.08) * 0.4;
         b.face = hx > bx ? 1 : -1;
-        if (b.st > 130) bossSet(b, 'shoot');
+        if (b.st > foeT(130)) bossSet(b, 'shoot');
       } else if (b.state === 'shoot') {
-        if (b.st % 16 === 4 && b.st < 52) {
+        if (b.st % foeT(16) === foeT(4) && b.st < foeT(52)) {
           const d = Math.hypot(hx - bx, hy - by) || 1;
           spawnProj({ friendly: false, kind: 'typing', x: bx, y: by, vx: ((hx - bx) / d) * 1.7, vy: ((hy - by) / d) * 1.7, dmg: 1, life: 150, ghostly: true });
           Sound.sfx('spit');
         }
-        if (b.st > 60) bossSet(b, 'chase');
+        if (b.st > foeT(60)) bossSet(b, 'chase');
       } else if (b.state === 'fade') {
         b.alpha = Math.max(0, 1 - b.st / 30);
         if (b.st >= 30) bossSet(b, 'gone');
       } else if (b.state === 'gone') {
-        if (b.st >= 70) appearNear(b);
+        if (b.st >= foeT(70)) appearNear(b);
       }
       break;
     }
@@ -396,17 +396,17 @@ function updateHydraHeads(b, active) {
       if (free.length === alive.length && alive.length >= 2 && Math.random() < 0.28) {
         // Revision 2: the panel answers in turn: every head spits, one after another (one move: one heart at most)
         const key = 'hyq' + (b.moveSeq = (b.moveSeq || 0) + 1);
-        alive.forEach((x, k) => { x.state = 'spit'; x.st = 34 + k * 16; x.move = key; });
+        alive.forEach((x, k) => { x.state = 'spit'; x.st = foeT(34 + k * 16); x.move = key; });
         floatText(b.x + b.w / 2, b.y - 30, 'PANEL Q&A!', '#bfe8ff');
         extra = alive.length * 16;
       } else {
         const hd = free[Math.floor(Math.random() * free.length)];
         hd.move = 'hy' + (b.moveSeq = (b.moveSeq || 0) + 1);
-        if (Math.random() < 0.55) { hd.state = 'wind'; hd.st = 30; }
-        else { hd.state = 'spit'; hd.st = 26; }
+        if (Math.random() < 0.55) { hd.state = 'wind'; hd.st = foeT(30); }
+        else { hd.state = 'spit'; hd.st = foeT(26); }
       }
     }
-    b.cd = 50 + Math.floor(Math.random() * 30) - (3 - b.heads.filter((x) => x.alive).length) * 8 + extra;
+    b.cd = foeT(50 + Math.floor(Math.random() * 30) - (3 - b.heads.filter((x) => x.alive).length) * 8 + extra);
   }
   for (const hd of b.heads) {
     if (hd.flash > 0) hd.flash--;
@@ -415,17 +415,17 @@ function updateHydraHeads(b, active) {
       case 'idle': hd.x = lerp(hd.x, hd.rx, 0.1); hd.y = lerp(hd.y, hd.ry + bob, 0.1); hd.open = false; break;
       case 'wind':
         hd.x = lerp(hd.x, hd.rx + 10, 0.1); hd.y = lerp(hd.y, hd.ry - 6, 0.1); hd.open = b.t % 8 < 4;
-        if (--hd.st <= 0) { hd.state = 'lunge'; hd.st = 16; hd.tx = clamp(hx - 9, Math.max(A.ax0 + 4, hd.rx - HYDRA_REACH), A.ax1 - 30); hd.ty = clamp(hy - 7, A.floorY - 70, A.floorY - 18); Sound.sfx('roar'); }
+        if (--hd.st <= 0) { hd.state = 'lunge'; hd.st = foeT(16); hd.tx = clamp(hx - 9, Math.max(A.ax0 + 4, hd.rx - HYDRA_REACH), A.ax1 - 30); hd.ty = clamp(hy - 7, A.floorY - 70, A.floorY - 18); Sound.sfx('roar'); }
         break;
       case 'lunge':
-        hd.x = lerp(hd.x, hd.tx, 0.25); hd.y = lerp(hd.y, hd.ty, 0.25); hd.open = true;
-        if (--hd.st <= 0) { hd.state = 'hold'; hd.st = 46; shake(2); }
+        hd.x = lerp(hd.x, hd.tx, foeLerp(0.25)); hd.y = lerp(hd.y, hd.ty, foeLerp(0.25)); hd.open = true;
+        if (--hd.st <= 0) { hd.state = 'hold'; hd.st = foeT(46); shake(2); }
         break;
-      case 'hold': hd.open = false; if (--hd.st <= 0) { hd.state = 'retract'; hd.st = 30; } break;
-      case 'retract': hd.x = lerp(hd.x, hd.rx, 0.08); hd.y = lerp(hd.y, hd.ry, 0.08); if (--hd.st <= 0) hd.state = 'idle'; break;
+      case 'hold': hd.open = false; if (--hd.st <= 0) { hd.state = 'retract'; hd.st = foeT(30); } break;
+      case 'retract': hd.x = lerp(hd.x, hd.rx, foeLerp(0.08)); hd.y = lerp(hd.y, hd.ry, foeLerp(0.08)); if (--hd.st <= 0) hd.state = 'idle'; break;
       case 'spit':
-        hd.open = hd.st < 12; hd.x = lerp(hd.x, hd.rx, 0.1); hd.y = lerp(hd.y, hd.ry + bob, 0.1);
-        if (hd.st === 10) {
+        hd.open = hd.st < foeT(12); hd.x = lerp(hd.x, hd.rx, 0.1); hd.y = lerp(hd.y, hd.ry + bob, 0.1);
+        if (hd.st === foeT(10)) {
           const sx = hd.x, sy = hd.y + 7, d = Math.hypot(hx - sx, hy - sy) || 1;
           spawnProj({ friendly: false, kind: 'question', x: sx, y: sy, vx: ((hx - sx) / d) * 1.8, vy: ((hy - sy) / d) * 1.8, dmg: 1, life: 170, ghostly: true, move: hd.move });
           Sound.sfx('spit');
@@ -451,7 +451,7 @@ function drawBoss(g, b, ox, oy) {
       const f = b.state === 'dash' || b.state === 'dashWind' ? 2 : b.state === 'ring' || b.state === 'fanWind' ? 3 : Math.floor(b.t / 8) % 2;
       g.drawImage(pick(Spr.imp[f]), x - 6, y - 7);
       if (b.state === 'ring' && b.t % 12 < 6) drawText(g, 'RING!', x + 7, y - 14, '#5af0f8', { align: 'center', outline: '#0a3040' });
-      if (b.state === 'fanWind' && b.st < 30 && b.t % 8 < 5) drawText(g, '!', x + 7, y - 14, '#ffe040', { align: 'center', outline: '#3a0a14' });
+      if (b.state === 'fanWind' && b.st < foeT(30) && b.t % 8 < 5) drawText(g, '!', x + 7, y - 14, '#ffe040', { align: 'center', outline: '#3a0a14' });
       break;
     }
     case 'hydra': {
@@ -499,14 +499,14 @@ function drawBoss(g, b, ox, oy) {
       break;
     }
     case 'dragon': {
-      const pose = b.state === 'land' && b.y >= b.arena.floorY - b.h - 1 ? 'land' : b.state === 'volley' && b.st % 24 > 6 && b.st % 24 < 18 ? 'breath' : (Math.floor(b.t / 9) % 2 ? 'fly1' : 'fly0');
+      const pose = b.state === 'land' && b.y >= b.arena.floorY - b.h - 1 ? 'land' : b.state === 'volley' && b.st % foeT(24) > foeT(6) && b.st % foeT(24) < foeT(18) ? 'breath' : (Math.floor(b.t / 9) % 2 ? 'fly1' : 'fly0');
       g.drawImage(pick(Spr.dragon[pose]), x - 11, y - 12);
       break;
     }
     case 'lich': {
       const f = b.state === 'ring' || b.state === 'summon' || b.state === 'bolts' || b.state === 'spiral' ? 2 : Math.floor(b.t / 14) % 2;
       g.drawImage(pick(Spr.lich[f]), x - 6, y - 6);
-      if ((b.state === 'ring' || b.state === 'spiral') && b.st < 30) { g.strokeStyle = '#b07af0'; g.beginPath(); g.arc(x + b.w / 2, y + b.h / 2, 30 - b.st, 0, Math.PI * 2); g.stroke(); }
+      if ((b.state === 'ring' || b.state === 'spiral') && b.st < foeT(30)) { g.strokeStyle = '#b07af0'; g.beginPath(); g.arc(x + b.w / 2, y + b.h / 2, foeT(30) - b.st, 0, Math.PI * 2); g.stroke(); }
       break;
     }
     case 'ghost': {

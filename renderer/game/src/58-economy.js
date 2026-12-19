@@ -10,58 +10,94 @@
 /* ---------------- tuning ---------------- */
 /** What a broken prop drops, by weight (user's starting table: 50% scrap, 30% coin, 20% heart). */
 const DROP_TABLE = [['scrap', 50], ['coin', 30], ['heart', 20]];
-/** Enemy and boss health multiplier for the level's number (seq 0 = the first level): +10% a level. */
-function hpScale(seq) { return 1 + 0.1 * Math.max(0, Number(seq) || 0); }
+/** Enemy and boss health multiplier for the level's number (seq 0 = the first level). +10% a level up to level 10
+ *  (2x), then +2% a level, stopping at 3x (reached at seq 60). Was +10% a level with no limit, which reached 11x by
+ *  level 100 for players who log many applications (balance pass, user choice 2026-12-19). */
+const HP_FAST_LEVELS = 10, HP_FAST_STEP = 0.1, HP_SLOW_STEP = 0.02, HP_SCALE_MAX = 3;
+function hpScale(seq) {
+  const s = Math.max(0, Number(seq) || 0);
+  if (s <= HP_FAST_LEVELS) return 1 + HP_FAST_STEP * s;
+  return Math.min(HP_SCALE_MAX, 1 + HP_FAST_STEP * HP_FAST_LEVELS + HP_SLOW_STEP * (s - HP_FAST_LEVELS));
+}
 /** Scrap for the next blacksmith upgrade: 10, then 5 more each time (10, 15, 20, ...). */
 function smithCost(level) { return 10 + 5 * Math.max(0, level || 0); }
+/** Each sharpening adds 25% of an attack's own damage (balance pass 2026-12-19; was a flat +1 a hit, which helped the
+ *  fast 1-damage attacks of the rogue, ranger and monk about twice as much as the knight's and wizard's 2-damage ones,
+ *  and counted once per arrow in the flip volley). Damage can be fractional (quarters); enemy health is too. */
+const SMITH_PCT = 0.25;
 
 const HOTBAR_SLOTS = 4;
 const POTION_HEAL = 3; // hearts (was 2; user request 2026-12-18)
 const STACK_MAX = 9;
 
-/** Consumables. price is the standard price in coins; merchants may sell some for less. */
+/** Consumables. price is the standard price in coins; merchants may sell some for less. Prices doubled in the balance
+ *  pass of 2026-12-19 (were 15, 40, 25, 30, 45, 20): a level holds about 54 coins, so a potion was a third of one. */
 const ITEMS = {
-  potion: { name: 'Health Potion', desc: 'Heal 3 hearts.', price: 15 },
-  elixir: { name: 'Grand Elixir', desc: 'Heal every heart.', price: 40 },
-  tonic: { name: 'Swift Tonic', desc: 'Run 35% faster for 15 s.', price: 25 },
-  whetstone: { name: 'Whetstone', desc: '+1 damage for 20 s.', price: 30 },
-  ward: { name: 'Iron Ward', desc: "Nothing can hurt you for 5 s.", price: 45 },
-  bomb: { name: 'Bomb', desc: 'Throw it: 4 damage in a blast.', price: 20 },
+  potion: { name: 'Health Potion', desc: 'Heal 3 hearts.', price: 30 },
+  elixir: { name: 'Grand Elixir', desc: 'Heal every heart.', price: 80 },
+  tonic: { name: 'Swift Tonic', desc: 'Run 35% faster for 15 s.', price: 50 },
+  whetstone: { name: 'Whetstone', desc: '+1 damage for 20 s.', price: 60 },
+  ward: { name: 'Iron Ward', desc: "Nothing can hurt you for 5 s.", price: 90 },
+  bomb: { name: 'Bomb', desc: 'Throw it: 4 damage in a blast.', price: 40 },
 };
 const ITEM_IDS = Object.keys(ITEMS);
 const BUFF_LEN = { tonic: 900, whetstone: 1200, ward: 300 };
 
 /* ---------------- the stash ---------------- */
-function emptyStash() { return { coins: 0, scrap: 0, smith: 0, hotbar: [null, null, null, null], looted: { day: '', z: {} } }; }
+function emptyStash() { return { coins: 0, scrap: 0, smith: 0, hotbar: [null, null, null, null], looted: { day: '', z: {}, c: {} } }; }
 
 /* ---------------- daily restock (user request 2026-12-18) ----------------
  * A level's breakables restock once a day: the ones broken today stay broken (as debris) when the level is replayed,
  * so players can farm a little by replaying levels but not forever. looted = { day: 'YYYY-MM-DD' (local),
- * z: { zoneId: [indexes broken today] } }; a new day empties it. */
-const LOOT_MAX_ZONES = 500, LOOT_MAX_IDX = 100;
+ * z: { zoneId: [indexes broken today] }, c: { zoneId: [coin indexes banked today] } }; a new day empties it.
+ * Coins (balance pass 2026-12-19): a level's coins go in the purse once a day. Coins banked today still appear when
+ * the level is replayed (faded) and still count for the level and its "every coin" challenge, but pay nothing. Before
+ * this every replay paid all ~54 coins again, so the shop had no real prices. The Job Scam Mimic's coin burst still
+ * pays every time (it is a handful of coins, and the mimic is a fight). */
+const LOOT_MAX_ZONES = 500, LOOT_MAX_IDX = 100, LOOT_MAX_COIN = 300;
 function lootDay() {
   if (G.lootDay) return G.lootDay; // dev override
   const d = new Date();
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 function lootKeyOk(k) { return typeof k === 'string' && /^[A-Za-z0-9_.:-]{1,80}$/.test(k) && k !== '__proto__' && k !== 'constructor' && k !== 'prototype'; }
+/** { zoneId: [indexes] } with good keys and whole indexes in 0..max-1, each once. */
+function cleanIdxMap(m, max) {
+  const o = {};
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return o;
+  for (const k of Object.keys(m).slice(0, LOOT_MAX_ZONES)) {
+    if (!lootKeyOk(k) || !Array.isArray(m[k])) continue;
+    o[k] = [...new Set(m[k].map((n) => Math.floor(Number(n))).filter((n) => n >= 0 && n < max))];
+  }
+  return o;
+}
 function cleanLooted(l) {
-  const o = { day: '', z: {} };
+  const o = { day: '', z: {}, c: {} };
   if (!l || typeof l !== 'object') return o;
   if (typeof l.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(l.day)) o.day = l.day;
-  if (l.z && typeof l.z === 'object') {
-    for (const k of Object.keys(l.z).slice(0, LOOT_MAX_ZONES)) {
-      if (!lootKeyOk(k) || !Array.isArray(l.z[k])) continue;
-      o.z[k] = [...new Set(l.z[k].map((n) => Math.floor(Number(n))).filter((n) => n >= 0 && n < LOOT_MAX_IDX))];
-    }
-  }
+  o.z = cleanIdxMap(l.z, LOOT_MAX_IDX);
+  o.c = cleanIdxMap(l.c, LOOT_MAX_COIN);
   return o;
 }
 /** Today's record, emptied first if the day has changed. */
 function lootedToday() {
   const s = G.stash, day = lootDay();
-  if (!s.looted || s.looted.day !== day) s.looted = { day, z: {} };
+  if (!s.looted || s.looted.day !== day) s.looted = { day, z: {}, c: {} };
+  if (!s.looted.c) s.looted.c = {};
   return s.looted;
+}
+/** Indexes of the level's coins already banked today. */
+function coinsBankedToday(zoneId) {
+  return new Set((zoneId && lootKeyOk(zoneId) && lootedToday().c[zoneId]) || []);
+}
+/** A level coin was picked up: true if it goes in the purse (the first time today), and remember it. */
+function bankCoin(rt, c) {
+  if (c.i == null) return true; // the mimic's burst: always pays
+  if (c.banked || !rt.zoneId || !lootKeyOk(rt.zoneId) || c.i >= LOOT_MAX_COIN) return !c.banked;
+  const L = lootedToday(), list = L.c[rt.zoneId] || (L.c[rt.zoneId] = []);
+  if (list.includes(c.i)) return false;
+  list.push(c.i);
+  return true;
 }
 
 function cleanStash(s) {
@@ -84,11 +120,14 @@ function stashChanged() { emit({ type: 'stash', stash: JSON.parse(JSON.stringify
 
 function addCoins(n) { G.stash.coins += n; stashChanged(); }
 
-/** Damage added to every hero hit: the blacksmith's upgrades plus an active whetstone. */
-function dmgBonus() {
-  const h = G.hero;
-  return (G.stash ? G.stash.smith : 0) + (h && h.whetT > 0 ? 1 : 0);
+/** The damage a hero attack of `base` damage deals: +25% of base per blacksmith sharpening, plus 1 while a whetstone
+ *  is active. Bases are whole numbers, so results are exact quarters. */
+function heroDmg(base) {
+  const h = G.hero, smith = G.stash ? G.stash.smith : 0;
+  return base * (1 + SMITH_PCT * smith) + (h && h.whetT > 0 ? 1 : 0);
 }
+/** A damage number as shown over a hit: whole numbers as they are, fractions to one decimal (1.25 -> 1.3). */
+function dmgLabel(d) { return Number.isInteger(d) ? String(d) : String(Math.round(d * 10) / 10); }
 
 /** Put an item in the hotbar: onto a stack of the same item, else into the first empty slot. */
 function hotbarAdd(id) {
@@ -149,7 +188,7 @@ function explodeBomb(x, y, dmg) {
   breakShots(box);
   for (const t of hittables()) {
     if (!rectsOverlap(box, t.box)) continue;
-    t.hit(dmg + dmgBonus(), Math.sign(t.box.x + t.box.w / 2 - x) || 1, 3, true, { fromAbove: false });
+    t.hit(heroDmg(dmg), Math.sign(t.box.x + t.box.w / 2 - x) || 1, 3, true, { fromAbove: false });
   }
   sparks(x, y, 22, ['#ffffff', '#fff0a0', '#ffa030', '#ff5a1a'], 3.2);
   puff(x, y, 12, '#6a6470', 2.6, 1.2);

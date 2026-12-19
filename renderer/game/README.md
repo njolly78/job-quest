@@ -21,7 +21,7 @@ It renders at 320×180 and is integer-scaled with letterboxing onto the app's `<
 | `src/40-plan.js` | `planZone` and the deterministic level generator (one level per zone, hazard sections, stacked platforms, the checkpoint flag outside each boss arena), plus `verifyJumpPhysics` and `verifyLevelGeo`. |
 | `src/50-entities.js` | Hero movement and class kits, damage/respawn rules, projectiles, enemy AI and drawing. |
 | `src/55-bosses.js` | Boss state machines (Imp, Hydra, Golem, Dragon, Lich, hunt Ghost). |
-| `src/58-economy.js` | The economy: breakable vases, crates, boxes and barrels with a drop table (scrap 50%, coin 30%, heart 20%), the saved stash (purse coins, scrap, blacksmith upgrades, the 1–4 hotbar), consumable items and their effects (potion, elixir, swift tonic, whetstone, iron ward, bomb), enemy health scaling (+10% per level), enemy health bars. |
+| `src/58-economy.js` | The economy: breakable vases, crates, boxes and barrels with a drop table (scrap 50%, coin 30%, heart 20%), the saved stash (purse coins, scrap, blacksmith upgrades, the 1–4 hotbar), consumable items and their effects (potion, elixir, swift tonic, whetstone, iron ward, bomb), the daily coin purse and breakable restock, hero damage with the smith's +25% (`heroDmg`), enemy health scaling (`hpScale`, up to 3×), enemy health bars. |
 | `src/66-town.js` | Rest stops after every 5th level (town, inn, farm, camp): layout and buildings, 2–5 villagers with up to 8 speech-bubble lines each, 5 blacksmiths and 5 merchants, the shop menus, the map's town node and card. |
 | `src/56-hazards.js` | Biome hazards (stalactites, crumbling ledges, rolling logs, quicksand, ice, geysers, lily pads, lightning, blades, lava…): placement, update, collision, drawing. |
 | `src/60-world.js` | Levels: zones → levels (`buildSegs`), entering and leaving a level, runtime state, fights (boss full reset on death), clears, interactions, `setWorld` handling. |
@@ -94,14 +94,20 @@ Enter/Space/X/C/click closes it (`levelExited` reason `'complete'`, then `result
   scrap (50%), a coin (30%) or a heart (20%), rolled when it breaks. Drops pop out and drift to the hero.
   **Daily restock:** a level's breakables refill once a day (local time). The ones broken today stay broken, as a low
   pile of shards, when the level is replayed, so players can farm a little by replaying levels but not forever.
-  Recorded in `stash.looted = { day: 'YYYY-MM-DD', z: { zoneId: [breakable indexes] } }`; a new day empties it.
-  Dev: set `JQGameDev.G.lootDay = 'YYYY-MM-DD'` to pretend it's another day.
-- **Coins**: every coin picked up also goes into the purse (`stash.coins`); level coin counts and challenges are unchanged.
-- **Scrap** buys blacksmith sharpening: +1 damage on every hit (melee and shots), costing 10 scrap, then 15, 20, ...
+  Recorded in `stash.looted = { day: 'YYYY-MM-DD', z: { zoneId: [breakable indexes] }, c: { zoneId: [coin indexes] } }`;
+  a new day empties it. Dev: set `JQGameDev.G.lootDay = 'YYYY-MM-DD'` to pretend it's another day.
+- **Coins**: a level's coins go into the purse (`stash.coins`) the first time each day. Coins banked today still appear
+  on a replay, drawn faded, and still count for the level and its "every coin" challenge, but pay nothing (a message
+  says so once per run). The Job Scam Mimic's coin burst always pays.
+- **Scrap** buys blacksmith sharpening: +25% of each attack's own damage per sharpening (melee and shots; damage can be
+  a fraction, shown to one decimal), costing 10 scrap, then 15, 20, ...
 - **Hotbar** keys 1–4 use items (stacks of up to 9): Health Potion (+3 hearts), Grand Elixir (all hearts), Swift Tonic
   (+35% speed for 15 s), Whetstone (+1 damage for 20 s), Iron Ward (5 s, nothing hurts you), Bomb (thrown, 4 damage in a
   blast, breaks enemy shots). Potions do nothing at full hearts.
-- **Enemy and boss health** is multiplied by 1 + 0.1 × level number (`seq`), rounded. Hurt enemies show a health bar.
+- **Enemy and boss health** is multiplied by `hpScale(seq)`: +10% a level up to level 10 (2×), then +2% a level, at
+  most 3× (from level 60). Rounded. Hurt enemies show a health bar.
+- **Prices** (coins; some merchants sell some items for less): potion 30, elixir 80, tonic 50, whetstone 60, ward 90,
+  bomb 40.
 - **Rest stops**: one after every 5th level on the map (town, inn, farm, camp in turn). 2–5 villagers walk about and say one
   of their lines when you come near (not interactive). Use ↑/E at the anvil for the blacksmith and at the stall for the
   merchant (5 variants each, different names, looks, lines and stock/prices). Walk off the east edge to return to the map.

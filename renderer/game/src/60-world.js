@@ -90,9 +90,10 @@ function getEntry(seg) {
 }
 
 function makeRuntime(seg, geo) {
+  const banked = coinsBankedToday(seg.zone && seg.zone.id); // coins already in the purse today (daily, 58-economy.js)
   const rt = {
     enemies: geo.enemies.map((d) => makeEnemy(d, 0)),
-    coins: geo.coins.map((c) => ({ x: c.x, y: c.y, taken: false })),
+    coins: geo.coins.map((c, i) => ({ x: c.x, y: c.y, taken: false, i, banked: banked.has(i) })),
     movers: geo.movers.map((m) => ({ bx: m.x, by: m.y, x: m.x, y: m.y, w: m.w, h: 8, axis: m.axis, range: m.range, speed: m.speed, phase: m.phase, dx: 0, dy: 0 })),
     props: geo.props.map((p) => Object.assign({}, p, { on: false, t: 0, ref: {} })),
     torches: geo.torches.map((t) => ({ x: t.x, y: t.y })),
@@ -393,9 +394,13 @@ function updateCoins(rt, seg) {
     if (Math.abs(hx - c.x) < 9 && Math.abs(hy - c.y) < 13) {
       c.taken = true;
       if (G.run && G.run.seg === seg && !G.run.cleared) G.run.coins++;
-      addCoins(1); // every coin also goes in the purse (spent at town merchants)
+      // a coin goes in the purse (spent at town merchants) the first time today; after that it only counts for the level
+      if (bankCoin(rt, c)) { addCoins(1); sparks(c.x, c.y, 5, ['#fff4b0', '#f0c040', '#ffffff'], 1.2); }
+      else {
+        sparks(c.x, c.y, 3, ['#c8c0a0', '#ffffff'], 0.8);
+        if (G.run && !G.run.bankedTold) { G.run.bankedTold = true; showMessage('Faded coins are in your purse already today. They still count for this level.', 240); }
+      }
       Sound.sfx('coin');
-      sparks(c.x, c.y, 5, ['#fff4b0', '#f0c040', '#ffffff'], 1.2);
     }
   }
 }

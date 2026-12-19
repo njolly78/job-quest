@@ -1,7 +1,7 @@
 /* ==========================================================================
  * Towns (user request 2026-12-18): a rest stop on the map after every 5th level. Four kinds cycle
  * (town, inn, farm, camp). Each has 2-5 villagers who chat in speech bubbles (up to 8 lines each, not
- * interactive), a blacksmith (scrap -> +1 damage) and a merchant (coins -> hotbar items).
+ * interactive), a blacksmith (scrap -> +25% damage) and a merchant (coins -> hotbar items).
  * Blacksmiths and merchants come in five variants each.
  * ========================================================================== */
 
@@ -33,13 +33,13 @@ const MERCHANTS = [
   { name: 'Pip the Peddler', awning: '#c83a3a', stock: [['potion'], ['bomb'], ['tonic'], ['elixir']],
     look: { skin: '#f0c098', hair: '#6a4a2a', style: 'short', hat: 'cap', hatC: '#3a8a4a', top: '#c8a060', bottom: '#4a5a7a', item: 'pack' },
     lines: ['Potions! Bombs! Tonics! Step right up!', 'Everything must go! Well, some things.', 'Coins for comfort, friend!', 'Best prices this side of the gate!'] },
-  { name: 'Madame Orla', awning: '#8a3ab8', stock: [['potion', 12], ['elixir', 35], ['tonic'], ['ward']],
+  { name: 'Madame Orla', awning: '#8a3ab8', stock: [['potion', 24], ['elixir', 70], ['tonic'], ['ward']],
     look: { skin: '#c88a6a', hair: '#2a1a2a', style: 'long', hat: 'headwrap', hatC: '#8a3ab8', top: '#5a2a6a', bottom: '#3a2a4a' },
     lines: ['My brews mend body and spirit.', 'A potion a day keeps the Ghost away.', 'Brewed fresh this morning.', 'Careful, the green one fizzes.'] },
-  { name: 'Gus Gearbottom', awning: '#4a7a9a', stock: [['bomb', 16], ['whetstone', 26], ['ward'], ['potion']],
+  { name: 'Gus Gearbottom', awning: '#4a7a9a', stock: [['bomb', 32], ['whetstone', 52], ['ward'], ['potion']],
     look: { skin: '#e8b080', hair: '#a0a0a8', style: 'short', hat: 'cap', hatC: '#6a5a4a', beard: '#a0a0a8', top: '#7a6a4a', bottom: '#4a4a54', apron: '#4a4a54' },
     lines: ['Bombs! Handle with care. Or don\'t!', 'Whetstones, good for one sharpening.', 'Tinkering is my trade.', 'Boom sells. Boom always sells.'] },
-  { name: 'Zara Sandstrider', awning: '#e0a030', stock: [['tonic', 20], ['potion'], ['whetstone'], ['bomb'], ['elixir']],
+  { name: 'Zara Sandstrider', awning: '#e0a030', stock: [['tonic', 40], ['potion'], ['whetstone'], ['bomb'], ['elixir']],
     look: { skin: '#a8704a', hair: '#2a1a14', style: 'long', hat: 'headwrap', hatC: '#e0c080', top: '#c8743c', bottom: '#6a4a2a', item: 'staff' },
     lines: ['Goods from every corner of the map.', 'The desert taught me to travel light.', 'Tonics for the long road.', 'Coin talks. I listen.'] },
   { name: 'Old Moss', awning: '#4a8a4a', stock: [['potion'], ['elixir'], ['tonic'], ['whetstone'], ['ward'], ['bomb']],
@@ -222,7 +222,7 @@ function shopChoose(row) {
     if (st.scrap < cost) { shopNote('You need ' + cost + ' scrap. You have ' + st.scrap + '.', false); Sound.sfx('clink'); return; }
     st.scrap -= cost; st.smith++;
     stashChanged();
-    shopNote('Done! Your attacks now deal +' + st.smith + ' damage.', true);
+    shopNote('Done! Your attacks now deal +' + Math.round(st.smith * SMITH_PCT * 100) + '% damage.', true);
     Sound.sfx('forge'); shake(2);
     const a = G.entry && G.entry.rt.props.find((p) => p.type === 'smithAnvil');
     if (a) { sparks(a.x, a.y - 14, 18, ['#ffffff', '#ffd060', '#ff8a2a'], 3); G.entry.rt.smithT = 40; }
@@ -472,8 +472,8 @@ function drawShop(g) {
   const st = G.stash, rows = shopRows();
   if (s.kind === 'smith') {
     const cost = smithCost(st.smith);
-    drawText(g, 'WEAPON DAMAGE  +' + st.smith, L, py + 42, '#ffd060');
-    drawText(g, 'Next sharpening: +1 damage for ' + cost + ' scrap', L, py + 52, '#ffffff');
+    drawText(g, 'WEAPON DAMAGE  +' + Math.round(st.smith * SMITH_PCT * 100) + '%', L, py + 42, '#ffd060');
+    drawText(g, 'Next sharpening: +' + Math.round(SMITH_PCT * 100) + '% damage for ' + cost + ' scrap', L, py + 52, '#ffffff');
     g.drawImage(scrapIcon().c, L, py + 61);
     drawText(g, 'You have ' + st.scrap + ' scrap', L + 10, py + 62, st.scrap >= cost ? '#a0ffa0' : '#ff9a9a');
     const btn = (label, i, bx) => {
@@ -551,6 +551,6 @@ function drawMapTownCard(g, seg) {
   drawText(g, 'YOUR PURSE', R, by + 4, '#a8a0c0', { align: 'right' });
   drawText(g, G.stash.coins + ' COINS', R, by + 14, '#fff4b0', { align: 'right' });
   drawText(g, G.stash.scrap + ' SCRAP', R, by + 22, '#d8e0f0', { align: 'right' });
-  drawText(g, 'DAMAGE +' + G.stash.smith, R, by + 30, '#ffd060', { align: 'right' });
+  drawText(g, 'DAMAGE +' + Math.round(G.stash.smith * SMITH_PCT * 100) + '%', R, by + 30, '#ffd060', { align: 'right' });
   if (!G.map.walk && G.t % 50 < 34) drawText(g, 'ENTER: VISIT', R, by + 53, '#7af8ff', { align: 'right' });
 }

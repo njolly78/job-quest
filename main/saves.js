@@ -16,18 +16,23 @@ const BACKUP_RE = /^slot([1-3])-(\d{13})\.json$/;
 // the in-game economy (2026-12-18): hotbar items the engine knows
 const ITEM_IDS = ['potion', 'elixir', 'tonic', 'whetstone', 'ward', 'bomb'];
 
-/** Breakables broken today, by level, for the daily restock: { day: 'YYYY-MM-DD', z: { zoneId: [indexes] } }.
- *  Matches cleanLooted() in the engine (58-economy.js). */
+/** Today's daily-restock record, by level: { day: 'YYYY-MM-DD', z: { zoneId: [breakables broken] },
+ *  c: { zoneId: [coins banked in the purse] } }. Matches cleanLooted() in the engine (58-economy.js). */
+function cleanIdxMap(m, max) {
+  const o = {};
+  if (!isPlainObject(m)) return o;
+  for (const k of Object.keys(m).slice(0, 500)) {
+    if (!/^[A-Za-z0-9_.:-]{1,80}$/.test(k) || k === '__proto__' || k === 'constructor' || k === 'prototype' || !Array.isArray(m[k])) continue;
+    o[k] = [...new Set(m[k].map((n) => Math.floor(Number(n))).filter((n) => n >= 0 && n < max))];
+  }
+  return o;
+}
 function cleanLooted(l) {
-  const o = { day: '', z: {} };
+  const o = { day: '', z: {}, c: {} };
   if (!isPlainObject(l)) return o;
   if (typeof l.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(l.day)) o.day = l.day;
-  if (isPlainObject(l.z)) {
-    for (const k of Object.keys(l.z).slice(0, 500)) {
-      if (!/^[A-Za-z0-9_.:-]{1,80}$/.test(k) || k === '__proto__' || k === 'constructor' || k === 'prototype' || !Array.isArray(l.z[k])) continue;
-      o.z[k] = [...new Set(l.z[k].map((n) => Math.floor(Number(n))).filter((n) => n >= 0 && n < 100))];
-    }
-  }
+  o.z = cleanIdxMap(l.z, 100);
+  o.c = cleanIdxMap(l.c, 300);
   return o;
 }
 

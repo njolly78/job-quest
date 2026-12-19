@@ -133,19 +133,29 @@ try {
   ok('validateSave cleans the economy stash', () => {
     const v = validateSave({ ...sample(), stash: { coins: -5, scrap: '12', smith: 3.7, hotbar: [{ id: 'potion', n: 40 }, { id: 'sword', n: 1 }, { id: 'bomb', n: 0 }, { id: 'ward', n: 2 }, { id: 'elixir', n: 1 }] } });
     assert(v.ok);
-    assert.deepStrictEqual(v.data.stash, { coins: 0, scrap: 12, smith: 3, hotbar: [{ id: 'potion', n: 9 }, null, null, { id: 'ward', n: 2 }], looted: { day: '', z: {} } });
+    assert.deepStrictEqual(v.data.stash, { coins: 0, scrap: 12, smith: 3, hotbar: [{ id: 'potion', n: 9 }, null, null, { id: 'ward', n: 2 }], looted: { day: '', z: {}, c: {} } });
     const empty = validateSave(sample());
-    assert.deepStrictEqual(empty.data.stash, { coins: 0, scrap: 0, smith: 0, hotbar: [null, null, null, null], looted: { day: '', z: {} } });
+    assert.deepStrictEqual(empty.data.stash, { coins: 0, scrap: 0, smith: 0, hotbar: [null, null, null, null], looted: { day: '', z: {}, c: {} } });
   });
 
   ok('validateSave keeps today\'s broken breakables and drops bad entries', () => {
     const z = JSON.parse('{"tbzf4bu":[3,1,3,"2",-1,140,2.6],"bad key!":[1],"__proto__":[1],"towns":"x"}');
     const v = validateSave({ ...sample(), stash: { looted: { day: '2026-12-18', z } } });
     assert(v.ok);
-    assert.deepStrictEqual(v.data.stash.looted, { day: '2026-12-18', z: { tbzf4bu: [3, 1, 2] } });
+    assert.deepStrictEqual(v.data.stash.looted, { day: '2026-12-18', z: { tbzf4bu: [3, 1, 2] }, c: {} });
     assert.strictEqual(Object.getPrototypeOf(v.data.stash.looted.z), Object.prototype);
     const bad = validateSave({ ...sample(), stash: { looted: { day: 'today', z: [] } } });
-    assert.deepStrictEqual(bad.data.stash.looted, { day: '', z: {} });
+    assert.deepStrictEqual(bad.data.stash.looted, { day: '', z: {}, c: {} });
+  });
+
+  ok('validateSave keeps today\'s banked coins and drops bad entries', () => {
+    const c = JSON.parse('{"tbzf4bu":[0,5,5,"7",-2,299,300,1.9],"bad key!":[1],"__proto__":[2],"towns":3}');
+    const v = validateSave({ ...sample(), stash: { looted: { day: '2026-12-19', z: {}, c } } });
+    assert(v.ok);
+    assert.deepStrictEqual(v.data.stash.looted, { day: '2026-12-19', z: {}, c: { tbzf4bu: [0, 5, 7, 299, 1] } });
+    assert.strictEqual(Object.getPrototypeOf(v.data.stash.looted.c), Object.prototype);
+    const bad = validateSave({ ...sample(), stash: { looted: { day: '2026-12-19', c: [1, 2] } } });
+    assert.deepStrictEqual(bad.data.stash.looted, { day: '2026-12-19', z: {}, c: {} });
   });
 
   ok('exportText returns the slot file; unknown slots throw', () => {

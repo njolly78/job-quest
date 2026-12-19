@@ -2950,6 +2950,15 @@ const ROGUE_SLIP = 12, ROGUE_KB = 3, BACKSTAB_MUL = 2;
 // lich float out of melee reach), so they have no weakness. The flip volley's arrows never get it (6 a volley was too much).
 const BOSS_WEAK_TO = { golem: ['arrow', 'fire'], hydra: ['arrow', 'fire'] }, BOSS_SHOT_BONUS = 1;
 const BAT_GLIDE = 1.2; // the most a patrolling bat moves toward its path in a frame
+// Enemy and boss attacks and shots play 10% slower (user request 2026-12-18: the game felt a little too fast; slowing
+// the whole loop to 54 updates/s was choppy). Each attack runs like a slow-motion copy of itself: wind-ups, shot gaps,
+// recoveries and the pauses between attacks take foeT(n) frames instead of n, an attack's own lunge or dash moves at
+// FOE_SLOW of its speed, and an enemy shot advances FOE_SLOW of a step each frame (p.ts), so it keeps its path and range.
+// Walking, patrolling and flying about are unchanged, and so are hazards and the hero's own shots.
+const FOE_SLOW = 0.9;
+function foeT(n) { return Math.round(n / FOE_SLOW); }
+/** An easing factor k per frame, slowed to match (lerp toward a target at FOE_SLOW of the pace). */
+function foeLerp(k) { return 1 - Math.pow(1 - k, FOE_SLOW); }
 // a monk punch that hits nothing recovers slower (user request 2026-12-18): the next punch waits MONK_WHIFF_CD frames
 // from the start of the missed one (a connecting punch can follow after 8), so mashing at the air is ~3 punches/s, not 7
 const MONK_WHIFF_CD = 20;
@@ -2979,7 +2988,7 @@ function sparks(x, y, n, cols, speed) {
   }
 }
 function floatText(x, y, text, col, big) {
-  G.particles.push({ x, y, vx: 0, vy: -0.6, life: 50, max: 50, text: String(text), c: col || '#ffffff', big: !!big, g: 0.01 });
+  G.particles.push({ x, y, vx: 0, vy: -0.6, life: 50, max: 50, text: typeof text === 'number' ? dmgLabel(text) : String(text), c: col || '#ffffff', big: !!big, g: 0.01 });
 }
 function shake(amount) { G.cam.shake = Math.max(G.cam.shake, amount); }
 function hitstop(frames) { G.hitstop = Math.max(G.hitstop, frames); }
@@ -3486,7 +3495,7 @@ function meleeHit(box, dmg, kb, heavy) {
     h.hitIds.add(t.ref);
     // backstab: the rogue's forward swing at an enemy that faces away does double damage
     const back = h.cls === 'rogue' && h.atkKind === 'stab' && t.face && t.face === Math.sign(t.box.x + t.box.w / 2 - (h.x + h.w / 2));
-    const res = t.hit((dmg + dmgBonus()) * (back ? BACKSTAB_MUL : 1), h.face, kb, heavy, { melee: true, fromAbove: h.y + h.h <= t.box.y + 6 });
+    const res = t.hit(heroDmg(dmg) * (back ? BACKSTAB_MUL : 1), h.face, kb, heavy, { melee: true, fromAbove: h.y + h.h <= t.box.y + 6 });
     if (res !== false) {
       any = true;
       if (back) { floatText(t.box.x + t.box.w / 2, t.box.y - 12, 'BACKSTAB!', '#ffd060'); Sound.sfx('kill'); hitstop(4); }
@@ -3661,12 +3670,12 @@ const REFLECTABLE = new Set(['stamp', 'coin', 'ring', 'question', 'typing', 'sku
 const BREAKABLE = new Set([...REFLECTABLE, 'web', 'rock']);
 
 /** Send an enemy shot back the way it came, as the hero's (the knight's shield, the monk's punches). */
-/** The wizard's fireball bursts where it lands: 1 damage (+ the smith's bonus) to everything else in a small blast. */
+/** The wizard's fireball bursts where it lands: 1 damage (with the smith's bonus) to everything else in a small blast. */
 function fireBurst(x, y, skipRef) {
   const box = { x: x - FIRE_BURST_W / 2, y: y - FIRE_BURST_H / 2, w: FIRE_BURST_W, h: FIRE_BURST_H };
   for (const t of hittables()) {
     if (t.ref === skipRef || !rectsOverlap(box, t.box)) continue;
-    t.hit(1 + dmgBonus(), Math.sign(t.box.x + t.box.w / 2 - x) || 1, 1.5, false, {});
+    t.hit(heroDmg(1), Math.sign(t.box.x + t.box.w / 2 - x) || 1, 1.5, false, {});
   }
   for (let i = 0; i < 2; i++) G.particles.push({ ring: true, x, y, vx: 0, vy: 0, r: 3 + i * 5, vr: 1.3, life: 10, max: 10, c: i ? '#ff8a2a' : '#ffd060' });
   puff(x, y, 4, '#6a5a5a', 1.2, 0.6);
@@ -3674,7 +3683,7 @@ function fireBurst(x, y, skipRef) {
 
 function reflectShot(p, face) {
   p.orbit = null; p.homing = 0; p.fade = 0; p.warn = 0; p.move = null;
-  p.friendly = true; p.vx = p.vx ? -p.vx * 1.3 : face * 2.5; if (Math.abs(p.vx) < 1.2) p.vx = face * 2.5;
+  p.friendly = true; p.ts = 1; p.vx = p.vx ? -p.vx * 1.3 : face * 2.5; if (Math.abs(p.vx) < 1.2) p.vx = face * 2.5;
   // a lobbed shot (one with gravity) goes back in an arc: popped up, still falling (user request 2026-12-18);
   // a straight shot goes back straight
   if (p.grav) { p.vy = -Math.max(2.4, Math.abs(p.vy) * 0.6); p.life = 120; }
@@ -3722,6 +3731,7 @@ function spawnProj(p) {
   p.h = p.h || sz[1];
   p.x -= p.w / 2; p.y -= p.h / 2;
   p.t = 0;
+  if (p.ts == null) p.ts = p.friendly ? 1 : FOE_SLOW; // enemy shots run 10% slower (FOE_SLOW)
   if (!p.friendly && p.move == null && G.curBoss) p.move = bossMoveKey(G.curBoss);
   G.projectiles.push(p);
   return p;
@@ -3745,25 +3755,29 @@ function updateProjectiles() {
       continue;
     }
     p.t++;
+    // ts: how much of a step this shot takes each frame (FOE_SLOW for enemy shots). Speeds stay in px per full step,
+    // so position, gravity, homing, orbits and lifetime all scale by ts and the shot keeps its path and range.
+    const ts = p.ts || 1;
     if (p.orbit) {
-      const o = p.orbit; o.a += o.va; o.r += o.vr;
+      const o = p.orbit; o.a += o.va * ts; o.r += o.vr * ts;
       p.x = o.cx + Math.cos(o.a) * o.r - p.w / 2; p.y = o.cy + Math.sin(o.a) * o.r - p.h / 2;
     } else {
-      if (p.grav) p.vy += p.grav * gm;
+      if (p.grav) p.vy += p.grav * gm * ts;
       if (p.kind === 'fire') { if (p.vert) p.vx = Math.sin(p.t * 0.25) * 0.5; else p.vy = Math.sin(p.t * 0.25) * 0.5; }
       if (p.homing > 0 && h && h.dead === 0) {
         // weak homing (the Ghosting Ghost's read receipt)
-        p.homing--;
+        p.homing -= ts;
         const want = Math.atan2(h.y + h.h / 2 - (p.y + p.h / 2), h.x + h.w / 2 - (p.x + p.w / 2));
         const sp = Math.hypot(p.vx, p.vy) || 1;
         let cur = Math.atan2(p.vy, p.vx), d = want - cur;
         while (d > Math.PI) d -= Math.PI * 2;
         while (d < -Math.PI) d += Math.PI * 2;
-        cur += clamp(d, -(p.turn || 0.02), p.turn || 0.02);
+        const turn = (p.turn || 0.02) * ts;
+        cur += clamp(d, -turn, turn);
         p.vx = Math.cos(cur) * sp; p.vy = Math.sin(cur) * sp;
       }
-      if (p.accel) { p.vx *= p.accel; p.vy *= p.accel; }
-      p.x += p.vx; p.y += p.vy;
+      if (p.accel) { const k = ts === 1 ? p.accel : Math.pow(p.accel, ts); p.vx *= k; p.vy *= k; }
+      p.x += p.vx * ts; p.y += p.vy * ts;
     }
     const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
     if (p.kind === 'bomb') {
@@ -3773,7 +3787,7 @@ function updateProjectiles() {
       if (boom) { p.dead = true; explodeBomb(cx, cy, p.dmg); }
       continue;
     }
-    if (--p.life <= 0) {
+    if ((p.life -= ts) <= 0) {
       p.dead = true;
       if (p.kind === 'fire') sparks(cx, cy, 6, ['#ffa030', '#ff5a1a']);
       if (p.kind === 'jargon') boomAt(cx, cy);
@@ -3802,7 +3816,7 @@ function updateProjectiles() {
         // a boss's weakness to arrows and fireballs (the first weak hit of a fight says so)
         const weak = t.boss && (BOSS_WEAK_TO[t.boss.id] || '').includes(p.kind) && !p.volley ? BOSS_SHOT_BONUS : 0;
         if (weak && !t.boss.weakShown) { t.boss.weakShown = true; floatText(t.box.x + t.box.w / 2, t.box.y - 14, 'WEAK SPOT!', '#7af8ff', true); }
-        const res = t.hit(p.dmg + dmgBonus() + weak, Math.sign(p.vx) || 1, p.kind === 'fire' ? 2 : 1, p.dmg >= 2, { fromAbove: p.vy > 1.5 });
+        const res = t.hit(heroDmg(p.dmg) + weak, Math.sign(p.vx) || 1, p.kind === 'fire' ? 2 : 1, p.dmg >= 2, { fromAbove: p.vy > 1.5 });
         if (res === false) continue;
         // the burst centres on what it hit, so an enemy right behind is caught too
         if (p.kind === 'fire') { sparks(cx, cy, 10, ['#ffa030', '#ff5a1a', '#fff0a0'], 2.5); hitstop(3); fireBurst(t.box.x + t.box.w / 2, t.box.y + t.box.h / 2, t.ref); }
@@ -3906,12 +3920,12 @@ function makeEnemy(def, ox) {
   const x = ox + def.x - w / 2, y = D.fly ? def.y - hh / 2 : def.y - hh;
   const seq = G.level ? G.level.seq || 0 : 0;
   const ramp = 1.15 - 0.3 * clamp(seq / 12, 0, 1); // fire a little faster in later levels
-  // health grows 10% a level (user request 2026-12-18; hpScale in 58-economy.js), rounded
+  // health grows with the level, up to 3x (hpScale in 58-economy.js), rounded
   const hp = Math.round((D.hp + (elite ? (def.type === 'warlock' ? 1 : 1 + (seq >= 14 ? 1 : 0)) : 0)) * hpScale(seq));
   return {
-    type: def.type, w, h: hh, x, y, vx: 0, vy: 0, face: -1, hp, maxHp: hp, elite, seq, cdMul: (elite ? 0.75 : 1) * ramp,
+    type: def.type, w, h: hh, x, y, vx: 0, vy: 0, face: -1, hp, maxHp: hp, elite, seq, cdMul: ((elite ? 0.75 : 1) * ramp) / FOE_SLOW, // cdMul stretches the gaps between attacks (FOE_SLOW)
     t: Math.floor(Math.random() * 200), state: 'idle', st: 0, st2: 0, flash: 0, dead: false,
-    cd: 60 + Math.floor(Math.random() * 60) + (def.pack || 0) * 9, cd2: def.type === 'warlock' ? 60 : 90 + Math.floor(Math.random() * 90),
+    cd: foeT(60 + Math.floor(Math.random() * 60) + (def.pack || 0) * 9), cd2: foeT(def.type === 'warlock' ? 60 : 90 + Math.floor(Math.random() * 90)),
     alpha: 1, home: { x, y }, ground: def.ground || def.y, onGround: false, ref: {}, warn: 0, turnT: 0,
   };
 }
@@ -4046,8 +4060,8 @@ function updateEnemy(e) {
       } else {
         walkerPhysics(e, 0.45);
         if (--e.cd <= 0) {
-          if (e.seq >= 1 && Math.abs(dx) < 110 && Math.abs(dy) < 40 && e.onGround) { e.state = 'spit'; e.st2 = 30; }
-          else e.cd = 30;
+          if (e.seq >= 1 && Math.abs(dx) < 110 && Math.abs(dy) < 40 && e.onGround) { e.state = 'spit'; e.st2 = foeT(30); }
+          else e.cd = foeT(30);
         }
       }
       break;
@@ -4056,17 +4070,17 @@ function updateEnemy(e) {
       if (e.state === 'aim' || e.state === 'aim2') {
         e.vx = 0; e.face = dx > 0 ? 1 : -1;
         walkerPhysics(e, 0);
-        if (e.cd < 18) e.warn = e.cd;
+        if (e.cd < foeT(18)) e.warn = e.cd;
         if (--e.cd <= 0) {
           spawnProj({ friendly: false, kind: 'stamp', x: ex + e.face * 10, y: e.y + 6, vx: 2.2 * e.face, vy: 0, dmg: 1, life: 140 });
           Sound.sfx('stamp');
           // later zones: a 2-shot burst
-          if (e.state === 'aim' && (e.seq >= 6 || e.elite)) { e.state = 'aim2'; e.cd = 16; }
+          if (e.state === 'aim' && (e.seq >= 6 || e.elite)) { e.state = 'aim2'; e.cd = foeT(16); }
           else { e.state = 'walk'; e.cd = Math.round(150 * e.cdMul); }
         }
       } else {
         walkerPhysics(e, 0.35);
-        if (--e.cd <= 0 && Math.abs(dx) < 150 && Math.abs(dy) < 48) { e.state = 'aim'; e.cd = 36; }
+        if (--e.cd <= 0 && Math.abs(dx) < 150 && Math.abs(dy) < 48) { e.state = 'aim'; e.cd = foeT(36); }
       }
       break;
     }
@@ -4078,13 +4092,13 @@ function updateEnemy(e) {
         if (--e.st2 <= 0) {
           spawnProj({ friendly: false, kind: 'coin', x: ex + e.face * 6, y: e.y + 2, vx: e.face * clamp(Math.abs(dx) / 55, 1, 2.4), vy: -3.2, grav: 0.15, dmg: 1, life: 160 });
           Sound.sfx('coinThrow');
-          if (!e.burst && (e.seq >= 6 || e.elite)) { e.burst = true; e.st2 = 12; } // second coin of the burst
+          if (!e.burst && (e.seq >= 6 || e.elite)) { e.burst = true; e.st2 = foeT(12); } // second coin of the burst
           else { e.burst = false; e.state = 'idle'; }
         }
       } else if (--e.cd <= 0 && Math.abs(dx) < 170 && Math.abs(dy) < 80 && e.onGround) {
         e.alt = !e.alt;
         if (e.alt) { e.vy = -3.6; e.vx = e.face * 1.1; e.state = 'hop'; }
-        else { e.state = 'throw'; e.st2 = 14; }
+        else { e.state = 'throw'; e.st2 = foeT(14); }
         e.cd = Math.round(90 * e.cdMul);
       }
       if (e.onGround && e.state === 'hop' && e.vy >= 0) { e.vx = 0; e.state = 'idle'; }
@@ -4098,7 +4112,7 @@ function updateEnemy(e) {
     }
     case 'bat': {
       if (e.state === 'swoop') {
-        e.x += e.vx; e.y += e.vy; e.vy -= 0.06;
+        e.x += e.vx; e.y += e.vy; e.vy -= 0.06 * FOE_SLOW * FOE_SLOW; // the swoop in slow motion: same curve
         if (--e.st <= 0 || e.y < e.home.y - 4) { e.state = 'return'; }
       } else if (e.state === 'return') {
         e.y += (e.home.y - e.y) * 0.05; e.x += Math.sign(e.home.x - e.x) * 0.6;
@@ -4119,10 +4133,11 @@ function updateEnemy(e) {
             spawnProj({ friendly: false, kind: 'jargon', x: ex, y: e.y + e.h, vx: 0, vy: 0.4, grav: 0.12, dmg: 1, life: 200 });
             Sound.sfx('spit'); e.cd2 = Math.round(170 * e.cdMul);
           }
-        } else if (e.seq >= 1 && --e.cd2 <= 0 && Math.abs(dx) < 16 && dy > 24 && dy < 130) { e.bombT = 16; floatText(ex, e.y - 6, BUZZWORDS[(e.t >> 3) % BUZZWORDS.length], '#e0b8ff'); }
+        } else if (e.seq >= 1 && --e.cd2 <= 0 && Math.abs(dx) < 16 && dy > 24 && dy < 130) { e.bombT = foeT(16); floatText(ex, e.y - 6, BUZZWORDS[(e.t >> 3) % BUZZWORDS.length], '#e0b8ff'); }
         else if (--e.cd <= 0 && Math.abs(dx) < 90 && dy > 10 && dy < 90) {
           const d = Math.hypot(dx, dy) || 1;
-          e.vx = (dx / d) * 2.4; e.vy = (dy / d) * 2.4; e.state = 'swoop'; e.st = 50; e.cd = 120; e.face = dx > 0 ? 1 : -1;
+          const sp = 2.4 * FOE_SLOW;
+          e.vx = (dx / d) * sp; e.vy = (dy / d) * sp; e.state = 'swoop'; e.st = foeT(50); e.cd = foeT(120); e.face = dx > 0 ? 1 : -1;
         }
       }
       if (e.t % 240 === 0 && Math.abs(dx) < 200) floatText(ex, e.y - 6, BUZZWORDS[(e.t / 240) % BUZZWORDS.length | 0], '#e0b8ff');
@@ -4141,7 +4156,7 @@ function updateEnemy(e) {
           spawnProj({ friendly: false, kind: 'receipt', x: ex, y: ey, vx: v.vx, vy: v.vy, homing: 100, turn: 0.022, dmg: 1, life: 170, fade: 40, ghostly: true });
           Sound.sfx('boo');
         }
-      } else if (e.seq >= 1 && ph < 110 && --e.cd2 <= 0 && Math.abs(dx) < 150 && Math.abs(dy) < 100) { e.glowT = 24; e.cd2 = Math.round(260 * e.cdMul); }
+      } else if (e.seq >= 1 && ph < 110 && --e.cd2 <= 0 && Math.abs(dx) < 150 && Math.abs(dy) < 100) { e.glowT = foeT(24); e.cd2 = Math.round(260 * e.cdMul); }
       break;
     }
     case 'wisp': {
@@ -4157,7 +4172,7 @@ function updateEnemy(e) {
             for (const off of [-0.28, 0, 0.28]) { const v = aimAt(ex, ey, 1.5, off); spawnProj({ friendly: false, kind: 'envelope', x: ex, y: ey, vx: v.vx, vy: v.vy, dmg: 1, life: 160, ghostly: true }); }
             Sound.sfx('envelope'); e.state = 'idle'; e.cd = Math.round(150 * e.cdMul);
           }
-        } else if (--e.cd <= 0) { e.state = 'charge'; e.st = 24; }
+        } else if (--e.cd <= 0) { e.state = 'charge'; e.st = foeT(24); }
       } else { e.y += (e.home.y + Math.sin(e.t * 0.05) * 5 - e.y) * 0.05; e.x += (e.home.x - e.x) * 0.01; e.state = 'idle'; }
       break;
     }
@@ -4166,21 +4181,21 @@ function updateEnemy(e) {
       const near = Math.abs(dx) < 150 && Math.abs(dy) < 50;
       if (e.state === 'raise') {
         e.vx = 0; e.warn = e.st;
-        if (--e.st <= 0) { e.state = 'strike'; e.st = 10; Sound.sfx('sword'); shake(1); }
+        if (--e.st <= 0) { e.state = 'strike'; e.st = foeT(10); Sound.sfx('sword'); shake(1); }
       } else if (e.state === 'strike') {
         e.vx = 0;
         const box = { x: e.face > 0 ? e.x + e.w - 2 : e.x - 20, y: e.y - 2, w: 22, h: e.h + 2 };
         if (h.dead === 0 && rectsOverlap(box, heroHurtBox(h))) hurtHero(1, ex);
-        if (--e.st <= 0) { e.state = 'recover'; e.st = 54; }
+        if (--e.st <= 0) { e.state = 'recover'; e.st = foeT(54); }
       } else if (e.state === 'recover') {
         e.vx *= 0.8;
         if (e.t % 14 === 0) G.particles.push({ x: ex + e.face * 3, y: e.y + 1, vx: e.face * 0.3, vy: -0.4, life: 16, max: 16, c: '#8ad0ff', s: 1, g: 0.03 });
-        if (--e.st <= 0) { e.state = 'walk'; e.cd = 30; }
+        if (--e.st <= 0) { e.state = 'walk'; e.cd = foeT(30); }
       } else {
         // walks slowly and turns to face the hero after a short delay (so you can get behind it)
         if (near) { if (sign(dx) !== e.face) { if (++e.turnT > 40) { e.face = -e.face; e.turnT = 0; } } else e.turnT = 0; }
         if (e.st > 0) { e.st--; e.vx *= 0.9; } else e.vx = (near ? 0.3 : 0.22) * e.face;
-        if (--e.cd <= 0 && near && sign(dx) === e.face && Math.abs(dx) < 34 && Math.abs(dy) < 24) { e.state = 'raise'; e.st = Math.round(34 * Math.max(0.8, e.cdMul)); }
+        if (--e.cd <= 0 && near && sign(dx) === e.face && Math.abs(dx) < 34 && Math.abs(dy) < 24) { e.state = 'raise'; e.st = foeT(34 * Math.max(0.8, e.cdMul * FOE_SLOW)); }
       }
       const hitWall = moveX(e, e.vx);
       moveY(e, e.vy, false);
@@ -4214,17 +4229,17 @@ function updateEnemy(e) {
       if (e.state === 'idle') {
         e.y = topY + Math.sin(e.t * 0.05) * 2;
         if (e.cd > 0) e.cd--;
-        else if (Math.abs(dx) < 40 && dy > 0) { e.state = 'twitch'; e.st = 20; Sound.sfx('skitter'); }
+        else if (Math.abs(dx) < 40 && dy > 0) { e.state = 'twitch'; e.st = foeT(20); Sound.sfx('skitter'); }
       } else if (e.state === 'twitch') {
         e.warn = e.st; e.x = e.home.x + Math.sin(e.t * 1.7);
         if (--e.st <= 0) { e.state = 'drop'; e.x = e.home.x; }
       } else if (e.state === 'drop') {
-        e.y = Math.min(lowY, e.y + 3);
-        if (e.y >= lowY) { e.state = 'hang'; e.st = 100; }
+        e.y = Math.min(lowY, e.y + 3 * FOE_SLOW);
+        if (e.y >= lowY) { e.state = 'hang'; e.st = foeT(100); }
       } else if (e.state === 'hang') {
         e.y = lowY + Math.sin(e.t * 0.08) * 2; e.face = dx > 0 ? 1 : -1;
-        const k = 100 - e.st;
-        if (k === 26 || k === 66) e.webT = 14;
+        const k = foeT(100) - e.st;
+        if (k === foeT(26) || k === foeT(66)) e.webT = foeT(14);
         if (e.webT > 0) {
           e.warn = e.webT;
           if (--e.webT === 0) { spawnProj({ friendly: false, kind: 'web', x: ex + e.face * 6, y: ey, vx: e.face * 1.8, vy: clamp(dy / 60, -0.6, 0.6), dmg: 0, life: 120 }); Sound.sfx('spit'); }
@@ -4241,16 +4256,16 @@ function updateEnemy(e) {
       if (e.state === 'idle' || e.state === 'closed') {
         e.state = 'closed';
         if (e.cd > 0) e.cd--;
-        else if (Math.abs(dx) < 44 && Math.abs(dy) < 30) { e.state = 'twitch'; e.st = 30; Sound.sfx('rattle'); }
+        else if (Math.abs(dx) < 44 && Math.abs(dy) < 30) { e.state = 'twitch'; e.st = foeT(30); Sound.sfx('rattle'); }
         if (e.t % 60 === 0) G.particles.push({ x: e.x + 4 + Math.random() * 8, y: e.y + 2, vx: 0, vy: -0.2, life: 16, max: 16, c: '#fff4b0', s: 1, g: 0 });
       } else if (e.state === 'twitch') {
         e.warn = e.st; e.face = dx > 0 ? 1 : -1;
         if (--e.st <= 0) { e.state = 'bite'; e.vy = -3; e.vx = e.face * 1.7; e.st = 40; Sound.sfx('bite'); }
       } else if (e.state === 'bite') {
-        if ((e.onGround && e.st < 34) || --e.st <= 0) { e.state = 'rest'; e.st = 60; e.vx = 0; }
+        if ((e.onGround && e.st < 34) || --e.st <= 0) { e.state = 'rest'; e.st = foeT(60); e.vx = 0; }
       } else if (e.state === 'rest') {
         e.vx *= 0.8;
-        if (--e.st <= 0) { e.state = 'closed'; e.cd = 60; }
+        if (--e.st <= 0) { e.state = 'closed'; e.cd = foeT(60); }
       }
       if (moveX(e, e.vx)) e.vx = 0;
       moveY(e, e.vy, false);
@@ -4267,11 +4282,11 @@ function updateEnemy(e) {
       } else if (e.state === 'cast') {
         e.warn = e.st;
         e.y = e.home.y + Math.sin(e.t * 0.3);
-        if (--e.st <= 0) { castGravity(e); e.state = 'idle'; e.cd2 = Math.round(480 + Math.random() * 120); }
+        if (--e.st <= 0) { castGravity(e); e.state = 'idle'; e.cd2 = foeT(480 + Math.random() * 120); }
       } else {
         e.y = e.home.y + Math.sin(e.t * 0.05) * 3;
         if (near) {
-          if (--e.cd2 <= 0) { if (!G.spell) { e.state = 'cast'; e.st = 60; Sound.sfx('chant'); } else e.cd2 = 60; }
+          if (--e.cd2 <= 0) { if (!G.spell) { e.state = 'cast'; e.st = foeT(60); Sound.sfx('chant'); } else e.cd2 = foeT(60); }
           if (e.state !== 'cast' && --e.cd <= 0 && Math.abs(dx) < 190) {
             const v = aimAt(ex, ey, 0.8);
             spawnProj({ friendly: false, kind: 'rune', x: ex + e.face * 6, y: e.y + 4, vx: v.vx, vy: v.vy, dmg: 1, life: 240, ghostly: true });
@@ -4376,7 +4391,7 @@ function makeBoss(id, arena, round) {
       // the low head rests within reach of a swing from the ground (was fy - 30: only the knight's tall slash reached it)
       const bx = b.x + 10, rests = [[bx - 46, fy - 25], [bx - 58, fy - 62], [bx - 34, fy - 94]];
       b.heads = rests.map(([rx, ry], i) => ({ i, hp: 5, maxHp: 5, alive: true, rx, ry, x: rx, y: ry, state: 'idle', st: 0, open: false, flash: 0, ref: {}, w: 18, h: 14 }));
-      b.cd = 60;
+      b.cd = foeT(60);
       break;
     }
     case 'golem': Object.assign(b, { w: 40, h: 44, hp: 12, x: ax1 - 64, y: fy - 44, vy: 0, pounds: 0 }); break;
@@ -4498,47 +4513,47 @@ function updateBoss(b) {
       if (b.state === 'idle') {
         b.face = hx > bx ? 1 : -1;
         b.y = A.floorY - b.h - 4 + Math.sin(b.t * 0.15) * 3;
-        if (b.st > 36) { const r = Math.random(); bossSet(b, r < 0.36 ? 'dashWind' : r < 0.7 ? 'tpOut' : 'fanWind'); }
+        if (b.st > foeT(36)) { const r = Math.random(); bossSet(b, r < 0.36 ? 'dashWind' : r < 0.7 ? 'tpOut' : 'fanWind'); }
       } else if (b.state === 'dashWind') {
         b.face = hx > bx ? 1 : -1;
         b.x += Math.sin(b.t) * 0.8;
-        if (b.st > 24) { bossSet(b, 'dash'); b.vx = 4.2 * b.face; Sound.sfx('dash'); }
+        if (b.st > foeT(24)) { bossSet(b, 'dash'); b.vx = 4.2 * FOE_SLOW * b.face; Sound.sfx('dash'); }
       } else if (b.state === 'dash') {
         b.x += b.vx;
         if (b.t % 2 === 0) G.particles.push({ x: bx, y: by, vx: 0, vy: 0, life: 12, max: 12, c: '#ff6a5a', s: 3, g: 0 });
         if (b.x < A.ax0 + 4 || b.x + b.w > A.ax1 - 4) { b.x = clamp(b.x, A.ax0 + 4, A.ax1 - 4 - b.w); bossSet(b, 'tired'); shake(2); }
       } else if (b.state === 'tpOut') {
-        b.alpha = 1 - b.st / 18;
-        if (b.st >= 18) {
+        b.alpha = 1 - b.st / foeT(18);
+        if (b.st >= foeT(18)) {
           const side = Math.random() < 0.5 ? -1 : 1;
           b.x = clamp(hx + side * (50 + Math.random() * 40) - b.w / 2, A.ax0 + 8, A.ax1 - 8 - b.w);
           b.y = Math.random() < 0.5 ? A.floorY - b.h - 4 : A.floorY - b.h - 56;
           bossSet(b, 'tpIn'); puff(b.x + b.w / 2, b.y + b.h / 2, 10, '#ff8a8a', 2, 1);
         }
       } else if (b.state === 'tpIn') {
-        b.alpha = b.st / 18; b.face = hx > bx ? 1 : -1;
-        if (b.st >= 18) { b.alpha = 1; bossSet(b, 'ring'); }
+        b.alpha = b.st / foeT(18); b.face = hx > bx ? 1 : -1;
+        if (b.st >= foeT(18)) { b.alpha = 1; bossSet(b, 'ring'); }
       } else if (b.state === 'ring') {
         b.face = hx > bx ? 1 : -1;
-        if (b.st % 14 === 1 && b.st < 40) {
+        if (b.st % foeT(14) === 1 && b.st < foeT(40)) {
           const d = Math.hypot(hx - bx, hy - by) || 1;
           spawnProj({ friendly: false, kind: 'ring', x: bx, y: by - 4, vx: ((hx - bx) / d) * 2.2, vy: ((hy - by) / d) * 2.2, dmg: 1, life: 140, ghostly: true });
           Sound.sfx('ring');
         }
-        if (b.st > 48) bossSet(b, 'tired');
+        if (b.st > foeT(48)) bossSet(b, 'tired');
       } else if (b.state === 'fanWind') {
         // Revision 2: a fan of 5 sparks (telegraph: the imp glows and sparks gather)
         b.face = hx > bx ? 1 : -1;
         if (b.st % 4 === 0) G.particles.push({ x: bx + (Math.random() - 0.5) * 24, y: by + (Math.random() - 0.5) * 24, vx: 0, vy: 0, life: 10, max: 10, c: '#ffd060', s: 2, g: 0, home: { x: bx, y: by } });
-        if (b.st === 30) {
+        if (b.st === foeT(30)) {
           const a0 = Math.atan2(hy - by, hx - bx), sp = 1.7 + Math.min(0.4, (b.round - 1) * 0.1);
           for (let i = -2; i <= 2; i++) spawnProj({ friendly: false, kind: 'spark', x: bx, y: by, vx: Math.cos(a0 + i * 0.3) * sp, vy: Math.sin(a0 + i * 0.3) * sp, dmg: 1, life: 160, ghostly: true });
           Sound.sfx('fireball');
         }
-        if (b.st > 44) bossSet(b, 'tired');
+        if (b.st > foeT(44)) bossSet(b, 'tired');
       } else if (b.state === 'tired') {
         b.y = Math.min(A.floorY - b.h, b.y + 2);
-        if (b.st > 50) bossSet(b, 'idle');
+        if (b.st > foeT(50)) bossSet(b, 'idle');
       }
       break;
     }
@@ -4560,7 +4575,7 @@ function updateBoss(b) {
             const rx = xs.length === 0 ? clamp(hx, A.ax0 + 16, A.ax1 - 16) : A.ax0 + 16 + Math.random() * (A.ax1 - A.ax0 - 32);
             if (xs.every((o) => Math.abs(o - rx) > 40)) xs.push(rx);
           }
-          xs.forEach((rx, k) => spawnProj({ friendly: false, kind: 'rock', x: rx, y: A.floorY - 150, vx: 0, vy: 0, grav: 0.22, dmg: 1, life: 260, warn: 46 + k * 12, markY: A.floorY }));
+          xs.forEach((rx, k) => spawnProj({ friendly: false, kind: 'rock', x: rx, y: A.floorY - 150, vx: 0, vy: 0, grav: 0.22, dmg: 1, life: 260, warn: foeT(46 + k * 12), markY: A.floorY }));
           puff(bx, A.floorY, 16, '#c8b8a0', 4, 2);
         }
       }
@@ -4568,15 +4583,15 @@ function updateBoss(b) {
         b.face = hx > bx ? 1 : -1;
         b.x = clamp(b.x + 0.35 * b.face, A.ax0 + 2, A.ax1 - b.w - 2);
         if (b.t % 30 === 0) shake(1);
-        if (b.st > 100) bossSet(b, 'raise');
+        if (b.st > foeT(100)) bossSet(b, 'raise');
       } else if (b.state === 'raise') {
         b.x += Math.sin(b.t * 1.3) * 0.5;
-        if (b.st > 40) { bossSet(b, 'jump'); b.vy = -4.2; }
+        if (b.st > foeT(40)) { bossSet(b, 'jump'); b.vy = -4.2; }
       } else if (b.state === 'pound') {
-        if (b.st > 34) { if (b.pounds >= 3) { bossSet(b, 'stun'); b.pounds = 0; floatText(bx, b.y - 10, 'STUNNED!', '#ff8aa0', true); } else bossSet(b, 'raise'); }
+        if (b.st > foeT(34)) { if (b.pounds >= 3) { bossSet(b, 'stun'); b.pounds = 0; floatText(bx, b.y - 10, 'STUNNED!', '#ff8aa0', true); } else bossSet(b, 'raise'); }
       } else if (b.state === 'stun') {
         if (b.t % 10 === 0) G.particles.push({ x: bx + Math.cos(b.t * 0.2) * 12, y: b.y - 4, vx: 0, vy: -0.2, life: 16, max: 16, c: '#fff0a0', s: 2, g: 0 });
-        if (b.st > 210) bossSet(b, 'walk');
+        if (b.st > foeT(210)) bossSet(b, 'walk');
       }
       break;
     }
@@ -4587,42 +4602,42 @@ function updateBoss(b) {
         const tx = cx + Math.sin(b.t * 0.018) * 100 - b.w / 2, ty = A.floorY - 112 + Math.sin(b.t * 0.036) * 14;
         b.x = lerp(b.x, tx, 0.05); b.y = lerp(b.y, ty, 0.05);
         b.face = hx > bx ? 1 : -1;
-        if (b.st > 110) { b.cycle++; bossSet(b, ['land', 'volley', 'swoopWind', 'strafeUp'][b.cycle % 4]); }
+        if (b.st > foeT(110)) { b.cycle++; bossSet(b, ['land', 'volley', 'swoopWind', 'strafeUp'][b.cycle % 4]); }
       } else if (b.state === 'volley') {
         b.face = hx > bx ? 1 : -1;
         b.y += Math.sin(b.t * 0.1) * 0.3;
-        if (b.st % 24 === 12 && b.st < 80) {
+        if (b.st % foeT(24) === foeT(12) && b.st < foeT(80)) {
           const mx = b.face > 0 ? b.x + b.w : b.x, my = b.y + 8;
           spawnProj({ friendly: false, kind: 'dfire', x: mx, y: my, vx: clamp((hx - mx) / 55, -3, 3), vy: -1.6, grav: 0.1, dmg: 1, life: 160 });
           Sound.sfx('fireball');
         }
-        if (b.st > 90) bossSet(b, 'fly');
+        if (b.st > foeT(90)) bossSet(b, 'fly');
       } else if (b.state === 'swoopWind') {
         b.face = hx > bx ? 1 : -1;
         b.y -= 0.4;
-        if (b.st > 30) { bossSet(b, 'swoop'); b.vx = 3.2 * b.face; Sound.sfx('roar'); }
+        if (b.st > foeT(30)) { bossSet(b, 'swoop'); b.vx = 3.2 * FOE_SLOW * b.face; Sound.sfx('roar'); }
       } else if (b.state === 'swoop') {
         b.x += b.vx;
-        b.y = lerp(b.y, A.floorY - b.h - 10, 0.08);
+        b.y = lerp(b.y, A.floorY - b.h - 10, foeLerp(0.08));
         if (b.x < A.ax0 - 10 || b.x + b.w > A.ax1 + 10) { b.x = clamp(b.x, A.ax0 - 10, A.ax1 + 10 - b.w); bossSet(b, 'fly'); }
       } else if (b.state === 'strafeUp') {
         // Revision 2: climb to the far side, then strafe across raining fireballs (shadows mark them)
         if (b.st === 1) { b.side = hx > cx ? -1 : 1; Sound.sfx('roar'); }
         b.x = lerp(b.x, b.side < 0 ? A.ax0 + 4 : A.ax1 - b.w - 4, 0.06); b.y = lerp(b.y, A.floorY - 134, 0.06);
         b.face = -b.side;
-        if (b.st > 50) { bossSet(b, 'strafe'); b.vx = -b.side * 1.6; }
+        if (b.st > foeT(50)) { bossSet(b, 'strafe'); b.vx = -b.side * 1.6 * FOE_SLOW; }
       } else if (b.state === 'strafe') {
         b.x += b.vx; b.y = A.floorY - 134 + Math.sin(b.t * 0.1) * 3;
-        if (b.st % 22 === 6) {
+        if (b.st % foeT(22) === foeT(6)) {
           spawnProj({ friendly: false, kind: 'dfire', x: bx, y: b.y + b.h, vx: 0, vy: 0.8, grav: 0.06, dmg: 1, life: 200, markY: A.floorY });
           Sound.sfx('fireball');
         }
-        if ((b.vx > 0 && b.x + b.w >= A.ax1 - 4) || (b.vx < 0 && b.x <= A.ax0 + 4) || b.st > 300) bossSet(b, 'fly');
+        if ((b.vx > 0 && b.x + b.w >= A.ax1 - 4) || (b.vx < 0 && b.x <= A.ax0 + 4) || b.st > foeT(300)) bossSet(b, 'fly');
       } else if (b.state === 'land') {
         b.y = Math.min(A.floorY - b.h, b.y + 2.5);
-        if (b.y >= A.floorY - b.h && b.st < 200) { if (b.st % 50 === 0) { Sound.sfx('roar'); shake(3); } }
+        if (b.y >= A.floorY - b.h && b.st < foeT(200)) { if (b.st % 50 === 0) { Sound.sfx('roar'); shake(3); } }
         b.face = hx > bx ? 1 : -1;
-        if (b.st > 190) bossSet(b, 'fly');
+        if (b.st > foeT(190)) bossSet(b, 'fly');
       }
       break;
     }
@@ -4631,18 +4646,18 @@ function updateBoss(b) {
       const P = [A.ax0 + 30, (A.ax0 + A.ax1) / 2 - b.w / 2, A.ax1 - 30 - b.w];
       b.face = hx > bx ? 1 : -1;
       if (b.state === 'tpOut') {
-        b.alpha = 1 - b.st / 20;
-        if (b.st >= 20) {
+        b.alpha = 1 - b.st / foeT(20);
+        if (b.st >= foeT(20)) {
           let nx; do { nx = P[Math.floor(Math.random() * 3)]; } while (Math.abs(nx - b.x) < 10);
           b.x = nx; b.y = A.floorY - (Math.random() < 0.5 ? 92 : 64);
           bossSet(b, 'tpIn');
         }
       } else if (b.state === 'tpIn') {
-        b.alpha = b.st / 20;
-        if (b.st >= 20) { b.alpha = 1; b.cycle++; bossSet(b, ['ring', 'bolts', 'spiral', 'summon', 'low'][b.cycle % 5]); }
+        b.alpha = b.st / foeT(20);
+        if (b.st >= foeT(20)) { b.alpha = 1; b.cycle++; bossSet(b, ['ring', 'bolts', 'spiral', 'summon', 'low'][b.cycle % 5]); }
       } else if (b.state === 'ring') {
         b.y += Math.sin(b.t * 0.08) * 0.3;
-        if (b.st === 30) {
+        if (b.st === foeT(30)) {
           const n = 10 + Math.min(4, Math.max(0, b.round - 5)), gap = Math.floor(Math.random() * n);
           for (let i = 0; i < n; i++) {
             if (i === gap || i === (gap + 1) % n) continue;
@@ -4651,11 +4666,11 @@ function updateBoss(b) {
           }
           Sound.sfx('summon');
         }
-        if (b.st > 90) bossSet(b, 'tpOut');
+        if (b.st > foeT(90)) bossSet(b, 'tpOut');
       } else if (b.state === 'spiral') {
         // Revision 2: a rotating ring of orbs that expands outward (one slot is always open)
         b.y += Math.sin(b.t * 0.08) * 0.3;
-        if (b.st === 30) {
+        if (b.st === foeT(30)) {
           const n = 9, gap = Math.floor(Math.random() * n), dir = Math.random() < 0.5 ? -1 : 1;
           for (let i = 0; i < n; i++) {
             if (i === gap) continue;
@@ -4663,16 +4678,16 @@ function updateBoss(b) {
           }
           Sound.sfx('summon');
         }
-        if (b.st > 100) bossSet(b, 'tpOut');
+        if (b.st > foeT(100)) bossSet(b, 'tpOut');
       } else if (b.state === 'bolts') {
-        if (b.st % 16 === 8 && b.st < 56) {
+        if (b.st % foeT(16) === foeT(8) && b.st < foeT(56)) {
           const d = Math.hypot(hx - bx, hy - by) || 1;
           spawnProj({ friendly: false, kind: 'skull', x: bx, y: by - 6, vx: ((hx - bx) / d) * 2, vy: ((hy - by) / d) * 2, dmg: 1, life: 160, ghostly: true });
           Sound.sfx('spit');
         }
-        if (b.st > 70) bossSet(b, 'tpOut');
+        if (b.st > foeT(70)) bossSet(b, 'tpOut');
       } else if (b.state === 'summon') {
-        if (b.st === 30) {
+        if (b.st === foeT(30)) {
           const adds = (G.fight && G.fight.entry.rt.enemies.filter((e) => e.summoned && !e.dead).length) || 0;
           for (let i = 0; i < Math.min(2, 3 - adds); i++) {
             const sx = A.ax0 + 30 + Math.random() * (A.ax1 - A.ax0 - 60);
@@ -4683,12 +4698,12 @@ function updateBoss(b) {
           }
           Sound.sfx('summon');
         }
-        if (b.st > 60) bossSet(b, 'tpOut');
+        if (b.st > foeT(60)) bossSet(b, 'tpOut');
       } else if (b.state === 'low') {
         b.y = lerp(b.y, A.floorY - b.h - 6, 0.06);
-        if (b.st > 130) bossSet(b, 'tpOut');
+        if (b.st > foeT(130)) bossSet(b, 'tpOut');
       } else if (b.state === 'idle') {
-        if (b.st > 30) bossSet(b, 'tpOut');
+        if (b.st > foeT(30)) bossSet(b, 'tpOut');
       }
       break;
     }
@@ -4698,25 +4713,25 @@ function updateBoss(b) {
         if (b.t % 20 === 0) G.particles.push({ x: b.x + b.w / 2 + (Math.random() - 0.5) * 30, y: b.y + b.h / 2 + (Math.random() - 0.5) * 20, vx: 0, vy: -0.2, life: 40, max: 40, c: '#c4c4ec', s: 2, g: 0 });
         if (Math.abs(hx - bx) < 100 && Math.abs(hy - by) < 120) { appearNear(b); b.firstShow = true; }
       } else if (b.state === 'appear') {
-        b.alpha = Math.min(1, b.st / 40);
-        if (b.st >= 40) bossSet(b, 'chase');
+        b.alpha = Math.min(1, b.st / foeT(40));
+        if (b.st >= foeT(40)) bossSet(b, 'chase');
       } else if (b.state === 'chase') {
         const d = Math.hypot(hx - bx, hy - by) || 1;
         b.x += ((hx - bx) / d) * 0.8; b.y += ((hy - 16 - by) / d) * 0.6 + Math.sin(b.t * 0.08) * 0.4;
         b.face = hx > bx ? 1 : -1;
-        if (b.st > 130) bossSet(b, 'shoot');
+        if (b.st > foeT(130)) bossSet(b, 'shoot');
       } else if (b.state === 'shoot') {
-        if (b.st % 16 === 4 && b.st < 52) {
+        if (b.st % foeT(16) === foeT(4) && b.st < foeT(52)) {
           const d = Math.hypot(hx - bx, hy - by) || 1;
           spawnProj({ friendly: false, kind: 'typing', x: bx, y: by, vx: ((hx - bx) / d) * 1.7, vy: ((hy - by) / d) * 1.7, dmg: 1, life: 150, ghostly: true });
           Sound.sfx('spit');
         }
-        if (b.st > 60) bossSet(b, 'chase');
+        if (b.st > foeT(60)) bossSet(b, 'chase');
       } else if (b.state === 'fade') {
         b.alpha = Math.max(0, 1 - b.st / 30);
         if (b.st >= 30) bossSet(b, 'gone');
       } else if (b.state === 'gone') {
-        if (b.st >= 70) appearNear(b);
+        if (b.st >= foeT(70)) appearNear(b);
       }
       break;
     }
@@ -4759,17 +4774,17 @@ function updateHydraHeads(b, active) {
       if (free.length === alive.length && alive.length >= 2 && Math.random() < 0.28) {
         // Revision 2: the panel answers in turn: every head spits, one after another (one move: one heart at most)
         const key = 'hyq' + (b.moveSeq = (b.moveSeq || 0) + 1);
-        alive.forEach((x, k) => { x.state = 'spit'; x.st = 34 + k * 16; x.move = key; });
+        alive.forEach((x, k) => { x.state = 'spit'; x.st = foeT(34 + k * 16); x.move = key; });
         floatText(b.x + b.w / 2, b.y - 30, 'PANEL Q&A!', '#bfe8ff');
         extra = alive.length * 16;
       } else {
         const hd = free[Math.floor(Math.random() * free.length)];
         hd.move = 'hy' + (b.moveSeq = (b.moveSeq || 0) + 1);
-        if (Math.random() < 0.55) { hd.state = 'wind'; hd.st = 30; }
-        else { hd.state = 'spit'; hd.st = 26; }
+        if (Math.random() < 0.55) { hd.state = 'wind'; hd.st = foeT(30); }
+        else { hd.state = 'spit'; hd.st = foeT(26); }
       }
     }
-    b.cd = 50 + Math.floor(Math.random() * 30) - (3 - b.heads.filter((x) => x.alive).length) * 8 + extra;
+    b.cd = foeT(50 + Math.floor(Math.random() * 30) - (3 - b.heads.filter((x) => x.alive).length) * 8 + extra);
   }
   for (const hd of b.heads) {
     if (hd.flash > 0) hd.flash--;
@@ -4778,17 +4793,17 @@ function updateHydraHeads(b, active) {
       case 'idle': hd.x = lerp(hd.x, hd.rx, 0.1); hd.y = lerp(hd.y, hd.ry + bob, 0.1); hd.open = false; break;
       case 'wind':
         hd.x = lerp(hd.x, hd.rx + 10, 0.1); hd.y = lerp(hd.y, hd.ry - 6, 0.1); hd.open = b.t % 8 < 4;
-        if (--hd.st <= 0) { hd.state = 'lunge'; hd.st = 16; hd.tx = clamp(hx - 9, Math.max(A.ax0 + 4, hd.rx - HYDRA_REACH), A.ax1 - 30); hd.ty = clamp(hy - 7, A.floorY - 70, A.floorY - 18); Sound.sfx('roar'); }
+        if (--hd.st <= 0) { hd.state = 'lunge'; hd.st = foeT(16); hd.tx = clamp(hx - 9, Math.max(A.ax0 + 4, hd.rx - HYDRA_REACH), A.ax1 - 30); hd.ty = clamp(hy - 7, A.floorY - 70, A.floorY - 18); Sound.sfx('roar'); }
         break;
       case 'lunge':
-        hd.x = lerp(hd.x, hd.tx, 0.25); hd.y = lerp(hd.y, hd.ty, 0.25); hd.open = true;
-        if (--hd.st <= 0) { hd.state = 'hold'; hd.st = 46; shake(2); }
+        hd.x = lerp(hd.x, hd.tx, foeLerp(0.25)); hd.y = lerp(hd.y, hd.ty, foeLerp(0.25)); hd.open = true;
+        if (--hd.st <= 0) { hd.state = 'hold'; hd.st = foeT(46); shake(2); }
         break;
-      case 'hold': hd.open = false; if (--hd.st <= 0) { hd.state = 'retract'; hd.st = 30; } break;
-      case 'retract': hd.x = lerp(hd.x, hd.rx, 0.08); hd.y = lerp(hd.y, hd.ry, 0.08); if (--hd.st <= 0) hd.state = 'idle'; break;
+      case 'hold': hd.open = false; if (--hd.st <= 0) { hd.state = 'retract'; hd.st = foeT(30); } break;
+      case 'retract': hd.x = lerp(hd.x, hd.rx, foeLerp(0.08)); hd.y = lerp(hd.y, hd.ry, foeLerp(0.08)); if (--hd.st <= 0) hd.state = 'idle'; break;
       case 'spit':
-        hd.open = hd.st < 12; hd.x = lerp(hd.x, hd.rx, 0.1); hd.y = lerp(hd.y, hd.ry + bob, 0.1);
-        if (hd.st === 10) {
+        hd.open = hd.st < foeT(12); hd.x = lerp(hd.x, hd.rx, 0.1); hd.y = lerp(hd.y, hd.ry + bob, 0.1);
+        if (hd.st === foeT(10)) {
           const sx = hd.x, sy = hd.y + 7, d = Math.hypot(hx - sx, hy - sy) || 1;
           spawnProj({ friendly: false, kind: 'question', x: sx, y: sy, vx: ((hx - sx) / d) * 1.8, vy: ((hy - sy) / d) * 1.8, dmg: 1, life: 170, ghostly: true, move: hd.move });
           Sound.sfx('spit');
@@ -4814,7 +4829,7 @@ function drawBoss(g, b, ox, oy) {
       const f = b.state === 'dash' || b.state === 'dashWind' ? 2 : b.state === 'ring' || b.state === 'fanWind' ? 3 : Math.floor(b.t / 8) % 2;
       g.drawImage(pick(Spr.imp[f]), x - 6, y - 7);
       if (b.state === 'ring' && b.t % 12 < 6) drawText(g, 'RING!', x + 7, y - 14, '#5af0f8', { align: 'center', outline: '#0a3040' });
-      if (b.state === 'fanWind' && b.st < 30 && b.t % 8 < 5) drawText(g, '!', x + 7, y - 14, '#ffe040', { align: 'center', outline: '#3a0a14' });
+      if (b.state === 'fanWind' && b.st < foeT(30) && b.t % 8 < 5) drawText(g, '!', x + 7, y - 14, '#ffe040', { align: 'center', outline: '#3a0a14' });
       break;
     }
     case 'hydra': {
@@ -4862,14 +4877,14 @@ function drawBoss(g, b, ox, oy) {
       break;
     }
     case 'dragon': {
-      const pose = b.state === 'land' && b.y >= b.arena.floorY - b.h - 1 ? 'land' : b.state === 'volley' && b.st % 24 > 6 && b.st % 24 < 18 ? 'breath' : (Math.floor(b.t / 9) % 2 ? 'fly1' : 'fly0');
+      const pose = b.state === 'land' && b.y >= b.arena.floorY - b.h - 1 ? 'land' : b.state === 'volley' && b.st % foeT(24) > foeT(6) && b.st % foeT(24) < foeT(18) ? 'breath' : (Math.floor(b.t / 9) % 2 ? 'fly1' : 'fly0');
       g.drawImage(pick(Spr.dragon[pose]), x - 11, y - 12);
       break;
     }
     case 'lich': {
       const f = b.state === 'ring' || b.state === 'summon' || b.state === 'bolts' || b.state === 'spiral' ? 2 : Math.floor(b.t / 14) % 2;
       g.drawImage(pick(Spr.lich[f]), x - 6, y - 6);
-      if ((b.state === 'ring' || b.state === 'spiral') && b.st < 30) { g.strokeStyle = '#b07af0'; g.beginPath(); g.arc(x + b.w / 2, y + b.h / 2, 30 - b.st, 0, Math.PI * 2); g.stroke(); }
+      if ((b.state === 'ring' || b.state === 'spiral') && b.st < foeT(30)) { g.strokeStyle = '#b07af0'; g.beginPath(); g.arc(x + b.w / 2, y + b.h / 2, foeT(30) - b.st, 0, Math.PI * 2); g.stroke(); }
       break;
     }
     case 'ghost': {
@@ -5461,58 +5476,94 @@ function drawHazardsFront(g, entry, cx, cy) {
 /* ---------------- tuning ---------------- */
 /** What a broken prop drops, by weight (user's starting table: 50% scrap, 30% coin, 20% heart). */
 const DROP_TABLE = [['scrap', 50], ['coin', 30], ['heart', 20]];
-/** Enemy and boss health multiplier for the level's number (seq 0 = the first level): +10% a level. */
-function hpScale(seq) { return 1 + 0.1 * Math.max(0, Number(seq) || 0); }
+/** Enemy and boss health multiplier for the level's number (seq 0 = the first level). +10% a level up to level 10
+ *  (2x), then +2% a level, stopping at 3x (reached at seq 60). Was +10% a level with no limit, which reached 11x by
+ *  level 100 for players who log many applications (balance pass, user choice 2026-12-19). */
+const HP_FAST_LEVELS = 10, HP_FAST_STEP = 0.1, HP_SLOW_STEP = 0.02, HP_SCALE_MAX = 3;
+function hpScale(seq) {
+  const s = Math.max(0, Number(seq) || 0);
+  if (s <= HP_FAST_LEVELS) return 1 + HP_FAST_STEP * s;
+  return Math.min(HP_SCALE_MAX, 1 + HP_FAST_STEP * HP_FAST_LEVELS + HP_SLOW_STEP * (s - HP_FAST_LEVELS));
+}
 /** Scrap for the next blacksmith upgrade: 10, then 5 more each time (10, 15, 20, ...). */
 function smithCost(level) { return 10 + 5 * Math.max(0, level || 0); }
+/** Each sharpening adds 25% of an attack's own damage (balance pass 2026-12-19; was a flat +1 a hit, which helped the
+ *  fast 1-damage attacks of the rogue, ranger and monk about twice as much as the knight's and wizard's 2-damage ones,
+ *  and counted once per arrow in the flip volley). Damage can be fractional (quarters); enemy health is too. */
+const SMITH_PCT = 0.25;
 
 const HOTBAR_SLOTS = 4;
 const POTION_HEAL = 3; // hearts (was 2; user request 2026-12-18)
 const STACK_MAX = 9;
 
-/** Consumables. price is the standard price in coins; merchants may sell some for less. */
+/** Consumables. price is the standard price in coins; merchants may sell some for less. Prices doubled in the balance
+ *  pass of 2026-12-19 (were 15, 40, 25, 30, 45, 20): a level holds about 54 coins, so a potion was a third of one. */
 const ITEMS = {
-  potion: { name: 'Health Potion', desc: 'Heal 3 hearts.', price: 15 },
-  elixir: { name: 'Grand Elixir', desc: 'Heal every heart.', price: 40 },
-  tonic: { name: 'Swift Tonic', desc: 'Run 35% faster for 15 s.', price: 25 },
-  whetstone: { name: 'Whetstone', desc: '+1 damage for 20 s.', price: 30 },
-  ward: { name: 'Iron Ward', desc: "Nothing can hurt you for 5 s.", price: 45 },
-  bomb: { name: 'Bomb', desc: 'Throw it: 4 damage in a blast.', price: 20 },
+  potion: { name: 'Health Potion', desc: 'Heal 3 hearts.', price: 30 },
+  elixir: { name: 'Grand Elixir', desc: 'Heal every heart.', price: 80 },
+  tonic: { name: 'Swift Tonic', desc: 'Run 35% faster for 15 s.', price: 50 },
+  whetstone: { name: 'Whetstone', desc: '+1 damage for 20 s.', price: 60 },
+  ward: { name: 'Iron Ward', desc: "Nothing can hurt you for 5 s.", price: 90 },
+  bomb: { name: 'Bomb', desc: 'Throw it: 4 damage in a blast.', price: 40 },
 };
 const ITEM_IDS = Object.keys(ITEMS);
 const BUFF_LEN = { tonic: 900, whetstone: 1200, ward: 300 };
 
 /* ---------------- the stash ---------------- */
-function emptyStash() { return { coins: 0, scrap: 0, smith: 0, hotbar: [null, null, null, null], looted: { day: '', z: {} } }; }
+function emptyStash() { return { coins: 0, scrap: 0, smith: 0, hotbar: [null, null, null, null], looted: { day: '', z: {}, c: {} } }; }
 
 /* ---------------- daily restock (user request 2026-12-18) ----------------
  * A level's breakables restock once a day: the ones broken today stay broken (as debris) when the level is replayed,
  * so players can farm a little by replaying levels but not forever. looted = { day: 'YYYY-MM-DD' (local),
- * z: { zoneId: [indexes broken today] } }; a new day empties it. */
-const LOOT_MAX_ZONES = 500, LOOT_MAX_IDX = 100;
+ * z: { zoneId: [indexes broken today] }, c: { zoneId: [coin indexes banked today] } }; a new day empties it.
+ * Coins (balance pass 2026-12-19): a level's coins go in the purse once a day. Coins banked today still appear when
+ * the level is replayed (faded) and still count for the level and its "every coin" challenge, but pay nothing. Before
+ * this every replay paid all ~54 coins again, so the shop had no real prices. The Job Scam Mimic's coin burst still
+ * pays every time (it is a handful of coins, and the mimic is a fight). */
+const LOOT_MAX_ZONES = 500, LOOT_MAX_IDX = 100, LOOT_MAX_COIN = 300;
 function lootDay() {
   if (G.lootDay) return G.lootDay; // dev override
   const d = new Date();
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 function lootKeyOk(k) { return typeof k === 'string' && /^[A-Za-z0-9_.:-]{1,80}$/.test(k) && k !== '__proto__' && k !== 'constructor' && k !== 'prototype'; }
+/** { zoneId: [indexes] } with good keys and whole indexes in 0..max-1, each once. */
+function cleanIdxMap(m, max) {
+  const o = {};
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return o;
+  for (const k of Object.keys(m).slice(0, LOOT_MAX_ZONES)) {
+    if (!lootKeyOk(k) || !Array.isArray(m[k])) continue;
+    o[k] = [...new Set(m[k].map((n) => Math.floor(Number(n))).filter((n) => n >= 0 && n < max))];
+  }
+  return o;
+}
 function cleanLooted(l) {
-  const o = { day: '', z: {} };
+  const o = { day: '', z: {}, c: {} };
   if (!l || typeof l !== 'object') return o;
   if (typeof l.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(l.day)) o.day = l.day;
-  if (l.z && typeof l.z === 'object') {
-    for (const k of Object.keys(l.z).slice(0, LOOT_MAX_ZONES)) {
-      if (!lootKeyOk(k) || !Array.isArray(l.z[k])) continue;
-      o.z[k] = [...new Set(l.z[k].map((n) => Math.floor(Number(n))).filter((n) => n >= 0 && n < LOOT_MAX_IDX))];
-    }
-  }
+  o.z = cleanIdxMap(l.z, LOOT_MAX_IDX);
+  o.c = cleanIdxMap(l.c, LOOT_MAX_COIN);
   return o;
 }
 /** Today's record, emptied first if the day has changed. */
 function lootedToday() {
   const s = G.stash, day = lootDay();
-  if (!s.looted || s.looted.day !== day) s.looted = { day, z: {} };
+  if (!s.looted || s.looted.day !== day) s.looted = { day, z: {}, c: {} };
+  if (!s.looted.c) s.looted.c = {};
   return s.looted;
+}
+/** Indexes of the level's coins already banked today. */
+function coinsBankedToday(zoneId) {
+  return new Set((zoneId && lootKeyOk(zoneId) && lootedToday().c[zoneId]) || []);
+}
+/** A level coin was picked up: true if it goes in the purse (the first time today), and remember it. */
+function bankCoin(rt, c) {
+  if (c.i == null) return true; // the mimic's burst: always pays
+  if (c.banked || !rt.zoneId || !lootKeyOk(rt.zoneId) || c.i >= LOOT_MAX_COIN) return !c.banked;
+  const L = lootedToday(), list = L.c[rt.zoneId] || (L.c[rt.zoneId] = []);
+  if (list.includes(c.i)) return false;
+  list.push(c.i);
+  return true;
 }
 
 function cleanStash(s) {
@@ -5535,11 +5586,14 @@ function stashChanged() { emit({ type: 'stash', stash: JSON.parse(JSON.stringify
 
 function addCoins(n) { G.stash.coins += n; stashChanged(); }
 
-/** Damage added to every hero hit: the blacksmith's upgrades plus an active whetstone. */
-function dmgBonus() {
-  const h = G.hero;
-  return (G.stash ? G.stash.smith : 0) + (h && h.whetT > 0 ? 1 : 0);
+/** The damage a hero attack of `base` damage deals: +25% of base per blacksmith sharpening, plus 1 while a whetstone
+ *  is active. Bases are whole numbers, so results are exact quarters. */
+function heroDmg(base) {
+  const h = G.hero, smith = G.stash ? G.stash.smith : 0;
+  return base * (1 + SMITH_PCT * smith) + (h && h.whetT > 0 ? 1 : 0);
 }
+/** A damage number as shown over a hit: whole numbers as they are, fractions to one decimal (1.25 -> 1.3). */
+function dmgLabel(d) { return Number.isInteger(d) ? String(d) : String(Math.round(d * 10) / 10); }
 
 /** Put an item in the hotbar: onto a stack of the same item, else into the first empty slot. */
 function hotbarAdd(id) {
@@ -5600,7 +5654,7 @@ function explodeBomb(x, y, dmg) {
   breakShots(box);
   for (const t of hittables()) {
     if (!rectsOverlap(box, t.box)) continue;
-    t.hit(dmg + dmgBonus(), Math.sign(t.box.x + t.box.w / 2 - x) || 1, 3, true, { fromAbove: false });
+    t.hit(heroDmg(dmg), Math.sign(t.box.x + t.box.w / 2 - x) || 1, 3, true, { fromAbove: false });
   }
   sparks(x, y, 22, ['#ffffff', '#fff0a0', '#ffa030', '#ff5a1a'], 3.2);
   puff(x, y, 12, '#6a6470', 2.6, 1.2);
@@ -6016,9 +6070,10 @@ function getEntry(seg) {
 }
 
 function makeRuntime(seg, geo) {
+  const banked = coinsBankedToday(seg.zone && seg.zone.id); // coins already in the purse today (daily, 58-economy.js)
   const rt = {
     enemies: geo.enemies.map((d) => makeEnemy(d, 0)),
-    coins: geo.coins.map((c) => ({ x: c.x, y: c.y, taken: false })),
+    coins: geo.coins.map((c, i) => ({ x: c.x, y: c.y, taken: false, i, banked: banked.has(i) })),
     movers: geo.movers.map((m) => ({ bx: m.x, by: m.y, x: m.x, y: m.y, w: m.w, h: 8, axis: m.axis, range: m.range, speed: m.speed, phase: m.phase, dx: 0, dy: 0 })),
     props: geo.props.map((p) => Object.assign({}, p, { on: false, t: 0, ref: {} })),
     torches: geo.torches.map((t) => ({ x: t.x, y: t.y })),
@@ -6319,9 +6374,13 @@ function updateCoins(rt, seg) {
     if (Math.abs(hx - c.x) < 9 && Math.abs(hy - c.y) < 13) {
       c.taken = true;
       if (G.run && G.run.seg === seg && !G.run.cleared) G.run.coins++;
-      addCoins(1); // every coin also goes in the purse (spent at town merchants)
+      // a coin goes in the purse (spent at town merchants) the first time today; after that it only counts for the level
+      if (bankCoin(rt, c)) { addCoins(1); sparks(c.x, c.y, 5, ['#fff4b0', '#f0c040', '#ffffff'], 1.2); }
+      else {
+        sparks(c.x, c.y, 3, ['#c8c0a0', '#ffffff'], 0.8);
+        if (G.run && !G.run.bankedTold) { G.run.bankedTold = true; showMessage('Faded coins are in your purse already today. They still count for this level.', 240); }
+      }
       Sound.sfx('coin');
-      sparks(c.x, c.y, 5, ['#fff4b0', '#f0c040', '#ffffff'], 1.2);
     }
   }
 }
@@ -7046,7 +7105,7 @@ function drawMapCard(g, nd) {
 /* ==========================================================================
  * Towns (user request 2026-12-18): a rest stop on the map after every 5th level. Four kinds cycle
  * (town, inn, farm, camp). Each has 2-5 villagers who chat in speech bubbles (up to 8 lines each, not
- * interactive), a blacksmith (scrap -> +1 damage) and a merchant (coins -> hotbar items).
+ * interactive), a blacksmith (scrap -> +25% damage) and a merchant (coins -> hotbar items).
  * Blacksmiths and merchants come in five variants each.
  * ========================================================================== */
 
@@ -7078,13 +7137,13 @@ const MERCHANTS = [
   { name: 'Pip the Peddler', awning: '#c83a3a', stock: [['potion'], ['bomb'], ['tonic'], ['elixir']],
     look: { skin: '#f0c098', hair: '#6a4a2a', style: 'short', hat: 'cap', hatC: '#3a8a4a', top: '#c8a060', bottom: '#4a5a7a', item: 'pack' },
     lines: ['Potions! Bombs! Tonics! Step right up!', 'Everything must go! Well, some things.', 'Coins for comfort, friend!', 'Best prices this side of the gate!'] },
-  { name: 'Madame Orla', awning: '#8a3ab8', stock: [['potion', 12], ['elixir', 35], ['tonic'], ['ward']],
+  { name: 'Madame Orla', awning: '#8a3ab8', stock: [['potion', 24], ['elixir', 70], ['tonic'], ['ward']],
     look: { skin: '#c88a6a', hair: '#2a1a2a', style: 'long', hat: 'headwrap', hatC: '#8a3ab8', top: '#5a2a6a', bottom: '#3a2a4a' },
     lines: ['My brews mend body and spirit.', 'A potion a day keeps the Ghost away.', 'Brewed fresh this morning.', 'Careful, the green one fizzes.'] },
-  { name: 'Gus Gearbottom', awning: '#4a7a9a', stock: [['bomb', 16], ['whetstone', 26], ['ward'], ['potion']],
+  { name: 'Gus Gearbottom', awning: '#4a7a9a', stock: [['bomb', 32], ['whetstone', 52], ['ward'], ['potion']],
     look: { skin: '#e8b080', hair: '#a0a0a8', style: 'short', hat: 'cap', hatC: '#6a5a4a', beard: '#a0a0a8', top: '#7a6a4a', bottom: '#4a4a54', apron: '#4a4a54' },
     lines: ['Bombs! Handle with care. Or don\'t!', 'Whetstones, good for one sharpening.', 'Tinkering is my trade.', 'Boom sells. Boom always sells.'] },
-  { name: 'Zara Sandstrider', awning: '#e0a030', stock: [['tonic', 20], ['potion'], ['whetstone'], ['bomb'], ['elixir']],
+  { name: 'Zara Sandstrider', awning: '#e0a030', stock: [['tonic', 40], ['potion'], ['whetstone'], ['bomb'], ['elixir']],
     look: { skin: '#a8704a', hair: '#2a1a14', style: 'long', hat: 'headwrap', hatC: '#e0c080', top: '#c8743c', bottom: '#6a4a2a', item: 'staff' },
     lines: ['Goods from every corner of the map.', 'The desert taught me to travel light.', 'Tonics for the long road.', 'Coin talks. I listen.'] },
   { name: 'Old Moss', awning: '#4a8a4a', stock: [['potion'], ['elixir'], ['tonic'], ['whetstone'], ['ward'], ['bomb']],
@@ -7267,7 +7326,7 @@ function shopChoose(row) {
     if (st.scrap < cost) { shopNote('You need ' + cost + ' scrap. You have ' + st.scrap + '.', false); Sound.sfx('clink'); return; }
     st.scrap -= cost; st.smith++;
     stashChanged();
-    shopNote('Done! Your attacks now deal +' + st.smith + ' damage.', true);
+    shopNote('Done! Your attacks now deal +' + Math.round(st.smith * SMITH_PCT * 100) + '% damage.', true);
     Sound.sfx('forge'); shake(2);
     const a = G.entry && G.entry.rt.props.find((p) => p.type === 'smithAnvil');
     if (a) { sparks(a.x, a.y - 14, 18, ['#ffffff', '#ffd060', '#ff8a2a'], 3); G.entry.rt.smithT = 40; }
@@ -7517,8 +7576,8 @@ function drawShop(g) {
   const st = G.stash, rows = shopRows();
   if (s.kind === 'smith') {
     const cost = smithCost(st.smith);
-    drawText(g, 'WEAPON DAMAGE  +' + st.smith, L, py + 42, '#ffd060');
-    drawText(g, 'Next sharpening: +1 damage for ' + cost + ' scrap', L, py + 52, '#ffffff');
+    drawText(g, 'WEAPON DAMAGE  +' + Math.round(st.smith * SMITH_PCT * 100) + '%', L, py + 42, '#ffd060');
+    drawText(g, 'Next sharpening: +' + Math.round(SMITH_PCT * 100) + '% damage for ' + cost + ' scrap', L, py + 52, '#ffffff');
     g.drawImage(scrapIcon().c, L, py + 61);
     drawText(g, 'You have ' + st.scrap + ' scrap', L + 10, py + 62, st.scrap >= cost ? '#a0ffa0' : '#ff9a9a');
     const btn = (label, i, bx) => {
@@ -7596,7 +7655,7 @@ function drawMapTownCard(g, seg) {
   drawText(g, 'YOUR PURSE', R, by + 4, '#a8a0c0', { align: 'right' });
   drawText(g, G.stash.coins + ' COINS', R, by + 14, '#fff4b0', { align: 'right' });
   drawText(g, G.stash.scrap + ' SCRAP', R, by + 22, '#d8e0f0', { align: 'right' });
-  drawText(g, 'DAMAGE +' + G.stash.smith, R, by + 30, '#ffd060', { align: 'right' });
+  drawText(g, 'DAMAGE +' + Math.round(G.stash.smith * SMITH_PCT * 100) + '%', R, by + 30, '#ffd060', { align: 'right' });
   if (!G.map.walk && G.t % 50 < 34) drawText(g, 'ENTER: VISIT', R, by + 53, '#7af8ff', { align: 'right' });
 }
 
@@ -8112,7 +8171,9 @@ function renderWorld(g) {
     if (c.taken) continue;
     const x = Math.round(c.x - cx), y = Math.round(c.y - cy + Math.sin((G.t + c.x) * 0.08));
     if (x < -8 || x > W + 8) continue;
+    if (c.banked) g.globalAlpha = 0.4; // already in the purse today: counts for the level only
     g.drawImage(Spr.coin[cf].r, x - 4, y - 4);
+    if (c.banked) g.globalAlpha = 1;
   }
   for (const e of list) drawDrops(g, e.rt, cx, cy);
   for (const e of list) drawTownNpcs(g, e.rt, cx, cy);

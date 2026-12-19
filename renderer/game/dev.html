@@ -289,7 +289,7 @@
   // ---- economy and towns (58-economy.js, 66-town.js)
   function showStash() {
     const s = JQGame.getStash();
-    $('stashOut').textContent = 'Purse ' + s.coins + ' coins · ' + s.scrap + ' scrap · smith +' + s.smith + ' damage (next: ' + JQGameDev.smithCost(s.smith) + ' scrap) · hotbar: ' + s.hotbar.map((it, i) => (i + 1) + ' ' + (it ? it.id + ' x' + it.n : '-')).join(', ');
+    $('stashOut').textContent = 'Purse ' + s.coins + ' coins · ' + s.scrap + ' scrap · smith +' + s.smith * 25 + '% damage (next: ' + JQGameDev.smithCost(s.smith) + ' scrap) · hotbar: ' + s.hotbar.map((it, i) => (i + 1) + ' ' + (it ? it.id + ' x' + it.n : '-')).join(', ');
   }
   function syncTownSelect() {
     const towns = JQGameDev.towns();

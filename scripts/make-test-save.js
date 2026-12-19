@@ -78,7 +78,7 @@ const data = {
   bounties: [],
   claims: [],
   // some coins and scrap to try the town blacksmith and merchant with
-  stash: { coins: 80, scrap: 25, smith: 0, hotbar: [{ id: 'potion', n: 2 }, { id: 'bomb', n: 3 }, null, null] },
+  stash: { coins: 160, scrap: 25, smith: 0, hotbar: [{ id: 'potion', n: 2 }, { id: 'bomb', n: 3 }, null, null] },
   settings: { model: 'claude-sonnet-5-5', muted: false, musicVolume: 0.5, sfxVolume: 0.7 },
 };
 

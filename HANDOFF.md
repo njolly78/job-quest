@@ -66,8 +66,8 @@ With the GitHub CLI installed, steps 4–6 can be one command instead:
 
 ## Open threads
 
-* Balance ideas offered but not chosen yet: cap enemy HP growth (now +10% per level with no cap); make the smith's
-  sharpening +25% instead of +1; raise shop prices; cut the ranger's flip volley to 2 arrows if it proves too strong;
+* The balance pass of 2026-12-19 is done (SPEC §7.18): enemy health capped at 3×, sharpening +25%, daily coin purse
+  and 2× prices, and the flip volley kept at 3 arrows. Enemy attacks and shots are 10% slower (§7.17). Still open:
   gamepad support (there is none today, and no key rebinding).
 * Real Claude API calls (job search, resume, cover letter) have not been tested with a live key yet.
 * Everything in `BACKLOG.md` → Ideas.

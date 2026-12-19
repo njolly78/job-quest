@@ -20,6 +20,15 @@ const ROGUE_SLIP = 12, ROGUE_KB = 3, BACKSTAB_MUL = 2;
 // lich float out of melee reach), so they have no weakness. The flip volley's arrows never get it (6 a volley was too much).
 const BOSS_WEAK_TO = { golem: ['arrow', 'fire'], hydra: ['arrow', 'fire'] }, BOSS_SHOT_BONUS = 1;
 const BAT_GLIDE = 1.2; // the most a patrolling bat moves toward its path in a frame
+// Enemy and boss attacks and shots play 10% slower (user request 2026-12-18: the game felt a little too fast; slowing
+// the whole loop to 54 updates/s was choppy). Each attack runs like a slow-motion copy of itself: wind-ups, shot gaps,
+// recoveries and the pauses between attacks take foeT(n) frames instead of n, an attack's own lunge or dash moves at
+// FOE_SLOW of its speed, and an enemy shot advances FOE_SLOW of a step each frame (p.ts), so it keeps its path and range.
+// Walking, patrolling and flying about are unchanged, and so are hazards and the hero's own shots.
+const FOE_SLOW = 0.9;
+function foeT(n) { return Math.round(n / FOE_SLOW); }
+/** An easing factor k per frame, slowed to match (lerp toward a target at FOE_SLOW of the pace). */
+function foeLerp(k) { return 1 - Math.pow(1 - k, FOE_SLOW); }
 // a monk punch that hits nothing recovers slower (user request 2026-12-18): the next punch waits MONK_WHIFF_CD frames
 // from the start of the missed one (a connecting punch can follow after 8), so mashing at the air is ~3 punches/s, not 7
 const MONK_WHIFF_CD = 20;
@@ -49,7 +58,7 @@ function sparks(x, y, n, cols, speed) {
   }
 }
 function floatText(x, y, text, col, big) {
-  G.particles.push({ x, y, vx: 0, vy: -0.6, life: 50, max: 50, text: String(text), c: col || '#ffffff', big: !!big, g: 0.01 });
+  G.particles.push({ x, y, vx: 0, vy: -0.6, life: 50, max: 50, text: typeof text === 'number' ? dmgLabel(text) : String(text), c: col || '#ffffff', big: !!big, g: 0.01 });
 }
 function shake(amount) { G.cam.shake = Math.max(G.cam.shake, amount); }
 function hitstop(frames) { G.hitstop = Math.max(G.hitstop, frames); }
@@ -556,7 +565,7 @@ function meleeHit(box, dmg, kb, heavy) {
     h.hitIds.add(t.ref);
     // backstab: the rogue's forward swing at an enemy that faces away does double damage
     const back = h.cls === 'rogue' && h.atkKind === 'stab' && t.face && t.face === Math.sign(t.box.x + t.box.w / 2 - (h.x + h.w / 2));
-    const res = t.hit((dmg + dmgBonus()) * (back ? BACKSTAB_MUL : 1), h.face, kb, heavy, { melee: true, fromAbove: h.y + h.h <= t.box.y + 6 });
+    const res = t.hit(heroDmg(dmg) * (back ? BACKSTAB_MUL : 1), h.face, kb, heavy, { melee: true, fromAbove: h.y + h.h <= t.box.y + 6 });
     if (res !== false) {
       any = true;
       if (back) { floatText(t.box.x + t.box.w / 2, t.box.y - 12, 'BACKSTAB!', '#ffd060'); Sound.sfx('kill'); hitstop(4); }
@@ -731,12 +740,12 @@ const REFLECTABLE = new Set(['stamp', 'coin', 'ring', 'question', 'typing', 'sku
 const BREAKABLE = new Set([...REFLECTABLE, 'web', 'rock']);
 
 /** Send an enemy shot back the way it came, as the hero's (the knight's shield, the monk's punches). */
-/** The wizard's fireball bursts where it lands: 1 damage (+ the smith's bonus) to everything else in a small blast. */
+/** The wizard's fireball bursts where it lands: 1 damage (with the smith's bonus) to everything else in a small blast. */
 function fireBurst(x, y, skipRef) {
   const box = { x: x - FIRE_BURST_W / 2, y: y - FIRE_BURST_H / 2, w: FIRE_BURST_W, h: FIRE_BURST_H };
   for (const t of hittables()) {
     if (t.ref === skipRef || !rectsOverlap(box, t.box)) continue;
-    t.hit(1 + dmgBonus(), Math.sign(t.box.x + t.box.w / 2 - x) || 1, 1.5, false, {});
+    t.hit(heroDmg(1), Math.sign(t.box.x + t.box.w / 2 - x) || 1, 1.5, false, {});
   }
   for (let i = 0; i < 2; i++) G.particles.push({ ring: true, x, y, vx: 0, vy: 0, r: 3 + i * 5, vr: 1.3, life: 10, max: 10, c: i ? '#ff8a2a' : '#ffd060' });
   puff(x, y, 4, '#6a5a5a', 1.2, 0.6);
@@ -744,7 +753,7 @@ function fireBurst(x, y, skipRef) {
 
 function reflectShot(p, face) {
   p.orbit = null; p.homing = 0; p.fade = 0; p.warn = 0; p.move = null;
-  p.friendly = true; p.vx = p.vx ? -p.vx * 1.3 : face * 2.5; if (Math.abs(p.vx) < 1.2) p.vx = face * 2.5;
+  p.friendly = true; p.ts = 1; p.vx = p.vx ? -p.vx * 1.3 : face * 2.5; if (Math.abs(p.vx) < 1.2) p.vx = face * 2.5;
   // a lobbed shot (one with gravity) goes back in an arc: popped up, still falling (user request 2026-12-18);
   // a straight shot goes back straight
   if (p.grav) { p.vy = -Math.max(2.4, Math.abs(p.vy) * 0.6); p.life = 120; }
@@ -792,6 +801,7 @@ function spawnProj(p) {
   p.h = p.h || sz[1];
   p.x -= p.w / 2; p.y -= p.h / 2;
   p.t = 0;
+  if (p.ts == null) p.ts = p.friendly ? 1 : FOE_SLOW; // enemy shots run 10% slower (FOE_SLOW)
   if (!p.friendly && p.move == null && G.curBoss) p.move = bossMoveKey(G.curBoss);
   G.projectiles.push(p);
   return p;
@@ -815,25 +825,29 @@ function updateProjectiles() {
       continue;
     }
     p.t++;
+    // ts: how much of a step this shot takes each frame (FOE_SLOW for enemy shots). Speeds stay in px per full step,
+    // so position, gravity, homing, orbits and lifetime all scale by ts and the shot keeps its path and range.
+    const ts = p.ts || 1;
     if (p.orbit) {
-      const o = p.orbit; o.a += o.va; o.r += o.vr;
+      const o = p.orbit; o.a += o.va * ts; o.r += o.vr * ts;
       p.x = o.cx + Math.cos(o.a) * o.r - p.w / 2; p.y = o.cy + Math.sin(o.a) * o.r - p.h / 2;
     } else {
-      if (p.grav) p.vy += p.grav * gm;
+      if (p.grav) p.vy += p.grav * gm * ts;
       if (p.kind === 'fire') { if (p.vert) p.vx = Math.sin(p.t * 0.25) * 0.5; else p.vy = Math.sin(p.t * 0.25) * 0.5; }
       if (p.homing > 0 && h && h.dead === 0) {
         // weak homing (the Ghosting Ghost's read receipt)
-        p.homing--;
+        p.homing -= ts;
         const want = Math.atan2(h.y + h.h / 2 - (p.y + p.h / 2), h.x + h.w / 2 - (p.x + p.w / 2));
         const sp = Math.hypot(p.vx, p.vy) || 1;
         let cur = Math.atan2(p.vy, p.vx), d = want - cur;
         while (d > Math.PI) d -= Math.PI * 2;
         while (d < -Math.PI) d += Math.PI * 2;
-        cur += clamp(d, -(p.turn || 0.02), p.turn || 0.02);
+        const turn = (p.turn || 0.02) * ts;
+        cur += clamp(d, -turn, turn);
         p.vx = Math.cos(cur) * sp; p.vy = Math.sin(cur) * sp;
       }
-      if (p.accel) { p.vx *= p.accel; p.vy *= p.accel; }
-      p.x += p.vx; p.y += p.vy;
+      if (p.accel) { const k = ts === 1 ? p.accel : Math.pow(p.accel, ts); p.vx *= k; p.vy *= k; }
+      p.x += p.vx * ts; p.y += p.vy * ts;
     }
     const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
     if (p.kind === 'bomb') {
@@ -843,7 +857,7 @@ function updateProjectiles() {
       if (boom) { p.dead = true; explodeBomb(cx, cy, p.dmg); }
       continue;
     }
-    if (--p.life <= 0) {
+    if ((p.life -= ts) <= 0) {
       p.dead = true;
       if (p.kind === 'fire') sparks(cx, cy, 6, ['#ffa030', '#ff5a1a']);
       if (p.kind === 'jargon') boomAt(cx, cy);
@@ -872,7 +886,7 @@ function updateProjectiles() {
         // a boss's weakness to arrows and fireballs (the first weak hit of a fight says so)
         const weak = t.boss && (BOSS_WEAK_TO[t.boss.id] || '').includes(p.kind) && !p.volley ? BOSS_SHOT_BONUS : 0;
         if (weak && !t.boss.weakShown) { t.boss.weakShown = true; floatText(t.box.x + t.box.w / 2, t.box.y - 14, 'WEAK SPOT!', '#7af8ff', true); }
-        const res = t.hit(p.dmg + dmgBonus() + weak, Math.sign(p.vx) || 1, p.kind === 'fire' ? 2 : 1, p.dmg >= 2, { fromAbove: p.vy > 1.5 });
+        const res = t.hit(heroDmg(p.dmg) + weak, Math.sign(p.vx) || 1, p.kind === 'fire' ? 2 : 1, p.dmg >= 2, { fromAbove: p.vy > 1.5 });
         if (res === false) continue;
         // the burst centres on what it hit, so an enemy right behind is caught too
         if (p.kind === 'fire') { sparks(cx, cy, 10, ['#ffa030', '#ff5a1a', '#fff0a0'], 2.5); hitstop(3); fireBurst(t.box.x + t.box.w / 2, t.box.y + t.box.h / 2, t.ref); }
@@ -976,12 +990,12 @@ function makeEnemy(def, ox) {
   const x = ox + def.x - w / 2, y = D.fly ? def.y - hh / 2 : def.y - hh;
   const seq = G.level ? G.level.seq || 0 : 0;
   const ramp = 1.15 - 0.3 * clamp(seq / 12, 0, 1); // fire a little faster in later levels
-  // health grows 10% a level (user request 2026-12-18; hpScale in 58-economy.js), rounded
+  // health grows with the level, up to 3x (hpScale in 58-economy.js), rounded
   const hp = Math.round((D.hp + (elite ? (def.type === 'warlock' ? 1 : 1 + (seq >= 14 ? 1 : 0)) : 0)) * hpScale(seq));
   return {
-    type: def.type, w, h: hh, x, y, vx: 0, vy: 0, face: -1, hp, maxHp: hp, elite, seq, cdMul: (elite ? 0.75 : 1) * ramp,
+    type: def.type, w, h: hh, x, y, vx: 0, vy: 0, face: -1, hp, maxHp: hp, elite, seq, cdMul: ((elite ? 0.75 : 1) * ramp) / FOE_SLOW, // cdMul stretches the gaps between attacks (FOE_SLOW)
     t: Math.floor(Math.random() * 200), state: 'idle', st: 0, st2: 0, flash: 0, dead: false,
-    cd: 60 + Math.floor(Math.random() * 60) + (def.pack || 0) * 9, cd2: def.type === 'warlock' ? 60 : 90 + Math.floor(Math.random() * 90),
+    cd: foeT(60 + Math.floor(Math.random() * 60) + (def.pack || 0) * 9), cd2: foeT(def.type === 'warlock' ? 60 : 90 + Math.floor(Math.random() * 90)),
     alpha: 1, home: { x, y }, ground: def.ground || def.y, onGround: false, ref: {}, warn: 0, turnT: 0,
   };
 }
@@ -1116,8 +1130,8 @@ function updateEnemy(e) {
       } else {
         walkerPhysics(e, 0.45);
         if (--e.cd <= 0) {
-          if (e.seq >= 1 && Math.abs(dx) < 110 && Math.abs(dy) < 40 && e.onGround) { e.state = 'spit'; e.st2 = 30; }
-          else e.cd = 30;
+          if (e.seq >= 1 && Math.abs(dx) < 110 && Math.abs(dy) < 40 && e.onGround) { e.state = 'spit'; e.st2 = foeT(30); }
+          else e.cd = foeT(30);
         }
       }
       break;
@@ -1126,17 +1140,17 @@ function updateEnemy(e) {
       if (e.state === 'aim' || e.state === 'aim2') {
         e.vx = 0; e.face = dx > 0 ? 1 : -1;
         walkerPhysics(e, 0);
-        if (e.cd < 18) e.warn = e.cd;
+        if (e.cd < foeT(18)) e.warn = e.cd;
         if (--e.cd <= 0) {
           spawnProj({ friendly: false, kind: 'stamp', x: ex + e.face * 10, y: e.y + 6, vx: 2.2 * e.face, vy: 0, dmg: 1, life: 140 });
           Sound.sfx('stamp');
           // later zones: a 2-shot burst
-          if (e.state === 'aim' && (e.seq >= 6 || e.elite)) { e.state = 'aim2'; e.cd = 16; }
+          if (e.state === 'aim' && (e.seq >= 6 || e.elite)) { e.state = 'aim2'; e.cd = foeT(16); }
           else { e.state = 'walk'; e.cd = Math.round(150 * e.cdMul); }
         }
       } else {
         walkerPhysics(e, 0.35);
-        if (--e.cd <= 0 && Math.abs(dx) < 150 && Math.abs(dy) < 48) { e.state = 'aim'; e.cd = 36; }
+        if (--e.cd <= 0 && Math.abs(dx) < 150 && Math.abs(dy) < 48) { e.state = 'aim'; e.cd = foeT(36); }
       }
       break;
     }
@@ -1148,13 +1162,13 @@ function updateEnemy(e) {
         if (--e.st2 <= 0) {
           spawnProj({ friendly: false, kind: 'coin', x: ex + e.face * 6, y: e.y + 2, vx: e.face * clamp(Math.abs(dx) / 55, 1, 2.4), vy: -3.2, grav: 0.15, dmg: 1, life: 160 });
           Sound.sfx('coinThrow');
-          if (!e.burst && (e.seq >= 6 || e.elite)) { e.burst = true; e.st2 = 12; } // second coin of the burst
+          if (!e.burst && (e.seq >= 6 || e.elite)) { e.burst = true; e.st2 = foeT(12); } // second coin of the burst
           else { e.burst = false; e.state = 'idle'; }
         }
       } else if (--e.cd <= 0 && Math.abs(dx) < 170 && Math.abs(dy) < 80 && e.onGround) {
         e.alt = !e.alt;
         if (e.alt) { e.vy = -3.6; e.vx = e.face * 1.1; e.state = 'hop'; }
-        else { e.state = 'throw'; e.st2 = 14; }
+        else { e.state = 'throw'; e.st2 = foeT(14); }
         e.cd = Math.round(90 * e.cdMul);
       }
       if (e.onGround && e.state === 'hop' && e.vy >= 0) { e.vx = 0; e.state = 'idle'; }
@@ -1168,7 +1182,7 @@ function updateEnemy(e) {
     }
     case 'bat': {
       if (e.state === 'swoop') {
-        e.x += e.vx; e.y += e.vy; e.vy -= 0.06;
+        e.x += e.vx; e.y += e.vy; e.vy -= 0.06 * FOE_SLOW * FOE_SLOW; // the swoop in slow motion: same curve
         if (--e.st <= 0 || e.y < e.home.y - 4) { e.state = 'return'; }
       } else if (e.state === 'return') {
         e.y += (e.home.y - e.y) * 0.05; e.x += Math.sign(e.home.x - e.x) * 0.6;
@@ -1189,10 +1203,11 @@ function updateEnemy(e) {
             spawnProj({ friendly: false, kind: 'jargon', x: ex, y: e.y + e.h, vx: 0, vy: 0.4, grav: 0.12, dmg: 1, life: 200 });
             Sound.sfx('spit'); e.cd2 = Math.round(170 * e.cdMul);
           }
-        } else if (e.seq >= 1 && --e.cd2 <= 0 && Math.abs(dx) < 16 && dy > 24 && dy < 130) { e.bombT = 16; floatText(ex, e.y - 6, BUZZWORDS[(e.t >> 3) % BUZZWORDS.length], '#e0b8ff'); }
+        } else if (e.seq >= 1 && --e.cd2 <= 0 && Math.abs(dx) < 16 && dy > 24 && dy < 130) { e.bombT = foeT(16); floatText(ex, e.y - 6, BUZZWORDS[(e.t >> 3) % BUZZWORDS.length], '#e0b8ff'); }
         else if (--e.cd <= 0 && Math.abs(dx) < 90 && dy > 10 && dy < 90) {
           const d = Math.hypot(dx, dy) || 1;
-          e.vx = (dx / d) * 2.4; e.vy = (dy / d) * 2.4; e.state = 'swoop'; e.st = 50; e.cd = 120; e.face = dx > 0 ? 1 : -1;
+          const sp = 2.4 * FOE_SLOW;
+          e.vx = (dx / d) * sp; e.vy = (dy / d) * sp; e.state = 'swoop'; e.st = foeT(50); e.cd = foeT(120); e.face = dx > 0 ? 1 : -1;
         }
       }
       if (e.t % 240 === 0 && Math.abs(dx) < 200) floatText(ex, e.y - 6, BUZZWORDS[(e.t / 240) % BUZZWORDS.length | 0], '#e0b8ff');
@@ -1211,7 +1226,7 @@ function updateEnemy(e) {
           spawnProj({ friendly: false, kind: 'receipt', x: ex, y: ey, vx: v.vx, vy: v.vy, homing: 100, turn: 0.022, dmg: 1, life: 170, fade: 40, ghostly: true });
           Sound.sfx('boo');
         }
-      } else if (e.seq >= 1 && ph < 110 && --e.cd2 <= 0 && Math.abs(dx) < 150 && Math.abs(dy) < 100) { e.glowT = 24; e.cd2 = Math.round(260 * e.cdMul); }
+      } else if (e.seq >= 1 && ph < 110 && --e.cd2 <= 0 && Math.abs(dx) < 150 && Math.abs(dy) < 100) { e.glowT = foeT(24); e.cd2 = Math.round(260 * e.cdMul); }
       break;
     }
     case 'wisp': {
@@ -1227,7 +1242,7 @@ function updateEnemy(e) {
             for (const off of [-0.28, 0, 0.28]) { const v = aimAt(ex, ey, 1.5, off); spawnProj({ friendly: false, kind: 'envelope', x: ex, y: ey, vx: v.vx, vy: v.vy, dmg: 1, life: 160, ghostly: true }); }
             Sound.sfx('envelope'); e.state = 'idle'; e.cd = Math.round(150 * e.cdMul);
           }
-        } else if (--e.cd <= 0) { e.state = 'charge'; e.st = 24; }
+        } else if (--e.cd <= 0) { e.state = 'charge'; e.st = foeT(24); }
       } else { e.y += (e.home.y + Math.sin(e.t * 0.05) * 5 - e.y) * 0.05; e.x += (e.home.x - e.x) * 0.01; e.state = 'idle'; }
       break;
     }
@@ -1236,21 +1251,21 @@ function updateEnemy(e) {
       const near = Math.abs(dx) < 150 && Math.abs(dy) < 50;
       if (e.state === 'raise') {
         e.vx = 0; e.warn = e.st;
-        if (--e.st <= 0) { e.state = 'strike'; e.st = 10; Sound.sfx('sword'); shake(1); }
+        if (--e.st <= 0) { e.state = 'strike'; e.st = foeT(10); Sound.sfx('sword'); shake(1); }
       } else if (e.state === 'strike') {
         e.vx = 0;
         const box = { x: e.face > 0 ? e.x + e.w - 2 : e.x - 20, y: e.y - 2, w: 22, h: e.h + 2 };
         if (h.dead === 0 && rectsOverlap(box, heroHurtBox(h))) hurtHero(1, ex);
-        if (--e.st <= 0) { e.state = 'recover'; e.st = 54; }
+        if (--e.st <= 0) { e.state = 'recover'; e.st = foeT(54); }
       } else if (e.state === 'recover') {
         e.vx *= 0.8;
         if (e.t % 14 === 0) G.particles.push({ x: ex + e.face * 3, y: e.y + 1, vx: e.face * 0.3, vy: -0.4, life: 16, max: 16, c: '#8ad0ff', s: 1, g: 0.03 });
-        if (--e.st <= 0) { e.state = 'walk'; e.cd = 30; }
+        if (--e.st <= 0) { e.state = 'walk'; e.cd = foeT(30); }
       } else {
         // walks slowly and turns to face the hero after a short delay (so you can get behind it)
         if (near) { if (sign(dx) !== e.face) { if (++e.turnT > 40) { e.face = -e.face; e.turnT = 0; } } else e.turnT = 0; }
         if (e.st > 0) { e.st--; e.vx *= 0.9; } else e.vx = (near ? 0.3 : 0.22) * e.face;
-        if (--e.cd <= 0 && near && sign(dx) === e.face && Math.abs(dx) < 34 && Math.abs(dy) < 24) { e.state = 'raise'; e.st = Math.round(34 * Math.max(0.8, e.cdMul)); }
+        if (--e.cd <= 0 && near && sign(dx) === e.face && Math.abs(dx) < 34 && Math.abs(dy) < 24) { e.state = 'raise'; e.st = foeT(34 * Math.max(0.8, e.cdMul * FOE_SLOW)); }
       }
       const hitWall = moveX(e, e.vx);
       moveY(e, e.vy, false);
@@ -1284,17 +1299,17 @@ function updateEnemy(e) {
       if (e.state === 'idle') {
         e.y = topY + Math.sin(e.t * 0.05) * 2;
         if (e.cd > 0) e.cd--;
-        else if (Math.abs(dx) < 40 && dy > 0) { e.state = 'twitch'; e.st = 20; Sound.sfx('skitter'); }
+        else if (Math.abs(dx) < 40 && dy > 0) { e.state = 'twitch'; e.st = foeT(20); Sound.sfx('skitter'); }
       } else if (e.state === 'twitch') {
         e.warn = e.st; e.x = e.home.x + Math.sin(e.t * 1.7);
         if (--e.st <= 0) { e.state = 'drop'; e.x = e.home.x; }
       } else if (e.state === 'drop') {
-        e.y = Math.min(lowY, e.y + 3);
-        if (e.y >= lowY) { e.state = 'hang'; e.st = 100; }
+        e.y = Math.min(lowY, e.y + 3 * FOE_SLOW);
+        if (e.y >= lowY) { e.state = 'hang'; e.st = foeT(100); }
       } else if (e.state === 'hang') {
         e.y = lowY + Math.sin(e.t * 0.08) * 2; e.face = dx > 0 ? 1 : -1;
-        const k = 100 - e.st;
-        if (k === 26 || k === 66) e.webT = 14;
+        const k = foeT(100) - e.st;
+        if (k === foeT(26) || k === foeT(66)) e.webT = foeT(14);
         if (e.webT > 0) {
           e.warn = e.webT;
           if (--e.webT === 0) { spawnProj({ friendly: false, kind: 'web', x: ex + e.face * 6, y: ey, vx: e.face * 1.8, vy: clamp(dy / 60, -0.6, 0.6), dmg: 0, life: 120 }); Sound.sfx('spit'); }
@@ -1311,16 +1326,16 @@ function updateEnemy(e) {
       if (e.state === 'idle' || e.state === 'closed') {
         e.state = 'closed';
         if (e.cd > 0) e.cd--;
-        else if (Math.abs(dx) < 44 && Math.abs(dy) < 30) { e.state = 'twitch'; e.st = 30; Sound.sfx('rattle'); }
+        else if (Math.abs(dx) < 44 && Math.abs(dy) < 30) { e.state = 'twitch'; e.st = foeT(30); Sound.sfx('rattle'); }
         if (e.t % 60 === 0) G.particles.push({ x: e.x + 4 + Math.random() * 8, y: e.y + 2, vx: 0, vy: -0.2, life: 16, max: 16, c: '#fff4b0', s: 1, g: 0 });
       } else if (e.state === 'twitch') {
         e.warn = e.st; e.face = dx > 0 ? 1 : -1;
         if (--e.st <= 0) { e.state = 'bite'; e.vy = -3; e.vx = e.face * 1.7; e.st = 40; Sound.sfx('bite'); }
       } else if (e.state === 'bite') {
-        if ((e.onGround && e.st < 34) || --e.st <= 0) { e.state = 'rest'; e.st = 60; e.vx = 0; }
+        if ((e.onGround && e.st < 34) || --e.st <= 0) { e.state = 'rest'; e.st = foeT(60); e.vx = 0; }
       } else if (e.state === 'rest') {
         e.vx *= 0.8;
-        if (--e.st <= 0) { e.state = 'closed'; e.cd = 60; }
+        if (--e.st <= 0) { e.state = 'closed'; e.cd = foeT(60); }
       }
       if (moveX(e, e.vx)) e.vx = 0;
       moveY(e, e.vy, false);
@@ -1337,11 +1352,11 @@ function updateEnemy(e) {
       } else if (e.state === 'cast') {
         e.warn = e.st;
         e.y = e.home.y + Math.sin(e.t * 0.3);
-        if (--e.st <= 0) { castGravity(e); e.state = 'idle'; e.cd2 = Math.round(480 + Math.random() * 120); }
+        if (--e.st <= 0) { castGravity(e); e.state = 'idle'; e.cd2 = foeT(480 + Math.random() * 120); }
       } else {
         e.y = e.home.y + Math.sin(e.t * 0.05) * 3;
         if (near) {
-          if (--e.cd2 <= 0) { if (!G.spell) { e.state = 'cast'; e.st = 60; Sound.sfx('chant'); } else e.cd2 = 60; }
+          if (--e.cd2 <= 0) { if (!G.spell) { e.state = 'cast'; e.st = foeT(60); Sound.sfx('chant'); } else e.cd2 = foeT(60); }
           if (e.state !== 'cast' && --e.cd <= 0 && Math.abs(dx) < 190) {
             const v = aimAt(ex, ey, 0.8);
             spawnProj({ friendly: false, kind: 'rune', x: ex + e.face * 6, y: e.y + 4, vx: v.vx, vy: v.vy, dmg: 1, life: 240, ghostly: true });

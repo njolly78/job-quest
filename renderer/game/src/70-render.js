@@ -509,7 +509,9 @@ function renderWorld(g) {
     if (c.taken) continue;
     const x = Math.round(c.x - cx), y = Math.round(c.y - cy + Math.sin((G.t + c.x) * 0.08));
     if (x < -8 || x > W + 8) continue;
+    if (c.banked) g.globalAlpha = 0.4; // already in the purse today: counts for the level only
     g.drawImage(Spr.coin[cf].r, x - 4, y - 4);
+    if (c.banked) g.globalAlpha = 1;
   }
   for (const e of list) drawDrops(g, e.rt, cx, cy);
   for (const e of list) drawTownNpcs(g, e.rt, cx, cy);
