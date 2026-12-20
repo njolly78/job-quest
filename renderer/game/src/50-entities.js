@@ -1098,7 +1098,10 @@ function updateProjectiles() {
         // a boss's weakness to arrows and fireballs (the first weak hit of a fight says so)
         const weak = t.boss && (BOSS_WEAK_TO[t.boss.id] || '').includes(p.kind) && !p.volley ? BOSS_SHOT_BONUS : 0;
         if (weak && !t.boss.weakShown) { t.boss.weakShown = true; floatText(t.box.x + t.box.w / 2, t.box.y - 14, 'WEAK SPOT!', '#7af8ff', true); }
-        const res = t.hit(heroDmg(p.dmg) + weak, Math.sign(p.vx) || 1, p.kind === 'fire' ? 2 : 1, p.dmg >= 2, { fromAbove: p.vy > 1.5 });
+        // "from above" (past the Gatekeeper's shield) only when it comes down steeply onto the top of the target: the
+        // flip volley, angled down at its target, used to count and went straight through (user report 2026-12-19)
+        const above = p.vy > 1.5 && p.vy > Math.abs(p.vx) * 1.2 && cy < t.box.y + 8;
+        const res = t.hit(heroDmg(p.dmg) + weak, Math.sign(p.vx) || 1, p.kind === 'fire' ? 2 : 1, p.dmg >= 2, { fromAbove: above });
         if (res === false) continue;
         // the burst centres on what it hit, so an enemy right behind is caught too
         if (p.kind === 'fire') {

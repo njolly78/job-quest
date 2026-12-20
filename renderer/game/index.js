@@ -4347,7 +4347,10 @@ function updateProjectiles() {
         // a boss's weakness to arrows and fireballs (the first weak hit of a fight says so)
         const weak = t.boss && (BOSS_WEAK_TO[t.boss.id] || '').includes(p.kind) && !p.volley ? BOSS_SHOT_BONUS : 0;
         if (weak && !t.boss.weakShown) { t.boss.weakShown = true; floatText(t.box.x + t.box.w / 2, t.box.y - 14, 'WEAK SPOT!', '#7af8ff', true); }
-        const res = t.hit(heroDmg(p.dmg) + weak, Math.sign(p.vx) || 1, p.kind === 'fire' ? 2 : 1, p.dmg >= 2, { fromAbove: p.vy > 1.5 });
+        // "from above" (past the Gatekeeper's shield) only when it comes down steeply onto the top of the target: the
+        // flip volley, angled down at its target, used to count and went straight through (user report 2026-12-19)
+        const above = p.vy > 1.5 && p.vy > Math.abs(p.vx) * 1.2 && cy < t.box.y + 8;
+        const res = t.hit(heroDmg(p.dmg) + weak, Math.sign(p.vx) || 1, p.kind === 'fire' ? 2 : 1, p.dmg >= 2, { fromAbove: above });
         if (res === false) continue;
         // the burst centres on what it hit, so an enemy right behind is caught too
         if (p.kind === 'fire') {
@@ -6209,10 +6212,10 @@ function drawHazardsFront(g, entry, cx, cy) {
  * 57-gear.js \u2014 RPG growth for the standalone campaign (STANDALONE-PLAN.md, "RPG growth: gear for every class").
  * Each boss beaten opens a gear slot (1 body, 2 hands, 3 legs, 4 the class's item, 5 the back); each slot's piece
  * comes in three versions, chosen per class: Sturdy (survive more), Swift (move and recover faster) and Signature
- * (the class's own move gets better). The Rejection Amulet (the second forge) gives every class a Last Stand, and
- * hero levels 3, 5 and 7 a heart each. Off unless the page calls JQGame.setGear: the job tool never does, so it plays
- * as before. Every number and line is in the tables below (DESIGN-RULES 7.4).
- * Built so far: the system, Sturdy and Swift for every class, the knight's Signature and drawings.
+ * (the class's own move gets better). The Rejection Amulet (the second forge) gives every class a Last Stand, once
+ * a level, back again at a checkpoint respawn. Hero levels 3, 5 and 7 give a heart each (JQGame.setLevelHearts, sent
+ * with gear off too). Off unless the page calls JQGame.setGear: the job tool never does, so it plays as before. Every
+ * number and line is in the tables below (DESIGN-RULES 7.4). All five classes are built (2026-12-19).
  * ======================================================================== */
 
 const GEAR_PATHS = ['sturdy', 'swift', 'signature'];
