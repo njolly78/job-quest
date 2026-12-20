@@ -3,6 +3,12 @@
 //   (0, eval)(await fetch("/__test-saves/boss-bot.js", { cache: "no-store" }).then((r) => r.text()));
 //   __fight("golem", "ranger", 60 * 120)   // -> { s: seconds to win, hearts: hearts lost (the bot never dodges) }
 // Bosses: imp, hydra, golem, dragon, lich, ghost. Classes: knight, ranger, rogue, wizard, monk.
+// Gear (2026-12-20): __gearRow("lich", 4, "ranger", 4) times a class with no gear and with all Sturdy, all Swift and
+// all Signature in the slots you'd have at that boss (hydra 1, golem 2, dragon 3, lich 4), `runs` fights each:
+//   -> { none: { s, hearts, lives }, sturdy: ..., swift: ..., signature: ... }  (lives: hearts lost / max hearts)
+// One class per console call keeps each call under ~25 s. Lich fights vary a lot run to run; use 4+ runs.
+// The bot never strikes down or uses the knight's or wizard's special, so Shield Drop, the charge's damage and Blink
+// Burst aren't measured.
 (() => {
   const D = window.JQGameDev, G = D.G;
   const KEYS = ['left', 'right', 'up', 'down', 'jump', 'attack', 'special'];
@@ -65,5 +71,19 @@
     while (!b.dead && !b.dying && f < maxFrames) { bot(b, cls); D.step(1); f++; if (h.hearts < 99) { lost += 99 - h.hearts; h.hearts = 99; } }
     for (const k of KEYS) D.hold(k, false);
     return { s: b.dead || b.dying ? f / 60 : maxFrames / 60, hearts: lost };
+  };
+  const HEARTS = { knight: 6, ranger: 4, rogue: 4, wizard: 4, monk: 5 };
+  window.__gearRow = (bossId, tier, cls, runs) => {
+    const out = {};
+    for (const path of ['none', 'sturdy', 'swift', 'signature']) {
+      const byClass = {}; byClass[cls] = path === 'none' ? [] : Array(tier).fill(path);
+      JQGame.setGear(path === 'none' ? null : { byClass, tier });
+      let s = 0, hl = 0;
+      for (let i = 0; i < runs; i++) { const r = window.__fight(bossId, cls, 60 * 150); s += r.s; hl += r.hearts; }
+      const max = HEARTS[cls] + (path === 'sturdy' ? [0, 2, 4].filter((k) => k < tier).length : 0); // Sturdy body, legs, back
+      out[path] = { s: +(s / runs).toFixed(1), hearts: +(hl / runs).toFixed(1), lives: +(hl / runs / max).toFixed(2) };
+    }
+    JQGame.setGear(null);
+    return out;
   };
 })();

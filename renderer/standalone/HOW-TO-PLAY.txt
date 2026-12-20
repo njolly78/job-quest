@@ -1,0 +1,46 @@
+JOB QUEST: CLIMB OUT OF UNEMPLOYMENT HELL  (play-test build)
+=========================================================
+
+You wake up in Unemployment Hell, still in your office clothes. Pick a weapon,
+pick a class, and climb 22 levels back up to the surface.
+
+START
+-----
+1. Unzip this folder anywhere (right-click the zip > Extract All).
+   Don't play from inside the zip: Windows only shows a preview there.
+2. Double-click index.html. It opens in your web browser.
+   Chrome or Edge work best. No install, no account, no internet needed.
+
+CONTROLS (keyboard)
+-------------------
+  Move ............ Left/Right arrows, or A / D
+  Jump ............ X, Space or W   (tap for a short hop, hold for a full jump)
+  Attack .......... C or J   (hold Up to aim up; hold Down in the air to strike down)
+  Special ......... Z or K   (each class has its own)
+  Items ........... 1 - 4
+  Use / enter ..... Up or E
+  Pause ........... Esc
+  Mute ............ M
+On the world map: Left/Right pick a level, Enter plays it, Z changes your class.
+First, click the game once so it hears the keyboard.
+
+YOUR SAVE
+---------
+The game saves by itself, in this browser on this PC. Clearing the browser's
+history and site data will erase it, and a different browser won't see it.
+Use "Save to file" now and then to keep a backup; "Load from file" brings it back.
+"New game" starts over (it asks first).
+
+WHAT TO LOOK FOR
+----------------
+There are 5 bosses on the way up. After each one you pick a piece of gear:
+Sturdy (more hearts), Swift (speed and jumps) or your class's Signature piece.
+
+Please note anything that:
+  - breaks, freezes, or looks wrong
+  - felt unfair (a hit you couldn't see coming, a jump you couldn't make)
+  - was confusing (you didn't know what to do or where to go)
+  - dragged on, or was too easy
+  - was fun - that's worth knowing too
+Say which level and which class you were playing. A screenshot helps
+(Windows key + Shift + S).

@@ -42,7 +42,7 @@ const GEAR_SIGNATURE = {
     { shieldDrop: true, line: 'Your down strike lands with a shockwave that stuns' },
   ],
   ranger: [
-    { volleyN: 4, line: 'The flip volley fires 4 arrows (was 3)' },
+    { volleyN: 4, line: 'The flip volley fires a 4th arrow, at a second enemy' },
     { pierceN: 1, line: 'Arrows go through the first enemy they hit' },
     { spCd: 0.77, line: 'The flip volley recharges in 1.7 s (was 2.2)' },
     { arrowSlow: 60, line: 'An arrow slows the enemy it hits for 1 s' },

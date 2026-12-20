@@ -173,7 +173,7 @@ and Signature option. The numbers are first guesses and will be tuned in play.
 
 | Tier | Knight | Ranger | Rogue | Wizard | Monk |
 |---|---|---|---|---|---|
-| 1 | the charge's area stun reaches 32 px (was 24) | the flip volley fires 4 arrows (was 3) | the thrown dagger recharges in 0.5 s (was 0.7) | the fireball's burst is a third bigger | the finisher comes after 1 landed jab (was 2) |
+| 1 | the charge's area stun reaches 32 px (was 24) | the flip volley fires a 4th arrow, at a second enemy (fanned out wide with none) | the thrown dagger recharges in 0.5 s (was 0.7) | the fireball's burst is a third bigger | the finisher comes after 1 landed jab (was 2) |
 | 2 | the charge hits for 2 (was 1) | arrows go through the first enemy they hit | the slip after a hit lasts 0.4 s (was 0.2) | blinking leaves a burst where you were | shots punched back hit for 3 (was 2) |
 | 3 | 4 guard pips (was 3) | the flip volley recharges in 1.7 s (was 2.2) | a backstab does triple damage (was double) | the blink recharges in 1.1 s (was 1.4) | the dash kick recharges in 1.6 s (was 2) |
 | 4 | shots sent back by the shield hit for 3 (was 2) | an arrow slows what it hits for 1 s (it acts every other frame) | throws two daggers, one above the other | a fireball that hits a wall or floor bursts, then bounces back once | a landed punch stuns for 0.25 s, at most once a second per enemy (so the combo can't pin it) |
@@ -229,6 +229,51 @@ As built (2026-12-19):
   path, and no path should be clearly best: if everyone would pick it, it's tuned down.
 - All three options of each piece are drawn on all five classes. They must read apart at play size, and the hero
   must still read as the class.
+
+### Boss times with gear (measured 2026-12-20, `scripts/boss-bot.js` `__gearRow`)
+
+Each boss with the slots you have on arrival, all of one path, the bot's average of 4-5 fights. Seconds to win /
+hearts lost. The bot never dodges, so hearts lost is "how much it hurts", not "would you die".
+
+| Boss (slots) | Class | No gear | All Sturdy | All Swift | All Signature |
+|---|---|---|---|---|---|
+| Hydra (1) | knight | 6.2 / 1.6 | 5.9 / 1.8 | 5.8 / 2.0 | 5.9 / 2.0 |
+| | ranger | 8.3 / 1.8 | 7.2 / 1.6 | 6.7 / 2.0 | 7.7 / 2.0 |
+| | rogue | 7.5 / 1.8 | 6.0 / 0.8 | 7.4 / 1.8 | 6.3 / 1.2 |
+| | wizard | 7.1 / 2.0 | 6.8 / 2.4 | 6.2 / 1.6 | 7.0 / 2.0 |
+| | monk | 7.0 / 2.8 | 7.1 / 3.0 | 8.1 / 3.6 | 6.7 / 3.0 |
+| Golem (2) | knight | 11.4 / 3.0 | 11.2 / 3.0 | 11.4 / 3.0 | 11.3 / 3.0 |
+| | ranger | 10.1 / 2.0 | 10.3 / 2.3 | 10.5 / 1.5 | 9.9 / 2.3 |
+| | rogue | 11.5 / 2.0 | 11.5 / 2.2 | 11.5 / 2.2 | 11.5 / 1.0 |
+| | wizard | 10.6 / 3.0 | 10.5 / 3.0 | 10.6 / 3.0 | 10.5 / 3.0 |
+| | monk | 11.5 / 3.6 | 11.3 / 3.0 | 11.7 / 4.2 | 11.6 / 4.0 |
+| Dragon (3) | knight | 17.3 / 2.0 | 17.3 / 2.0 | 16.7 / 4.0 | 17.3 / 2.0 |
+| | ranger | 9.9 / 1.0 | 9.9 / 1.0 | 14.0 / 0.0 * | 9.1 / 1.0 |
+| | rogue | 16.1 / 0 | 16.1 / 0 | 16.2 / 0 | 16.1 / 0 |
+| | wizard | 16.2 / 2.0 | 16.2 / 2.0 | 16.7 / 2.0 | 16.2 / 2.0 |
+| | monk | 15.1 / 2.0 | 15.1 / 2.0 | 16.3 / 3.0 | 15.1 / 2.0 |
+| Lich (4) | knight | 16.1 / 7.0 | 17.3 / 6.6 | 15.1 / 6.6 | 16.4 / 6.8 |
+| | ranger | 14.1 / 4.3 | 12.1 / 2.8 | 12.8 / 2.5 | **10.1 / 2.3** |
+| | rogue | 22.7 / 5.0 | 21.0 / 5.8 | 21.1 / 4.5 | 21.8 / 6.8 |
+| | wizard | 18.7 / 4.8 | 17.4 / 3.3 | 16.6 / 4.5 | 16.1 / 3.5 |
+| | monk | 16.1 / 7.6 | 15.3 / 5.8 | 14.0 / 6.2 | 12.5 / 5.2 |
+
+\* The Dragon fight is the same every run (9.9 s every time with no gear, 14.0 s every time with Swift): the bot
+lands in a worse rhythm, not a gear effect.
+
+What it says:
+- **Hydra, Golem, Dragon:** every path within about 10% of no gear. Nothing to tune.
+- **Lich:** the same setup varies a lot (the monk, 12-22 s), so 20% gaps can be noise; split out piece by piece,
+  neither monk piece helps on its own. The one real outlier is the **ranger's 4-arrow volley**: alone it takes the
+  Lich from 14 s to about 10 s (3 of 4 fights ~9.7 s); the volley's faster recharge alone does nothing (14.0 s).
+- **Sturdy does its job:** at the Lich it roughly halves the share of hearts used (ranger 1.06 to 0.46 of its
+  hearts, wizard 1.19 to 0.54, monk 1.52 to 0.83) without slowing the fight.
+- **Swift barely changes boss fights.** Its worth is in the levels (running, jumping), which the bot doesn't measure.
+
+**Fix (user decision 2026-12-20): the 4th volley arrow fans out.** The 3 arrows go at the nearest foe as before; the
+4th goes at the next foe ahead, or wide of the volley with none. Re-measured: the Lich with only that piece 12.1 s
+against 12.6 s with no gear (was 11.6 against 14.1); all Signature 12.8 s. In a group it still pays: a slime with a
+bat above it, or two slimes in a row, take 3 + 1 (3 + 0 without the piece); one slime alone takes 3 either way.
 
 ### Settled in round 2 (2026-12-19)
 

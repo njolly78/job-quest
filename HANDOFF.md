@@ -1,8 +1,14 @@
 # Picking up Job Quest on another device
 
-State on 2026-12-18: `main` on GitHub has all local work. The latest GitHub release is pre-release **v0.2.0**
-(`Job.Quest.Setup.0.2.0.exe`), built from the `v0.2.0` tag. The friend had the 0.1.0 alpha. Installing a new version over
-an old one keeps the player's saves and API key (they live in the app's user data, which the installer leaves alone).
+State on 2026-12-20: `main` on GitHub has all local work. Two games share one engine:
+
+* **The job tool** (the Windows installer). Latest GitHub release: pre-release **v0.2.0**
+  (`Job.Quest.Setup.0.2.0.exe`), built from the `v0.2.0` tag. Engine work since then (gear aside, which is campaign
+  only) isn't in a release yet. Installing a new version over an old one keeps the player's saves and API key (they live
+  in the app's user data, which the installer leaves alone).
+* **The standalone campaign** ("Climb out of unemployment hell", `renderer/standalone/`): 22 levels, 5 bosses, gear
+  after each boss (live). Its first outside play test goes out as a zip; see **Send a play test** below. The friend
+  starts from nothing: no repo, no installer needed.
 
 ## Set up
 
@@ -46,11 +52,27 @@ an old one keeps the player's saves and API key (they live in the app's user dat
 
 * `test-saves/`: `node scripts/make-test-save.js [class]` writes a fictional save with every biome and every boss.
   Load it with Settings → Saves → Import.
-* Boss balance bot: copy `scripts/boss-bot.js` into `test-saves/` and follow the comment at its top.
+* Boss balance bot: copy `scripts/boss-bot.js` into `test-saves/` and follow the comment at its top
+  (`__fight` for one fight, `__gearRow` for one class with each gear path).
 * `exports/`: `npx electron scripts/enemy-guide.js` writes `exports/Job Quest - Enemy Guide.pdf`.
 * `dist/`: `npm run dist` builds the installer. See **Publish a release** below.
 * `dist-web/`: `npm run build-web` builds the standalone campaign as a static web page (rebuild the engine first).
-  It isn't published anywhere yet: that's the user's call.
+  It isn't published on the web yet: that's the user's call.
+* `exports/Job-Quest-Climb-playtest.zip`: `npm run playtest-zip` (see **Send a play test**).
+
+## Send a play test (standalone campaign)
+
+1. `npm test` must pass. Then `npm run playtest-zip`: it rebuilds the engine, builds `dist-web/` and zips it as
+   `exports/Job-Quest-Climb-playtest.zip` (about 200 KB) with one `Job Quest - Climb` folder inside.
+2. Send that one file (email attachment, Drive, chat). The tester unzips it (right-click → Extract All) and
+   double-clicks `index.html`. It runs in Chrome or Edge straight from the folder: no install, no server, no internet,
+   no API key. `HOW-TO-PLAY.txt` in the folder (source: `renderer/standalone/HOW-TO-PLAY.txt`) has the controls, how
+   saves work and what to report.
+3. The save lives in that browser's storage for local files. "Save to file" makes a `.json` backup the tester can
+   send back, and "Load from file" opens one: ask for it with a bug report to see their exact state.
+4. Checked 2026-12-20 from a fresh unzip in a brand-new browser profile (Electron's Chromium over `file://`): the
+   game loads with no console errors, a new game starts, level 1 plays, and the save survives a reload and a browser
+   restart. The Claude desktop app's browser pane can't test this: it opens local files in a sandbox with no storage.
 
 ## Publish a release
 
@@ -80,8 +102,14 @@ With the GitHub CLI installed, steps 4–6 can be one command instead:
   gamepad support (there is none today, and no key rebinding).
 * Real Claude API calls (job search, resume, cover letter) have not been tested with a live key yet.
 * Everything in `BACKLOG.md` → Ideas, and the ideas waiting in `IDEAS.md`.
-* The standalone campaign's v1 is built (2026-12-19) but not yet played end to end by hand; its next step is RPG
-  growth (the backlog item). Its levels 1–4 are in the Unemployment Hell area (SPEC §7.20), which the job tool's
-  levels never roll.
-* Latest boss timings (bot, seconds to win; it never dodges): imp 4–6, hydra 6–10, golem 9–11, dragon about 16,
-  lich 13–22 for every class. The golem and hydra take +1 from arrows and fireballs ("WEAK SPOT!").
+* The standalone campaign: v1 and gear for all five classes are built and live (STANDALONE-PLAN.md, SPEC §7.20 and
+  after). It hasn't been played end to end by hand; the friend's play test (2026-12-20) is the first outside look.
+  Its levels 1–4 are in the Unemployment Hell area, which the job tool's levels never roll.
+* Waiting on the user: whether ghost fights drag on with the ranger or rogue.
+* Boss times with every gear path are measured (STANDALONE-PLAN.md, "Boss times with gear"): every path within about
+  10% of no gear, except the ranger's 4th volley arrow, now fanned out at a second enemy. The rogue is the slowest
+  class at the Lich (21–23 s against 12–17 s) with any gear: worth a look on its own.
+* Latest boss timings (bot, seconds to win; it never dodges): imp 4–6, hydra 6–8, golem 10–12, dragon 9–17,
+  lich 12–23. The golem and hydra take +1 from arrows and fireballs ("WEAK SPOT!").
+* The bot never strikes down or uses the knight's or wizard's special, so Shield Drop, the charge's damage and Blink
+  Burst have no boss timings.

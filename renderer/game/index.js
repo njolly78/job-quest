@@ -3687,30 +3687,34 @@ function finishHero(h) {
  * all three. With no foe ahead they fan forward and down onto the ground a few tiles out. */
 const VOLLEY_SPEED = 5.6, VOLLEY_RANGE = 210, VOLLEY_GAP = 3, VOLLEY_SPREAD = 0.008, VOLLEY_SPREAD_FREE = 0.2, VOLLEY_FREE_ANGLE = 0.35;
 
-function volleyTarget(h, sx, sy) {
+/** The angles to the foes ahead in reach, nearest first (enemies and the boss's parts). */
+function volleyTargets(h, sx, sy) {
   const boxes = [];
   if (G.entry) for (const e of G.entry.rt.enemies) if (!e.dead && e.hp > 0) boxes.push(e);
   if (G.fight && G.fight.boss && G.fight.boss.state !== 'intro') for (const t of bossHittables(G.fight.boss)) boxes.push(t.box);
-  let best = null, bd = Infinity;
+  const found = [];
   for (const b of boxes) {
     const fx = (b.x + b.w / 2 - sx) * h.face, ty = b.y + b.h / 2 - sy; // fx: distance ahead
     if (fx < 4 || fx > VOLLEY_RANGE || Math.abs(ty) > fx * 1.5 + 16) continue;
-    const d = Math.hypot(fx, ty);
-    if (d < bd) { bd = d; best = Math.atan2(ty, fx); }
+    found.push({ d: Math.hypot(fx, ty), a: Math.atan2(ty, fx) });
   }
-  return best;
+  return found.sort((p, q) => p.d - q.d).map((t) => t.a);
 }
+function volleyTarget(h, sx, sy) { const t = volleyTargets(h, sx, sy); return t.length ? t[0] : null; }
 
 function fireVolley(h) {
   const cx = h.x + h.w / 2, sx = cx + h.face * 8, sy = h.y + 7;
   Sound.sfx('volley');
-  const aim = volleyTarget(h, sx, sy);
+  const aims = volleyTargets(h, sx, sy), aim = aims.length ? aims[0] : null;
   const a = aim == null ? VOLLEY_FREE_ANGLE : clamp(aim, -1.2, 1.2), spread = aim == null ? VOLLEY_SPREAD_FREE : VOLLEY_SPREAD;
-  for (const k of heroFx().volleyN === 4 ? [-1.5, -0.5, 0.5, 1.5] : [-1, 0, 1]) { // 4 with the ranger's Signature body
-    const ang = a + k * spread, ox = -Math.sin(a) * k * VOLLEY_GAP * h.face, oy = Math.cos(a) * k * VOLLEY_GAP;
-    spawnProj({ friendly: true, kind: 'arrow', volley: true, x: sx + ox, y: sy + oy, vx: Math.cos(ang) * VOLLEY_SPEED * h.face, vy: Math.sin(ang) * VOLLEY_SPEED, dmg: 1, life: 40 });
-  }
+  const shoot = (ang, ox, oy) => spawnProj({ friendly: true, kind: 'arrow', volley: true, x: sx + ox, y: sy + oy, vx: Math.cos(ang) * VOLLEY_SPEED * h.face, vy: Math.sin(ang) * VOLLEY_SPEED, dmg: 1, life: 40 });
+  for (const k of [-1, 0, 1]) shoot(a + k * spread, -Math.sin(a) * k * VOLLEY_GAP * h.face, Math.cos(a) * k * VOLLEY_GAP);
+  // the ranger's Signature body adds a 4th arrow, fanned out: at the next foe ahead, or wide of the volley with none,
+  // so it helps against a group but rarely adds to one boss (user decision 2026-12-20: at 3 + 1 on one target, the
+  // 4th arrow took the Lich from 14 s to 10 s)
+  if (heroFx().volleyN === 4) shoot(aims.length > 1 ? clamp(aims[1], -1.2, 1.2) : a + (a > 0.6 ? -VOLLEY_FAN : VOLLEY_FAN), 0, 0);
 }
+const VOLLEY_FAN = 0.45; // the lone 4th arrow's angle off the volley (radians), when there's no second foe
 
 /** The ranger's Eagle Eye (Signature back): an arrow turns a little each frame toward the nearest foe ahead of it
  *  (within SEEK_RANGE and a forward cone), keeping its speed. */
@@ -6252,7 +6256,7 @@ const GEAR_SIGNATURE = {
     { shieldDrop: true, line: 'Your down strike lands with a shockwave that stuns' },
   ],
   ranger: [
-    { volleyN: 4, line: 'The flip volley fires 4 arrows (was 3)' },
+    { volleyN: 4, line: 'The flip volley fires a 4th arrow, at a second enemy' },
     { pierceN: 1, line: 'Arrows go through the first enemy they hit' },
     { spCd: 0.77, line: 'The flip volley recharges in 1.7 s (was 2.2)' },
     { arrowSlow: 60, line: 'An arrow slows the enemy it hits for 1 s' },
