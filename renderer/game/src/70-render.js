@@ -725,23 +725,23 @@ function renderHUD(g) {
     const broken = h.shieldCd > 0;
     g.drawImage(Spr.shieldIcon[broken ? 1 : 0].r, 5, y - 1);
     if (broken) drawRing(g, 9, y + 3, 6, h.shieldCd / GUARD_COOLDOWN, '#ffd060');
-    drawText(g, 'Z', 16, y, broken ? '#6a6478' : '#c8d0e0', { outline: '#140c1c' });
+    drawText(g, 'C', 16, y, broken ? '#6a6478' : '#c8d0e0', { outline: '#140c1c' });
     // guard pips: full, empty, and the one refilling shown filling up from the bottom
     if (h.guard < guardMax(h) || h.blocking) for (let i = 0; i < guardMax(h); i++) {
       g.fillStyle = i < h.guard ? '#c8d0e0' : '#5a5470'; g.fillRect(24 + i * 4, y + 1, 3, 3);
       if (i === h.guard && h.guardWait === 0) { const f = Math.ceil((3 * h.guardRegen) / GUARD_REGEN_STEP); if (f > 0) { g.fillStyle = '#9aa4c0'; g.fillRect(24 + i * 4, y + 4 - f, 3, f); } }
     }
-    // the shield charge (Z + C) recharges like the other classes' specials
+    // the shield charge (C + X) recharges like the other classes' specials
     const frac = 1 - h.chargeCd / Math.max(1, Math.round(CHARGE_CD * heroFx().spCd)), cy2 = y + 8, d = painter(g);
     d.r(5, cy2, 28, 5, '#140c1c'); d.r(6, cy2 + 1, Math.round(26 * frac), 3, frac >= 1 ? '#7af8ff' : '#4a7a9a');
-    drawText(g, 'Z+C', 36, cy2, frac >= 1 ? '#7af8ff' : '#6a8aa0', { outline: '#140c1c' });
+    drawText(g, 'C+X', 36, cy2, frac >= 1 ? '#7af8ff' : '#6a8aa0', { outline: '#140c1c' });
   } else {
     const cd = specialCd(h.cls);
     if (cd) {
       const frac = 1 - h.spCd / cd;
       const d = painter(g);
       d.r(5, y, 28, 5, '#140c1c'); d.r(6, y + 1, Math.round(26 * frac), 3, frac >= 1 ? '#7af8ff' : '#4a7a9a');
-      drawText(g, 'Z', 36, y, frac >= 1 ? '#7af8ff' : '#6a8aa0', { outline: '#140c1c' });
+      drawText(g, 'C', 36, y, frac >= 1 ? '#7af8ff' : '#6a8aa0', { outline: '#140c1c' });
     }
   }
   // name + level
@@ -842,22 +842,22 @@ function renderHUD(g) {
 /* ---------------- menus / overlays ---------------- */
 const CONTROLS_LINES = [
   ['← → / A D', 'Move'],
-  ['X / SPACE / W', 'Jump (hold for higher)'],
-  ['↓', 'Duck: shots pass over your head'],
+  ['Z / SPACE', 'Jump (hold for higher)'],
+  ['↓ / S', 'Duck: shots pass over your head'],
   ['↓ + JUMP', 'Drop down through a thin platform'],
-  ['C / J', 'Attack'],
-  ['↑ / ↓ + C', 'Attack up / down (in the air: bounce off foes)'],
-  ['Z / K', 'Class special (your evade)'],
+  ['X / J', 'Attack'],
+  ['↑ / ↓ + X', 'Attack up / down (in the air: bounce off foes)'],
+  ['C / K', 'Class special (your evade)'],
   ['↑ / E', 'Use: signs, anvils, the merchant'],
   ['1 - 4', 'Use a hotbar item'],
   ['ESC / M', 'Pause / mute'],
 ];
 const CLASS_TIPS = {
-  knight: 'KNIGHT: wide sword slash. Hold Z to raise your shield (each block uses a guard pip, and they refill after 1 s). Attack with the shield up to charge!',
-  ranger: 'RANGER: arrows hit from afar. Z: flip volley, on the ground or in the air - flip the way you hold (back if none), invulnerable, firing three arrows at the nearest foe.',
-  rogue: 'ROGUE: quick dagger swings. A hit lets you slip past. Strike from behind to backstab (x2). Double jump: shadow flip. Z throws a dagger that pierces.',
-  wizard: 'WIZARD: fireballs hit hard and burst, hurting anything close by. Z blinks forward (invulnerable). Hold jump while falling to glide.',
-  monk: 'MONK: press C three times for a combo. Z is a dash kick: invulnerable while dashing.',
+  knight: 'KNIGHT: wide sword slash. Hold C to raise your shield (each block uses a guard pip, and they refill after 1 s). Attack with the shield up to charge!',
+  ranger: 'RANGER: arrows hit from afar. C: flip volley, on the ground or in the air - flip the way you hold (back if none), invulnerable, firing three arrows at the nearest foe.',
+  rogue: 'ROGUE: quick dagger swings. A hit lets you slip past. Strike from behind to backstab (x2). Double jump: shadow flip. C throws a dagger that pierces. Hold Up to throw it up.',
+  wizard: 'WIZARD: fireballs hit hard and burst, hurting anything close by. C blinks forward (invulnerable). Hold jump while falling to glide.',
+  monk: 'MONK: press X three times for a combo. C is a dash kick: invulnerable while dashing.',
 };
 
 /** Pause screen. In a level it offers Resume and Return to map (Q / Backspace or click). */
@@ -873,7 +873,7 @@ function renderPause(g) {
   g.fillStyle = 'rgba(8,6,20,0.8)'; g.fillRect(0, 0, W, H);
   drawText(g, 'PAUSED', W / 2, 5, '#ffffff', { align: 'center', font: 'big', scale: 2, outline: '#140c1c' });
   if (G.state === 'map') {
-    const lines = [['← → / A D', 'Choose a level'], ['↑ ↓', 'Follow the path where it turns'], ['ENTER / SPACE / X', 'Play the level'], ['ESC', 'Pause'], ['M', 'Mute']];
+    const lines = [['← → / A D', 'Choose a level'], ['↑ ↓', 'Follow the path where it turns'], ['ENTER / Z / X', 'Play the level'], ['ESC', 'Pause'], ['M', 'Mute']];
     lines.forEach(([k, v], i) => { drawText(g, k, 150, 40 + i * 11, '#fff0a0', { align: 'right' }); drawText(g, v, 160, 40 + i * 11, '#d8d0ff'); });
   } else {
     CONTROLS_LINES.forEach(([k, v], i) => {
@@ -917,7 +917,7 @@ function renderTitle(g) {
   }
   // controls hint
   g.fillStyle = 'rgba(10,8,24,0.7)'; g.fillRect(0, 166, W, 14);
-  drawText(g, '←→ MOVE  X/SPACE JUMP  ↓+JUMP DROP  C ATTACK  Z SPECIAL  ESC PAUSE  M MUTE', W / 2, 170, '#d8d0ff', { align: 'center' });
+  drawText(g, '←→ MOVE  Z/SPACE JUMP  ↓+JUMP DROP  X ATTACK  C SPECIAL  ESC PAUSE  M MUTE', W / 2, 170, '#d8d0ff', { align: 'center' });
 }
 
 function renderFade(g) {

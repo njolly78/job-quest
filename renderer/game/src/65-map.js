@@ -465,9 +465,9 @@ function renderMap(g) {
 }
 
 /* ---------------- the hero picker: change class from the World Map (user request 2026-12-18) ----------------
- * Z (or clicking "Z HERO" in the top bar) opens it; ←/→ choose, Enter/X/C/E pick, Esc/Z back. Picking swaps the
+ * C (the special key; or clicking "C HERO" in the top bar) opens it; ←/→ choose, Enter/Z/X/E pick, Esc/C back. Picking swaps the
  * hero at once and sends { type: 'heroChanged', cls } so the app saves it. */
-const MAP_HERO_HINT = 'Z HERO';
+const MAP_HERO_HINT = 'C HERO';
 const HERO_ORDER = ['knight', 'ranger', 'rogue', 'wizard', 'monk'];
 const PICK = { pw: 292, ph: 126, py: 20, slotW: 54, slotH: 54 };
 
@@ -535,7 +535,7 @@ function drawHeroPicker(g) {
   });
   const tip = (CLASS_TIPS[HERO_ORDER[k.sel]] || '').replace(/^[A-Z]+: /, '');
   wrapText(tip, pw - 20, 'small').slice(0, 3).forEach((l, i) => drawText(g, l, px + 10, y0 + slotH + 5 + i * 7, '#d8d0ff'));
-  drawText(g, '←→ CHOOSE   ENTER / C PICK   ESC / Z BACK', W / 2, py + ph - 10, '#8a84a0', { align: 'center' });
+  drawText(g, '←→ CHOOSE   ENTER / X PICK   ESC / C BACK', W / 2, py + ph - 10, '#8a84a0', { align: 'center' });
 }
 
 function drawMapCard(g, nd) {

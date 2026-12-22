@@ -5,10 +5,11 @@
 
 const KEYMAP = {
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
-  ArrowUp: 'up', ArrowDown: 'down', KeyS: 'down',
-  // X jumps and C attacks (user request 2026-12-18); W/Space still jump, J/K are the left-hand spares
-  KeyX: 'jump', KeyW: 'jump', Space: 'jump',
-  KeyC: 'attack', KeyJ: 'attack', KeyZ: 'special', KeyK: 'special',
+  ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
+  // Hollow Knight style (user request 2026-12-22): arrows, Z jump, X attack, C special; Space jumps too. The left-hand
+  // set is WASD, Space, J attack and K special: W is Up (it was a jump key, which left that hand no way to aim up)
+  KeyZ: 'jump', Space: 'jump',
+  KeyX: 'attack', KeyJ: 'attack', KeyC: 'special', KeyK: 'special',
   KeyE: 'interact', Escape: 'pause', KeyM: 'mute', Enter: 'start', NumpadEnter: 'start',
   KeyQ: 'quit', Backspace: 'quit',
   // the 1-4 hotbar (user request 2026-12-18)

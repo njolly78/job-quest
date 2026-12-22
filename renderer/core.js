@@ -23,7 +23,7 @@
     rogue: {
       name: 'Rogue', color: '#8a6fd1', accent: '#2a2a3a', hearts: 4, speed: 5, power: 2, range: 2,
       blurb: 'The fastest hero. Flips over trouble with a shadow double jump.',
-      attack: 'Quick dagger swing, 1 damage (2 from behind: backstab). A hit shoves the enemy back and lets you slip past it for a moment', special: 'Throw a dagger that flies through every enemy in its path (short cooldown)', passive: 'Shadow flip: the double jump dodges damage',
+      attack: 'Quick dagger swing, 1 damage (2 from behind: backstab). A hit shoves the enemy back and lets you slip past it for a moment', special: 'Throw a dagger that flies through every enemy in its path (short cooldown). Hold Up to throw it up and forward, at foes overhead', passive: 'Shadow flip: the double jump dodges damage',
     },
     wizard: {
       name: 'Wizard', color: '#4c7fe0', accent: '#f2c230', hearts: 4, speed: 3, power: 4, range: 4,

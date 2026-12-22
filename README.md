@@ -71,20 +71,22 @@ Each scout also runs up to 6 web searches at $10 per 1,000 searches (about $0.01
 | Action | Keys |
 |---|---|
 | Move | ← → or A D |
-| Jump | X, Space or W |
+| Up / down (aiming, using) | ↑ ↓ or W S |
+| Jump | Z or Space |
 | Duck (shots at head height pass over you) | hold ↓ on the ground |
 | Drop down through a platform | ↓ + Jump |
-| Attack | C or J |
-| Attack upward / downward | hold ↑, or ↓ in mid-air, then C (the down attack bounces off foes) |
-| Special move (also your dodge) | Z or K |
+| Attack | X or J |
+| Attack upward / downward | hold ↑, or ↓ in mid-air, then X (the down attack bounces off foes) |
+| Special move (also your dodge) | C or K |
 | Use a hotbar item | 1, 2, 3, 4 |
-| Shield charge (knight) | Hold Z, then C |
-| Change your hero's class (on the World Map) | Z, or click "Z HERO" |
+| Shield charge (knight) | Hold C, then X |
+| Throw the dagger up (rogue) | Hold ↑, then C |
+| Change your hero's class (on the World Map) | C, or click "C HERO" |
 | Talk / use (signs, anvil) | ↑ or E |
 | Choose a level on the world map | ← → (↑ ↓ where the path turns) |
-| Enter a level | Enter, Space or X |
+| Enter a level | Enter, Z, X or Space |
 | Back to the world map | Esc, then Q or Backspace |
-| Death screen | ↑ ↓ choose, C or Enter confirm, Q map |
+| Death screen | ↑ ↓ choose, X or Enter confirm, Q map |
 | Pause menu | Esc |
 | Mute | M |
 | Full screen | F11 |

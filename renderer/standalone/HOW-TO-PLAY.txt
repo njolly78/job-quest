@@ -14,14 +14,15 @@ START
 CONTROLS (keyboard)
 -------------------
   Move ............ Left/Right arrows, or A / D
-  Jump ............ X, Space or W   (tap for a short hop, hold for a full jump)
-  Attack .......... C or J   (hold Up to aim up; hold Down in the air to strike down)
-  Special ......... Z or K   (each class has its own)
+  Up / Down ....... Up/Down arrows, or W / S
+  Jump ............ Z or Space   (tap for a short hop, hold for a full jump)
+  Attack .......... X or J   (hold Up to aim up; hold Down in the air to strike down)
+  Special ......... C or K   (each class has its own; the rogue holds Up to throw up)
   Items ........... 1 - 4
   Use / enter ..... Up or E
   Pause ........... Esc
   Mute ............ M
-On the world map: Left/Right pick a level, Enter plays it, Z changes your class.
+On the world map: Left/Right pick a level, Enter plays it, C changes your class.
 First, click the game once so it hears the keyboard.
 
 YOUR SAVE

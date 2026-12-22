@@ -186,5 +186,5 @@ function drawDeath(g) {
   });
   const note = D.noteT > 0 ? D.note : ready ? deathNote(deathRows()[D.sel]) : '';
   if (note) wrapText(note, 260, 'small').slice(0, 2).forEach((ln, i) => drawText(g, ln, W / 2, 132 + i * 8, D.noteT > 0 ? '#ff9a9a' : '#c8c0e0', { align: 'center' }));
-  if (ready && G.t % 60 < 44) drawText(g, 'UP/DOWN CHOOSE   C OR ENTER CONFIRM   Q MAP', W / 2, 162, '#8a84a0', { align: 'center' });
+  if (ready && G.t % 60 < 44) drawText(g, 'UP/DOWN CHOOSE   X OR ENTER CONFIRM   Q MAP', W / 2, 162, '#8a84a0', { align: 'center' });
 }

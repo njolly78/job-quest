@@ -80,7 +80,7 @@ destroy()                         // stops the loop and audio, removes every lis
 { type: 'gateInteract' }                // chose the gate at the end of the map (at most once per second)
 { type: 'zoneEntered', zoneId }
 { type: 'townEntered', townId, name, kind }   // a rest stop ('town'|'inn'|'farm'|'camp'); leaving sends levelExited
-{ type: 'heroChanged', cls }           // the player picked another class on the World Map (Z): save it; the engine already swapped
+{ type: 'heroChanged', cls }           // the player picked another class on the World Map (C): save it; the engine already swapped
 { type: 'stash', stash }                // coins, scrap, smith upgrades, the hotbar or today's broken breakables changed: save it (setStash shape)
 { type: 'levelExited', zoneId, reason } // reason: 'map' (left early) or 'complete'
 { type: 'zoneCleared', zoneId, firstClear, time, coins, coinsTotal, damageTaken, challengeMet, newBestTime }
@@ -97,7 +97,7 @@ remembers the clear locally so the same run is not reported twice.
 
 After `zoneCleared` the Level Complete screen tallies coins, time, damage and the challenge. If `showRewards`
 has not arrived within 1.5 s the screen goes on without the rewards panel and adds it when it arrives.
-Enter/Space/X/C/click closes it (`levelExited` reason `'complete'`, then `resultsClosed`, then `mapOpened`).
+Enter/Space/Z/X/E/click closes it (`levelExited` reason `'complete'`, then `resultsClosed`, then `mapOpened`).
 
 ### The economy and towns (2026-12-18)
 
@@ -164,10 +164,10 @@ Cleared zones can be replayed freely (the keep doesn't lock); rewards are the ap
 
 ## Controls and rules
 
-1–4 use hotbar items · ←/→ or A/D move · X/Space/W jump (hold for higher; ↑ doesn't jump) · hold ↓ on the ground to duck · ↓ + Jump drop through a
-thin or moving platform (the only way to drop) · C/J attack (hold ↑ or, in the air, ↓ to aim) · Z/K special · ↑/E use (signs, the anvil) · Esc pause (also sends `menu`);
-paused in a level, Q/Backspace or the button returns to the map · M mute. On the map: ←/→ choose, Enter/Space/X
-play, Z (or clicking "Z HERO" in the top bar) opens the hero picker: ←/→ choose, Enter/C pick, Esc/Z back; picking
+Hollow Knight-style keys (2026-12-22): 1–4 use hotbar items · ←/→ or A/D move · ↑/↓ or W/S up and down · Z/Space jump (hold for higher; ↑ and W don't jump) · hold ↓ on the ground to duck · ↓ + Jump drop through a
+thin or moving platform (the only way to drop) · X/J attack (hold ↑ or, in the air, ↓ to aim) · C/K special · ↑/E use (signs, the anvil) · Esc pause (also sends `menu`);
+paused in a level, Q/Backspace or the button returns to the map · M mute. On the map: ←/→ choose, Enter/Space/Z/X
+play, C (or clicking "C HERO" in the top bar) opens the hero picker: ←/→ choose, Enter/X pick, Esc/C back; picking
 swaps the class at once and sends `heroChanged`. Losing keyboard focus freezes the game with "click the game to continue"; that is not an explicit pause,
 so `isPaused()` stays false.
 
@@ -176,14 +176,14 @@ Losing all hearts fades the hero out (50 frames), freezes the level and opens th
 keys are ignored for its first 24 frames): **Try again** (back to the last flag with full hearts; a boss fight starts
 over), **Use Angel Feather** (full hearts where you fell, or on the last safe ground after a pit; 2 s invulnerable;
 enemy shots cleared; a boss keeps its damage; uses one feather from the hotbar, once per visit to a level) or
-**Return to map**. ↑/↓ choose, C/Enter/Space confirm, Q map, or click an option. The speed challenge's clock stops
+**Return to map**. ↑/↓ choose, X/Z/Enter/Space confirm, Q map, or click an option. The speed challenge's clock stops
 while the menu is open.
 
-| Class | Hearts | Speed (px/frame) | Attack | Special (Z) |
+| Class | Hearts | Speed (px/frame) | Attack | Special (C) |
 | --- | --- | --- | --- | --- |
 | Knight | 6 | 1.4 | wide sword slash, 2 dmg | hold: shield, blocks and reflects frontal hits, half speed; knockback resistant. Guard of 3 pips: each block uses one; 1 s after the last block they refill at 1/s. Out of pips = guard break: 1 s stagger, then no shield for 3 s. Attack with the shield up: shield charge, a ~4-tile rush that stops at the first enemy (1 dmg, shoves it ~1.5 tiles, 0.2 s grace; 1.5 s cooldown) |
 | Ranger | 4 | 1.9 | arrow, 1 dmg, long range, ~2.3 shots/s | flip volley: flips ~3 tiles toward the held direction (backward if none), invulnerable, fires three arrows side by side at the nearest foe ahead (enemies or the boss, within ~13 tiles; with none, they fan forward and down) (2.2 s cooldown); in the air, a flatter flip-dash that also fires; 0.2 s grace after landing |
-| Rogue | 4 | 2.2 | dagger swing, 1 dmg, a small arc from chest height down to the feet, 18 px reach; 2 dmg from behind (backstab); a hit shoves the enemy ~1 tile and lets the rogue slip past for 0.2 s (touch can't hurt, bosses too); double jump is an invulnerable shadow flip | thrown dagger, flies flat at body height and pierces every enemy in its path (0.7 s cooldown) |
+| Rogue | 4 | 2.2 | dagger swing, 1 dmg, a small arc from chest height down to the feet, 18 px reach; 2 dmg from behind (backstab); a hit shoves the enemy ~1 tile and lets the rogue slip past for 0.2 s (touch can't hurt, bosses too); double jump is an invulnerable shadow flip | thrown dagger, flies flat at body height and pierces every enemy in its path (0.7 s cooldown); ↑ + special throws it up and forward at 50° |
 | Wizard | 4 | 1.6 | fireball, 2 dmg; bursts where it hits (walls too): 1 dmg to everything else in a 30 x 24 px blast | invulnerable blink 3.5 tiles (~1.4 s cooldown); hold jump while falling to glide |
 | Monk | 5 | 1.9 | 3-hit combo (third hit 2 dmg); a missed punch, or getting hit, starts the combo over, and a missed punch has endlag: he stays overextended until 1/3 s after it started (no punch, dash kick or aimed strike), so mashing at the air is ~3 punches/s instead of ~7 | invulnerable dash kick, 2 dmg (2 s cooldown) |
 

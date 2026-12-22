@@ -36,7 +36,8 @@ State on 2026-12-20: `main` on GitHub has all local work. Two games share one en
   then promotes it to the backlog, parks it or drops it (`.claude/commands/idea.md`).
 * `README.md`: the player's guide (install, API key, controls, saves).
 * `DESIGN-RULES.md`: the design rules drawn from play testing. `CLASS-ANSWERS.md`: each class's answer to each
-  recurring problem (rule §3.5), with the gaps still open.
+  recurring problem (rule §3.5), with the gaps still open. `LEVEL-DESIGN.md`: a review of how levels are built,
+  measured on the campaign's 22 levels, with lessons and ideas (draft, 2026-12-22).
 * `STANDALONE-PLAN.md` and `renderer/standalone/`: Job Quest as a standalone web game (no job search): a 22-level
   campaign that climbs out of unemployment hell, sharing the one engine. `campaign-core.js` is the level list, saves
   and rules (tested by `scripts/test-campaign.js`); `campaign.js` is the page. It isn't part of the installer.

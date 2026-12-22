@@ -165,16 +165,41 @@ function generateGeo(seg) {
   // ---- hazard sections, spread evenly over the body (SPEC 7.7)
   const hzQueue = [];
   const nHz = ex.hazards.length ? ex.hazardCount * LEVEL_SCALE : 0; // same spacing as before in a longer level
+  const seenHz = {};
   for (let k = 0; k < nHz; k++) {
-    hzQueue.push({ type: ex.hazards[k % ex.hazards.length], col: Math.floor(12 + ((k + 0.5) * (bodyEnd - 16)) / nHz) });
+    const type = ex.hazards[k % ex.hazards.length];
+    hzQueue.push({ type, col: Math.floor(12 + ((k + 0.5) * (bodyEnd - 16)) / nHz), j: (seenHz[type] = (seenHz[type] || 0) + 1) - 1 });
+  }
+  // teach, test, twist, finale (LEVEL-DESIGN.md, user decision 2026-12-22): a hazard's first section teaches (a
+  // gentler version, alone, breathing room after), its second tests (as built), later ones twist, in turn guarded
+  // (a foe waits where you land) or doubled (two back to back), and the level's last section is the finale (doubled
+  // and guarded, then a calm stretch). The Golden Castle stays a victory lap.
+  let twists = 0;
+  hzQueue.forEach((q) => {
+    q.stage = ms === 'offer' ? 'test' : q.j === 0 ? 'teach' : q.j === 1 ? 'test' : twists++ % 2 ? 'double' : 'guard';
+  });
+  const HARD_STAGES = new Set(['guard', 'double', 'finale']);
+  const guardCols = [], calm = new Set(); // where a twist's foe waits; stretches kept free of foes
+  // the columns a section takes (with a waiting flag's 3), so the finale's spot can be kept for it
+  const needOf = (q) => {
+    const two = q.stage === 'double' || q.stage === 'finale', guarded = q.stage === 'guard' || q.stage === 'finale';
+    return (HAZARD_ROOM[q.type] || 12) * (two ? 2 : 1) + 2 + (guarded ? 4 : 0) + (q.stage === 'teach' ? 4 : q.stage === 'finale' ? 6 : 0) + 3;
+  };
+  // the finale is the level's first hazard (taught at the start), in a spot kept free just before the end: the last
+  // section needs the most room, so left to the spacing it was the one that never fit. 10 spare columns cover a
+  // terrain piece running past its spot.
+  if (ms !== 'offer' && hzQueue.length >= 3) {
+    const f = { type: ex.hazards[0], stage: 'finale', j: 99 };
+    f.col = bodyEnd - needOf(f) - 10;
+    hzQueue[hzQueue.length - 1] = f;
   }
 
-  const hazardSection = (type) => {
-    const c0 = c, phase = rng.int(0, 239);
+  const hazardSection = (type, stage) => {
+    const c0 = c, phase = rng.int(0, 239), teach = stage === 'teach';
     switch (type) {
       case 'stalactite': case 'icicle': case 'rubble': {
         setFlat(3); const a = c; setFlat(6); setFlat(3);
-        const cols = rng.chance(0.5) ? [a + 1, a + 4] : [a, a + 2, a + 5];
+        const cols = teach || rng.chance(0.5) ? [a + 1, a + 4] : [a, a + 2, a + 5]; // teaching: two drops, not three
         for (const cc of cols) geo.hazards.push({ type: 'dropper', look: type, x: cc * TILE + 8, y: surfY(h), top: surfY(h) - 108 });
         for (let i = 1; i < 6; i += 2) coin((a + i) * TILE + 8, surfY(h) - 10);
         markCols(a - 1, a + 6);
@@ -193,13 +218,13 @@ function generateGeo(seg) {
       case 'logs': case 'snowball': {
         if (h >= 5) { h -= 2; setFlat(3); }
         setFlat(3); const a = c; h += 1; setFlat(3); h += 1; setFlat(5);
-        geo.hazards.push({ type: 'roller', look: type, x: (c - 2) * TILE + 8, y: surfY(h), period: 210 - Math.min(60, (seg.seq || 0) * 4), phase });
+        geo.hazards.push({ type: 'roller', look: type, x: (c - 2) * TILE + 8, y: surfY(h), period: 210 - Math.min(60, (seg.seq || 0) * 4) + (teach ? 60 : 0), phase });
         coin((a + 1) * TILE + 8, surfY(h - 1) - 30); coin((a + 4) * TILE + 8, surfY(h) - 30);
         markCols(a - 2, c - 1);
         break;
       }
       case 'thorns': {
-        setFlat(3); const a = c, n = rng.int(1, 2); setFlat(n); setFlat(3);
+        setFlat(3); const a = c, n = teach ? 1 : rng.int(1, 2); setFlat(n); setFlat(3);
         geo.hazards.push({ type: 'thorns', x0: a * TILE, x1: (a + n) * TILE, y: surfY(h) });
         // high over the bush, where a real jump carries you: it can only be picked up with your feet
         // 24+ px up, well clear of the spikes (the old 34 px could be taken while grazing them)
@@ -208,7 +233,7 @@ function generateGeo(seg) {
         break;
       }
       case 'quicksand': {
-        setFlat(4); const a = c, n = rng.int(2, 3); setFlat(n); setFlat(4);
+        setFlat(4); const a = c, n = teach ? 2 : rng.int(2, 3); setFlat(n); setFlat(4);
         geo.hazards.push({ type: 'quicksand', x0: a * TILE, x1: (a + n) * TILE, y: surfY(h) });
         markCols(a - 1, a + n);
         break;
@@ -220,7 +245,7 @@ function generateGeo(seg) {
         break;
       }
       case 'ice': {
-        setFlat(2); const a = c, n = rng.int(5, 7); setFlat(n); setFlat(3);
+        setFlat(2); const a = c, n = teach ? 5 : rng.int(5, 7); setFlat(n); setFlat(3);
         geo.hazards.push({ type: 'ice', x0: a * TILE, x1: (a + n) * TILE, y: surfY(h) });
         for (let i = 1; i < n; i += 2) coin((a + i) * TILE + 8, surfY(h) - 10);
         break;
@@ -238,7 +263,7 @@ function generateGeo(seg) {
         //  - a pad chain: 4 or 6 tiles of water in a row, a pad every 2 tiles (pads sink, so keep hopping)
         //  - open pools: 2 or 3 pools of 2 tiles, no pads, between grassy islands 2 tiles wide (plain jumps)
         const roll = hashStr('water|' + seg.seed + '|' + c) % 10;
-        const kind = roll < 3 ? 'one' : roll < 7 ? 'chain' : 'pools';
+        const kind = teach || roll < 3 ? 'one' : roll < 7 ? 'chain' : 'pools'; // teaching: one pad first
         setFlat(3); const a = c;
         if (kind === 'pools') {
           const n = 2 + (roll % 2);
@@ -263,7 +288,7 @@ function generateGeo(seg) {
       }
       case 'lightning': {
         setFlat(10);
-        geo.hazards.push({ type: 'lightning', x0: c0 * TILE, x1: (c0 + 10) * TILE, y: surfY(h), period: 170 - Math.min(50, (seg.seq || 0) * 3), phase: phase % 90 });
+        geo.hazards.push({ type: 'lightning', x0: c0 * TILE, x1: (c0 + 10) * TILE, y: surfY(h), period: 170 - Math.min(50, (seg.seq || 0) * 3) + (teach ? 40 : 0), phase: phase % 90 });
         break;
       }
       case 'spikes': {
@@ -302,19 +327,43 @@ function generateGeo(seg) {
     }
   };
 
+  // a flag due within FLAG_PULL tiles of a twist or the finale waits and goes right before it, so a death there
+  // costs a quick retry, not a walk back (LEVEL-DESIGN.md)
+  const FLAG_PULL = 24;
+  const flagDue = () => flagsPlaced < flagCols.length && c >= flagCols[flagsPlaced];
   while (c < bodyEnd) {
-    // checkpoint flag on flat ground near the middle
-    if (flagsPlaced < flagCols.length && c >= flagCols[flagsPlaced]) {
-      setFlat(2);
-      flag(c - 1);
-      setFlat(3);
-      flagsPlaced++;
-      continue;
+    // checkpoint flag on flat ground at each third
+    if (flagDue()) {
+      const nx = hzQueue[0];
+      const wait = nx && HARD_STAGES.has(nx.stage) && nx.col - c <= FLAG_PULL && c < flagCols[flagsPlaced] + FLAG_PULL;
+      if (!wait) {
+        setFlat(2);
+        flag(c - 1);
+        setFlat(3);
+        flagsPlaced++;
+        continue;
+      }
     }
     const room = bodyEnd - c;
+    // sections drift later than their spots (twists take more room): at the finale's spot, drop any still waiting
+    const lastHz = hzQueue[hzQueue.length - 1];
+    if (lastHz && lastHz.stage === 'finale' && c >= lastHz.col && hzQueue.length > 1) hzQueue.splice(0, hzQueue.length - 1);
     if (hzQueue.length && c >= hzQueue[0].col) {
       const q = hzQueue.shift();
-      if (room >= (HAZARD_ROOM[q.type] || 12) + 2) { hazardSection(q.type); continue; }
+      // a finale a little short of room comes guarded but single, rather than not at all
+      if (q.stage === 'finale' && room < needOf(q)) q.stage = 'guard';
+      const two = q.stage === 'double' || q.stage === 'finale', guarded = q.stage === 'guard' || q.stage === 'finale';
+      const need = needOf(q), fin = hzQueue.find((x) => x.stage === 'finale');
+      if (fin && c + need > fin.col) continue; // it would run into the finale's spot: skip it
+      if (room >= need) {
+        if (flagDue()) { setFlat(2); flag(c - 1); setFlat(1); flagsPlaced++; } // the waiting flag
+        (geo.sections = geo.sections || []).push({ col: c, type: q.type, stage: q.stage }); // for the dev tools
+        hazardSection(q.type, q.stage);
+        if (two) hazardSection(q.type, 'test');
+        if (guarded) { setFlat(4); guardCols.push(c - 2); } // a foe waits on the flat ground past the section
+        if (q.stage === 'teach' || q.stage === 'finale') { const a = c; setFlat(q.stage === 'finale' ? 6 : 4); for (let i = a; i < c; i++) calm.add(i); }
+        continue;
+      }
       hzQueue.length = 0; // no room left for the rest
     }
     let kind = rng.weighted(kinds);
@@ -469,7 +518,7 @@ function generateGeo(seg) {
   const density = { applied: 11, response: 13, interview: 13, offer: 30, rejected: 0 }[ms] || 12;
   const leadEnd = ms === 'interview' ? geo.arena.wallL - 4 : bodyEnd;
   const cps = geo.checkpoints.map((p) => Math.floor(p.x / TILE));
-  const okCol = (cc) => H[cc] && H[cc - 1] === H[cc] && H[cc + 1] === H[cc] && !geo.hzCols.has(cc) && !cps.some((p) => Math.abs(p - cc) < 4);
+  const okCol = (cc) => H[cc] && H[cc - 1] === H[cc] && H[cc + 1] === H[cc] && !geo.hzCols.has(cc) && !calm.has(cc) && !cps.some((p) => Math.abs(p - cc) < 4);
   const used = new Set();
   const findSpot = (from, to) => {
     for (let k = 0; k < 40; k++) {
@@ -520,6 +569,11 @@ function generateGeo(seg) {
     const B = BIOMES[seg.biome] || BIOMES.forest;
     // featured new enemies are guaranteed at least once
     for (const t of ex.foes) { const cc = findSpot(14, leadEnd - 3); if (cc > 0) { putEnemy(t, cc); want--; } }
+    // a guarded twist's foe: one of the area's everyday enemies, waiting on the flat ground past the section
+    for (const gc of guardCols) {
+      if (gc >= leadEnd - 2 || !okCol(gc) || used.has(gc) || used.has(gc - 1) || used.has(gc + 1)) continue;
+      putEnemy(rng.weighted(B.enemies), gc); want--;
+    }
     const weights = ms === 'offer' ? [['slime', 1]] : B.enemies.concat(ex.foes.map((t) => [t, 1]));
     let tries = 0, lastC = 10;
     while (want > 0 && tries++ < 200) {
