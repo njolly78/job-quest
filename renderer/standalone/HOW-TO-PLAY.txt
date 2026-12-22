@@ -19,8 +19,8 @@ CONTROLS (keyboard)
   Attack .......... X or J   (hold Up to aim up; hold Down in the air to strike down)
   Special ......... C or K   (each class has its own; the rogue dashes through foes)
   Charged attack .. hold X until you glow gold, then let go
-                    (knight: a long stab; rogue: throw the dagger; wizard: a great fireball.
-                     Hold Up too to throw or cast it up.)
+                    (knight: a long stab; ranger: a stagger arrow; rogue: throw the dagger;
+                     wizard: a great fireball. Hold Up too to shoot, throw or cast it up.)
   Items ........... 1 - 4
   Use / enter ..... Up or E
   Pause ........... Esc

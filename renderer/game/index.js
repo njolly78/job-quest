@@ -964,6 +964,9 @@ const HERO_POSES = {
   stomp: { by: -3, lb: [-2, 6], lf: [0, 0], ab: 'up', af: 'fwd', w: 'run', stomp: true },
   // duck (hold Down on the ground): the body drops 5 px onto spread feet, weapon held low
   duck: { by: 5, lb: [-3, 0], lf: [3, 0], ab: 'down', af: 'fwd', w: 'rest', duck: true },
+  // the take-off and landing squat (user request 2026-12-22: "jumps should have a few frames to crouch and jump ...
+  // same with landing"; the user chose the look only, no delay): knees bent, arms out for balance
+  squat: { by: 3, lb: [-3, 0], lf: [3, 0], ab: 'out', af: 'fwd', w: 'rest', duck: true },
   // charging a charge attack (user request 2026-12-22, "add the pose"): a low, wide stance held until you let go, as
   // Link holds his sword out before a spin attack; each x1 is the half-speed walk's other step (chargePose picks).
   // The knight (and the monk) draws the weapon back low at the hip for a thrust, the free arm out in front:
@@ -3339,6 +3342,9 @@ const DAGGER_SPEED = 4.6, DAGGER_UP_ANGLE = 0.87, DAGGER_TWIN_FAN = 0.12;
 // foe it passes once for 1 with a small shove (so the rogue ends up behind it, ready to backstab) and cutting shots.
 const ROGUE_DASH_LEN = 10, ROGUE_DASH_SPEED = 4.8, ROGUE_DASH_EVADE = 16, ROGUE_DASH_KB = 0.6, ROGUE_THROW_CD = 43;
 const JUMP_CUT = 1.2; // the upward speed kept when jump is let go early (sets the short hop)
+// the take-off and landing squat (user request 2026-12-22; the user chose the look only, so jumping and moving never wait
+// on it): frames drawn squatting as the hero leaves the ground, and after landing (longer from a big fall)
+const TAKEOFF_SQUAT = 3, LAND_SQUAT = 4, LAND_SQUAT_BIG = 7;
 // Two bosses are weak to arrows and fireballs: +1 damage a hit (user request 2026-12-18). Measured with a bot, the ranger
 // and wizard took about twice as long as the melee classes on the Technical Golem (only hurt while stunned, a short
 // window) and the wizard on the Panel Hydra. The other bosses were even or favoured shots already (the dragon and the
@@ -3514,7 +3520,7 @@ function makeHero(cls, x, y) {
     inv: 0, hurtT: 0, atkT: 0, atkLen: 1, atkKind: '', atkCd: 0, spCd: 0, combo: 0, comboT: 0, punchLanded: false,
     blocking: false, dashT: 0, blinkT: 0, gliding: false, flipT: 0, flipLen: 18, flipDir: 1, hitIds: new Set(),
     evadeT: 0, duck: false, speedT: 0, whetT: 0, wardT: 0, movesHit: new Map(), backflip: 0, flipVx: 0, volleyAt: 0, flipGrace: 0, slipT: 0, chargeT: 0, chargeCd: 0, pogoT: 0, stagger: 0, shieldCd: 0, guard: guardMax({ cls }), guardWait: 0, guardRegen: 0, blockCool: 0, flashT: 0,
-    dropT: 0, slowT: 0, sinkT: 0, surface: null, pwrT: 0, pwrReady: false, throwCd: 0,
+    dropT: 0, slowT: 0, sinkT: 0, surface: null, pwrT: 0, pwrReady: false, throwCd: 0, takeoffT: 0, landT: 0,
     animT: 0, dead: 0, runDust: 0, safe: { x, y }, wasGround: false, fallPeak: 0,
   };
 }
@@ -3546,7 +3552,7 @@ const PIT_FREEZE = 30;
  * the special, the knight's shield, a dash or flip, or a fall into a pit cancels it, and it needs a fresh press.
  * A class with no charged move yet never charges: steps 2-5 of the plan fill CHARGE_MOVES in (the rogue's throw first). */
 const CHARGE_TIME = { knight: [18, 42], ranger: [18, 42], rogue: [10, 21], wizard: [18, 54], monk: [18, 42] }; // [glow, ready]
-const CHARGE_MOVES = { rogue: rogueThrow, knight: knightStab, wizard: greatFireball };
+const CHARGE_MOVES = { rogue: rogueThrow, knight: knightStab, wizard: greatFireball, ranger: staggerArrow };
 // a charge can't be ready while its move is recharging: CHARGE_WAIT[cls](h) true holds it just short of ready
 const CHARGE_WAIT = { rogue: (h) => h.throwCd > 0 };
 function chargeTime(h) { return CHARGE_TIME[h.cls] || CHARGE_TIME.knight; }
@@ -3604,7 +3610,7 @@ function updateHero(inp) {
   }
   const def = CLASS_DEFS[h.cls];
   const grav = gravityNow();
-  for (const k of ['inv', 'hurtT', 'atkCd', 'spCd', 'comboT', 'coyote', 'jumpBuf', 'flipT', 'blinkT', 'evadeT', 'flashT', 'dropT', 'slowT', 'blockCool', 'pogoT', 'flipGrace', 'slipT', 'chargeCd', 'throwCd']) if (h[k] > 0) h[k]--;
+  for (const k of ['inv', 'hurtT', 'atkCd', 'spCd', 'comboT', 'coyote', 'jumpBuf', 'flipT', 'blinkT', 'evadeT', 'flashT', 'dropT', 'slowT', 'blockCool', 'pogoT', 'flipGrace', 'slipT', 'chargeCd', 'throwCd', 'takeoffT', 'landT']) if (h[k] > 0) h[k]--;
   if (h.atkT > 0) h.atkT--;
   if (h.stagger > 0) h.stagger--;
   if (h.shieldCd > 0) h.shieldCd--;
@@ -3707,7 +3713,7 @@ function updateHero(inp) {
   if (jumpPressed && !dropped) h.jumpBuf = PHYS.buffer;
   if (!dropped && h.jumpBuf > 0 && (h.onGround || h.coyote > 0) && h.dropT === 0) {
     h.vy = -PHYS.jumpV * heroFx().jump * (sand ? 0.85 : 1) * (h.slowT > 0 ? 0.9 : 1); h.onGround = false; h.onMover = null; h.coyote = 0; h.jumpBuf = 0;
-    h.sinkT = 0;
+    h.sinkT = 0; h.takeoffT = TAKEOFF_SQUAT; // drawn squatting for a moment as it leaves the ground (no delay)
     Sound.sfx('jump');
     puff(h.x + h.w / 2, h.y + h.h, 4, sand ? '#e8c880' : '#e8e0d0', 1.2, 0.4);
   } else if (!dropped && jumpPressed && h.cls === 'rogue' && h.airJumps > 0 && !h.onGround && h.coyote === 0) {
@@ -3762,6 +3768,8 @@ function updateHero(inp) {
   if (!wasGround && !h.onGround) h.fallPeak = Math.max(h.fallPeak, h.vy);
   if (!wasGround && h.onGround) {
     if (h.fallPeak > 2.5) { puff(h.x + h.w / 2, h.y + h.h, 6, '#e8e0d0', 2.2, 0.5); Sound.sfx('land'); }
+    // a landing squat, longer after a big fall (only drawn: nothing waits on it)
+    if (h.fallPeak > 1) h.landT = h.fallPeak > 3.5 ? LAND_SQUAT_BIG : LAND_SQUAT;
     h.fallPeak = 0;
     if (h.backflip > 0 && h.backflip < h.flipLen - 4) h.backflip = 0;
     // landing from the ranger's flip: a moment of grace, so rolling into an enemy doesn't hurt at once
@@ -3921,6 +3929,26 @@ function greatFireball(h, aim) {
     spawnProj(Object.assign(base, { x: cx + h.face * 12, y: h.y + 7, vx: GREAT_FIRE_SPEED * h.face, vy: 0 }));
   }
 }
+/* The ranger's stagger arrow (charge attacks step 4, 2026-12-22): an aimed heavy shot, faster (8 px a frame, the arrow
+ * 6), 2 damage, piercing, that staggers what it hits: a short stun (STAGGER_STUN) and a big shove. A Gatekeeper hit on
+ * its shield takes no damage but has the shield knocked aside for STAGGER_KEEPER frames ("OPEN!"), like the knight's
+ * charge: the ranger's own answer to it. Aimed up or down like the arrow. Elites shrug off the stun (stunEnemy). */
+const STAGGER_ARROW_SPEED = 8, STAGGER_ARROW_DMG = 2, STAGGER_STUN = 20, STAGGER_KEEPER = 54, STAGGER_KB = 4;
+function staggerArrow(h, aim) {
+  const cx = h.x + h.w / 2;
+  h.atkT = h.atkLen = 14; h.atkCd = 26; Sound.sfx('arrow'); Sound.sfx('fwip');
+  const base = { friendly: true, kind: 'arrow', stagger: true, pierce: true, dmg: STAGGER_ARROW_DMG, life: 50 };
+  if (aim === 'up' || aim === 'down') {
+    const up = aim === 'up';
+    h.atkKind = up ? 'ushoot' : 'dshoot';
+    spawnProj(Object.assign(base, { x: cx + h.face * (up ? 5 : 3), y: up ? h.y - 4 : h.y + h.h + 4, w: 4, h: 12, vx: 0, vy: up ? -STAGGER_ARROW_SPEED : STAGGER_ARROW_SPEED }));
+    if (!up) recoil(h);
+  } else {
+    h.atkKind = 'shoot';
+    spawnProj(Object.assign(base, { x: cx + h.face * 8, y: h.y + 9, vx: STAGGER_ARROW_SPEED * h.face, vy: 0 }));
+  }
+}
+
 /** A great fireball's fire patch, on the ground under (x, y) if that's within FIRE_PATCH_REACH px below. */
 function firePatch(x, y) {
   const gy = groundYAt(x);
@@ -4214,6 +4242,8 @@ function heroPose(h) {
   if (h.duck && h.onGround) return 'duck';
   // charging (after the swing that the press set off): the charging stance on the ground, stepping as it walks
   if (heroCharging(h) && h.onGround) return chargePose(h.cls) + (Math.abs(h.vx) > 0.3 ? Math.floor(h.animT / 8) % 2 : 0);
+  // the take-off and landing squat (TAKEOFF_SQUAT, LAND_SQUAT)
+  if ((!h.onGround && h.takeoffT > 0 && h.vy < 0) || (h.onGround && h.landT > 0)) return 'squat';
   if (!h.onGround) { if (h.gliding) return 'glide'; return h.vy < 0 ? 'jump' : 'fall'; }
   if (Math.abs(h.vx) > 0.3) return 'run' + (Math.floor(h.animT / 6) % 4);
   return 'idle' + (Math.floor(h.animT / 16) % 4);
@@ -4475,6 +4505,8 @@ function updateProjectiles() {
     } else {
       if (p.grav) p.vy += p.grav * gm * ts;
       if (p.kind === 'fire') { if (p.vert) p.vx = Math.sin(p.t * 0.25) * 0.5; else p.vy = Math.sin(p.t * 0.25) * 0.5; }
+      // the stagger arrow leaves a short gold streak, so it reads apart from the plain arrow
+      if (p.stagger && p.t % 2 === 0) G.particles.push({ x: p.x + p.w / 2 - p.vx * 0.5, y: p.y + p.h / 2 - p.vy * 0.5, vx: 0, vy: 0, life: 8, max: 8, c: p.t % 4 ? '#ffe070' : '#ffffff', s: 2, g: 0 });
       if (p.homing > 0 && h && h.dead === 0) {
         // weak homing (the Ghosting Ghost's read receipt)
         p.homing -= ts;
@@ -4547,7 +4579,10 @@ function updateProjectiles() {
         // (the wizard's answer to the Gatekeeper, CLASS-ANSWERS.md)
         const patch = p.kind === 'firepatch';
         const dir = patch ? Math.sign(t.box.x + t.box.w / 2 - cx) || 1 : Math.sign(p.vx) || 1;
-        const res = t.hit(heroDmg(p.dmg) + weak, dir, p.kind === 'fire' ? 2 : patch ? 0.5 : 1, p.dmg >= 2, { fromAbove: above, under: patch });
+        // the ranger's stagger arrow stuns what it hits (a Gatekeeper's shield is knocked aside for longer)
+        const stun = p.stagger ? (t.enemy && t.enemy.type === 'keeper' ? STAGGER_KEEPER : STAGGER_STUN) : 0;
+        const kb = p.kind === 'fire' ? 2 : patch ? 0.5 : p.stagger ? STAGGER_KB : 1;
+        const res = t.hit(heroDmg(p.dmg) + weak, dir, kb, p.dmg >= 2, { fromAbove: above, under: patch, stun });
         if (res === false) continue;
         // the burst centres on what it hit, so an enemy right behind is caught too
         if (p.kind === 'fire') {
@@ -10240,7 +10275,7 @@ const CONTROLS_LINES = [
 ];
 const CLASS_TIPS = {
   knight: 'KNIGHT: wide sword slash; hold X and let go for a long stab. Hold C to raise your shield (each block uses a guard pip). Attack with the shield up to charge!',
-  ranger: 'RANGER: arrows hit from afar. C: flip volley, on the ground or in the air - flip the way you hold (back if none), invulnerable, firing three arrows at the nearest foe.',
+  ranger: 'RANGER: arrows hit from afar; hold X and let go for a stagger arrow that knocks shields aside. C: flip volley - flip the way you hold, invulnerable, firing three arrows.',
   rogue: 'ROGUE: quick dagger swings; a hit lets you slip past. Backstab from behind (x2). C dashes through foes. Hold X and let go to throw a dagger (hold Up: throw it up).',
   wizard: 'WIZARD: fireballs hit hard and burst. Hold X and let go for a great fireball that leaves fire on the ground. C blinks forward (invulnerable). Hold jump while falling to glide.',
   monk: 'MONK: press X three times for a combo. C is a dash kick: invulnerable while dashing.',

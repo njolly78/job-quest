@@ -18,7 +18,7 @@
     ranger: {
       name: 'Ranger', color: '#5fae5a', accent: '#c58b3c', hearts: 4, speed: 4, power: 2, range: 5,
       blurb: 'Fast and precise. Flips out of danger and clears the path from far away.',
-      attack: 'Arrow, long range, 1 damage', special: 'Flip volley: flip the way you hold (backward if you hold nothing), on the ground or in mid-air, out of harm\'s way and fire three arrows at the nearest foe ahead (short cooldown)', passive: 'None',
+      attack: 'Arrow, long range, 1 damage. Hold attack and let go for a stagger arrow: faster, 2 damage, it flies through foes and stuns each a moment, and knocks a shield aside', special: 'Flip volley: flip the way you hold (backward if you hold nothing), on the ground or in mid-air, out of harm\'s way and fire three arrows at the nearest foe ahead (short cooldown)', passive: 'None',
     },
     rogue: {
       name: 'Rogue', color: '#8a6fd1', accent: '#2a2a3a', hearts: 4, speed: 5, power: 2, range: 2,
