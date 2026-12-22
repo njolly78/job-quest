@@ -47,6 +47,11 @@ list before it is shown, and add a rule when a play test teaches a new one.
 3. **A strong tool gets a cost, not a removal:** cooldowns, end lag, or a commitment.
    *The monk's whiff end lag; the dash's 2 s cooldown; slower specials.*
 4. **Trying something new is never punished.** Changing class is free, and growth carries over.
+5. **Each class has its own answer to each recurring problem**, with its own strength and weakness, not a stronger or
+   weaker copy of another class's move (user, 2026-12-22). When a class falls behind, give it its own answer rather
+   than a bigger number on a shared one. The answers are tracked in `CLASS-ANSWERS.md`.
+   *The rogue was slow on the floating Lich because its up-stab was a weaker up-slash; a double jab fixed the time but
+   made it a lesser knight, so it got an upward dagger throw instead.*
 
 ## 4. Enemies act like they mean it
 

@@ -7,8 +7,8 @@ State on 2026-12-20: `main` on GitHub has all local work. Two games share one en
   only) isn't in a release yet. Installing a new version over an old one keeps the player's saves and API key (they live
   in the app's user data, which the installer leaves alone).
 * **The standalone campaign** ("Climb out of unemployment hell", `renderer/standalone/`): 22 levels, 5 bosses, gear
-  after each boss (live). Its first outside play test goes out as a zip; see **Send a play test** below. The friend
-  starts from nothing: no repo, no installer needed.
+  after each boss (live). The user is play testing it themself for now (2026-12-22). **Send a play test** below makes
+  a zip anyone can run from nothing (no repo, no installer); rebuild it only when the user asks.
 
 ## Set up
 
@@ -35,6 +35,8 @@ State on 2026-12-20: `main` on GitHub has all local work. Two games share one en
 * `IDEAS.md`: raw ideas to grill first. `/idea <idea>` adds one; `/idea` alone grills the oldest with the user and
   then promotes it to the backlog, parks it or drops it (`.claude/commands/idea.md`).
 * `README.md`: the player's guide (install, API key, controls, saves).
+* `DESIGN-RULES.md`: the design rules drawn from play testing. `CLASS-ANSWERS.md`: each class's answer to each
+  recurring problem (rule §3.5), with the gaps still open.
 * `STANDALONE-PLAN.md` and `renderer/standalone/`: Job Quest as a standalone web game (no job search): a 22-level
   campaign that climbs out of unemployment hell, sharing the one engine. `campaign-core.js` is the level list, saves
   and rules (tested by `scripts/test-campaign.js`); `campaign.js` is the page. It isn't part of the installer.
@@ -103,12 +105,16 @@ With the GitHub CLI installed, steps 4–6 can be one command instead:
 * Real Claude API calls (job search, resume, cover letter) have not been tested with a live key yet.
 * Everything in `BACKLOG.md` → Ideas, and the ideas waiting in `IDEAS.md`.
 * The standalone campaign: v1 and gear for all five classes are built and live (STANDALONE-PLAN.md, SPEC §7.20 and
-  after). It hasn't been played end to end by hand; the friend's play test (2026-12-20) is the first outside look.
+  after). It hasn't been played end to end by hand yet; the user is play testing it.
   Its levels 1–4 are in the Unemployment Hell area, which the job tool's levels never roll.
 * Waiting on the user: whether ghost fights drag on with the ranger or rogue.
 * Boss times with every gear path are measured (STANDALONE-PLAN.md, "Boss times with gear"): every path within about
-  10% of no gear, except the ranger's 4th volley arrow, now fanned out at a second enemy. The rogue is the slowest
-  class at the Lich (21–23 s against 12–17 s) with any gear: worth a look on its own.
+  10% of no gear, except the ranger's 4th volley arrow, now fanned out at a second enemy. The rogue was the slowest
+  class at the Lich (21–23 s); Up + special now throws the dagger up at 50° and it takes about 17 s (2026-12-22).
+* Class design direction (user, 2026-12-22): each class gets its own answer to each recurring problem (a foe
+  overhead, a shot coming, a shielded foe, a crowd...), with its own strengths and weaknesses, rather than stronger
+  copies of one move. The rogue's upward throw is the first; `CLASS-ANSWERS.md` is the draft table, with 4 gaps,
+  waiting for the user's review.
 * Latest boss timings (bot, seconds to win; it never dodges): imp 4–6, hydra 6–8, golem 10–12, dragon 9–17,
   lich 12–23. The golem and hydra take +1 from arrows and fireballs ("WEAK SPOT!").
 * The bot never strikes down or uses the knight's or wizard's special, so Shield Drop, the charge's damage and Blink

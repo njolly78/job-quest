@@ -275,6 +275,16 @@ What it says:
 against 12.6 s with no gear (was 11.6 against 14.1); all Signature 12.8 s. In a group it still pays: a slime with a
 bat above it, or two slimes in a row, take 3 + 1 (3 + 0 without the piece); one slime alone takes 3 either way.
 
+**Fix (2026-12-22): the rogue throws up.** The rogue took 21-23 s at the Lich with any gear, against 12-17 s for
+every other class. Every class deals the Lich the same damage; the rogue landed it slower because the Lich floats out
+of reach most of the fight, a jump has time for about one swing near its top, and the knight's and monk's up-strikes
+hit for 2 where the rogue's hit for 1. A double-jab up-stab fixed the time (about 15 s) but made the rogue a weaker
+knight; the user chose its own answer instead: **Up + special throws the dagger up and forward at 50°** (twin daggers
+at 43° and 57°), so the rogue steps back and throws, and Shadowstep can follow it up. The up-stab stays one hit.
+Re-measured (bot taught to step back and throw): no gear 16.7 s over 8 fights (14.0-19.8), 4.8 hearts lost; Sturdy
+19.0, Swift 18.4, Signature 11.3 (both daggers go up and recharge faster; the monk's Signature is 12.5, the ranger's
+12.8). Other bosses unchanged: imp 4.2, hydra 6.7, golem 11.6, dragon 16.8.
+
 ### Settled in round 2 (2026-12-19)
 
 1. Path choices: **each class keeps its own** (user).

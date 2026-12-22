@@ -26,10 +26,12 @@
     let goal = (A.ax0 + A.ax1) / 2;
     if (tg) {
       const tx = tg.x + tg.w / 2, ty = tg.y + tg.h / 2, dx = tx - hx, dy = ty - hy, side = dx >= 0 ? 1 : -1, above = dy < -24;
-      goal = above ? tx : ranged ? tx - side * 90 : tx - side * (tg.w / 2 + h.w / 2 + (cls === 'knight' ? 12 : 6));
+      // the rogue with its dagger ready steps back from a foe overhead to throw up at it (Up + special, 2026-12-22)
+      const upThrow = cls === 'rogue' && above && h.spCd === 0;
+      goal = upThrow ? tx - side * 40 : above ? tx : ranged ? tx - side * 90 : tx - side * (tg.w / 2 + h.w / 2 + (cls === 'knight' ? 12 : 6));
       goal = Math.max(A.ax0 + 8, Math.min(A.ax1 - 8, goal));
       const m = goal - hx;
-      if (Math.abs(m) > 3) want[m > 0 ? 'right' : 'left'] = true; else if (h.face !== side && !above) want[side > 0 ? 'right' : 'left'] = true;
+      if (Math.abs(m) > 3) want[m > 0 ? 'right' : 'left'] = true; else if (h.face !== side && (!above || upThrow)) want[side > 0 ? 'right' : 'left'] = true;
       const facing = h.face === side;
       if (above) {
         if (Math.abs(dx) < 16) {
@@ -41,6 +43,7 @@
         const reach = ranged ? 200 : tg.w / 2 + h.w / 2 + (cls === 'knight' ? 26 : cls === 'rogue' ? 20 : 16);
         if (facing && Math.abs(dx) < reach && Math.abs(dy) < 26 && h.atkCd === 0) want.attack = true;
       }
+      if (upThrow && facing && Math.abs(dx) > 22 && Math.abs(dx) < 70) { want.up = true; want.special = true; }
       if (h.spCd === 0 && facing) {
         if (cls === 'ranger' && Math.abs(dx) < 180 && Math.abs(dy) < 100) want.special = true;
         if (cls === 'rogue' && Math.abs(dy) < 10 && Math.abs(dx) < 160) want.special = true;

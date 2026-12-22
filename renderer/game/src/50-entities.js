@@ -14,6 +14,9 @@ const CLASS_DEFS = {
 // the rogue's hit and run (user request 2026-12-18): a blade hit that lands lets the rogue slip past for a moment
 // (touching an enemy doesn't hurt) and shoves the enemy about a tile away; a forward swing from behind is a backstab
 const ROGUE_SLIP = 12, ROGUE_KB = 3, BACKSTAB_MUL = 2;
+// the thrown dagger: its speed, and Up + special's angle above level (radians; 50 degrees reaches a foe floating
+// 2-4 tiles up from 2-3 tiles away) and the twin daggers' fan either side of it
+const DAGGER_SPEED = 4.6, DAGGER_UP_ANGLE = 0.87, DAGGER_TWIN_FAN = 0.12;
 const JUMP_CUT = 1.2; // the upward speed kept when jump is let go early (sets the short hop)
 // Two bosses are weak to arrows and fireballs: +1 damage a hit (user request 2026-12-18). Measured with a bot, the ranger
 // and wizard took about twice as long as the melee classes on the Technical Golem (only hurt while stunned, a short
@@ -594,9 +597,15 @@ function handleAttack(h, inp) {
         // flies flat at mid-body height with a box as tall as the fireball's reach, so it hits short
         // enemies (slimes, mimics) as reliably as the wizard's fireball
         // it pierces: flies on through every enemy in its path, hitting each once (user request 2026-12-18)
-        if (heroFx().twinDagger) { // the rogue's Signature knives: two, one above the other
-          for (const dy of [3, 14]) spawnProj({ friendly: true, kind: 'dagger', x: cx + h.face * 6, y: h.y + dy, w: 9, h: 10, vx: 4.6 * h.face, vy: 0, dmg: 1, life: 56, spin: true, pierce: true });
-        } else spawnProj({ friendly: true, kind: 'dagger', x: cx + h.face * 6, y: h.y + 9, w: 9, h: 10, vx: 4.6 * h.face, vy: 0, dmg: 1, life: 56, spin: true, pierce: true });
+        if (inp.held.up) {
+          // Up + special throws up and forward (DAGGER_UP_ANGLE): the rogue's own answer to foes overhead, where the
+          // others jump and strike up (user decision 2026-12-22, over a stronger up-stab). Step back and throw; with
+          // Shadowstep, follow it up. Twin daggers fan a little apart.
+          const angs = heroFx().twinDagger ? [DAGGER_UP_ANGLE - DAGGER_TWIN_FAN, DAGGER_UP_ANGLE + DAGGER_TWIN_FAN] : [DAGGER_UP_ANGLE];
+          for (const a of angs) spawnProj({ friendly: true, kind: 'dagger', x: cx + h.face * 4, y: h.y + 2, w: 9, h: 10, vx: Math.cos(a) * DAGGER_SPEED * h.face, vy: -Math.sin(a) * DAGGER_SPEED, dmg: 1, life: 56, spin: true, pierce: true });
+        } else if (heroFx().twinDagger) { // the rogue's Signature knives: two, one above the other
+          for (const dy of [3, 14]) spawnProj({ friendly: true, kind: 'dagger', x: cx + h.face * 6, y: h.y + dy, w: 9, h: 10, vx: DAGGER_SPEED * h.face, vy: 0, dmg: 1, life: 56, spin: true, pierce: true });
+        } else spawnProj({ friendly: true, kind: 'dagger', x: cx + h.face * 6, y: h.y + 9, w: 9, h: 10, vx: DAGGER_SPEED * h.face, vy: 0, dmg: 1, life: 56, spin: true, pierce: true });
         break;
       case 'wizard': blink(h); break;
       case 'monk':
