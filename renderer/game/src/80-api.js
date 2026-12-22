@@ -570,6 +570,8 @@ if (window.JQ_DEV) {
     // the sprite sheet (for docs such as the enemy guide)
     Spr, ENEMY_DEFS, PROJ_SIZE, REFLECTABLE, BREAKABLE, itemIcon, breakableSprite,
     textWidth, wrapText, fitText, VILLAGERS, TOWN_NAMES,
+    // charge attacks (50-entities.js): a test can put a move in CHARGE_MOVES before the class moves are built
+    CHARGE_TIME, CHARGE_MOVES,
     give(o) { o = o || {}; if (o.scrap) G.stash.scrap += o.scrap; if (o.coins) G.stash.coins += o.coins; stashChanged(); return JSON.parse(JSON.stringify(G.stash)); },
     fillHotbar() { G.stash.hotbar = [{ id: 'potion', n: 3 }, { id: 'bomb', n: 5 }, { id: 'tonic', n: 2 }, { id: 'ward', n: 2 }]; stashChanged(); },
     setItem(slot, id, n) { G.stash.hotbar[slot] = id ? { id, n: n || 1 } : null; stashChanged(); },
@@ -591,7 +593,8 @@ if (window.JQ_DEV) {
     deathChoose(id) { if (G.death) chooseDeath(id); return G.death ? { note: G.death.note } : null; },
     clearNow(how) { if (G.level && G.state === 'play') clearZone(G.level, how || 'exit'); },
     press(action, frames) { IN.pressed[action] = true; IN.held[action] = true; setTimeout(() => { IN.held[action] = false; }, (frames || 6) * STEP_MS); },
-    hold(action, on) { IN.held[action] = !!on; if (on) IN.pressed[action] = true; },
+    // hold() also presses the key every frame it's called; noPress holds it like a finger left down (charge attacks)
+    hold(action, on, noPress) { IN.held[action] = !!on; if (on && !noPress) IN.pressed[action] = true; },
     damageBoss(n) { if (G.fight) { const b = G.fight.boss; if (b.heads) b.heads.forEach((hd) => { if (hd.alive) { hd.hp = 0; hd.alive = false; hd.state = 'dead'; } }); b.hp = Math.max(0, b.hp - (n || 999)); if (b.hp <= 0) startBossDeath(b); } },
     hurtBoss(n) { if (G.fight) { const b = G.fight.boss; if (b.heads) { const hd = b.heads.find((q) => q.alive); if (hd) { hd.hp = Math.max(1, hd.hp - (n || 3)); } b.hp = b.heads.reduce((a, q) => a + q.hp, 0); } else b.hp = Math.max(1, b.hp - (n || 3)); } },
     // spawn an enemy dx px in front of the hero (on the floor; fliers at mid-body height)

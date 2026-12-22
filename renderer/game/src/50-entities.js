@@ -17,6 +17,11 @@ const ROGUE_SLIP = 12, ROGUE_KB = 3, BACKSTAB_MUL = 2;
 // the thrown dagger: its speed, and Up + special's angle above level (radians; 50 degrees reaches a foe floating
 // 2-4 tiles up from 2-3 tiles away) and the twin daggers' fan either side of it
 const DAGGER_SPEED = 4.6, DAGGER_UP_ANGLE = 0.87, DAGGER_TWIN_FAN = 0.12;
+// The rogue's swap (CLASS-ANSWERS.md plan, step 2, user decision 2026-12-22): the special is a dash-through stab, so
+// every class's special is its escape; the dagger throw moved to holding attack (a charged move) with its own recharge.
+// The dash: ROGUE_DASH_LEN frames at ROGUE_DASH_SPEED (~3 tiles), untouchable for ROGUE_DASH_EVADE frames, hitting each
+// foe it passes once for 1 with a small shove (so the rogue ends up behind it, ready to backstab) and cutting shots.
+const ROGUE_DASH_LEN = 10, ROGUE_DASH_SPEED = 4.8, ROGUE_DASH_EVADE = 16, ROGUE_DASH_KB = 0.6, ROGUE_THROW_CD = 43;
 const JUMP_CUT = 1.2; // the upward speed kept when jump is let go early (sets the short hop)
 // Two bosses are weak to arrows and fireballs: +1 damage a hit (user request 2026-12-18). Measured with a bot, the ranger
 // and wizard took about twice as long as the melee classes on the Technical Golem (only hurt while stunned, a short
@@ -42,7 +47,8 @@ const MONK_WHIFF_CD = 20;
 const FLIP_LAND_GRACE = 12; // frames the ranger stays untouchable after a flip lands (user request 2026-12-18)
 // special cooldowns in frames; 20% longer since 2026-12-18 (were ranger 108, rogue 36, wizard 68, monk 60).
 // The monk's dash kick is 2 s (user request 2026-12-18: too powerful at 1.2 s; it is invulnerable and hits for 2)
-const SPECIAL_CD = { knight: 0, ranger: 130, rogue: 43, wizard: 82, monk: 120 };
+// The rogue's is its dash since 2026-12-22 (0.8 s; the throw's own recharge is ROGUE_THROW_CD).
+const SPECIAL_CD = { knight: 0, ranger: 130, rogue: 48, wizard: 82, monk: 120 };
 // the knight's shield charge (user request 2026-12-18): attack while holding the shield up. A short rush with the
 // shield in front that stops at the first enemy it meets: 1 damage and a big shove (about 1.5 tiles), then a moment
 // where touching it can't hurt. Contact can't hurt during the rush; shots from the front are still blocked.
@@ -192,7 +198,7 @@ function makeHero(cls, x, y) {
     inv: 0, hurtT: 0, atkT: 0, atkLen: 1, atkKind: '', atkCd: 0, spCd: 0, combo: 0, comboT: 0, punchLanded: false,
     blocking: false, dashT: 0, blinkT: 0, gliding: false, flipT: 0, flipLen: 18, flipDir: 1, hitIds: new Set(),
     evadeT: 0, duck: false, speedT: 0, whetT: 0, wardT: 0, movesHit: new Map(), backflip: 0, flipVx: 0, volleyAt: 0, flipGrace: 0, slipT: 0, chargeT: 0, chargeCd: 0, pogoT: 0, stagger: 0, shieldCd: 0, guard: guardMax({ cls }), guardWait: 0, guardRegen: 0, blockCool: 0, flashT: 0,
-    dropT: 0, slowT: 0, sinkT: 0, surface: null,
+    dropT: 0, slowT: 0, sinkT: 0, surface: null, pwrT: 0, pwrReady: false, throwCd: 0,
     animT: 0, dead: 0, runDust: 0, safe: { x, y }, wasGround: false, fallPeak: 0,
   };
 }
@@ -215,6 +221,42 @@ function onThinFloor(h) {
 // after a fall into a pit the hero stands still for 0.5 s, whatever is held (user request 2026-12-19: "players
 // holding the direction keys can accidentally fall back down the same hole"). Not after the last heart (death).
 const PIT_FREEZE = 30;
+
+/* ---- charge attacks: the shared part (CLASS-ANSWERS.md plan, step 1, user decision 2026-12-22) ----
+ * Tapping attack is unchanged: the attack fires on the press. Keep holding and, CHARGE_TIME[cls][0] frames after the
+ * press, the hero starts charging (a glow builds; it walks at half speed, the knight stands still; jumping still
+ * works). At CHARGE_TIME[cls][1] it's ready (a flash and a chime). Letting go when ready sets off the class's charged
+ * move, CHARGE_MOVES[cls](h, aim), aimed by Up, or Down in the air; letting go earlier adds nothing. Taking a hit,
+ * the special, the knight's shield, a dash or flip, or a fall into a pit cancels it, and it needs a fresh press.
+ * A class with no charged move yet never charges: steps 2-5 of the plan fill CHARGE_MOVES in (the rogue's throw first). */
+const CHARGE_TIME = { knight: [18, 42], ranger: [18, 42], rogue: [10, 21], wizard: [18, 54], monk: [18, 42] }; // [glow, ready]
+const CHARGE_MOVES = { rogue: rogueThrow };
+// a charge can't be ready while its move is recharging: CHARGE_WAIT[cls](h) true holds it just short of ready
+const CHARGE_WAIT = { rogue: (h) => h.throwCd > 0 };
+function chargeTime(h) { return CHARGE_TIME[h.cls] || CHARGE_TIME.knight; }
+/** Is the hero charging (holding attack past the glow point)? */
+function heroCharging(h) { return h.pwrT >= chargeTime(h)[0]; }
+function cancelCharge(h) { h.pwrT = 0; h.pwrReady = false; }
+function updateCharge(h, inp, ctrl) {
+  if (!CHARGE_MOVES[h.cls] || inp === NO_INPUT || inp.frozen || !ctrl || h.chargeT > 0 || h.dashT > 0 || h.backflip > 0 || h.blocking || inp.pressed.special) { cancelCharge(h); return; }
+  if (inp.pressed.attack) { h.pwrT = 1; h.pwrReady = false; return; }
+  if (h.pwrT === 0) return;
+  if (inp.held.attack) {
+    if (h.pwrT < chargeTime(h)[1]) h.pwrT++;
+    if (h.pwrT >= chargeTime(h)[1] && !h.pwrReady && !(CHARGE_WAIT[h.cls] && CHARGE_WAIT[h.cls](h))) {
+      h.pwrReady = true; Sound.sfx('chargeReady');
+      sparks(h.x + h.w / 2, h.y + h.h / 2, 8, ['#ffffff', '#fff0a0'], 1.4);
+    }
+    return;
+  }
+  // let go
+  const ready = h.pwrReady;
+  cancelCharge(h);
+  if (!ready) return;
+  const aim = inp.held.up ? 'up' : inp.held.down && !h.onGround ? 'down' : '';
+  h.hitIds = new Set();
+  CHARGE_MOVES[h.cls](h, aim);
+}
 // a chasing Unpaid Intern Imp at a pit crouches IMP_CROUCH frames, then leaps for the far side: up at IMP_LEAP_VY,
 // across at what lands it ~10 px past the edge, at most IMP_LEAP_VX_MAX (clears ~6 tiles on the level)
 const IMP_CROUCH = 30, IMP_LEAP_VY = 4.4, IMP_LEAP_VX_MAX = 3.2;
@@ -234,7 +276,10 @@ function pitAhead(x, face, reach) {
 
 function updateHero(inp) {
   const h = G.hero;
-  if (h.freezeT > 0) { h.freezeT--; inp = NO_INPUT; }
+  // the stand-still after a pit fall (PIT_FREEZE) blocks everything but jump: a held direction can't walk you back into
+  // the hole, but a jump pressed during it counts at once (user report 2026-12-22: "after falling into a pit and
+  // respawning, I cannot immediately jump, but I can move" - the press was thrown away, and holding didn't count)
+  if (h.freezeT > 0) { h.freezeT--; inp = { held: { jump: inp.held.jump }, pressed: { jump: inp.pressed.jump }, frozen: true }; }
   if (h.dead > 0) {
     // the hero fades out, then the death screen opens (62-death.js); h.dead stays at 1 until an option is picked
     if (h.dead > 1) h.dead--;
@@ -243,7 +288,7 @@ function updateHero(inp) {
   }
   const def = CLASS_DEFS[h.cls];
   const grav = gravityNow();
-  for (const k of ['inv', 'hurtT', 'atkCd', 'spCd', 'comboT', 'coyote', 'jumpBuf', 'flipT', 'blinkT', 'evadeT', 'flashT', 'dropT', 'slowT', 'blockCool', 'pogoT', 'flipGrace', 'slipT', 'chargeCd']) if (h[k] > 0) h[k]--;
+  for (const k of ['inv', 'hurtT', 'atkCd', 'spCd', 'comboT', 'coyote', 'jumpBuf', 'flipT', 'blinkT', 'evadeT', 'flashT', 'dropT', 'slowT', 'blockCool', 'pogoT', 'flipGrace', 'slipT', 'chargeCd', 'throwCd']) if (h[k] > 0) h[k]--;
   if (h.atkT > 0) h.atkT--;
   if (h.stagger > 0) h.stagger--;
   if (h.shieldCd > 0) h.shieldCd--;
@@ -269,6 +314,8 @@ function updateHero(inp) {
   h.duck = ctrl && h.onGround && inp.held.down && !h.blocking && h.atkT === 0 && h.dropT === 0;
   if (h.duck && !wasDuck) puff(h.x + h.w / 2, h.y + h.h, 3, '#e8e0d0', 1.2, 0.2);
   if (h.stagger > 0 && h.animT % 9 === 0) G.particles.push({ x: h.x + h.w / 2 + (Math.random() - 0.5) * 10, y: h.y - 2, vx: 0, vy: -0.3, life: 14, max: 14, c: '#fff0a0', s: 1, g: 0 });
+  // ---- charge attacks: hold attack (the shared part; see CHARGE_TIME)
+  updateCharge(h, inp, ctrl);
 
   // ---- knight shield charge: attack while the shield is up (overrides movement)
   if (h.cls === 'knight' && h.chargeT === 0 && h.blocking && ctrl && inp.pressed.attack && h.chargeCd === 0 && h.atkCd === 0) {
@@ -291,14 +338,18 @@ function updateHero(inp) {
     return finishHero(h, inp);
   }
 
-  // ---- monk dash kick (overrides movement)
+  // ---- monk dash kick and the rogue's dash-through stab (override movement)
   if (h.dashT > 0) {
     h.dashT--;
-    h.vx = 5 * h.face; h.vy = 0;
-    if (h.animT % 2 === 0) G.particles.push({ x: h.x + h.w / 2, y: h.y + 8, vx: 0, vy: 0, life: 10, max: 10, ghost: { cls: h.cls, pose: 'kick', face: h.face }, gx: h.x, gy: h.y });
-    meleeHit({ x: h.face > 0 ? h.x : h.x - 12, y: h.y + 4, w: h.w + 12, h: 12 }, 2, 3, true);
+    const rogue = h.cls === 'rogue';
+    h.vx = (rogue ? ROGUE_DASH_SPEED : 5) * h.face; h.vy = 0;
+    if (h.animT % 2 === 0) G.particles.push({ x: h.x + h.w / 2, y: h.y + 8, vx: 0, vy: 0, life: 10, max: 10, ghost: { cls: h.cls, pose: rogue ? 'atk1' : 'kick', face: h.face, tint: rogue ? 'smoke' : undefined }, gx: h.x, gy: h.y });
+    if (rogue) meleeHit({ x: h.x - 4, y: h.y + 1, w: h.w + 8, h: h.h - 2 }, 1, ROGUE_DASH_KB, false); // the whole body: each foe it passes
+    else meleeHit({ x: h.face > 0 ? h.x : h.x - 12, y: h.y + 4, w: h.w + 12, h: 12 }, 2, 3, true);
     const hit = moveX(h, h.vx);
     if (hit) h.dashT = 0;
+    // the rogue stops short at the end, right behind what it passed (at full speed it slid ~2 more tiles, out of reach)
+    if (rogue && h.dashT === 0) h.vx = h.face * 0.6;
     moveY(h, 0.01, true);
     return finishHero(h, inp);
   }
@@ -322,7 +373,7 @@ function updateHero(inp) {
     if (h.flipLen - h.flipT === h.volleyAt && h.volleyAt > 0) { fireVolley(h); h.volleyAt = 0; }
     if (h.onGround && h.backflip < h.flipLen - 4) h.backflip = 0;
   } else {
-    const maxSp = def.speed * (1 + heroFx().speed) * (h.speedT > 0 ? 1.35 : 1) * (h.blocking ? 0.5 : 1) * (h.slowT > 0 ? 0.55 : 1) * (sand ? 0.4 : 1);
+    const maxSp = def.speed * (1 + heroFx().speed) * (h.speedT > 0 ? 1.35 : 1) * (h.blocking ? 0.5 : 1) * (heroCharging(h) ? (h.cls === 'knight' ? 0 : 0.5) : 1) * (h.slowT > 0 ? 0.55 : 1) * (sand ? 0.4 : 1);
     const acc = (h.onGround ? PHYS.accel : PHYS.airAccel) * (ice ? 0.3 : sand ? 0.6 : 1);
     if (move && !h.duck) {
       const v = h.vx * move; // speed along the input direction
@@ -511,6 +562,22 @@ function arcJump(from) {
   sparks(tx, ty, 6, ['#ffffff', '#7af8ff'], 1.8);
 }
 
+/**
+ * The rogue's dagger throw: its charged move since 2026-12-22 (hold attack, let go; it was the special). It flies flat
+ * at mid-body height with a box as tall as the fireball's reach, so it hits short enemies (slimes, mimics) as reliably
+ * as the wizard's fireball, and pierces: on through every enemy in its path, hitting each once (2026-12-18). Aimed up,
+ * it flies up and forward (DAGGER_UP_ANGLE): the rogue's own answer to foes overhead (2026-12-22). The Signature
+ * knives throw two: one above the other, or fanned a little apart going up. Recharges in ROGUE_THROW_CD.
+ */
+function rogueThrow(h, aim) {
+  const cx = h.x + h.w / 2, twin = heroFx().twinDagger;
+  h.throwCd = ROGUE_THROW_CD; h.atkT = h.atkLen = 10; h.atkKind = 'throw'; Sound.sfx('throw');
+  const dagger = (x, y, vx, vy) => spawnProj({ friendly: true, kind: 'dagger', x, y, w: 9, h: 10, vx, vy, dmg: 1, life: 56, spin: true, pierce: true });
+  if (aim === 'up') {
+    for (const a of twin ? [DAGGER_UP_ANGLE - DAGGER_TWIN_FAN, DAGGER_UP_ANGLE + DAGGER_TWIN_FAN] : [DAGGER_UP_ANGLE]) dagger(cx + h.face * 4, h.y + 2, Math.cos(a) * DAGGER_SPEED * h.face, -Math.sin(a) * DAGGER_SPEED);
+  } else for (const dy of twin ? [3, 14] : [9]) dagger(cx + h.face * 6, h.y + dy, DAGGER_SPEED * h.face, 0);
+}
+
 /** The rogue's Shadowstep (Signature back): special while a thrown dagger flies takes the rogue to it. */
 function shadowstep(h) {
   const ds = G.projectiles.filter((p) => p.friendly && p.kind === 'dagger' && !p.dead);
@@ -569,7 +636,8 @@ function handleAttack(h, inp) {
   }
   // the rogue's Shadowstep: while a thrown dagger flies, special goes to it (instead of throwing another)
   if (inp.pressed.special && h.cls === 'rogue' && heroFx().shadowstep && h.backflip === 0 && shadowstep(h)) inp.pressed.special = false;
-  if (inp.pressed.special && h.spCd === 0 && h.atkT === 0 && h.backflip === 0) {
+  // (the rogue's dash is an escape: it cuts its own swing short)
+  if (inp.pressed.special && h.spCd === 0 && (h.atkT === 0 || h.cls === 'rogue') && h.backflip === 0) {
     switch (h.cls) {
       case 'ranger':
         h.spCd = specialCd('ranger');
@@ -592,21 +660,15 @@ function handleAttack(h, inp) {
           puff(cx, ground ? h.y + h.h : h.y + h.h / 2, 6, '#e8e0d0', 1.6, ground ? 0.5 : 0);
         }
         break;
-      case 'rogue':
-        h.spCd = specialCd('rogue'); h.atkT = h.atkLen = 10; h.atkKind = 'throw'; Sound.sfx('throw');
-        // flies flat at mid-body height with a box as tall as the fireball's reach, so it hits short
-        // enemies (slimes, mimics) as reliably as the wizard's fireball
-        // it pierces: flies on through every enemy in its path, hitting each once (user request 2026-12-18)
-        if (inp.held.up) {
-          // Up + special throws up and forward (DAGGER_UP_ANGLE): the rogue's own answer to foes overhead, where the
-          // others jump and strike up (user decision 2026-12-22, over a stronger up-stab). Step back and throw; with
-          // Shadowstep, follow it up. Twin daggers fan a little apart.
-          const angs = heroFx().twinDagger ? [DAGGER_UP_ANGLE - DAGGER_TWIN_FAN, DAGGER_UP_ANGLE + DAGGER_TWIN_FAN] : [DAGGER_UP_ANGLE];
-          for (const a of angs) spawnProj({ friendly: true, kind: 'dagger', x: cx + h.face * 4, y: h.y + 2, w: 9, h: 10, vx: Math.cos(a) * DAGGER_SPEED * h.face, vy: -Math.sin(a) * DAGGER_SPEED, dmg: 1, life: 56, spin: true, pierce: true });
-        } else if (heroFx().twinDagger) { // the rogue's Signature knives: two, one above the other
-          for (const dy of [3, 14]) spawnProj({ friendly: true, kind: 'dagger', x: cx + h.face * 6, y: h.y + dy, w: 9, h: 10, vx: DAGGER_SPEED * h.face, vy: 0, dmg: 1, life: 56, spin: true, pierce: true });
-        } else spawnProj({ friendly: true, kind: 'dagger', x: cx + h.face * 6, y: h.y + 9, w: 9, h: 10, vx: DAGGER_SPEED * h.face, vy: 0, dmg: 1, life: 56, spin: true, pierce: true });
+      case 'rogue': {
+        // the dash-through stab (ROGUE_DASH_*): toward the held direction, else the way it faces
+        const held = (inp.held.right ? 1 : 0) - (inp.held.left ? 1 : 0);
+        if (held) h.face = held;
+        h.spCd = specialCd('rogue'); h.dashT = ROGUE_DASH_LEN; h.evadeT = Math.max(h.evadeT, ROGUE_DASH_EVADE);
+        h.hitIds = new Set(); h.atkT = 0; h.atkKind = ''; Sound.sfx('shadowflip');
+        puff(cx, h.y + h.h / 2, 6, '#3a2a5a', 1.4, 0);
         break;
+      }
       case 'wizard': blink(h); break;
       case 'monk':
         h.spCd = specialCd('monk'); h.dashT = 14; h.evadeT = Math.max(h.evadeT, 16); h.hitIds = new Set(); Sound.sfx('dash');
@@ -765,7 +827,7 @@ function meleeHit(box, dmg, kb, heavy) {
 function heroPose(h) {
   if (h.dead > 0) return 'hurt';
   if (h.hurtT > 8 || h.stagger > 0) return 'hurt';
-  if (h.dashT > 0) return 'kick';
+  if (h.dashT > 0) return h.cls === 'rogue' ? 'atk1' : 'kick';
   if (h.chargeT > 0) return 'sp0';
   if (h.backflip > 0) return 'flip0';
   if (h.blocking) return 'sp0';
@@ -874,7 +936,7 @@ function hurtHero(dmg, fromX, opts) {
   // a hazard can throw the hero clear instead (lava, ember drips: user request 2026-12-19, "hitting lava should have
   // a knockback, not just do damage"); the same for every class, the knight's sure footing doesn't help here
   if (opts.launch) { h.vx = opts.launch.vx; h.vy = opts.launch.vy; h.onGround = false; }
-  h.dashT = 0; h.backflip = 0; h.chargeT = 0;
+  h.dashT = 0; h.backflip = 0; h.chargeT = 0; cancelCharge(h);
   // a hit interrupts: the swing in progress is cancelled and the monk's combo starts over (user report 2026-12-18:
   // the monk's near-constant punches carried on through hits, so they hardly showed)
   h.atkT = 0; h.combo = 0; h.comboT = 0;
@@ -902,7 +964,7 @@ function pitFall() {
   if (h.hearts <= 0 && !lastStand(h)) { heroDown(); h.y = WORLD_H; return; }
   const s = h.safe;
   h.x = s.x - h.w / 2; h.y = s.y - h.h; h.vx = 0; h.vy = 0; h.inv = 70; h.onMover = null; h.backflip = 0; h.dropT = 0;
-  h.freezeT = PIT_FREEZE; h.dashT = 0; h.chargeT = 0; h.jumpBuf = 0; // stand still a moment (see PIT_FREEZE)
+  h.freezeT = PIT_FREEZE; h.dashT = 0; h.chargeT = 0; h.jumpBuf = 0; cancelCharge(h); // stand still a moment (see PIT_FREEZE)
   G.fade = { t: 0, len: 24, color: '#000000', peak: 8 };
   floatText(s.x, s.y - 26, '-1 ♥', '#ff8a9a');
 }
@@ -910,7 +972,7 @@ function pitFall() {
 function respawnAtCheckpoint() {
   const h = G.hero, cp = G.checkpoint || { x: 2 * TILE + 8, y: surfY(3) };
   h.x = cp.x - h.w / 2 + 12; h.y = cp.y - h.h; h.vx = 0; h.vy = 0; h.dead = 0;
-  h.hearts = h.maxHearts; h.inv = 90; h.hurtT = 0; h.onMover = null; h.dashT = 0; h.backflip = 0; h.chargeT = 0;
+  h.hearts = h.maxHearts; h.inv = 90; h.hurtT = 0; h.onMover = null; h.dashT = 0; h.backflip = 0; h.chargeT = 0; cancelCharge(h);
   h.stagger = 0; h.shieldCd = 0; h.guard = guardMax(h); h.guardWait = 0; h.guardRegen = 0; h.evadeT = 0; h.flipGrace = 0; h.slipT = 0; h.slowT = 0; h.sinkT = 0; h.dropT = 0;
   h.safe = { x: cp.x + 12, y: cp.y };
   const wasFight = !!G.fight;

@@ -32,7 +32,8 @@ const GEAR_SHARED = {
   ],
 };
 // Signature: each class's own move gets better (STANDALONE-PLAN.md has the table). The special recharges are
-// multipliers on SPECIAL_CD (ranger 130 frames, rogue 43, wizard 82, monk 120), so they stack with Swift's.
+// multipliers on SPECIAL_CD (ranger 130 frames, rogue 48, wizard 82, monk 120), so they stack with Swift's.
+// The rogue's body piece made the thrown dagger recharge faster until 2026-12-22, when the dash became its special.
 const GEAR_SIGNATURE = {
   knight: [
     { burstR: 32, line: 'The charge stuns all within 32 px (was 24)' },
@@ -49,7 +50,7 @@ const GEAR_SIGNATURE = {
     { seek: 0.06, line: 'Eagle Eye: your arrows curve toward the nearest enemy' },
   ],
   rogue: [
-    { spCd: 0.7, line: 'The thrown dagger recharges in 0.5 s (was 0.7)' },
+    { spCd: 0.7, line: 'The dash recharges in 0.55 s (was 0.8)' },
     { slipLen: 24, line: 'After a hit, you slip past for 0.4 s (was 0.2)' },
     { backstabMul: 3, line: 'A backstab does triple damage (was double)' },
     { twinDagger: true, line: 'You throw two daggers, one above the other' },

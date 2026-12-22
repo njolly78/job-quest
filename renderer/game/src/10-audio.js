@@ -190,6 +190,8 @@ const Sound = (function () {
     boom(t, b) { noise(t, 0.3, 0.3, b, { filter: 'lowpass', freq: 1200, sweep: 120 }); osc('sine', 110, t, 0.2, 0.25, b, { slide: 40 }); },
     unlock(t, b) { [67, 72, 76, 79, 84].forEach((m, i) => osc('p25', mtof(m), t + i * 0.07, 0.2, 0.14, b)); osc('triangle', mtof(48), t + 0.3, 0.5, 0.2, b); },
     mapStep(t, b) { osc('p50', 520, t, 0.03, 0.06, b); },
+    // a charge attack is ready (2026-12-22): a bright two-note ping
+    chargeReady(t, b) { osc('p25', 1320, t, 0.05, 0.1, b); osc('triangle', 1980, t + 0.05, 0.14, 0.14, b); },
     regain(t, b) { osc('p25', 200, t, 0.8, 0.1, b, { slide: 600 }); noise(t, 0.6, 0.06, b, { filter: 'bandpass', freq: 400, sweep: 1500 }); },
   };
 

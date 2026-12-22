@@ -8,7 +8,8 @@
 //   -> { none: { s, hearts, lives }, sturdy: ..., swift: ..., signature: ... }  (lives: hearts lost / max hearts)
 // One class per console call keeps each call under ~25 s. Lich fights vary a lot run to run; use 4+ runs.
 // The bot never strikes down or uses the knight's or wizard's special, so Shield Drop, the charge's damage and Blink
-// Burst aren't measured.
+// Burst aren't measured. The rogue (since 2026-12-22) throws by holding attack until ready and dashes through a boss
+// level with it and close; it never dashes to dodge.
 (() => {
   const D = window.JQGameDev, G = D.G;
   const KEYS = ['left', 'right', 'up', 'down', 'jump', 'attack', 'special'];
@@ -26,8 +27,10 @@
     let goal = (A.ax0 + A.ax1) / 2;
     if (tg) {
       const tx = tg.x + tg.w / 2, ty = tg.y + tg.h / 2, dx = tx - hx, dy = ty - hy, side = dx >= 0 ? 1 : -1, above = dy < -24;
-      // the rogue with its dagger ready steps back from a foe overhead to throw up at it (Up + special, 2026-12-22)
-      const upThrow = cls === 'rogue' && above && h.spCd === 0;
+      // the rogue with its dagger ready steps back from a foe overhead to throw up at it (2026-12-22; the throw is a held
+      // attack since the rogue's swap, with its own recharge h.throwCd)
+      // (it starts charging while the throw still recharges, as a player can: the charge waits for it)
+      const upThrow = cls === 'rogue' && above && h.throwCd < 22;
       goal = upThrow ? tx - side * 40 : above ? tx : ranged ? tx - side * 90 : tx - side * (tg.w / 2 + h.w / 2 + (cls === 'knight' ? 12 : 6));
       goal = Math.max(A.ax0 + 8, Math.min(A.ax1 - 8, goal));
       const m = goal - hx;
@@ -43,15 +46,27 @@
         const reach = ranged ? 200 : tg.w / 2 + h.w / 2 + (cls === 'knight' ? 26 : cls === 'rogue' ? 20 : 16);
         if (facing && Math.abs(dx) < reach && Math.abs(dy) < 26 && h.atkCd === 0) want.attack = true;
       }
-      if (upThrow && facing && Math.abs(dx) > 22 && Math.abs(dx) < 70) { want.up = true; want.special = true; }
+      if (cls === 'rogue') {
+        // the throw: hold attack until the charge is ready, then let go (with Up held to throw up). A held attack needs a
+        // fresh press to start charging, so let go for a frame first if attack was already down.
+        const upShot = upThrow && facing && Math.abs(dx) > 22 && Math.abs(dx) < 70;
+        const lvlShot = !above && facing && h.throwCd < 22 && Math.abs(dy) < 10 && Math.abs(dx) < 160;
+        if (h.pwrReady) { want.attack = false; want.up = upShot || above; }
+        else if (h.pwrT > 0 && (upShot || lvlShot)) { want.attack = true; if (upShot) want.up = true; }
+        else if (upShot || lvlShot) { want.attack = !lastAttack; if (upShot) want.up = true; }
+      }
       if (h.spCd === 0 && facing) {
         if (cls === 'ranger' && Math.abs(dx) < 180 && Math.abs(dy) < 100) want.special = true;
-        if (cls === 'rogue' && Math.abs(dy) < 10 && Math.abs(dx) < 160) want.special = true;
+        // the rogue's dash-through stab (its special since 2026-12-22): through a foe level with it and close
+        if (cls === 'rogue' && Math.abs(dy) < 14 && Math.abs(dx) < 40 && !h.pwrT) want.special = true;
         if (cls === 'monk' && Math.abs(dy) < 14 && Math.abs(dx) < 70) want.special = true;
       }
     } else { const m = goal - hx; if (Math.abs(m) > 3) want[m > 0 ? 'right' : 'left'] = true; }
-    for (const k of KEYS) D.hold(k, !!want[k]);
+    // (the rogue keeps attack down while charging: held, not pressed again, or the charge would start over)
+    for (const k of KEYS) D.hold(k, !!want[k], k === 'attack' && cls === 'rogue' && lastAttack && h.pwrT > 0);
+    lastAttack = !!want.attack;
   };
+  let lastAttack = false;
   const enterFight = (bossId, cls) => {
     loadPreset(bossId === 'ghost' ? 'milestones' : 'bosses');
     const idx = G.segs.findIndex((s) => s.boss === bossId);

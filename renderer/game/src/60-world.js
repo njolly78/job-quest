@@ -255,8 +255,8 @@ function enterLevel(seg) {
   }
   if (seg.mods.has('lowgrav')) showMessage(MOD_INFO.lowgrav.line, 260);
   else if (G.entry.geo.stacks && seg.seq <= 3) showMessage('Tip: Down + Jump drops you through a thin platform.', 220);
-  // the rogue's upward throw (2026-12-22), once a session: nothing on screen would tell you it exists
-  else if (G.hero && G.hero.cls === 'rogue' && !G.tipRogueUp) { G.tipRogueUp = true; showMessage('Tip: hold Up and press special to throw your dagger up.', 220); }
+  // the rogue's throw (held attack since 2026-12-22, aimed up with Up), once a session: nothing on screen would tell you
+  else if (G.hero && G.hero.cls === 'rogue' && !G.tipRogueUp) { G.tipRogueUp = true; showMessage('Tip: hold X and let go to throw your dagger. Hold Up too to throw it up.', 240); }
   Sound.sfx('menuSelect');
   emit({ type: 'zoneEntered', zoneId: seg.zone.id });
 }

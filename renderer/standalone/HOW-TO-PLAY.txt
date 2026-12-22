@@ -17,7 +17,8 @@ CONTROLS (keyboard)
   Up / Down ....... Up/Down arrows, or W / S
   Jump ............ Z or Space   (tap for a short hop, hold for a full jump)
   Attack .......... X or J   (hold Up to aim up; hold Down in the air to strike down)
-  Special ......... C or K   (each class has its own; the rogue holds Up to throw up)
+  Special ......... C or K   (each class has its own; the rogue dashes through foes)
+  Rogue's throw ... hold X, then let go   (hold Up too to throw up)
   Items ........... 1 - 4
   Use / enter ..... Up or E
   Pause ........... Esc

@@ -353,7 +353,7 @@ function drawHero(g, cx, cy) {
   const dir = h.face > 0 ? 0 : 1;
   const x = Math.round(h.x - 11 - cx), y = Math.round(h.y - 13 - cy);
   if (h.dead > 0) g.globalAlpha = clamp((h.dead - 1) / (DEATH_ANIM - 1), 0, 1);
-  const spr = h.hurtT > 14 || (h.flashT > 0 && h.flashT % 4 < 2) ? HeroFlash[h.cls][pose][flut][dir] : fr[flut][dir];
+  const spr = h.hurtT > 14 || (h.flashT > 0 && h.flashT % 4 < 2) || (h.pwrReady && G.t % 24 < 3) ? HeroFlash[h.cls][pose][flut][dir] : fr[flut][dir];
   if (h.flipT > 0) {
     const turn = 1 - h.flipT / (h.flipLen || 18); // one full turn, forward or backward (flipDir)
     g.save(); g.translate(x + 16, y + 18); g.rotate(h.face * h.flipDir * turn * Math.PI * 2); g.drawImage(spr, -16, -18); g.restore();
@@ -433,6 +433,21 @@ function drawHero(g, cx, cy) {
     }
   }
   if (h.blocking) { d.r(x + 16 + h.face * 12, y + 10 + (G.t % 20 < 10 ? 0 : 1), 1, 1, '#ffffff'); }
+  // a charge attack building (50-entities.js, CHARGE_TIME): motes drawn in toward the hero, more and brighter as it
+  // fills; when ready, a turning ring of bigger lights, and the hero flashes white (the sprite above) until you let go
+  if (heroCharging(h) && h.dead === 0) {
+    const [g0, g1] = chargeTime(h), k = clamp((h.pwrT - g0) / Math.max(1, g1 - g0), 0, 1), hx = x + 16, hy = y + 18;
+    if (h.pwrReady) {
+      const r = 13 + (G.t % 16 < 8 ? 0 : 1);
+      for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) d.r(hx - 1 + Math.cos(a + G.t * 0.06) * r, hy - 1 + Math.sin(a + G.t * 0.06) * r, 2, 2, G.t % 8 < 4 ? '#ffffff' : '#ffe070');
+    } else {
+      const n = 2 + Math.floor(k * 5);
+      for (let i = 0; i < n; i++) {
+        const a = i * 2.4 + G.t * 0.11, r = 16 - ((G.t * 0.6 + i * 5) % 12);
+        d.p(hx + Math.cos(a) * r, hy + Math.sin(a) * r, k > 0.6 ? '#fff0a0' : '#c8b8e8');
+      }
+    }
+  }
   // knight guard pips (SPEC 7.1): three shields over the helmet, one cracks per blocked hit; the one refilling blinks
   if (h.cls === 'knight' && h.shieldCd === 0 && (h.blocking || h.guard < guardMax(h))) {
     for (let i = 0; i < guardMax(h); i++) {
@@ -743,6 +758,12 @@ function renderHUD(g) {
       d.r(5, y, 28, 5, '#140c1c'); d.r(6, y + 1, Math.round(26 * frac), 3, frac >= 1 ? '#7af8ff' : '#4a7a9a');
       drawText(g, 'C', 36, y, frac >= 1 ? '#7af8ff' : '#6a8aa0', { outline: '#140c1c' });
     }
+    // the rogue's thrown dagger (hold attack, let go) recharges on its own since 2026-12-22
+    if (h.cls === 'rogue') {
+      const tf = 1 - h.throwCd / ROGUE_THROW_CD, ty2 = y + 8, d = painter(g);
+      d.r(5, ty2, 28, 5, '#140c1c'); d.r(6, ty2 + 1, Math.round(26 * tf), 3, tf >= 1 ? '#c8a0ff' : '#6a5a8a');
+      drawText(g, 'HOLD X', 36, ty2, tf >= 1 ? '#c8a0ff' : '#7a6a9a', { outline: '#140c1c' });
+    }
   }
   // name + level
   const nm = fitText(G.heroInfo.name || 'Hero', 110, 'small');
@@ -855,7 +876,7 @@ const CONTROLS_LINES = [
 const CLASS_TIPS = {
   knight: 'KNIGHT: wide sword slash. Hold C to raise your shield (each block uses a guard pip, and they refill after 1 s). Attack with the shield up to charge!',
   ranger: 'RANGER: arrows hit from afar. C: flip volley, on the ground or in the air - flip the way you hold (back if none), invulnerable, firing three arrows at the nearest foe.',
-  rogue: 'ROGUE: quick dagger swings. A hit lets you slip past. Strike from behind to backstab (x2). Double jump: shadow flip. C throws a dagger that pierces. Hold Up to throw it up.',
+  rogue: 'ROGUE: quick dagger swings; a hit lets you slip past. Backstab from behind (x2). C dashes through foes. Hold X and let go to throw a dagger (hold Up: throw it up).',
   wizard: 'WIZARD: fireballs hit hard and burst, hurting anything close by. C blinks forward (invulnerable). Hold jump while falling to glide.',
   monk: 'MONK: press X three times for a combo. C is a dash kick: invulnerable while dashing.',
 };
