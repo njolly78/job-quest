@@ -17,6 +17,8 @@ CONTROLS (keyboard)
   Up / Down ....... Up/Down arrows, or W / S
   Jump ............ Z or Space   (tap for a short hop, hold for a full jump)
   Attack .......... X or J   (hold Up to aim up; hold Down in the air to strike down)
+                    (monk: Up + X launches a foe into the air with you; press X in the
+                     air for jab, jab, axe kick)
   Special ......... C or K   (each class has its own; the rogue dashes through foes)
   Charged attack .. hold X until you glow gold, then let go
                     (knight: a long stab; ranger: a stagger arrow; rogue: throw the dagger;

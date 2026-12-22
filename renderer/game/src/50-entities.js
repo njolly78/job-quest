@@ -14,6 +14,9 @@ const CLASS_DEFS = {
 // the rogue's hit and run (user request 2026-12-18): a blade hit that lands lets the rogue slip past for a moment
 // (touching an enemy doesn't hurt) and shoves the enemy about a tile away; a forward swing from behind is a backstab
 const ROGUE_SLIP = 12, ROGUE_KB = 3, BACKSTAB_MUL = 2;
+// the slip lasts until the rogue is clear of the foe, up to ROGUE_SLIP_MORE frames longer (user report 2026-12-22: the
+// stab's shove carries the foe along ahead of the rogue, so the slip often ended with the rogue still inside it)
+const ROGUE_SLIP_MORE = 18;
 // the thrown dagger: its speed, and Up + special's angle above level (radians; 50 degrees reaches a foe floating
 // 2-4 tiles up from 2-3 tiles away) and the twin daggers' fan either side of it
 const DAGGER_SPEED = 4.6, DAGGER_UP_ANGLE = 0.87, DAGGER_TWIN_FAN = 0.12;
@@ -115,7 +118,15 @@ function floatText(x, y, text, col, big) {
   G.particles.push({ x, y, vx: 0, vy: -0.6, life: 50, max: 50, text: typeof text === 'number' ? dmgLabel(text) : String(text), c: col || '#ffffff', big: !!big, g: 0.01 });
 }
 function shake(amount) { G.cam.shake = Math.max(G.cam.shake, amount); }
-function hitstop(frames) { G.hitstop = Math.max(G.hitstop, frames); }
+/* Hitstop (freeze frames). A small one (under HITSTOP_BIG: a hit, a kill, a burst) is skipped if a freeze ran within
+ * HITSTOP_GAP frames, unless it's the same frame (user report 2026-12-22: the monk's dash kick through a crowd "creates
+ * a noticeable frame rate lag": it hits and kills each foe on a different frame, and the freezes chained, 20 frozen
+ * frames in 35 with five slimes). Getting hurt, a guard break and a counter always freeze. */
+const HITSTOP_BIG = 5, HITSTOP_GAP = 8;
+function hitstop(frames) {
+  if (frames < HITSTOP_BIG && G.t !== G.stopAt && G.t < (G.stopEnd || -99) + HITSTOP_GAP) return;
+  G.hitstop = Math.max(G.hitstop, frames); G.stopAt = G.t; G.stopEnd = Math.max(G.stopEnd || 0, G.t + frames);
+}
 
 /* ---------------- collision helpers ---------------- */
 function boxSolid(x, y, w, h) {
@@ -292,6 +303,8 @@ function updateHero(inp) {
   }
   const def = CLASS_DEFS[h.cls];
   const grav = gravityNow();
+  // (the rogue's slip holds while it's still inside a foe, ROGUE_SLIP_MORE frames at most)
+  if (h.slipT === 1 && h.slipMore > 0 && G.entry && G.entry.rt.enemies.some((e) => enemyHarmful(e) && rectsOverlap(e, heroHurtBox(h)))) { h.slipMore--; h.slipT = 2; }
   for (const k of ['inv', 'hurtT', 'atkCd', 'spCd', 'comboT', 'coyote', 'jumpBuf', 'flipT', 'blinkT', 'evadeT', 'flashT', 'dropT', 'slowT', 'blockCool', 'pogoT', 'flipGrace', 'slipT', 'chargeCd', 'throwCd', 'takeoffT', 'landT']) if (h[k] > 0) h[k]--;
   if (h.atkT > 0) h.atkT--;
   if (h.stagger > 0) h.stagger--;
@@ -412,7 +425,8 @@ function updateHero(inp) {
   }
   // variable jump height (not after a bounce). Letting go keeps only JUMP_CUT of the rise (user request 2026-12-19: was
   // 2.4; a lower short hop makes up-attacks in the air easier to land). A full jump is unchanged.
-  if (!jumpHeld && h.vy < -JUMP_CUT && h.backflip === 0 && h.pogoT === 0) h.vy = -JUMP_CUT;
+  // (the monk's dragon palm rises on its own: the cut used to clip its hop to almost nothing)
+  if (!jumpHeld && h.vy < -JUMP_CUT && h.backflip === 0 && h.pogoT === 0 && !(h.atkKind === 'upalm' && h.atkT > 0) && !h.juggle) h.vy = -JUMP_CUT;
 
   // ---- gravity / glide
   h.vy += grav;
@@ -452,7 +466,7 @@ function updateHero(inp) {
     if (h.fallPeak > 2.5) { puff(h.x + h.w / 2, h.y + h.h, 6, '#e8e0d0', 2.2, 0.5); Sound.sfx('land'); }
     // a landing squat, longer after a big fall (only drawn: nothing waits on it)
     if (h.fallPeak > 1) h.landT = h.fallPeak > 3.5 ? LAND_SQUAT_BIG : LAND_SQUAT;
-    h.fallPeak = 0;
+    h.fallPeak = 0; h.airPalm = false; h.juggle = false;
     if (h.backflip > 0 && h.backflip < h.flipLen - 4) h.backflip = 0;
     // landing from the ranger's flip: a moment of grace, so rolling into an enemy doesn't hurt at once
     if (h.flipGrace > 0 && h.backflip === 0) { h.evadeT = Math.max(h.evadeT, FLIP_LAND_GRACE); h.flipGrace = 0; }
@@ -643,6 +657,47 @@ function monkPalm(h, aim) {
   h.combo = 0; h.atkT = h.atkLen = 14; h.atkKind = 'palm'; h.atkCd = 18; Sound.sfx('punch');
   h.vx = h.face * 1.0;
 }
+/* The monk's up attack, the dragon palm (user request 2026-12-22: "the monk's up attack just feels weak"; it was a
+ * 2 px hop that the jump cut clipped, as narrow as the rogue's up-stab and active 6 frames). It springs about 2 tiles
+ * up (DRAGON_RISE) palm first and hits all the way up (frames 1 to DRAGON_HIT_END) in a box DRAGON_SIDE px wider than
+ * the body each side, 2 damage. In the air it lifts once per jump (DRAGON_AIR_RISE; h.airPalm resets on landing), so
+ * it can't climb forever. */
+const DRAGON_LEN = 22, DRAGON_CD = 26, DRAGON_RISE = 4.4, DRAGON_AIR_RISE = 3.2, DRAGON_HIT_END = 14, DRAGON_SIDE = 7;
+
+/* The dragon palm is a launcher (user request 2026-12-22: "can we make the monk's uppercut be a combo start?"; the user
+ * picked the launcher). A foe it hits is knocked straight up beside the rising monk and held there, stunned (harmless,
+ * JUGGLE_STUN): a walker is thrown up at LAUNCH_VY (about the monk's own rise); a flier rises the same way (e.jugVy),
+ * then hovers at the top until the stun ends. Heavy foes (the Gatekeeper, the mimic), elites and bosses aren't lifted.
+ * Then X in the air is the air combo: jab, jab (each hit keeps the monk and the foe up a moment: JUGGLE_HOP, JUGGLE_FOE_VY)
+ * and the third press is an axe kick that slams the foe down (AXE_*, 2 damage). Landing ends the juggle. */
+const LAUNCH_VY = 4.6, JUGGLE_STUN = 45, JUGGLE_HOP = 1.6, JUGGLE_FOE_VY = 1.8, JUGGLE_WINDOW = 45, JUGGLE_NEXT = 12;
+const AXE_LEN = 18, AXE_CD = 22, AXE_DMG = 2, AXE_SLAM_VY = 5, AXE_STUN = 30;
+const LIFTABLE = new Set(['slime', 'bot', 'goblin', 'intern']); // walkers light enough to throw (not the keeper or the mimic)
+function isFlier(e) { return !WALKERS.has(e.type) && e.type !== 'spider' && e.type !== 'warlock'; }
+/** The dragon palm lifts a foe: true if it went up (and the air combo is on). */
+function launchFoe(e, h) {
+  if (e.dead || e.elite) return false;
+  if (LIFTABLE.has(e.type)) { e.vy = -LAUNCH_VY; e.vx = h.face * 0.3; e.st = 0; }
+  else if (isFlier(e)) { e.kvx = 0; e.kvy = 0; e.jugVy = -LAUNCH_VY; e.jugFloor = e.y; }
+  else return false;
+  stunEnemy(e, JUGGLE_STUN);
+  return true;
+}
+/** An air jab in the juggle keeps the foe (and the monk) up. */
+function juggleHit(e, h) {
+  if (e.dead || !(e.stunT > 0)) return;
+  if (LIFTABLE.has(e.type)) { e.vy = Math.min(e.vy, -JUGGLE_FOE_VY); e.vx = h.face * 0.3; }
+  else if (isFlier(e)) { e.kvx = h.face * 0.2; e.jugVy = -JUGGLE_FOE_VY; }
+  e.stunT = Math.max(e.stunT, 30);
+}
+/** The axe kick slams the foe down. */
+function slamFoe(e, h) {
+  if (e.dead) return;
+  if (LIFTABLE.has(e.type)) { e.vy = AXE_SLAM_VY; e.vx = h.face * 0.5; }
+  else if (isFlier(e)) { e.kvx = h.face * 0.3; e.kvy = 3; e.jugVy = undefined; }
+  stunEnemy(e, AXE_STUN);
+}
+
 /** A hit lands on the armed monk: no damage, the counter-palm toward it. */
 function monkCounter(h, fromX) {
   const cx = h.x + h.w / 2;
@@ -715,6 +770,8 @@ function handleAttack(h, inp) {
         // Flurry (Signature sash): the finisher is three blows, a jab, a jab and the uppercut (1, 1, 2)
         if (h.combo === 3 && heroFx().flurry) { h.atkKind = 'flurry'; h.atkT = h.atkLen = 22; h.atkCd = 28; }
         if (h.combo === 3 && h.onGround && h.atkKind !== 'flurry') h.vy = -2; // (the flurry hops on its uppercut)
+        // in the air combo after the dragon palm, the third press is the axe kick (slamFoe)
+        if (h.combo === 3 && h.juggle && !h.onGround) { h.atkKind = 'axe'; h.atkT = h.atkLen = AXE_LEN; h.atkCd = AXE_CD; h.juggle = false; Sound.sfx('dash'); }
         break;
       default: break;
     }
@@ -772,15 +829,15 @@ function handleAttack(h, inp) {
     } else if (h.atkKind === 'stab' && el >= 2 && el <= 6) {
       // the rogue's swing: a small arc from chest height down and out to the side, so it also catches enemies at
       // the rogue's feet (user request 2026-12-18). Reach 18 px (10% longer than the old 16 px stab).
-      meleeHit({ x: h.face > 0 ? h.x + h.w : h.x - 18, y: h.y + 3, w: 18, h: h.h }, 1, ROGUE_KB, false);
+      meleeHit({ x: h.face > 0 ? h.x + h.w / 2 : h.x - 18, y: h.y + 3, w: 18 + h.w / 2, h: h.h }, 1, ROGUE_KB, false); // (from mid-body: it hits a foe the rogue overlaps)
     } else if (h.atkKind.startsWith('punch') && el >= 2 && el <= 6) {
       const upper = h.atkKind === 'punch3';
-      const box = upper ? { x: h.face > 0 ? h.x + h.w - 4 : h.x - 12, y: h.y - 10, w: 16, h: 24 } : { x: h.face > 0 ? h.x + h.w : h.x - 15, y: h.y + 3, w: 15, h: 10 };
+      const box = upper ? { x: h.face > 0 ? h.x + h.w - 4 : h.x - 12, y: h.y - 10, w: 16, h: 24 } : { x: h.face > 0 ? h.x + h.w / 2 : h.x - MONK_JAB_REACH, y: h.y + 3, w: MONK_JAB_REACH + h.w / 2, h: 10 };
       if (meleeHit(box, upper ? 2 : 1, upper ? 3.5 : 1.2, upper)) h.punchLanded = true;
     } else if (h.atkKind === 'flurry') {
       // three blows, each its own hit: forward jabs at 2-4 and 8-10, the uppercut at 14-17
       if (el === 8 || el === 14) h.hitIds = new Set();
-      const fwd = { x: h.face > 0 ? h.x + h.w : h.x - 15, y: h.y + 3, w: 15, h: 10 };
+      const fwd = { x: h.face > 0 ? h.x + h.w / 2 : h.x - MONK_JAB_REACH, y: h.y + 3, w: MONK_JAB_REACH + h.w / 2, h: 10 };
       if (el >= 2 && el <= 4) { if (meleeHit(fwd, 1, 1.0, false)) h.punchLanded = true; }
       else if (el >= 8 && el <= 10) { if (meleeHit(fwd, 1, 1.0, false)) h.punchLanded = true; }
       else if (el >= 14 && el <= 17) { if (meleeHit({ x: h.face > 0 ? h.x + h.w - 4 : h.x - 12, y: h.y - 10, w: 16, h: 24 }, 2, 3.5, true)) h.punchLanded = true; if (el === 14) { Sound.sfx('punch'); if (h.onGround) h.vy = -2; } }
@@ -801,8 +858,15 @@ function handleAttack(h, inp) {
       meleeHit({ x: h.face > 0 ? h.x + h.w - 2 : h.x - COUNTER_REACH, y: h.y - 2, w: COUNTER_REACH + 2, h: h.h + 2 }, COUNTER_DMG, COUNTER_KB, true);
     } else if (h.atkKind === 'palm' && el >= 2 && el <= 6) {
       meleeHit({ x: h.face > 0 ? h.x + h.w - 2 : h.x - PALM_REACH, y: h.y + 2, w: PALM_REACH + 2, h: 14 }, PALM_DMG, PALM_KB, true);
-    } else if (h.atkKind === 'upalm' && el >= 2 && el <= 7) {
-      meleeHit({ x: h.x - 4 + h.face * 3, y: h.y - 26, w: h.w + 8, h: 30 }, 2, 3.5, true);
+    } else if (h.atkKind === 'axe' && el >= 4 && el <= 10) {
+      // the axe kick: the heel comes down in front, from over the head to below the feet
+      meleeHit({ x: h.face > 0 ? h.x + h.w / 2 : h.x - 20, y: h.y - 10, w: 20 + h.w / 2, h: h.h + 20 }, AXE_DMG, 1, true);
+      if (el === 4) { h.vy = Math.max(h.vy, 1.5); shake(2); }
+    } else if (h.atkKind === 'upalm' && el >= 1 && el <= DRAGON_HIT_END) {
+      // the dragon palm hits all the way up, wider than the body (each foe once)
+      // (from over the head down to the feet: a launcher has to catch a slime or a bat beside the monk as it springs)
+      meleeHit({ x: h.x - DRAGON_SIDE + h.face * 2, y: h.y - 24, w: h.w + DRAGON_SIDE * 2, h: h.h + 26 }, 2, 3.5, true);
+      if (el % 2 === 0) G.particles.push({ x: h.x + h.w / 2 + (Math.random() - 0.5) * 8, y: h.y + h.h - 2, vx: 0, vy: 0.3, life: 12, max: 12, c: el % 4 ? '#ffd060' : '#fff0a0', s: 2, g: 0 });
     } else if (h.atkKind === 'dslash' && el >= 3 && !h.onGround) {
       if (meleeHit({ x: h.x - 4, y: h.y + h.h - 4, w: h.w + 8, h: 19 }, 2, 1.5, true)) pogo(h);
     } else if (h.atkKind === 'dstab' && el >= 2 && !h.onGround) {
@@ -824,8 +888,12 @@ function aimedAttack(h, aim) {
     case 'knight': h.atkT = h.atkLen = up ? 18 : 24; h.atkKind = up ? 'uslash' : 'dslash'; h.atkCd = up ? 24 : 20; Sound.sfx('sword'); break;
     case 'rogue': h.atkT = h.atkLen = up ? 10 : 18; h.atkKind = up ? 'ustab' : 'dstab'; h.atkCd = 11; Sound.sfx('dagger'); break;
     case 'monk':
-      // rising palm strike straight overhead (its own move, not the combo's forward uppercut)
-      if (up) { h.combo = 0; h.atkT = h.atkLen = 16; h.atkKind = 'upalm'; h.atkCd = 20; Sound.sfx('punch'); if (h.onGround) h.vy = -2; }
+      // the dragon palm (DRAGON_*): springs up palm first, hitting all the way up
+      if (up) {
+        h.combo = 0; h.atkT = h.atkLen = DRAGON_LEN; h.atkKind = 'upalm'; h.atkCd = DRAGON_CD; Sound.sfx('punch'); Sound.sfx('dash');
+        if (h.onGround || h.coyote > 0) { h.vy = -DRAGON_RISE; h.onGround = false; h.onMover = null; h.coyote = 0; h.takeoffT = TAKEOFF_SQUAT; puff(h.x + h.w / 2, h.y + h.h, 5, '#e8e0d0', 1.4, 0.4); }
+        else if (!h.airPalm) { h.vy = Math.min(h.vy, -DRAGON_AIR_RISE); h.airPalm = true; }
+      }
       else { h.atkT = h.atkLen = 30; h.atkKind = 'dive'; h.atkCd = 18; h.vy = Math.max(h.vy, 4.2); h.vx = h.face * 1.2; Sound.sfx('dash'); }
       break;
     case 'ranger':
@@ -892,8 +960,19 @@ function punchStun(h, t) {
 }
 
 /** Apply a melee hitbox to every hittable thing (each once per swing). */
+/* Melee recoil (user report 2026-12-22: "it's too hard for the monk and rogue to do up close damage without taking
+ * damage from collision"): a hit shoves the foe back about 1 px a frame, but the hero walks at about 2, so holding
+ * forward through a combo walked the hero into what it had just hit. As in Hollow Knight, a forward hit that lands on
+ * the ground now pushes the hero back a step (MELEE_RECOIL[cls] px a frame, against the held direction; about 7 px
+ * for the knight). The rogue has none: its hit lets it slip through the foe instead (ROGUE_SLIP), so it can backstab. */
+// (the monk's jabs push it back less, MONK_JAB_RECOIL: the full recoil pushed it out of reach, so the next jab whiffed)
+const MELEE_RECOIL = { knight: 2.2, monk: 1.8 }, MONK_JAB_RECOIL = 1.0;
+// the monk's jab reaches MONK_JAB_REACH px past its body (was 15; the rogue's swing 18, the knight's 24)
+const MONK_JAB_REACH = 18; // (its box, and the rogue's swing, start mid-body, so they hit a foe the hero overlaps)
+const RECOIL_KINDS = new Set(['slash', 'punch3', 'flurry', 'palm', 'cpalm']);
 function meleeHit(box, dmg, kb, heavy) {
   const h = G.hero;
+  let landed = false;
   // enemy shots (user request 2026-12-18): the rogue's blade breaks them, the monk's punches deflect them, the knight's
   // sword passes through. Touching one counts as a hit, so a down strike bounces off it.
   let any = h.cls === 'rogue' ? breakShots(box) > 0 : h.cls === 'monk' ? deflectShots(box, h.face) > 0 : false;
@@ -905,15 +984,26 @@ function meleeHit(box, dmg, kb, heavy) {
     const back = h.cls === 'rogue' && h.atkKind === 'stab' && t.face && t.face === Math.sign(t.box.x + t.box.w / 2 - (h.x + h.w / 2));
     const res = t.hit(heroDmg(dmg) * (back ? heroFx().backstabMul || BACKSTAB_MUL : 1), h.face, kb, heavy, { melee: true, fromAbove: h.y + h.h <= t.box.y + 6, stun: h.chargeT > 0 ? chargeStun(h) : punchStun(h, t) });
     if (res !== false) {
-      any = true;
+      any = true; if (t.enemy) landed = true; // (a boss gives no recoil: it pushed the knight off bosses it should stay on)
+      // the monk's launcher and air combo (launchFoe, juggleHit, slamFoe)
+      if (t.enemy && h.cls === 'monk') {
+        if (h.atkKind === 'upalm') {
+          if (launchFoe(t.enemy, h)) { h.juggle = true; h.combo = 0; h.punchLanded = true; h.comboT = JUGGLE_WINDOW; h.atkCd = Math.min(h.atkCd, JUGGLE_NEXT); }
+        } else if (h.juggle && !h.onGround && (h.atkKind === 'punch1' || h.atkKind === 'punch2')) { juggleHit(t.enemy, h); h.vy = Math.min(h.vy, -JUGGLE_HOP); }
+        else if (h.atkKind === 'axe') slamFoe(t.enemy, h);
+      }
       if (back) { floatText(t.box.x + t.box.w / 2, t.box.y - 12, 'BACKSTAB!', '#ffd060'); Sound.sfx('kill'); hitstop(4); }
       // hit and run: slip past for a moment. Bosses too (user report 2026-12-18: the Panel Hydra was nearly
       // impossible for the rogue, whose short swing has to touch a head to hit it)
-      if (h.cls === 'rogue') h.slipT = heroFx().slipLen || ROGUE_SLIP;
+      if (h.cls === 'rogue') { h.slipT = heroFx().slipLen || ROGUE_SLIP; h.slipMore = ROGUE_SLIP_MORE; }
       const sx = clamp(h.face > 0 ? box.x + box.w - 4 : box.x + 4, t.box.x, t.box.x + t.box.w);
       sparks(sx, box.y + box.h / 2, heavy ? 8 : 5);
       if (heavy) hitstop(4); else hitstop(2);
     }
+  }
+  if (landed && h.onGround && MELEE_RECOIL[h.cls]) {
+    if (RECOIL_KINDS.has(h.atkKind)) h.vx = -h.face * MELEE_RECOIL[h.cls];
+    else if (h.atkKind === 'punch1' || h.atkKind === 'punch2') h.vx = -h.face * MONK_JAB_RECOIL;
   }
   return any;
 }
@@ -949,6 +1039,7 @@ function heroPose(h) {
       case 'ustab': case 'ushoot': case 'ucast': case 'upalm': return 'uatk';
       case 'dslash': case 'dstab': case 'dshoot': case 'dcast': return 'thrust';
       case 'dive': return 'stomp';
+      case 'axe': return el < 4 ? 'upper' : 'stomp'; // the leg goes up, then the heel comes down
       default: return 'atk1';
     }
   }
@@ -1589,6 +1680,7 @@ function updateEnemy(e) {
   if (e.flash > 0) e.flash--;
   if (e.warn > 0) e.warn--;
   if (e.kvx) { e.x += e.kvx; e.kvx *= FLIER_KB_DECAY; if (Math.abs(e.kvx) < 0.05) e.kvx = 0; }
+  if (e.kvy) { e.y += e.kvy; e.kvy *= FLIER_KB_DECAY; if (Math.abs(e.kvy) < 0.05) e.kvy = 0; } // a flier launched or slammed by the monk
   if (e.stunT > 0) {
     // stunned by the knight's charge: frozen mid-attack (its timers wait), sliding to a stop under its knockback
     e.stunT--;
@@ -1599,7 +1691,13 @@ function updateEnemy(e) {
       if (moveX(e, e.vx)) e.vx = 0;
       moveY(e, e.vy, false);
       if (e.y > WORLD_H + 20) e.dead = true;
+    } else if (e.jugVy !== undefined) {
+      // a flier launched by the monk's dragon palm rises and falls like a thrown walker, with the monk, and stops at the
+      // height it was launched from (it has no floor to land on) until the stun ends
+      e.y += e.jugVy; e.jugVy = Math.min(5, e.jugVy + gravityNow());
+      if (e.y > e.jugFloor) { e.y = e.jugFloor; e.jugVy = 0; }
     }
+    if (e.stunT <= 0) e.jugVy = undefined;
     return;
   }
   // slowed by the ranger's Signature bow: it acts every other frame (moves, attacks and timers at half speed)

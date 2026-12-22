@@ -435,11 +435,19 @@ function drawHero(g, cx, cy) {
       // glint running up off the dagger's point (frame column 21, mirrored when facing left)
       const gx = h.face > 0 ? x + 21 : x + 10;
       d.r(gx, y - 1 - el, 1, 4, '#ffffff'); d.p(gx, y + 4, '#d8e0f0');
-    } else if (k === 'upalm' && el >= 2 && el <= 8) {
-      // chi burst above the open palm, rising
-      const px = h.face > 0 ? x + 20 : x + 11, py = y + 7 - (el - 2);
-      d.r(px - 3, py, 7, 1, '#fff0a0'); d.r(px, py - 3, 1, 7, '#fff0a0'); d.p(px, py, '#ffffff');
-      d.r(px - 4, py - 4, 1, 3, '#ffd860'); d.r(px + 4, py - 4, 1, 3, '#ffd860');
+    } else if (k === 'axe' && el >= 3 && el <= 10) {
+      // the axe kick: the heel's arc coming down in front, ending in a flash below the feet
+      const ax = x + 16 + h.face * 13, k2 = Math.min(1, (el - 3) / 4), len = Math.round(26 * k2);
+      d.r(ax, y + 4, 2, len, el <= 7 ? '#fff0a0' : '#ffd060'); d.r(ax - h.face, y + 4, 1, len, '#ffb060');
+      if (el >= 7) { d.r(ax - 3, y + 4 + len, 8, 1, '#ffffff'); d.p(ax - 4, y + 3 + len, '#fff0a0'); d.p(ax + 5, y + 3 + len, '#fff0a0'); }
+    } else if (k === 'upalm' && el >= 1 && el <= DRAGON_HIT_END) {
+      // the dragon palm: a chi burst on the open palm over the head, riding up with the monk, flaring out then fading
+      const px = h.face > 0 ? x + 20 : x + 11, py = y + 3, r = el < 5 ? 2 + el : el < 10 ? 6 : 6 - (el - 9);
+      const hot = el < 10;
+      d.r(px - r, py, r * 2 + 1, 1, hot ? '#fff0a0' : '#ffd860'); d.r(px, py - r, 1, r * 2 + 1, hot ? '#fff0a0' : '#ffd860');
+      d.r(px - 1, py - 1, 3, 3, '#ffffff');
+      if (r > 3) { const q = r - 2; d.p(px - q, py - q, '#ffb060'); d.p(px + q, py - q, '#ffb060'); d.p(px - q, py + q, '#ffb060'); d.p(px + q, py + q, '#ffb060'); }
+      if (hot) { d.r(px - 6, py + 2, 1, 4 + el % 3, '#ffd860'); d.r(px + 6, py + 2, 1, 4 + (el + 1) % 3, '#ffd860'); } // flames licking up the sides
     } else if (k === 'dslash' && !h.onGround) {
       // the knight's blade runs past the bottom of the 32 px frame: continue it from the same column, with the
       // sprite's dark outline, and end it in a point (the frame's blade sits in columns 19-20, mirrored when facing left)

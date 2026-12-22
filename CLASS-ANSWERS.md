@@ -17,7 +17,7 @@ a class has no real answer. Nothing below the table is built: it's a list of ide
 
 | Problem | Knight | Ranger | Rogue | Wizard | Monk |
 |---|---|---|---|---|---|
-| **A foe overhead** (bats, the Lich, the Dragon) | Jump + up-slash: 2 damage, wide arc | Shoots straight up from the ground | Steps back and throws up at 50°; Shadowstep follows | Casts fire straight up: 2 damage | Jump + up-palm: 2 damage, lifts the monk. **GAP:** the same jump-and-strike as the knight |
+| **A foe overhead** (bats, the Lich, the Dragon) | Jump + up-slash: 2 damage, wide arc | Shoots straight up from the ground | Steps back and throws up at 50°; Shadowstep follows | Casts fire straight up: 2 damage | The dragon palm: springs ~2 tiles up to the foe, hitting all the way up (2 damage); once more in the air per jump |
 | **A shot coming at you** | Blocks it with the shield, sends it back | Flips out of it (untouchable) | Dashes through it (untouchable; the blade cuts it) | Blinks through it | Punches it back |
 | **A shielded foe** (the Gatekeeper) | Charge stuns it and drops its shield | A stagger arrow knocks the shield aside, then shoot | Dashes past the shield, then backstabs for double damage | A great fireball's fire patch burns it from underfoot, past the shield | **GAP:** from above or behind, like everyone |
 | **A crowd** (imps, slimes, summons) | Charge stuns everything near the impact | Volley; piercing arrows (gear) | Piercing dagger down the line | Fireball burst hits a group | Dash kick through them; flurry (gear) |
@@ -31,7 +31,8 @@ a class has no real answer. Nothing below the table is built: it's a list of ide
    one. The first keeps the rogue's ranged-and-quick identity; the second is riskier and more skilful.
 2. **The monk against a foe overhead.** It's the knight's move with a lift. Ideas: the up-palm launches the monk
    higher (a rising strike, two hits on the way up), so the monk goes up to the foe instead of reaching; or a wall-
-   kick up off walls. The knight keeps the wide, sure arc.
+   kick up off walls. The knight keeps the wide, sure arc. **Built 2026-12-22 (the user: the up attack "feels weak"):**
+   the dragon palm, the first idea, one hit per foe on the way up.
 3. **The Gatekeeper for the ranger, wizard and monk.** Only the knight and rogue have a real answer. Ideas: an arrow
    to the Gatekeeper's feet staggers it (the ranger's precision); a fireball's burst behind it hits its back (the
    wizard's area); a monk's dash kick through it turns it around (the monk's speed).
