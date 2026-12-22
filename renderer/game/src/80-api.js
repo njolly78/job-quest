@@ -316,7 +316,7 @@ function render() {
     if (G.state === 'results') {
       renderResults(g);
       if (!G.results || G.results.delay <= 0) drawParticles(g, Math.round(G.cam.x), Math.round(G.cam.y));
-    } else { renderHUD(g); drawShop(g); drawDeath(g); }
+    } else { renderHUD(g); if (G.training) drawTraining(g); drawShop(g); drawDeath(g); }
   } else { g.fillStyle = '#07050d'; g.fillRect(0, 0, W, H); }
   if (G.gearPick && (G.state === 'map' || G.state === 'play')) drawGearPick(g);
   if (G.paused || G.autoPaused) renderPause(g);
@@ -604,6 +604,18 @@ if (window.JQ_DEV) {
       const e = makeEnemy({ type, x, y: fly ? h.y + 6 : h.y + h.h, elite: !!elite }, 0);
       G.entry.rt.enemies.push(e); return e;
     },
+    // the training room (63-training.js): training() turns the level being played into it
+    training: () => trainingRoom(),
+    trainingSpawn: (type, opts) => trainingSpawn(type, opts),
+    trainingRespawn: () => trainingRespawnAll(),
+    trainingClear: () => trainingClear(),
+    trainingResetStats: () => trainingResetStats(),
+    trainingStats: () => trainingStats(),
+    trainingAutoRespawn(on) { if (G.training) G.training.respawn = !!on; },
+    trainingSel(sel) { G.trainSel = sel || null; }, // what the harness has chosen, shown in the room (drawTraining)
+    // draw hit areas over the game (70-render.js, drawDebugBoxes): melee hit areas and friendly shots in red, foes'
+    // bodies in orange, the hero's hurt box in green
+    showHitAreas(on) { G.debugBoxes = on ? [] : null; },
     skipIntro() { const I = G.fight && G.fight.intro; if (I) { G.fight.boss.intro = 1; I.t = I.len - 1; } },
     castSpell() { const e = G.entry && G.entry.rt.enemies.find((q) => q.type === 'warlock' && !q.dead); if (e) castGravity(e); return !!e; },
     state() {

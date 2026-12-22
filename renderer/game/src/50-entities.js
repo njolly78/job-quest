@@ -1647,6 +1647,7 @@ function enemyHit(e, dmg, dir, kb, heavy, info) {
   if (e.type === 'mimic' && (e.state === 'closed' || e.state === 'idle')) { e.state = 'twitch'; e.st = 14; }
   if (info.melee) kb = Math.max(kb, MELEE_MIN_KB); // every melee hit pushes a little (user request 2026-12-18)
   e.hp -= dmg; e.flash = 8;
+  if (G.training) trainingHit(dmg); // (the dev harness's training room counts it)
   floatText(e.x + e.w / 2, e.y - 2, dmg, '#ffffff');
   if (WALKERS.has(e.type)) { e.vx = dir * kb * 0.8; e.vy = e.type === 'mimic' ? 0 : -1.2; e.st = 10; }
   // fliers slide back over a few frames (about 3 x kb in all) instead of jumping there at once (user report 2026-12-18)
@@ -1750,7 +1751,7 @@ function warlockBlink(e) {
 }
 
 function updateEnemy(e) {
-  updateEnemyBody(e);
+  if (e.still) trainingStill(e); else updateEnemyBody(e); // (still: a training-room dummy, 63-training.js)
   // a foe the rogue's dash passed keeps looking the way the rogue came from a moment (rogueTurnBack), so the backstab
   // works on foes that turn quickly too (goblins turned within 4 frames)
   if (e.faceLock > 0) { e.faceLock--; e.face = e.lockFace; }

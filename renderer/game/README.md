@@ -26,6 +26,7 @@ It renders at 320×180 and is integer-scaled with letterboxing onto the app's `<
 | `src/56-hazards.js` | Biome hazards (stalactites, crumbling ledges, rolling logs, quicksand, ice, geysers, lily pads, lightning, blades, lava…): placement, update, collision, drawing. |
 | `src/60-world.js` | Levels: zones → levels (`buildSegs`), entering and leaving a level, runtime state, fights (boss full reset when the hero tries again after a death), clears, interactions, `setWorld` handling. |
 | `src/62-death.js` | The death screen (try again, Angel Feather, return to map) and the feather's revive. |
+| `src/63-training.js` | The training room (dev harness only, `G.training`): the level being played turned into a flat walled room, dummies that stand still, live foes, respawning, the damage readout and the on-screen key list. |
 | `src/65-map.js` | The World Map: terrain, path, level nodes, info card, hero walking between nodes, "New level unlocked!", the gate to the Job Board. |
 | `src/70-render.js` | All drawing inside a level: parallax, tiles, props, hazards, night lighting, rain, the Reorg Warlock's spell, HUD, name cards, pause and title screens. |
 | `src/75-results.js` | The Level Complete screen: tallies, the rewards panel (from `showRewards`), relic reveal, level up. |
@@ -216,6 +217,13 @@ pit (landing one tile higher): 50 px normal, 38 px into a wind gust, 95 px under
   calls `setWorld`, then `showRewards` with a sample breakdown, sometimes a relic or a level up; untick "Send
   showRewards" or tick "3 s late" to test the waiting screen). The "Economy and towns" panel adds scrap and coins,
   fills the hotbar, puts any item in a slot, resets the stash, and jumps to a rest stop or opens its smith or merchant.
+* **Training room** (keyboard only; the game uses none of these keys): `Y` turns a fresh level into a flat room walled
+  at both ends with nothing in it (`B` next biome), `5`–`9` change class, `F`/`G` pick a foe, `N` how many, `V`
+  standing still (a dummy with 99 health that never attacks; ghosts and warlocks always act) or fighting back, `L`
+  elite, `P` puts them in, `R` brings them all back, `O` clears them, `T` resets the numbers, `H` draws hit areas
+  (red: what the hero hits with, orange: foes' bodies, green: the hero's hurt box), `U` killed foes come back after
+  1 s, `I` the hero can't be hurt, `/` the key list in the game. Over the room: damage a second (last 3 s), the
+  current string of hits (it ends after 1 s without one) and its best, the last hit and the total.
 * **Enemy guide:** `npx electron scripts/enemy-guide.js` writes `exports/Job Quest - Enemy Guide.pdf`: every enemy,
   boss and enemy shot with the game's own sprites. The text is in `scripts/enemy-guide-data.js`; update it when
   enemies change (`--html` also keeps the page, for checking the layout).

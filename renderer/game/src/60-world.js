@@ -222,7 +222,7 @@ function levelCardFor(seg) {
 function enterLevel(seg) {
   if (!seg) return;
   if (G.level) exitLevel('map', true);
-  G.results = null;
+  G.results = null; G.training = null; // (a new level is never the dev harness's training room)
   if (G.death) closeDeath();
   G.cache.clear();
   G.level = seg;
@@ -265,6 +265,7 @@ function enterLevel(seg) {
 function exitLevel(reason, quiet) {
   if (!G.level) return null;
   const id = G.level.zone.id;
+  G.training = null;
   if (G.fight) endFight(false);
   if (G.spell) endSpell(false);
   G.level = null; G.entry = null; G.run = null; G.fight = null; G.lockHero = false;
@@ -442,6 +443,7 @@ function updateEntry(entry) {
   // G.cause: who hurts the hero during this update (the death screen's "taken out by", causeNow in 50-entities.js)
   for (const e of rt.enemies) if (!e.dead && e.x + e.w > camL && e.x < camR) { G.cause = foeCause(e); updateEnemy(e); }
   G.cause = null;
+  if (G.training) trainingTick(); // (the dev harness's training room, 63-training.js)
   for (const dm of rt.dummies) dm.wob *= 0.88;
   updateHazards(entry);
   G.cause = null;

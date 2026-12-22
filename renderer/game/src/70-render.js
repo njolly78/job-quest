@@ -635,15 +635,17 @@ function drawAmbient(g) {
 }
 
 /* (dev only: G.debugBoxes is set by the dev harness, never in play) the hit areas of the melee attacks this frame and
- * a few frames back, fading, in red; the hero's hurt box in green */
+ * a few frames back, fading, and the hero's shots, in red; the foes' bodies in orange; the hero's hurt box in green */
 function drawDebugBoxes(g, cx, cy) {
   const d = painter(g), frame = (x, y, w, h, c) => { d.r(x, y, w, 1, c); d.r(x, y + h - 1, w, 1, c); d.r(x, y, 1, h, c); d.r(x + w - 1, y, 1, h, c); };
+  for (const e of (G.entry && G.entry.rt.enemies) || []) if (!e.dead) frame(Math.round(e.x - cx), Math.round(e.y - cy), Math.round(e.w), Math.round(e.h), '#ffa030');
   for (const b of G.debugBoxes) {
     const age = G.t - b.t; if (age > 6) continue;
     g.globalAlpha = age === 0 ? 1 : 0.35;
     frame(Math.round(b.x - cx), Math.round(b.y - cy), Math.round(b.w), Math.round(b.h), '#ff2050');
   }
   g.globalAlpha = 1;
+  for (const p of G.projectiles) if (p.friendly && !p.dead) frame(Math.round(p.x - cx), Math.round(p.y - cy), Math.round(p.w), Math.round(p.h), '#ff2050');
   if (G.hero && G.hero.dead === 0) { const hb = heroHurtBox(G.hero); frame(Math.round(hb.x - cx), Math.round(hb.y - cy), Math.round(hb.w), Math.round(hb.h), '#30ff60'); }
 }
 
@@ -801,7 +803,7 @@ function renderHUD(g) {
   for (let i = 0; i < h.maxHearts; i++) g.drawImage(Spr.heart[i < full ? 0 : 2].r, 5 + i * 10, 5);
   let y = 16;
   // coins this level + challenge (not in towns)
-  if (G.run && !isTown(G.run.seg)) {
+  if (G.run && !isTown(G.run.seg) && !G.training) { // (not in the dev harness's training room either)
     g.drawImage(Spr.coin[0].r, 5, y);
     drawText(g, G.run.coins + '/' + G.run.coinsTotal, 15, y + 1, '#fff4b0', { outline: '#140c1c' });
     y += 10;

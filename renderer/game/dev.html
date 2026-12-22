@@ -55,6 +55,17 @@
       </div>
     </div>
     <div class="panel">
+      <h2>Training room (keyboard only)</h2>
+      <div class="help" style="font:12px/1.6 system-ui,sans-serif">
+        <kbd>Y</kbd> enter the room (again) · <kbd>B</kbd> next biome · <kbd>5</kbd>–<kbd>9</kbd> knight, ranger, rogue, wizard, monk<br>
+        <kbd>F</kbd>/<kbd>G</kbd> previous / next foe · <kbd>N</kbd> how many · <kbd>V</kbd> stands still / fights back · <kbd>L</kbd> elite<br>
+        <kbd>P</kbd> put the foes in · <kbd>R</kbd> bring them all back · <kbd>O</kbd> clear the foes · <kbd>T</kbd> reset the numbers<br>
+        <kbd>H</kbd> show hit areas · <kbd>U</kbd> killed foes come back · <kbd>I</kbd> hero can't be hurt · <kbd>/</kbd> key list in the game
+      </div>
+      <div id="trOut" style="margin-top:6px;font:11px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;color:#c8f0ff">Press Y to enter the training room.</div>
+      <p class="help" style="margin:6px 0 0">A flat, walled room with nothing in it. Dummies stand still and never attack (ghosts and warlocks always act). Hit areas: red is what the hero hits with, orange the foes' bodies, green the hero's hurt box.</p>
+    </div>
+    <div class="panel">
       <h2>World</h2>
       <div class="row">
         <select id="preset">
@@ -307,6 +318,60 @@
   $('openSmith').onclick = () => { if (!JQGameDev.openShop('smith')) log({ dev: 'go to a town first' }); JQGame.focus(); };
   $('openMerchant').onclick = () => { if (!JQGameDev.openShop('merchant')) log({ dev: 'go to a town first' }); JQGame.focus(); };
   setInterval(() => { if (document.visibilityState === 'visible') { showStash(); } }, 1000);
+
+  // ---- the training room (63-training.js): a flat walled room for trying moves on dummies or live foes, run from the
+  // keyboard only (user request 2026-12-22). None of these keys is a game key (80-api.js KEYMAP).
+  const TR_BIOMES = ['forest', 'caves', 'desert', 'snow', 'swamp', 'sky', 'autumn'], TR_COUNTS = [1, 2, 3, 5];
+  const TR_FOES = Object.keys(JQGameDev.ENEMY_DEFS);
+  const tr = { biome: 0, foe: Math.max(0, TR_FOES.indexOf('slime')), count: 0, still: true, elite: false, auto: true, god: true, boxes: false, help: true };
+  const inRoom = () => !!JQGameDev.G.training;
+  const foeName = (t) => (JQGameDev.ENEMY_INFO[t] ? JQGameDev.ENEMY_INFO[t].name : t);
+  function trainingSync() {
+    JQGameDev.trainingSel({ foe: foeName(TR_FOES[tr.foe]), count: TR_COUNTS[tr.count], still: tr.still, elite: tr.elite, auto: tr.auto, god: tr.god, boxes: tr.boxes, help: tr.help });
+    JQGameDev.showHitAreas(tr.boxes);
+    if (!inRoom()) return;
+    JQGameDev.god(tr.god); god = tr.god; $('god').classList.toggle('on', god);
+    JQGameDev.trainingAutoRespawn(tr.auto);
+  }
+  function enterRoom() {
+    zones = build([{ m: 'applied', c: 'Training Hall', biome: TR_BIOMES[tr.biome], mods: [], extras: { foes: [], hazards: [] } }]);
+    JQGame.setWorld(zones); syncZoneSelect();
+    JQGame.playZone(zones[0].id);
+    let tries = 0;
+    const wait = setInterval(() => {
+      const G = JQGameDev.G;
+      if (G.state === 'play' && G.entry && G.hero) { clearInterval(wait); JQGameDev.training(); trainingSync(); log({ training: 'room ready', biome: TR_BIOMES[tr.biome] }); }
+      else if (++tries > 100) { clearInterval(wait); log({ training: 'the level did not start' }); }
+    }, 50);
+  }
+  window.addEventListener('keydown', (ev) => {
+    if (ev.repeat || ev.ctrlKey || ev.altKey || ev.metaKey || ev.target.tagName === 'INPUT' || ev.target.tagName === 'SELECT') return;
+    const k = ev.code, room = inRoom();
+    if (k === 'KeyY') enterRoom();
+    else if (k === 'KeyB') { tr.biome = (tr.biome + 1) % TR_BIOMES.length; log({ training: 'biome ' + TR_BIOMES[tr.biome] }); if (room) enterRoom(); }
+    else if (/^Digit[5-9]$/.test(k)) { hero.cls = CLASSES[Number(k.slice(5)) - 5]; JQGame.setHero(hero); syncClassButtons(); }
+    else if (k === 'KeyF' || k === 'KeyG') tr.foe = (tr.foe + (k === 'KeyG' ? 1 : TR_FOES.length - 1)) % TR_FOES.length;
+    else if (k === 'KeyN') tr.count = (tr.count + 1) % TR_COUNTS.length;
+    else if (k === 'KeyV') tr.still = !tr.still;
+    else if (k === 'KeyL') tr.elite = !tr.elite;
+    else if (k === 'KeyH') tr.boxes = !tr.boxes;
+    else if (k === 'KeyU') tr.auto = !tr.auto;
+    else if (k === 'KeyI') tr.god = !tr.god;
+    else if (k === 'Slash') tr.help = !tr.help;
+    else if (room && k === 'KeyP') JQGameDev.trainingSpawn(TR_FOES[tr.foe], { n: TR_COUNTS[tr.count], still: tr.still, elite: tr.elite });
+    else if (room && k === 'KeyR') JQGameDev.trainingRespawn();
+    else if (room && k === 'KeyO') JQGameDev.trainingClear();
+    else if (room && k === 'KeyT') JQGameDev.trainingResetStats();
+    else return;
+    ev.preventDefault();
+    trainingSync();
+  });
+  trainingSync();
+  setInterval(() => {
+    const s = JQGameDev.trainingStats();
+    const next = 'P puts in: ' + TR_COUNTS[tr.count] + ' x ' + foeName(TR_FOES[tr.foe]) + (tr.elite ? ' (elite)' : '') + ', ' + (tr.still ? 'standing still' : 'fighting back') + ' · biome ' + TR_BIOMES[tr.biome] + '\nKilled foes ' + (tr.auto ? 'come back' : 'stay dead') + ' · hero ' + (tr.god ? "can't be hurt" : 'can be hurt') + ' · hit areas ' + (tr.boxes ? 'on' : 'off');
+    $('trOut').textContent = (s ? 'Damage a second (last 3 s): ' + s.dps.toFixed(1) + '\nString: ' + s.string + ' (best ' + s.best + ')   Last hit: ' + s.last + '\nTotal: ' + s.total + ' in ' + s.hits + ' hits\nFoes: ' + (s.foes.join(', ') || 'none') : 'Press Y to enter the training room.') + '\n\n' + next;
+  }, 200);
 
   $('det').onclick = () => {
     const lines = [];
