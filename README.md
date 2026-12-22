@@ -80,6 +80,7 @@ Each scout also runs up to 6 web searches at $10 per 1,000 searches (about $0.01
 | Special move (also your dodge) | C or K |
 | Use a hotbar item | 1, 2, 3, 4 |
 | Shield charge (knight) | Hold C, then X |
+| Charged attack (knight, rogue, wizard so far) | Hold X until the hero glows gold, then let go: the knight's long stab, the rogue's dagger throw, the wizard's great fireball (hold ↑ too to aim the throw or fireball up) |
 | Throw the dagger (rogue) | Hold X, then let go (hold ↑ too to throw it up) |
 | Dash through enemies (rogue) | C |
 | Change your hero's class (on the World Map) | C, or click "C HERO" |

@@ -95,6 +95,17 @@ const HERO_POSES = {
   stomp: { by: -3, lb: [-2, 6], lf: [0, 0], ab: 'up', af: 'fwd', w: 'run', stomp: true },
   // duck (hold Down on the ground): the body drops 5 px onto spread feet, weapon held low
   duck: { by: 5, lb: [-3, 0], lf: [3, 0], ab: 'down', af: 'fwd', w: 'rest', duck: true },
+  // charging a charge attack (user request 2026-12-22, "add the pose"): a low, wide stance held until you let go, as
+  // Link holds his sword out before a spin attack; each x1 is the half-speed walk's other step (chargePose picks).
+  // The knight (and the monk) draws the weapon back low at the hip for a thrust, the free arm out in front:
+  charge0: { by: 2, lb: [-4, 0], lf: [4, 0], ab: 'fwd', af: 'back', w: 'windup' },
+  charge1: { by: 2, lb: [-2, 0], lf: [3, 1], ab: 'fwd', af: 'back', w: 'windup' },
+  // the wizard raises the staff overhead, gem to the sky (the rogue its dagger, to throw):
+  wcharge0: { by: 1, lb: [-3, 0], lf: [3, 0], ab: 'out', af: 'high', w: 'up' },
+  wcharge1: { by: 1, lb: [-2, 0], lf: [2, 1], ab: 'out', af: 'high', w: 'up' },
+  // the ranger (its charge is plan step 4) holds the bow drawn behind the head, the free arm aiming:
+  rcharge0: { by: 1, lb: [-4, 0], lf: [3, 0], ab: 'out', af: 'upback', w: 'windup' },
+  rcharge1: { by: 1, lb: [-2, 0], lf: [2, 1], ab: 'out', af: 'upback', w: 'windup' },
 };
 
 function drawHeroFrame(g, cls, poseName, tick) {

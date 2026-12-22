@@ -18,7 +18,9 @@ CONTROLS (keyboard)
   Jump ............ Z or Space   (tap for a short hop, hold for a full jump)
   Attack .......... X or J   (hold Up to aim up; hold Down in the air to strike down)
   Special ......... C or K   (each class has its own; the rogue dashes through foes)
-  Rogue's throw ... hold X, then let go   (hold Up too to throw up)
+  Charged attack .. hold X until you glow gold, then let go
+                    (knight: a long stab; rogue: throw the dagger; wizard: a great fireball.
+                     Hold Up too to throw or cast it up.)
   Items ........... 1 - 4
   Use / enter ..... Up or E
   Pause ........... Esc

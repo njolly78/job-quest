@@ -964,6 +964,17 @@ const HERO_POSES = {
   stomp: { by: -3, lb: [-2, 6], lf: [0, 0], ab: 'up', af: 'fwd', w: 'run', stomp: true },
   // duck (hold Down on the ground): the body drops 5 px onto spread feet, weapon held low
   duck: { by: 5, lb: [-3, 0], lf: [3, 0], ab: 'down', af: 'fwd', w: 'rest', duck: true },
+  // charging a charge attack (user request 2026-12-22, "add the pose"): a low, wide stance held until you let go, as
+  // Link holds his sword out before a spin attack; each x1 is the half-speed walk's other step (chargePose picks).
+  // The knight (and the monk) draws the weapon back low at the hip for a thrust, the free arm out in front:
+  charge0: { by: 2, lb: [-4, 0], lf: [4, 0], ab: 'fwd', af: 'back', w: 'windup' },
+  charge1: { by: 2, lb: [-2, 0], lf: [3, 1], ab: 'fwd', af: 'back', w: 'windup' },
+  // the wizard raises the staff overhead, gem to the sky (the rogue its dagger, to throw):
+  wcharge0: { by: 1, lb: [-3, 0], lf: [3, 0], ab: 'out', af: 'high', w: 'up' },
+  wcharge1: { by: 1, lb: [-2, 0], lf: [2, 1], ab: 'out', af: 'high', w: 'up' },
+  // the ranger (its charge is plan step 4) holds the bow drawn behind the head, the free arm aiming:
+  rcharge0: { by: 1, lb: [-4, 0], lf: [3, 0], ab: 'out', af: 'upback', w: 'windup' },
+  rcharge1: { by: 1, lb: [-2, 0], lf: [2, 1], ab: 'out', af: 'upback', w: 'windup' },
 };
 
 function drawHeroFrame(g, cls, poseName, tick) {
@@ -3535,7 +3546,7 @@ const PIT_FREEZE = 30;
  * the special, the knight's shield, a dash or flip, or a fall into a pit cancels it, and it needs a fresh press.
  * A class with no charged move yet never charges: steps 2-5 of the plan fill CHARGE_MOVES in (the rogue's throw first). */
 const CHARGE_TIME = { knight: [18, 42], ranger: [18, 42], rogue: [10, 21], wizard: [18, 54], monk: [18, 42] }; // [glow, ready]
-const CHARGE_MOVES = { rogue: rogueThrow };
+const CHARGE_MOVES = { rogue: rogueThrow, knight: knightStab, wizard: greatFireball };
 // a charge can't be ready while its move is recharging: CHARGE_WAIT[cls](h) true holds it just short of ready
 const CHARGE_WAIT = { rogue: (h) => h.throwCd > 0 };
 function chargeTime(h) { return CHARGE_TIME[h.cls] || CHARGE_TIME.knight; }
@@ -3883,6 +3894,40 @@ function rogueThrow(h, aim) {
   } else for (const dy of twin ? [3, 14] : [9]) dagger(cx + h.face * 6, h.y + dy, DAGGER_SPEED * h.face, 0);
 }
 
+/* The knight's charged stab (charge attacks step 3, 2026-12-22): a long, slow thrust straight ahead, 2 tiles of reach,
+ * 3 damage and a heavy shove. Reach where the slash is wide; the knight stands still to charge it. It always goes level. */
+const KNIGHT_STAB_REACH = 32, KNIGHT_STAB_DMG = 3, KNIGHT_STAB_KB = 5;
+function knightStab(h) {
+  h.atkT = h.atkLen = 18; h.atkKind = 'cstab'; h.atkCd = 22; h.hitIds = new Set(); Sound.sfx('sword');
+  h.vx = h.face * 1.2; // a half step into it
+}
+
+/* The wizard's great fireball (charge attacks step 3, 2026-12-22): bigger (16 px), faster (4.2 px a frame), 3 damage, a
+ * burst GREAT_FIRE_BURST times as wide, and where it bursts over the ground it leaves a fire patch that burns what stands
+ * in it for 1 every FIRE_PATCH_TICK frames for FIRE_PATCH_LIFE frames. Aimed up or down like the plain fireball. */
+const GREAT_FIRE_SPEED = 4.2, GREAT_FIRE_DMG = 3, GREAT_FIRE_SIZE = 16, GREAT_FIRE_BURST = 1.6;
+const FIRE_PATCH_W = 28, FIRE_PATCH_LIFE = 90, FIRE_PATCH_TICK = 30, FIRE_PATCH_REACH = 64;
+function greatFireball(h, aim) {
+  const cx = h.x + h.w / 2, s = GREAT_FIRE_SIZE;
+  h.atkT = h.atkLen = 16; h.atkCd = 32; Sound.sfx('fireball'); Sound.sfx('flame');
+  const base = { friendly: true, kind: 'fire', big: true, w: s, h: s, dmg: GREAT_FIRE_DMG, life: 80, light: true };
+  if (aim === 'up' || aim === 'down') {
+    const up = aim === 'up';
+    h.atkKind = up ? 'ucast' : 'dcast';
+    spawnProj(Object.assign(base, { vert: true, x: cx + h.face * 4, y: up ? h.y - 9 : h.y + h.h + 8, vx: 0, vy: up ? -GREAT_FIRE_SPEED : GREAT_FIRE_SPEED }));
+    if (!up) recoil(h);
+  } else {
+    h.atkKind = 'cast';
+    spawnProj(Object.assign(base, { x: cx + h.face * 12, y: h.y + 7, vx: GREAT_FIRE_SPEED * h.face, vy: 0 }));
+  }
+}
+/** A great fireball's fire patch, on the ground under (x, y) if that's within FIRE_PATCH_REACH px below. */
+function firePatch(x, y) {
+  const gy = groundYAt(x);
+  if (gy == null || y > gy + 8 || gy - y > FIRE_PATCH_REACH) return;
+  spawnProj({ friendly: true, kind: 'firepatch', x, y: gy - 4, w: FIRE_PATCH_W, h: 8, vx: 0, vy: 0, dmg: 1, life: FIRE_PATCH_LIFE, ghostly: true, pierce: true });
+}
+
 /** The rogue's Shadowstep (Signature back): special while a thrown dagger flies takes the rogue to it. */
 function shadowstep(h) {
   const ds = G.projectiles.filter((p) => p.friendly && p.kind === 'dagger' && !p.dead);
@@ -3986,6 +4031,9 @@ function handleAttack(h, inp) {
     const el = h.atkLen - h.atkT; // frames elapsed
     if (h.atkKind === 'slash' && el >= 5 && el <= 12) {
       meleeHit(h.face > 0 ? { x: h.x + h.w - 2, y: h.y - 8, w: 26, h: 28 } : { x: h.x - 24, y: h.y - 8, w: 26, h: 28 }, 2, 3.2, true);
+    } else if (h.atkKind === 'cstab' && el >= 4 && el <= 9) {
+      // the knight's charged stab: a long, low thrust at chest height (KNIGHT_STAB_*)
+      meleeHit({ x: h.face > 0 ? h.x + h.w - 2 : h.x - KNIGHT_STAB_REACH, y: h.y + 4, w: KNIGHT_STAB_REACH + 2, h: 10 }, KNIGHT_STAB_DMG, KNIGHT_STAB_KB, true);
     } else if (h.atkKind === 'stab' && el >= 2 && el <= 6) {
       // the rogue's swing: a small arc from chest height down and out to the side, so it also catches enemies at
       // the rogue's feet (user request 2026-12-18). Reach 18 px (10% longer than the old 16 px stab).
@@ -4129,6 +4177,9 @@ function meleeHit(box, dmg, kb, heavy) {
   return any;
 }
 
+/** Which charging stance a class holds (20-heroes.js HERO_POSES charge*). */
+function chargePose(cls) { return cls === 'wizard' || cls === 'rogue' ? 'wcharge' : cls === 'ranger' ? 'rcharge' : 'charge'; }
+
 function heroPose(h) {
   if (h.dead > 0) return 'hurt';
   if (h.hurtT > 8 || h.stagger > 0) return 'hurt';
@@ -4143,6 +4194,7 @@ function heroPose(h) {
       case 'shoot': return el < 5 ? 'atk0' : 'atk1';
       case 'volley': return el < 5 ? 'atk0' : 'sp1';
       case 'stab': return 'atk1';
+      case 'cstab': return el < 4 ? 'atk0' : 'atk1';
       case 'throw': return el < 4 ? 'atk0' : 'sp1';
       case 'cast': return el < 5 ? 'atk0' : 'atk1';
       case 'blink': return 'sp1';
@@ -4160,6 +4212,8 @@ function heroPose(h) {
   }
   if (h.flipT > 0) return 'flip0';
   if (h.duck && h.onGround) return 'duck';
+  // charging (after the swing that the press set off): the charging stance on the ground, stepping as it walks
+  if (heroCharging(h) && h.onGround) return chargePose(h.cls) + (Math.abs(h.vx) > 0.3 ? Math.floor(h.animT / 8) % 2 : 0);
   if (!h.onGround) { if (h.gliding) return 'glide'; return h.vy < 0 ? 'jump' : 'fall'; }
   if (Math.abs(h.vx) > 0.3) return 'run' + (Math.floor(h.animT / 6) % 4);
   return 'idle' + (Math.floor(h.animT / 16) % 4);
@@ -4294,7 +4348,7 @@ function respawnAtCheckpoint() {
 const PROJ_SIZE = {
   // the arrow's hit box is 7 px tall around its 1 px shaft (was 3), so it catches the 8 px Unpaid Intern Imp on the
   // ground (user report 2026-12-18: the arrow passed 1.5 px over it unless it hopped)
-  arrow: [10, 7], dagger: [7, 7], fire: [9, 9], stamp: [14, 9], coin: [6, 6], ring: [8, 10], question: [8, 10], typing: [12, 7],
+  arrow: [10, 7], dagger: [7, 7], fire: [9, 9], firepatch: [28, 8], stamp: [14, 9], coin: [6, 6], ring: [8, 10], question: [8, 10], typing: [12, 7],
   skull: [8, 8], orb: [6, 6], dfire: [9, 9], shock: [14, 10], gunk: [7, 7], jargon: [8, 8], boom: [24, 16], receipt: [8, 8],
   envelope: [8, 6], web: [9, 9], rune: [7, 7], spark: [6, 6], rock: [10, 10],
 };
@@ -4306,8 +4360,11 @@ const BREAKABLE = new Set([...REFLECTABLE, 'web', 'rock']);
 
 /** Send an enemy shot back the way it came, as the hero's (the knight's shield, the monk's punches). */
 /** The wizard's fireball bursts where it lands: 1 damage (with the smith's bonus) to everything else in a small blast. */
-function fireBurst(x, y, skipRef) {
-  const m = heroFx().burstMul || 1, bw = FIRE_BURST_W * m, bh = FIRE_BURST_H * m; // a third bigger with the wizard's Signature robe
+function fireBurst(x, y, skipRef, big) {
+  // a third bigger with the wizard's Signature robe; a great fireball's (big) GREAT_FIRE_BURST times that, and it leaves
+  // a fire patch on the ground below
+  const m = (heroFx().burstMul || 1) * (big ? GREAT_FIRE_BURST : 1), bw = FIRE_BURST_W * m, bh = FIRE_BURST_H * m;
+  if (big) firePatch(x, y);
   const box = { x: x - bw / 2, y: y - bh / 2, w: bw, h: bh };
   for (const t of hittables()) {
     if (t.ref === skipRef || !rectsOverlap(box, t.box)) continue;
@@ -4458,7 +4515,7 @@ function updateProjectiles() {
       if (p.kind === 'rock') { puff(cx, p.y + p.h, 8, '#a89880', 2.4, 1.2); sparks(cx, p.y + p.h, 5, ['#d8c8b0', '#8a7a6a'], 1.6); Sound.sfx('shatter'); continue; }
       if (p.kind === 'gunk') { puff(cx, cy, 5, '#5ae07a', 1.6, 0.6); continue; }
       sparks(cx, cy, 4, p.friendly ? ['#ffffff', '#ffd060'] : ['#ff8a6a', '#ffffff']);
-      if (p.kind === 'fire' && p.friendly) fireBurst(cx, cy, null); // a fireball bursts on walls and floors too
+      if (p.kind === 'fire' && p.friendly) fireBurst(cx, cy, null, p.big); // a fireball bursts on walls and floors too
       if (p.kind === 'coin') Sound.sfx('clink');
       if (p.kind === 'fire' && p.friendly && p.bounces > 0) {
         // the wizard's Signature staff: it bursts, then bounces back once (off a floor or ceiling going up or down,
@@ -4471,6 +4528,11 @@ function updateProjectiles() {
     }
     if (p.fade && p.life < p.fade * 0.5) continue; // faded out: harmless
     if (p.friendly) {
+      // a great fireball's fire patch burns again every FIRE_PATCH_TICK frames, flickering
+      if (p.kind === 'firepatch') {
+        if (p.t % FIRE_PATCH_TICK === 0) p.hitRefs = null;
+        if (p.t % 4 === 0) G.particles.push({ x: p.x + Math.random() * p.w, y: p.y + 2, vx: 0, vy: -0.5, life: 14, max: 14, c: Math.random() < 0.5 ? '#ffd060' : '#ff6a2a', s: 1, g: -0.01 });
+      }
       for (const t of hittables()) {
         if (p.dead) break;
         if (p.hitRefs && p.hitRefs.has(t.ref)) continue;
@@ -4481,11 +4543,15 @@ function updateProjectiles() {
         // "from above" (past the Gatekeeper's shield) only when it comes down steeply onto the top of the target: the
         // flip volley, angled down at its target, used to count and went straight through (user report 2026-12-19)
         const above = p.vy > 1.5 && p.vy > Math.abs(p.vx) * 1.2 && cy < t.box.y + 8;
-        const res = t.hit(heroDmg(p.dmg) + weak, Math.sign(p.vx) || 1, p.kind === 'fire' ? 2 : 1, p.dmg >= 2, { fromAbove: above });
+        // a fire patch burns from underfoot: it pushes out from its middle, and a shield held up front doesn't stop it
+        // (the wizard's answer to the Gatekeeper, CLASS-ANSWERS.md)
+        const patch = p.kind === 'firepatch';
+        const dir = patch ? Math.sign(t.box.x + t.box.w / 2 - cx) || 1 : Math.sign(p.vx) || 1;
+        const res = t.hit(heroDmg(p.dmg) + weak, dir, p.kind === 'fire' ? 2 : patch ? 0.5 : 1, p.dmg >= 2, { fromAbove: above, under: patch });
         if (res === false) continue;
         // the burst centres on what it hit, so an enemy right behind is caught too
         if (p.kind === 'fire') {
-          sparks(cx, cy, 10, ['#ffa030', '#ff5a1a', '#fff0a0'], 2.5); hitstop(3); fireBurst(t.box.x + t.box.w / 2, t.box.y + t.box.h / 2, t.ref);
+          sparks(cx, cy, 10, ['#ffa030', '#ff5a1a', '#fff0a0'], 2.5); hitstop(3); fireBurst(t.box.x + t.box.w / 2, t.box.y + t.box.h / 2, t.ref, p.big);
           if (p.arc) arcJump(t); // the wizard's Arc
         } else sparks(cx, cy, 4);
         if (p.slow && t.enemy) { t.enemy.slowT = Math.max(t.enemy.slowT || 0, p.slow); } // the ranger's Signature bow
@@ -4531,7 +4597,22 @@ function drawProjectile(g, p, ox, oy) {
       break;
     }
     case 'dagger': { const sp = Spr.dagger[Math.floor(p.t / 3) % 4]; g.drawImage(sp.r, x + Math.round((p.w - sp.w) / 2), y + Math.round((p.h - sp.h) / 2)); break; }
-    case 'fire': blit(Spr.fireball[Math.floor(p.t / 4) % 2], -1, -1); break;
+    case 'fire': {
+      const spr = Spr.fireball[Math.floor(p.t / 4) % 2];
+      if (p.big) { const s = right ? spr.r : spr.l; g.drawImage(s, x + Math.round((p.w - s.width * 2) / 2), y + Math.round((p.h - s.height * 2) / 2), s.width * 2, s.height * 2); } // the great fireball, twice the size
+      else blit(spr, -1, -1);
+      break;
+    }
+    case 'firepatch': {
+      // low flames along the patch, flickering, dying down over its last third
+      const k = clamp(p.life / (FIRE_PATCH_LIFE / 3), 0, 1);
+      for (let i = 0; i < p.w; i += 2) {
+        const fh = Math.max(1, Math.round((2 + ((i * 7 + p.t) % 5)) * k));
+        d.r(x + i, y + p.h - fh, 2, fh, (i + Math.floor(p.t / 3)) % 3 ? '#ff6a2a' : '#ffd060');
+      }
+      d.r(x, y + p.h - 1, p.w, 1, '#a02a1a');
+      break;
+    }
     case 'stamp': g.drawImage(Spr.stamp.r, x - 1, y); break; // never mirrored: it reads "NO" both ways (user report 2026-12-18)
     case 'coin': g.drawImage(Spr.badCoin[Math.floor(p.t / 4) % 2].r, x - 1, y - 1); break;
     case 'ring': blit(Spr.ringWave, -1, -1); break;
@@ -4632,7 +4713,7 @@ function enemyHit(e, dmg, dir, kb, heavy, info) {
   info = info || {};
   // (stunned, its shield is down as in 'recover': user request 2026-12-19, "stunning the gatekeeper should make him drop
   // his shield", so front hits land while the stars circle)
-  if (e.type === 'keeper' && e.state !== 'recover' && !(e.stunT > 0) && dir === -e.face && !info.fromAbove) {
+  if (e.type === 'keeper' && e.state !== 'recover' && !(e.stunT > 0) && dir === -e.face && !info.fromAbove && !info.under) {
     // frontal hit on the Gatekeeper's shield: get behind it, hit it from above, or wait for its strike
     Sound.sfx('clink');
     sparks(e.face > 0 ? e.x + e.w : e.x, e.y + 8, 5, ['#ffffff', '#c8d0e0']);
@@ -9658,6 +9739,17 @@ function drawHero(g, cx, cy) {
       }
     }
   }
+  if (h.atkT > 0 && h.atkKind === 'cstab') {
+    // the knight's charged stab: a bright line runs out 2 tiles from the sword hand, a glint at its point
+    const el = h.atkLen - h.atkT;
+    if (el >= 3 && el <= 10) {
+      const k = Math.min(1, (el - 3) / 3), len = Math.round(KNIGHT_STAB_REACH * k), y0 = y + 17, x0 = x + 16 + h.face * 8;
+      const xa = h.face > 0 ? x0 : x0 - len;
+      d.r(xa, y0, len, 1, el <= 7 ? '#ffffff' : '#bfe8ff'); d.r(xa, y0 + 1, len, 1, '#7ac8ff');
+      const tip = x0 + h.face * len;
+      d.r(tip - 1, y0 - 1, 3, 3, '#ffffff'); if (el <= 7) { d.p(tip + h.face * 2, y0, '#ffffff'); d.p(tip, y0 - 2, '#bfe8ff'); d.p(tip, y0 + 3, '#bfe8ff'); }
+    }
+  }
   if (h.atkT > 0 && h.atkKind.startsWith('punch')) {
     const el = h.atkLen - h.atkT;
     if (el >= 2 && el <= 5) {
@@ -9805,7 +9897,7 @@ function drawNight(g, cx, cy, amount) {
     for (const p of e.rt.props) if (p.type === 'startPost' || p.type === 'forge' || p.type === 'pedestal' || (p.type === 'flag' && p.on)) light(p.x - cx, p.y - 20 - cy, p.type === 'forge' ? 50 : 30);
     for (const z of e.rt.hazards || []) if (z.type === 'lava' || z.type === 'ember' || z.type === 'flamejet') light((z.x0 != null ? (z.x0 + z.x1) / 2 : z.x) - cx, z.y - 8 - cy, 30);
   }
-  for (const p of G.projectiles) if (p.kind === 'fire' || p.kind === 'dfire') light(p.x - cx, p.y - cy, 28);
+  for (const p of G.projectiles) if (p.kind === 'fire' || p.kind === 'dfire' || p.kind === 'firepatch') light(p.x + (p.big || p.kind === 'firepatch' ? p.w / 2 - 4 : 0) - cx, p.y - cy, p.big ? 40 : 28);
   if (G.fight && G.fight.boss && !G.fight.boss.dead) light(G.fight.boss.x + G.fight.boss.w / 2 - cx, G.fight.boss.y + G.fight.boss.h / 2 - cy, 40);
   if (G.lightning > 0) { d.fillStyle = 'rgba(0,0,0,0.8)'; d.fillRect(0, 0, W, H); }
   d.globalCompositeOperation = 'source-over';
@@ -10147,10 +10239,10 @@ const CONTROLS_LINES = [
   ['ESC / M', 'Pause / mute'],
 ];
 const CLASS_TIPS = {
-  knight: 'KNIGHT: wide sword slash. Hold C to raise your shield (each block uses a guard pip, and they refill after 1 s). Attack with the shield up to charge!',
+  knight: 'KNIGHT: wide sword slash; hold X and let go for a long stab. Hold C to raise your shield (each block uses a guard pip). Attack with the shield up to charge!',
   ranger: 'RANGER: arrows hit from afar. C: flip volley, on the ground or in the air - flip the way you hold (back if none), invulnerable, firing three arrows at the nearest foe.',
   rogue: 'ROGUE: quick dagger swings; a hit lets you slip past. Backstab from behind (x2). C dashes through foes. Hold X and let go to throw a dagger (hold Up: throw it up).',
-  wizard: 'WIZARD: fireballs hit hard and burst, hurting anything close by. C blinks forward (invulnerable). Hold jump while falling to glide.',
+  wizard: 'WIZARD: fireballs hit hard and burst. Hold X and let go for a great fireball that leaves fire on the ground. C blinks forward (invulnerable). Hold jump while falling to glide.',
   monk: 'MONK: press X three times for a combo. C is a dash kick: invulnerable while dashing.',
 };
 

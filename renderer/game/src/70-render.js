@@ -385,6 +385,17 @@ function drawHero(g, cx, cy) {
       }
     }
   }
+  if (h.atkT > 0 && h.atkKind === 'cstab') {
+    // the knight's charged stab: a bright line runs out 2 tiles from the sword hand, a glint at its point
+    const el = h.atkLen - h.atkT;
+    if (el >= 3 && el <= 10) {
+      const k = Math.min(1, (el - 3) / 3), len = Math.round(KNIGHT_STAB_REACH * k), y0 = y + 17, x0 = x + 16 + h.face * 8;
+      const xa = h.face > 0 ? x0 : x0 - len;
+      d.r(xa, y0, len, 1, el <= 7 ? '#ffffff' : '#bfe8ff'); d.r(xa, y0 + 1, len, 1, '#7ac8ff');
+      const tip = x0 + h.face * len;
+      d.r(tip - 1, y0 - 1, 3, 3, '#ffffff'); if (el <= 7) { d.p(tip + h.face * 2, y0, '#ffffff'); d.p(tip, y0 - 2, '#bfe8ff'); d.p(tip, y0 + 3, '#bfe8ff'); }
+    }
+  }
   if (h.atkT > 0 && h.atkKind.startsWith('punch')) {
     const el = h.atkLen - h.atkT;
     if (el >= 2 && el <= 5) {
@@ -532,7 +543,7 @@ function drawNight(g, cx, cy, amount) {
     for (const p of e.rt.props) if (p.type === 'startPost' || p.type === 'forge' || p.type === 'pedestal' || (p.type === 'flag' && p.on)) light(p.x - cx, p.y - 20 - cy, p.type === 'forge' ? 50 : 30);
     for (const z of e.rt.hazards || []) if (z.type === 'lava' || z.type === 'ember' || z.type === 'flamejet') light((z.x0 != null ? (z.x0 + z.x1) / 2 : z.x) - cx, z.y - 8 - cy, 30);
   }
-  for (const p of G.projectiles) if (p.kind === 'fire' || p.kind === 'dfire') light(p.x - cx, p.y - cy, 28);
+  for (const p of G.projectiles) if (p.kind === 'fire' || p.kind === 'dfire' || p.kind === 'firepatch') light(p.x + (p.big || p.kind === 'firepatch' ? p.w / 2 - 4 : 0) - cx, p.y - cy, p.big ? 40 : 28);
   if (G.fight && G.fight.boss && !G.fight.boss.dead) light(G.fight.boss.x + G.fight.boss.w / 2 - cx, G.fight.boss.y + G.fight.boss.h / 2 - cy, 40);
   if (G.lightning > 0) { d.fillStyle = 'rgba(0,0,0,0.8)'; d.fillRect(0, 0, W, H); }
   d.globalCompositeOperation = 'source-over';
@@ -874,10 +885,10 @@ const CONTROLS_LINES = [
   ['ESC / M', 'Pause / mute'],
 ];
 const CLASS_TIPS = {
-  knight: 'KNIGHT: wide sword slash. Hold C to raise your shield (each block uses a guard pip, and they refill after 1 s). Attack with the shield up to charge!',
+  knight: 'KNIGHT: wide sword slash; hold X and let go for a long stab. Hold C to raise your shield (each block uses a guard pip). Attack with the shield up to charge!',
   ranger: 'RANGER: arrows hit from afar. C: flip volley, on the ground or in the air - flip the way you hold (back if none), invulnerable, firing three arrows at the nearest foe.',
   rogue: 'ROGUE: quick dagger swings; a hit lets you slip past. Backstab from behind (x2). C dashes through foes. Hold X and let go to throw a dagger (hold Up: throw it up).',
-  wizard: 'WIZARD: fireballs hit hard and burst, hurting anything close by. C blinks forward (invulnerable). Hold jump while falling to glide.',
+  wizard: 'WIZARD: fireballs hit hard and burst. Hold X and let go for a great fireball that leaves fire on the ground. C blinks forward (invulnerable). Hold jump while falling to glide.',
   monk: 'MONK: press X three times for a combo. C is a dash kick: invulnerable while dashing.',
 };
 

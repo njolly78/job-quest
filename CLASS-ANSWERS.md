@@ -19,7 +19,7 @@ a class has no real answer. Nothing below the table is built: it's a list of ide
 |---|---|---|---|---|---|
 | **A foe overhead** (bats, the Lich, the Dragon) | Jump + up-slash: 2 damage, wide arc | Shoots straight up from the ground | Steps back and throws up at 50°; Shadowstep follows | Casts fire straight up: 2 damage | Jump + up-palm: 2 damage, lifts the monk. **GAP:** the same jump-and-strike as the knight |
 | **A shot coming at you** | Blocks it with the shield, sends it back | Flips out of it (untouchable) | Dashes through it (untouchable; the blade cuts it) | Blinks through it | Punches it back |
-| **A shielded foe** (the Gatekeeper) | Charge stuns it and drops its shield | **GAP:** shoot from behind or above, like everyone | Dashes past the shield, then backstabs for double damage | **GAP:** blink behind it, then the same as everyone | **GAP:** from above or behind, like everyone |
+| **A shielded foe** (the Gatekeeper) | Charge stuns it and drops its shield | **GAP:** shoot from behind or above, like everyone | Dashes past the shield, then backstabs for double damage | A great fireball's fire patch burns it from underfoot, past the shield | **GAP:** from above or behind, like everyone |
 | **A crowd** (imps, slimes, summons) | Charge stuns everything near the impact | Volley; piercing arrows (gear) | Piercing dagger down the line | Fireball burst hits a group | Dash kick through them; flurry (gear) |
 | **A fast swooper** (the bat's dive) | Block it, or swing as it comes | Shoot it on the way in | Slip past it | Blink away | Dash through it |
 | **A gap or pit** | Plain jump; the slowest runner, so the shortest jump | Flip covers distance | Double jump | Glide | Dash kick across |
@@ -98,7 +98,10 @@ The rogue also swaps two moves, so that the special key (C) is every class's esc
    Lich 16.7 → 19.7 (4 fights, 18.0-22.4); with Signature gear the Lich 11.3 → 12.3 s and 1 heart lost. A 0.6 s
    throw recharge didn't change the Lich (20.9 s), so it's the charge and the half-speed walk, not the throw rate.
    The bot doesn't dodge with the dash, so hearts lost overstate it.
-3. The knight's stab and the wizard's fireball (simple).
+3. **Built 2026-12-22:** the knight's stab and the wizard's great fireball. Checked: the stab hits at 32 px and
+   misses at 36; the great fireball is 16 px, 4.2 px a frame, 3 damage, and its fire patch lands under the target and
+   burns 3 times. Against a Gatekeeper from the front: the plain fireball 0, the great fireball 3 (the patch burns
+   from underfoot, past the shield), the knight's stab 0 (its answer stays the shield charge).
 4. The ranger's stagger arrow (needs a Gatekeeper stagger state).
 5. The monk's counter stance (needs a hit check during the stance).
 
