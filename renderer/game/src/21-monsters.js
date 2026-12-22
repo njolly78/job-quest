@@ -232,11 +232,15 @@ function buildMonsterSprites() {
 
   // Projectile / effect sprites (small, outlined)
   Spr.arrow = makeSprite(12, 5, (d) => { d.r(2, 2, 8, 1, '#a0682a'); d.r(10, 1, 1, 3, '#e8eef8'); d.r(11, 2, 1, 1, '#e8eef8'); d.r(0, 1, 2, 1, '#ffffff'); d.r(0, 3, 2, 1, '#e04040'); });
-  Spr.dagger = [0, 1, 2, 3].map((f) => makeSprite(10, 10, (d) => {
-    const pts = [[[2, 5], [8, 5]], [[2, 8], [8, 2]], [[5, 1], [5, 9]], [[2, 2], [8, 8]]][f];
-    d.line(pts[0][0], pts[0][1], pts[1][0], pts[1][1], '#e0e8f8');
-    d.r(pts[0][0], pts[0][1], 2, 2, '#8a5a3a');
-  }));
+  // the rogue's thrown dagger (user request 2026-12-22: "less like a tanto flipping through the air and more like a
+  // kunai or actual dagger flying straight"): a kunai pointing right, ring pommel, wrapped grip, leaf blade; it no
+  // longer spins and is turned to the way it flies (drawProjectile)
+  Spr.kunai = makeSprite(14, 5, (d) => {
+    d.r(0, 1, 3, 1, '#b8bcc8'); d.r(0, 3, 3, 1, '#8a8e9a'); d.p(0, 2, '#b8bcc8'); d.p(2, 2, '#8a8e9a'); // ring
+    d.r(3, 2, 4, 1, '#3a2a4a'); d.p(4, 2, '#8a6aaa'); d.p(6, 2, '#8a6aaa');                          // wrapped grip
+    d.r(7, 1, 1, 3, '#8a8e9a');                                                                    // guard
+    d.r(8, 1, 4, 3, '#e0e8f8'); d.r(8, 3, 4, 1, '#9aa4b8'); d.r(9, 1, 2, 1, '#ffffff'); d.r(12, 2, 2, 1, '#e0e8f8'); // blade
+  });
   Spr.fireball = [0, 1].map((f) => makeSprite(12, 12, (d) => {
     d.disk(6, 6, 4 + f, '#ff7a1a'); d.disk(7, 6, 3, '#ffc030'); d.disk(7, 6, 1, '#fff8c0');
     d.r(1 - f, 5, 2, 2, '#ff5a1a'); d.r(0, 7, 1, 1, '#ffa030');

@@ -103,12 +103,20 @@ const HERO_POSES = {
   // The knight (and the monk) draws the weapon back low at the hip for a thrust, the free arm out in front:
   charge0: { by: 2, lb: [-4, 0], lf: [4, 0], ab: 'fwd', af: 'back', w: 'windup' },
   charge1: { by: 2, lb: [-2, 0], lf: [3, 1], ab: 'fwd', af: 'back', w: 'windup' },
+  // the knight's charged stab (user report 2026-12-22: the hit area "does not seem to make sense" next to the old slash
+  // frame): a long lunge, body low, front foot far forward, the sword arm straight out at the hit area's height; the
+  // blade past the 32 px frame is drawn on top in 70-render.js (drawHero, cstab), out to KNIGHT_STAB_BLADE
+  lunge: { by: 2, lb: [-6, 0], lf: [4, 0], ab: 'back', af: 'out', w: 'strike' },
   // the wizard raises the staff overhead, gem to the sky (the rogue its dagger, to throw):
   wcharge0: { by: 1, lb: [-3, 0], lf: [3, 0], ab: 'out', af: 'high', w: 'up' },
   wcharge1: { by: 1, lb: [-2, 0], lf: [2, 1], ab: 'out', af: 'high', w: 'up' },
-  // the ranger (its charge is plan step 4) holds the bow drawn behind the head, the free arm aiming:
-  rcharge0: { by: 1, lb: [-4, 0], lf: [3, 0], ab: 'out', af: 'upback', w: 'windup' },
-  rcharge1: { by: 1, lb: [-2, 0], lf: [2, 1], ab: 'out', af: 'upback', w: 'windup' },
+  // the ranger at full draw (user report 2026-12-22: the old pose held the bow up behind the head): a low, wide stance,
+  // the bow arm straight out in front, the string and the nocked arrow pulled back to the chest by the other hand, the
+  // bow's grip on the row the arrow flies from (its shaft is at the hero's hip height, h.y + 12; the grip is ~2 px
+  // above it). A shot (plain or charged) leaves on its first frame, so it shows the bow just loosed (rloose).
+  rcharge0: { by: 2, lb: [-4, 0], lf: [4, 0], ab: 'out', af: 'aim', w: 'draw' },
+  rcharge1: { by: 2, lb: [-2, 0], lf: [4, 1], ab: 'out', af: 'aim', w: 'draw' },
+  rloose: { by: 2, lb: [-4, 0], lf: [4, 0], ab: 'back', af: 'aim', w: 'loose' },
 };
 
 function drawHeroFrame(g, cls, poseName, tick) {
@@ -131,6 +139,8 @@ function drawHeroFrame(g, cls, poseName, tick) {
       case 'up': d.r(sx, sy - 3, 2, 4, col); d.r(sx + 1, sy - 5, 2, 2, hand); return [sx + 2, sy - 5];
       case 'upback': d.r(sx - 1, sy - 3, 2, 4, col); d.r(sx - 2, sy - 5, 2, 2, hand); return [sx - 2, sy - 5];
       case 'high': d.r(sx + 1, sy - 2, 2, 3, col); d.r(sx + 2, sy - 5, 2, 3, col); d.r(sx + 2, sy - 7, 2, 2, hand); return [sx + 3, sy - 7];
+      // the ranger's bow arm at full draw: straight out, a little down, so the bow sits where the arrow leaves
+      case 'aim': d.r(sx, sy, 3, 2, col); d.r(sx + 3, sy + 1, 2, 2, col); d.r(sx + 5, sy + 2, 2, 2, col); d.r(sx + 6, sy + 3, 2, 2, hand); return [sx + 7, sy + 3];
       default: d.r(sx, sy, 2, 5, col); d.r(sx, sy + 5, 2, 1, hand); return [sx + 1, sy + 5];
     }
   };
@@ -211,7 +221,16 @@ function drawHeroFrame(g, cls, poseName, tick) {
       d.line(bx - 6, byy - s, bx + 6, byy - s, P.string);
       if (up) { d.r(bx, byy - 7, 1, 9, '#c8a060'); d.r(bx - 1, byy - 7, 3, 1, '#e0e4ec'); d.r(bx, byy - 8, 1, 1, '#e0e4ec'); }
       else { d.r(bx, hy - 1, 1, 9, '#c8a060'); d.r(bx - 1, hy + 8, 3, 1, '#e0e4ec'); d.r(bx, hy + 9, 1, 1, '#e0e4ec'); }
-    } else if (pose.w === 'strike' || pose.w === 'windup' || pose.w === 'special' || pose.w === 'special2') {
+    } else if (pose.w === 'draw') {
+      // full draw: the limbs bent back, the string pulled to the nock 8 px behind the grip, the arrow on the rest
+      // (its head just past the grip, where the shot leaves), the drawing hand at the nock
+      const bx = hx, byy = hy + 1, nock = bx - 8;
+      d.r(bx - 1, byy - 6, 1, 2, P.bow); d.r(bx, byy - 4, 1, 2, P.bow); d.r(bx + 1, byy - 2, 1, 5, P.bow); d.r(bx, byy + 3, 1, 2, P.bow); d.r(bx - 1, byy + 5, 1, 2, P.bow);
+      d.line(bx - 1, byy - 6, nock, byy, P.string); d.line(nock, byy, bx - 1, byy + 6, P.string);
+      d.r(nock, byy, 13, 1, '#c8a060'); d.r(bx + 4, byy - 1, 1, 3, '#e0e4ec'); d.r(bx + 5, byy, 1, 1, '#e0e4ec');
+      d.r(nock - 1, byy - 1, 1, 1, '#e04040'); d.r(nock - 1, byy + 1, 1, 1, '#e04040'); // fletching
+      d.r(nock - 1, byy - 1 + 1, 2, 2, P.skin || '#e8b090');
+    } else if (pose.w === 'strike' || pose.w === 'windup' || pose.w === 'special' || pose.w === 'special2' || pose.w === 'loose') {
       const bx = pose.w === 'windup' ? hx : hx + 1, byy = pose.w === 'special2' ? hy + 1 : hy;
       d.r(bx, byy - 6, 1, 2, P.bow); d.r(bx + 1, byy - 4, 1, 3, P.bow); d.r(bx + 2, byy - 1, 1, 3, P.bow); d.r(bx + 1, byy + 2, 1, 3, P.bow); d.r(bx, byy + 5, 1, 2, P.bow);
       const pull = pose.w === 'windup' ? -3 : 0;

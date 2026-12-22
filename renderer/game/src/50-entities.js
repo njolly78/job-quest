@@ -25,6 +25,26 @@ const DAGGER_SPEED = 4.6, DAGGER_UP_ANGLE = 0.87, DAGGER_TWIN_FAN = 0.12;
 // The dash: ROGUE_DASH_LEN frames at ROGUE_DASH_SPEED (~3 tiles), untouchable for ROGUE_DASH_EVADE frames, hitting each
 // foe it passes once for 1 with a small shove (so the rogue ends up behind it, ready to backstab) and cutting shots.
 const ROGUE_DASH_LEN = 10, ROGUE_DASH_SPEED = 4.8, ROGUE_DASH_EVADE = 16, ROGUE_DASH_KB = 0.6, ROGUE_THROW_CD = 43;
+// the turn after the dash (user report 2026-12-22: "rogue's special does not turn around to backstab"): when the dash
+// ends with a foe it passed still standing behind it (within ROGUE_TURN_RANGE px), the rogue turns to face it, and for
+// ROGUE_TURN_LOCK frames (1/3 s) holding the dash's direction doesn't turn it away again, so the next swing is the
+// backstab (the foe still faces where the rogue came from). Pressing toward the foe, or letting go, changes nothing.
+const ROGUE_TURN_RANGE = 48, ROGUE_TURN_LOCK = 20;
+function rogueTurnBack(h) {
+  const hc = h.x + h.w / 2;
+  let best = null, bd = ROGUE_TURN_RANGE;
+  for (const t of hittables()) {
+    if ((!t.enemy && !t.boss) || !h.hitIds.has(t.ref)) continue;
+    const dx = t.box.x + t.box.w / 2 - hc;
+    if (Math.sign(dx) !== -h.face || Math.abs(dx) > ROGUE_TURN_RANGE) continue;
+    // each foe passed loses the rogue a moment: it keeps facing where the rogue came from (updateEnemy); bosses don't
+    if (t.enemy && t.face) { t.enemy.faceLock = ROGUE_TURN_LOCK; t.enemy.lockFace = -h.face; }
+    if (Math.abs(dx) <= bd) { bd = Math.abs(dx); best = t; }
+  }
+  if (!best) return;
+  h.face = -h.face; h.turnLock = ROGUE_TURN_LOCK;
+  puff(hc, h.y + h.h - 2, 4, '#3a2a5a', 0.8, 0);
+}
 const JUMP_CUT = 1.2; // the upward speed kept when jump is let go early (sets the short hop)
 // the take-off and landing squat (user request 2026-12-22; the user chose the look only, so jumping and moving never wait
 // on it): frames drawn squatting as the hero leaves the ground, and after landing (longer from a big fall)
@@ -212,7 +232,7 @@ function makeHero(cls, x, y) {
     inv: 0, hurtT: 0, atkT: 0, atkLen: 1, atkKind: '', atkCd: 0, spCd: 0, combo: 0, comboT: 0, punchLanded: false,
     blocking: false, dashT: 0, blinkT: 0, gliding: false, flipT: 0, flipLen: 18, flipDir: 1, hitIds: new Set(),
     evadeT: 0, duck: false, speedT: 0, whetT: 0, wardT: 0, movesHit: new Map(), backflip: 0, flipVx: 0, volleyAt: 0, flipGrace: 0, slipT: 0, chargeT: 0, chargeCd: 0, pogoT: 0, stagger: 0, shieldCd: 0, guard: guardMax({ cls }), guardWait: 0, guardRegen: 0, blockCool: 0, flashT: 0,
-    dropT: 0, slowT: 0, sinkT: 0, surface: null, pwrT: 0, pwrReady: false, throwCd: 0, takeoffT: 0, landT: 0,
+    dropT: 0, slowT: 0, sinkT: 0, surface: null, pwrT: 0, pwrReady: false, readyT: 0, holdT: 0, turnLock: 0, throwCd: 0, takeoffT: 0, landT: 0,
     animT: 0, dead: 0, runDust: 0, safe: { x, y }, wasGround: false, fallPeak: 0,
   };
 }
@@ -251,26 +271,35 @@ const CHARGE_WAIT = { rogue: (h) => h.throwCd > 0 };
 function chargeTime(h) { return CHARGE_TIME[h.cls] || CHARGE_TIME.knight; }
 /** Is the hero charging (holding attack past the glow point)? */
 function heroCharging(h) { return h.pwrT >= chargeTime(h)[0]; }
-function cancelCharge(h) { h.pwrT = 0; h.pwrReady = false; }
+function cancelCharge(h) { h.pwrT = 0; h.pwrReady = false; h.readyT = 0; }
+// the ranger's perfect release (user request 2026-12-22: "specific timing can increase damage"): letting go within
+// PERFECT_WINDOW frames of the ready flash (about 0.13 s) looses a perfect stagger arrow (staggerArrow, perfect)
+const PERFECT_WINDOW = 8;
+function perfectRelease(h) { return h.cls === 'ranger' && h.pwrReady && h.readyT < PERFECT_WINDOW; }
+// the longest a charge can be held (user decision 2026-12-22: "charge attacks should have a max hold time. 2s to
+// start"): CHARGE_MAX_HOLD frames from the press, then the move goes off by itself if it was ready (else it lapses);
+// holding on does nothing more until a fresh press. The monk's counter stance ends then too, in a plain palm.
+const CHARGE_MAX_HOLD = 120;
 function updateCharge(h, inp, ctrl) {
   if (!CHARGE_MOVES[h.cls] || inp === NO_INPUT || inp.frozen || !ctrl || h.chargeT > 0 || h.dashT > 0 || h.backflip > 0 || h.blocking || inp.pressed.special) { cancelCharge(h); return; }
-  if (inp.pressed.attack) { h.pwrT = 1; h.pwrReady = false; return; }
+  if (inp.pressed.attack) { h.pwrT = 1; h.pwrReady = false; h.holdT = 1; return; }
   if (h.pwrT === 0) return;
-  if (inp.held.attack) {
+  if (inp.held.attack && ++h.holdT < CHARGE_MAX_HOLD) {
     if (h.pwrT < chargeTime(h)[1]) h.pwrT++;
+    if (h.pwrReady) h.readyT++; // frames since the ready flash (the ranger's perfect window)
     if (h.pwrT >= chargeTime(h)[1] && !h.pwrReady && !(CHARGE_WAIT[h.cls] && CHARGE_WAIT[h.cls](h))) {
-      h.pwrReady = true; Sound.sfx('chargeReady');
+      h.pwrReady = true; h.readyT = 0; Sound.sfx('chargeReady');
       sparks(h.x + h.w / 2, h.y + h.h / 2, 8, ['#ffffff', '#fff0a0'], 1.4);
     }
     return;
   }
-  // let go
-  const ready = h.pwrReady;
+  // let go (or held to CHARGE_MAX_HOLD)
+  const ready = h.pwrReady, perfect = perfectRelease(h);
   cancelCharge(h);
   if (!ready) return;
   const aim = inp.held.up ? 'up' : inp.held.down && !h.onGround ? 'down' : '';
   h.hitIds = new Set();
-  CHARGE_MOVES[h.cls](h, aim);
+  CHARGE_MOVES[h.cls](h, aim, perfect);
 }
 // a chasing Unpaid Intern Imp at a pit crouches IMP_CROUCH frames, then leaps for the far side: up at IMP_LEAP_VY,
 // across at what lands it ~10 px past the edge, at most IMP_LEAP_VX_MAX (clears ~6 tiles on the level)
@@ -366,7 +395,7 @@ function updateHero(inp) {
     const hit = moveX(h, h.vx);
     if (hit) h.dashT = 0;
     // the rogue stops short at the end, right behind what it passed (at full speed it slid ~2 more tiles, out of reach)
-    if (rogue && h.dashT === 0) h.vx = h.face * 0.6;
+    if (rogue && h.dashT === 0) { h.vx = h.face * 0.6; rogueTurnBack(h); }
     moveY(h, 0.01, true);
     return finishHero(h, inp);
   }
@@ -392,11 +421,12 @@ function updateHero(inp) {
   } else {
     const maxSp = def.speed * (1 + heroFx().speed) * (h.speedT > 0 ? 1.35 : 1) * (h.blocking ? 0.5 : 1) * (heroCharging(h) ? (h.cls === 'knight' ? 0 : 0.5) : 1) * (h.slowT > 0 ? 0.55 : 1) * (sand ? 0.4 : 1);
     const acc = (h.onGround ? PHYS.accel : PHYS.airAccel) * (ice ? 0.3 : sand ? 0.6 : 1);
+    if (h.turnLock > 0) h.turnLock--; // (the rogue's turn after its dash: rogueTurnBack)
     if (move && !h.duck) {
       const v = h.vx * move; // speed along the input direction
       if (v < maxSp) h.vx = move * Math.min(maxSp, v + acc);
       else h.vx = move * Math.max(maxSp, v - (ice ? 0.04 : 0.3)); // bleed off extra speed (after a dash/knockback)
-      if (h.atkT === 0 || h.cls === 'ranger' || h.cls === 'wizard') { if (!h.blocking || h.face === 0) h.face = move; }
+      if ((h.atkT === 0 || h.cls === 'ranger' || h.cls === 'wizard') && !(h.turnLock > 0 && move === -h.face)) { if (!h.blocking || h.face === 0) h.face = move; }
     } else {
       if (move && h.duck) h.face = move;
       const fr = h.onGround ? (ice ? 0.04 : PHYS.friction) : PHYS.friction * 0.5;
@@ -598,12 +628,15 @@ function rogueThrow(h, aim) {
   } else for (const dy of twin ? [3, 14] : [9]) dagger(cx + h.face * 6, h.y + dy, DAGGER_SPEED * h.face, 0);
 }
 
-/* The knight's charged stab (charge attacks step 3, 2026-12-22): a long, slow thrust straight ahead, 2 tiles of reach,
- * 3 damage and a heavy shove. Reach where the slash is wide; the knight stands still to charge it. It always goes level. */
-const KNIGHT_STAB_REACH = 32, KNIGHT_STAB_DMG = 3, KNIGHT_STAB_KB = 5;
+/* The knight's charged stab (charge attacks step 3, 2026-12-22): a thrust straight ahead, 3 damage and a heavy shove;
+ * reach where the slash is wide; the knight stands still to charge it; it always goes level.
+ * Since 2026-12-22 (user report: hit areas and animations should match; the stab "does not seem to make sense": its hit
+ * area reached 32 px past the body while the frame showed ~10 px of blade) it's a lunge: after a 4-frame wind-up the
+ * knight drives forward (KNIGHT_LUNGE_V px a frame for KNIGHT_LUNGE_LEN frames, ~14 px) with the sword straight out, and
+ * the hit area is the blade itself, KNIGHT_STAB_BLADE px past the body, moving with the knight: about the old reach. */
+const KNIGHT_STAB_BLADE = 20, KNIGHT_LUNGE_V = 3, KNIGHT_LUNGE_LEN = 5, KNIGHT_STAB_DMG = 3, KNIGHT_STAB_KB = 5;
 function knightStab(h) {
-  h.atkT = h.atkLen = 18; h.atkKind = 'cstab'; h.atkCd = 22; h.hitIds = new Set(); Sound.sfx('sword');
-  h.vx = h.face * 1.2; // a half step into it
+  h.atkT = h.atkLen = 18; h.atkKind = 'cstab'; h.atkCd = 22; h.hitIds = new Set(); h.combo = 0; Sound.sfx('sword');
 }
 
 /* The wizard's great fireball (charge attacks step 3, 2026-12-22): bigger (16 px), faster (4.2 px a frame), 3 damage, a
@@ -630,10 +663,13 @@ function greatFireball(h, aim) {
  * its shield takes no damage but has the shield knocked aside for STAGGER_KEEPER frames ("OPEN!"), like the knight's
  * charge: the ranger's own answer to it. Aimed up or down like the arrow. Elites shrug off the stun (stunEnemy). */
 const STAGGER_ARROW_SPEED = 8, STAGGER_ARROW_DMG = 2, STAGGER_STUN = 20, STAGGER_KEEPER = 54, STAGGER_KB = 4;
-function staggerArrow(h, aim) {
+// a perfect release (PERFECT_WINDOW): 3 damage and twice the stun, with a white streak and "PERFECT!"
+const PERFECT_ARROW_DMG = 3, PERFECT_STUN = 40;
+function staggerArrow(h, aim, perfect) {
   const cx = h.x + h.w / 2;
   h.atkT = h.atkLen = 14; h.atkCd = 26; Sound.sfx('arrow'); Sound.sfx('fwip');
-  const base = { friendly: true, kind: 'arrow', stagger: true, pierce: true, dmg: STAGGER_ARROW_DMG, life: 50 };
+  if (perfect) { Sound.sfx('chargeReady'); floatText(cx, h.y - 12, 'PERFECT!', '#ffffff', true); sparks(cx + h.face * 8, h.y + 9, 8, ['#ffffff', '#fff0a0'], 1.8); }
+  const base = { friendly: true, kind: 'arrow', stagger: true, perfect: !!perfect, pierce: true, dmg: perfect ? PERFECT_ARROW_DMG : STAGGER_ARROW_DMG, life: 50 };
   if (aim === 'up' || aim === 'down') {
     const up = aim === 'up';
     h.atkKind = up ? 'ushoot' : 'dshoot';
@@ -749,7 +785,13 @@ function handleAttack(h, inp) {
     const aim = inp.held.up ? 'up' : inp.held.down && !h.onGround ? 'down' : '';
     if (aim) aimedAttack(h, aim);
     else switch (h.cls) {
-      case 'knight': h.atkT = h.atkLen = 20; h.atkKind = 'slash'; h.atkCd = 24; Sound.sfx('sword'); break;
+      case 'knight': {
+        // the three-swing combo (KNIGHT_COMBO): slash, backhand, overhead chop, hit or miss; a pause starts it over
+        h.combo = h.comboT > 0 && h.combo < 3 ? h.combo + 1 : 1;
+        const s = KNIGHT_COMBO[h.combo - 1];
+        h.atkT = h.atkLen = s.len; h.atkKind = s.kind; h.atkCd = s.cd; h.comboT = s.cd + KNIGHT_COMBO_GAP; Sound.sfx('sword');
+        break;
+      }
       case 'ranger':
         h.atkT = h.atkLen = 12; h.atkKind = 'shoot'; h.atkCd = 26; Sound.sfx('arrow'); // ~2.3 shots/s (was 16)
         spawnProj({ friendly: true, kind: 'arrow', x: cx + h.face * 8, y: h.y + 9, vx: 6 * h.face, vy: 0, dmg: 1, life: 42 });
@@ -823,9 +865,19 @@ function handleAttack(h, inp) {
     const el = h.atkLen - h.atkT; // frames elapsed
     if (h.atkKind === 'slash' && el >= 5 && el <= 12) {
       meleeHit(h.face > 0 ? { x: h.x + h.w - 2, y: h.y - 8, w: 26, h: 28 } : { x: h.x - 24, y: h.y - 8, w: 26, h: 28 }, 2, 3.2, true);
+    } else if (h.atkKind === 'slash2' && el >= 2 && el <= 7) {
+      // the knight's backhand: a quick, light sweep back up through the front, as tall as the slash, a little shorter
+      // (when it was lower, it missed a foe floating just above, and the knight's Lich fights ran ~15 s, not ~12.5)
+      meleeHit({ x: h.face > 0 ? h.x + h.w / 2 : h.x - 22, y: h.y - 8, w: 22 + h.w / 2, h: 28 }, 1, 1.6, false);
+    } else if (h.atkKind === 'chop' && el >= 8 && el <= 13) {
+      // the overhead chop: the sword comes down from over the head onto the front, heavy
+      meleeHit({ x: h.face > 0 ? h.x + h.w - 2 : h.x - 26, y: h.y - 14, w: 28, h: 34 }, 3, 4, true);
+      if (el === 8) { h.vx = h.face * 1.0; shake(1); }
     } else if (h.atkKind === 'cstab' && el >= 4 && el <= 9) {
-      // the knight's charged stab: a long, low thrust at chest height (KNIGHT_STAB_*)
-      meleeHit({ x: h.face > 0 ? h.x + h.w - 2 : h.x - KNIGHT_STAB_REACH, y: h.y + 4, w: KNIGHT_STAB_REACH + 2, h: 10 }, KNIGHT_STAB_DMG, KNIGHT_STAB_KB, true);
+      // the knight's charged stab: the lunge drives the knight forward; the hit area is the blade (KNIGHT_STAB_*)
+      if (el < 4 + KNIGHT_LUNGE_LEN) h.vx = h.face * KNIGHT_LUNGE_V;
+      // (+ h.vx: the knight moves after this, so the blade is drawn where the knight is about to be)
+      meleeHit({ x: (h.face > 0 ? h.x + h.w - 2 : h.x - KNIGHT_STAB_BLADE) + h.vx, y: h.y + 3, w: KNIGHT_STAB_BLADE + 2, h: 10 }, KNIGHT_STAB_DMG, KNIGHT_STAB_KB, true);
     } else if (h.atkKind === 'stab' && el >= 2 && el <= 6) {
       // the rogue's swing: a small arc from chest height down and out to the side, so it also catches enemies at
       // the rogue's feet (user request 2026-12-18). Reach 18 px (10% longer than the old 16 px stab).
@@ -833,7 +885,7 @@ function handleAttack(h, inp) {
     } else if (h.atkKind.startsWith('punch') && el >= 2 && el <= 6) {
       const upper = h.atkKind === 'punch3';
       const box = upper ? { x: h.face > 0 ? h.x + h.w - 4 : h.x - 12, y: h.y - 10, w: 16, h: 24 } : { x: h.face > 0 ? h.x + h.w / 2 : h.x - MONK_JAB_REACH, y: h.y + 3, w: MONK_JAB_REACH + h.w / 2, h: 10 };
-      if (meleeHit(box, upper ? 2 : 1, upper ? 3.5 : 1.2, upper)) h.punchLanded = true;
+      if (meleeHit(box, upper ? MONK_FINISHER_DMG : 1, upper ? 3.5 : 1.2, upper)) h.punchLanded = true;
     } else if (h.atkKind === 'flurry') {
       // three blows, each its own hit: forward jabs at 2-4 and 8-10, the uppercut at 14-17
       if (el === 8 || el === 14) h.hitIds = new Set();
@@ -885,7 +937,7 @@ function handleAttack(h, inp) {
 function aimedAttack(h, aim) {
   const cx = h.x + h.w / 2, up = aim === 'up';
   switch (h.cls) {
-    case 'knight': h.atkT = h.atkLen = up ? 18 : 24; h.atkKind = up ? 'uslash' : 'dslash'; h.atkCd = up ? 24 : 20; Sound.sfx('sword'); break;
+    case 'knight': h.combo = 0; h.atkT = h.atkLen = up ? 18 : 24; h.atkKind = up ? 'uslash' : 'dslash'; h.atkCd = up ? 24 : 20; Sound.sfx('sword'); break;
     case 'rogue': h.atkT = h.atkLen = up ? 10 : 18; h.atkKind = up ? 'ustab' : 'dstab'; h.atkCd = 11; Sound.sfx('dagger'); break;
     case 'monk':
       // the dragon palm (DRAGON_*): springs up palm first, hitting all the way up
@@ -969,10 +1021,25 @@ function punchStun(h, t) {
 const MELEE_RECOIL = { knight: 2.2, monk: 1.8 }, MONK_JAB_RECOIL = 1.0;
 // the monk's jab reaches MONK_JAB_REACH px past its body (was 15; the rogue's swing 18, the knight's 24)
 const MONK_JAB_REACH = 18; // (its box, and the rogue's swing, start mid-body, so they hit a foe the hero overlaps)
-const RECOIL_KINDS = new Set(['slash', 'punch3', 'flurry', 'palm', 'cpalm']);
+const RECOIL_KINDS = new Set(['slash', 'slash2', 'chop', 'punch3', 'flurry', 'palm', 'cpalm']);
+/* The knight's three-swing combo (user decision 2026-12-22: "The knight should have a 3 swing combo regardless of if it
+ * hits or not. The monk's combo can be stronger but require more skill"). Each press within KNIGHT_COMBO_GAP frames of
+ * the last swing's recovery moves on: slash (2), backhand (1, quick), overhead chop (3, heavy, a long recovery); a
+ * pause starts it over. 6 damage in 62 frames, ~5.8 a second, hit or miss (the single slash was 2 every 24, 5 a second);
+ * the monk's combo, 1 + 1 + 2 in 38 frames (~6.3 a second), only builds while every punch lands. */
+const KNIGHT_COMBO = [
+  { kind: 'slash', len: 18, cd: 18 },
+  { kind: 'slash2', len: 12, cd: 14 },
+  { kind: 'chop', len: 26, cd: 30 },
+];
+const KNIGHT_COMBO_GAP = 16;
+// the monk's combo finisher (the uppercut) does 3 (was 2), so the combo that needs every punch to land stays ahead of
+// the knight's that doesn't: measured on a dummy, freeze frames included, the knight 4.8 a second, the monk 4.9 at 2
+const MONK_FINISHER_DMG = 3;
 function meleeHit(box, dmg, kb, heavy) {
   const h = G.hero;
   let landed = false;
+  if (G.debugBoxes) G.debugBoxes = G.debugBoxes.filter((b) => G.t - b.t <= 6), G.debugBoxes.push({ x: box.x, y: box.y, w: box.w, h: box.h, t: G.t, kind: h.atkKind || (h.dashT > 0 ? 'dash' : '') }); // (dev: the hit-area audit)
   // enemy shots (user request 2026-12-18): the rogue's blade breaks them, the monk's punches deflect them, the knight's
   // sword passes through. Touching one counts as a hit, so a down strike bounces off it.
   let any = h.cls === 'rogue' ? breakShots(box) > 0 : h.cls === 'monk' ? deflectShots(box, h.face) > 0 : false;
@@ -1022,10 +1089,12 @@ function heroPose(h) {
     const el = h.atkLen - h.atkT;
     switch (h.atkKind) {
       case 'slash': return el < 5 ? 'atk0' : 'atk1';
-      case 'shoot': return el < 5 ? 'atk0' : 'atk1';
+      case 'slash2': return el < 2 ? 'atk0' : 'atk1'; // the backhand: drawn back a moment, then the sword out front while it hits
+      case 'chop': return el < 8 ? 'uatk' : 'atk1'; // sword raised overhead, then brought down
+      case 'shoot': return 'rloose'; // the arrow leaves on the first frame, from the grip, so the string is already empty
       case 'volley': return el < 5 ? 'atk0' : 'sp1';
       case 'stab': return 'atk1';
-      case 'cstab': return el < 4 ? 'atk0' : 'atk1';
+      case 'cstab': return el < 4 ? 'atk0' : 'lunge';
       case 'throw': return el < 4 ? 'atk0' : 'sp1';
       case 'cast': return el < 5 ? 'atk0' : 'atk1';
       case 'blink': return 'sp1';
@@ -1317,7 +1386,7 @@ function updateProjectiles() {
       if (p.grav) p.vy += p.grav * gm * ts;
       if (p.kind === 'fire') { if (p.vert) p.vx = Math.sin(p.t * 0.25) * 0.5; else p.vy = Math.sin(p.t * 0.25) * 0.5; }
       // the stagger arrow leaves a short gold streak, so it reads apart from the plain arrow
-      if (p.stagger && p.t % 2 === 0) G.particles.push({ x: p.x + p.w / 2 - p.vx * 0.5, y: p.y + p.h / 2 - p.vy * 0.5, vx: 0, vy: 0, life: 8, max: 8, c: p.t % 4 ? '#ffe070' : '#ffffff', s: 2, g: 0 });
+      if (p.stagger && (p.perfect || p.t % 2 === 0)) G.particles.push({ x: p.x + p.w / 2 - p.vx * 0.5, y: p.y + p.h / 2 - p.vy * 0.5, vx: 0, vy: 0, life: p.perfect ? 12 : 8, max: p.perfect ? 12 : 8, c: p.perfect ? (p.t % 3 ? '#ffffff' : '#bfe8ff') : p.t % 4 ? '#ffe070' : '#ffffff', s: 2, g: 0 });
       if (p.homing > 0 && h && h.dead === 0) {
         // weak homing (the Ghosting Ghost's read receipt)
         p.homing -= ts;
@@ -1391,7 +1460,7 @@ function updateProjectiles() {
         const patch = p.kind === 'firepatch';
         const dir = patch ? Math.sign(t.box.x + t.box.w / 2 - cx) || 1 : Math.sign(p.vx) || 1;
         // the ranger's stagger arrow stuns what it hits (a Gatekeeper's shield is knocked aside for longer)
-        const stun = p.stagger ? (t.enemy && t.enemy.type === 'keeper' ? STAGGER_KEEPER : STAGGER_STUN) : 0;
+        const stun = p.stagger ? (t.enemy && t.enemy.type === 'keeper' ? STAGGER_KEEPER : p.perfect ? PERFECT_STUN : STAGGER_STUN) : 0;
         const kb = p.kind === 'fire' ? 2 : patch ? 0.5 : p.stagger ? STAGGER_KB : 1;
         const res = t.hit(heroDmg(p.dmg) + weak, dir, kb, p.dmg >= 2, { fromAbove: above, under: patch, stun });
         if (res === false) continue;
@@ -1442,7 +1511,13 @@ function drawProjectile(g, p, ox, oy) {
       else blit(Spr.arrow, -1, Math.round(p.h / 2) - 2); // the shaft (sprite row 2) on the box's middle row
       break;
     }
-    case 'dagger': { const sp = Spr.dagger[Math.floor(p.t / 3) % 4]; g.drawImage(sp.r, x + Math.round((p.w - sp.w) / 2), y + Math.round((p.h - sp.h) / 2)); break; }
+    case 'dagger': {
+      // the kunai flies point first, turned to its flight, a thin streak behind it (Spr.kunai)
+      g.save(); g.translate(x + Math.floor(p.w / 2), y + Math.floor(p.h / 2)); g.rotate(Math.atan2(p.vy || 0, p.vx || 0) - (right ? 0 : Math.PI));
+      g.globalAlpha *= 0.5; g.fillStyle = '#bfc8e0'; g.fillRect(right ? -14 : 7, 0, 7, 1); g.globalAlpha /= 0.5;
+      g.drawImage(right ? Spr.kunai.r : Spr.kunai.l, -7, -2); g.restore();
+      break;
+    }
     case 'fire': {
       const spr = Spr.fireball[Math.floor(p.t / 4) % 2];
       if (p.big) { const s = right ? spr.r : spr.l; g.drawImage(s, x + Math.round((p.w - s.width * 2) / 2), y + Math.round((p.h - s.height * 2) / 2), s.width * 2, s.height * 2); } // the great fireball, twice the size
@@ -1675,6 +1750,12 @@ function warlockBlink(e) {
 }
 
 function updateEnemy(e) {
+  updateEnemyBody(e);
+  // a foe the rogue's dash passed keeps looking the way the rogue came from a moment (rogueTurnBack), so the backstab
+  // works on foes that turn quickly too (goblins turned within 4 frames)
+  if (e.faceLock > 0) { e.faceLock--; e.face = e.lockFace; }
+}
+function updateEnemyBody(e) {
   if (e.dead) return;
   e.t++;
   if (e.flash > 0) e.flash--;

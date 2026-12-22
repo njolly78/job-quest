@@ -373,6 +373,32 @@ function drawHero(g, cx, cy) {
       }
     }
   }
+  if (h.atkT > 0 && h.atkKind === 'slash2') {
+    // the knight's backhand: a shorter arc sweeping back up from below
+    const el = h.atkLen - h.atkT;
+    if (el >= 2 && el <= 7) {
+      const k = (el - 2) / 5, cxp = x + 16 + h.face * 6, cyp = y + 17;
+      for (let a = 1.1; a >= -1.0; a -= 0.14) {
+        if (a < 1.1 - k * 2.1 - 0.5) break;
+        const r = 17, px = cxp + Math.cos(a) * r * h.face, py = cyp + Math.sin(a) * r;
+        d.r(px, py, 2, 1, k < 0.5 ? '#ffffff' : '#bfe8ff');
+      }
+    }
+  }
+  if (h.atkT > 0 && h.atkKind === 'chop') {
+    // the overhead chop: a wide, heavy arc from behind the head down onto the front, with a flash where it lands
+    const el = h.atkLen - h.atkT;
+    if (el >= 6 && el <= 14) {
+      const k = Math.min(1, (el - 6) / 5), cxp = x + 16, cyp = y + 14;
+      for (let a = -2.4; a <= 1.0; a += 0.1) {
+        if (a > -2.4 + k * 3.4 + 0.5) break;
+        const r = 23, aa = h.face > 0 ? a : Math.PI - a;
+        d.r(cxp + Math.cos(aa) * r, cyp + Math.sin(aa) * r, 3, 2, k < 0.6 ? '#ffffff' : '#bfe8ff');
+        d.r(cxp + Math.cos(aa) * (r - 3), cyp + Math.sin(aa) * (r - 3), 1, 1, '#7ac8ff');
+      }
+      if (el >= 10 && el <= 12) { const fx = cxp + Math.cos(h.face > 0 ? 1.0 : Math.PI - 1.0) * 23; d.r(fx - 3, cyp + 20, 7, 1, '#ffffff'); d.r(fx, cyp + 17, 1, 7, '#fff0a0'); }
+    }
+  }
   if (h.atkT > 0 && h.atkKind === 'stab') {
     const el = h.atkLen - h.atkT;
     if (el >= 1 && el <= 7) {
@@ -386,14 +412,17 @@ function drawHero(g, cx, cy) {
     }
   }
   if (h.atkT > 0 && h.atkKind === 'cstab') {
-    // the knight's charged stab: a bright line runs out 2 tiles from the sword hand, a glint at its point
+    // the knight's charged stab: the lunge frame's blade runs past the 32 px frame, so the rest of it is drawn here, from
+    // the frame's edge to the hit area's tip (KNIGHT_STAB_BLADE past the body), in the frame's blade rows (by 2: 20-21),
+    // with the sprite's dark outline, a glint at the point and speed lines behind the knight while it drives forward
     const el = h.atkLen - h.atkT;
-    if (el >= 3 && el <= 10) {
-      const k = Math.min(1, (el - 3) / 3), len = Math.round(KNIGHT_STAB_REACH * k), y0 = y + 17, x0 = x + 16 + h.face * 8;
-      const xa = h.face > 0 ? x0 : x0 - len;
-      d.r(xa, y0, len, 1, el <= 7 ? '#ffffff' : '#bfe8ff'); d.r(xa, y0 + 1, len, 1, '#7ac8ff');
-      const tip = x0 + h.face * len;
-      d.r(tip - 1, y0 - 1, 3, 3, '#ffffff'); if (el <= 7) { d.p(tip + h.face * 2, y0, '#ffffff'); d.p(tip, y0 - 2, '#bfe8ff'); d.p(tip, y0 + 3, '#bfe8ff'); }
+    if (el >= 4 && el <= 10) {
+      const edge = h.face > 0 ? x + 21 : x + 10, tip = edge + h.face * KNIGHT_STAB_BLADE, from = h.face > 0 ? x + 31 : x;
+      const xa = Math.min(from, tip), len = Math.abs(tip - from), y0 = y + 20;
+      d.r(xa, y0 - 1, len + 1, 4, '#140c1c'); d.r(xa, y0, len + 1, 1, '#e8eef8'); d.r(xa, y0 + 1, len + 1, 1, '#9aa4b8');
+      d.r(tip - (h.face > 0 ? 0 : 1), y0, 2, 1, '#ffffff');
+      if (el <= 7) { d.p(tip + h.face * 2, y0, '#ffffff'); d.p(tip + h.face, y0 - 2, '#bfe8ff'); d.p(tip + h.face, y0 + 3, '#bfe8ff'); }
+      if (el < 4 + KNIGHT_LUNGE_LEN) for (let i = 0; i < 3; i++) d.r((h.face > 0 ? x + 6 : x + 22) - h.face * i * 3, y + 16 + i * 4, 5, 1, '#bfe8ff');
     }
   }
   if (h.atkT > 0 && h.atkKind.startsWith('punch')) {
@@ -469,6 +498,11 @@ function drawHero(g, cx, cy) {
     if (h.pwrReady) {
       const r = 13 + (G.t % 16 < 8 ? 0 : 1);
       for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) d.r(hx - 1 + Math.cos(a + G.t * 0.06) * r, hy - 1 + Math.sin(a + G.t * 0.06) * r, 2, 2, G.t % 8 < 4 ? '#ffffff' : '#ffe070');
+      // the ranger's perfect window: a white glint on the drawn arrow while letting go would be perfect
+      if (h.cls === 'ranger' && h.readyT < PERFECT_WINDOW) {
+        const gx = x + 16 + h.face * 14, gy = y + 24, s = h.readyT < 3 ? 3 : 2; // on the arrowhead (rcharge0)
+        d.r(gx - s, gy, s * 2 + 1, 1, '#ffffff'); d.r(gx, gy - s, 1, s * 2 + 1, '#ffffff'); d.p(gx, gy, '#bfe8ff');
+      }
     } else {
       const n = 2 + Math.floor(k * 5);
       for (let i = 0; i < n; i++) {
@@ -600,6 +634,19 @@ function drawAmbient(g) {
   }
 }
 
+/* (dev only: G.debugBoxes is set by the dev harness, never in play) the hit areas of the melee attacks this frame and
+ * a few frames back, fading, in red; the hero's hurt box in green */
+function drawDebugBoxes(g, cx, cy) {
+  const d = painter(g), frame = (x, y, w, h, c) => { d.r(x, y, w, 1, c); d.r(x, y + h - 1, w, 1, c); d.r(x, y, 1, h, c); d.r(x + w - 1, y, 1, h, c); };
+  for (const b of G.debugBoxes) {
+    const age = G.t - b.t; if (age > 6) continue;
+    g.globalAlpha = age === 0 ? 1 : 0.35;
+    frame(Math.round(b.x - cx), Math.round(b.y - cy), Math.round(b.w), Math.round(b.h), '#ff2050');
+  }
+  g.globalAlpha = 1;
+  if (G.hero && G.hero.dead === 0) { const hb = heroHurtBox(G.hero); frame(Math.round(hb.x - cx), Math.round(hb.y - cy), Math.round(hb.w), Math.round(hb.h), '#30ff60'); }
+}
+
 /* ---------------- whole world ---------------- */
 function renderWorld(g) {
   const sx = G.cam.shake ? (Math.random() - 0.5) * G.cam.shake * 2 : 0;
@@ -650,6 +697,7 @@ function renderWorld(g) {
   for (const e of list) if (e.rt.boss) drawBoss(g, e.rt.boss, cx, cy);
   drawEnemyTags(g, list.flatMap((e) => e.rt.enemies), cx, cy);
   drawHero(g, cx, cy);
+  if (G.debugBoxes) drawDebugBoxes(g, cx, cy);
   if (G.hero && G.hero.dead === 0) drawBuffFx(g, G.hero, Math.round(G.hero.x - 11 - cx), Math.round(G.hero.y - 13 - cy));
   for (const e of list) drawHazardsFront(g, e, cx, cy);
   for (const p of G.projectiles) drawProjectile(g, p, cx, cy);
@@ -903,7 +951,7 @@ const CONTROLS_LINES = [
   ['ESC / M', 'Pause / mute'],
 ];
 const CLASS_TIPS = {
-  knight: 'KNIGHT: wide sword slash; hold X and let go for a long stab. Hold C to raise your shield (each block uses a guard pip). Attack with the shield up to charge!',
+  knight: 'KNIGHT: X three times for slash, backhand, chop; hold X and let go for a long stab. Hold C to raise your shield (each block uses a guard pip). Attack with the shield up to charge!',
   ranger: 'RANGER: arrows hit from afar; hold X and let go for a stagger arrow that knocks shields aside. C: flip volley - flip the way you hold, invulnerable, firing three arrows.',
   rogue: 'ROGUE: quick dagger swings; a hit lets you slip past. Backstab from behind (x2). C dashes through foes. Hold X and let go to throw a dagger (hold Up: throw it up).',
   wizard: 'WIZARD: fireballs hit hard and burst. Hold X and let go for a great fireball that leaves fire on the ground. C blinks forward (invulnerable). Hold jump while falling to glide.',

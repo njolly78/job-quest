@@ -13,17 +13,17 @@
     knight: {
       name: 'Knight', color: '#c9d1d6', accent: '#ff5a36', hearts: 6, speed: 2, power: 5, range: 2,
       blurb: 'Slow and sturdy. Hits hard, raises a shield and shrugs off knockback.',
-      attack: 'Wide sword slash, 2 damage. Hold attack and let go for a charged stab: 2 tiles of reach, 3 damage, a heavy shove (you stand still to charge it)', special: 'Hold to raise a shield: blocks hits from the front, move at half speed; each block uses one of 3 guard pips, which refill 1 s after the last block; losing all 3 breaks the guard. Attack with the shield up for a shield charge: a short rush that shoves enemies aside', passive: 'Knockback resistant',
+      attack: '3-swing combo, hit or miss: a wide slash (2 damage), a quick backhand (1) and an overhead chop (3). Hold attack and let go for a lunging stab: the knight drives forward with the sword straight out, 3 damage, a heavy shove (you stand still to charge it; a charge held 2 s goes off by itself)', special: 'Hold to raise a shield: blocks hits from the front, move at half speed; each block uses one of 3 guard pips, which refill 1 s after the last block; losing all 3 breaks the guard. Attack with the shield up for a shield charge: a short rush that shoves enemies aside', passive: 'Knockback resistant',
     },
     ranger: {
       name: 'Ranger', color: '#5fae5a', accent: '#c58b3c', hearts: 4, speed: 4, power: 2, range: 5,
       blurb: 'Fast and precise. Flips out of danger and clears the path from far away.',
-      attack: 'Arrow, long range, 1 damage. Hold attack and let go for a stagger arrow: faster, 2 damage, it flies through foes and stuns each a moment, and knocks a shield aside', special: 'Flip volley: flip the way you hold (backward if you hold nothing), on the ground or in mid-air, out of harm\'s way and fire three arrows at the nearest foe ahead (short cooldown)', passive: 'None',
+      attack: 'Arrow, long range, 1 damage. Hold attack and let go for a stagger arrow: faster, 2 damage, it flies through foes and stuns each a moment, and knocks a shield aside. Let go right as it flashes ready (while the arrow glints) for a perfect shot: 3 damage, twice the stun', special: 'Flip volley: flip the way you hold (backward if you hold nothing), on the ground or in mid-air, out of harm\'s way and fire three arrows at the nearest foe ahead (short cooldown)', passive: 'None',
     },
     rogue: {
       name: 'Rogue', color: '#8a6fd1', accent: '#2a2a3a', hearts: 4, speed: 5, power: 2, range: 2,
       blurb: 'The fastest hero. Flips over trouble with a shadow double jump.',
-      attack: 'Quick dagger swing, 1 damage (2 from behind: backstab). A hit shoves the enemy back and lets you slip past it for a moment. Hold attack and let go to throw a dagger through every enemy in its path; hold Up too to throw it up, at foes overhead', special: 'Dash through enemies: untouchable, it hits each foe you pass and leaves you behind it, ready to backstab (short cooldown)', passive: 'Shadow flip: the double jump dodges damage',
+      attack: 'Quick dagger swing, 1 damage (2 from behind: backstab). A hit shoves the enemy back and lets you slip past it for a moment. Hold attack and let go to throw a dagger through every enemy in its path; hold Up too to throw it up, at foes overhead', special: 'Dash through enemies: untouchable, it hits each foe you pass and leaves you behind it, turned to face it while it still looks the other way: attack right away to backstab (short cooldown)', passive: 'Shadow flip: the double jump dodges damage',
     },
     wizard: {
       name: 'Wizard', color: '#4c7fe0', accent: '#f2c230', hearts: 4, speed: 3, power: 4, range: 4,
@@ -33,7 +33,7 @@
     monk: {
       name: 'Monk', color: '#e08a3a', accent: '#7a3b1a', hearts: 5, speed: 4, power: 3, range: 1,
       blurb: 'Quick fists and an untouchable dash kick.',
-      attack: '3-hit punch combo. Hold attack until you glow gold to take a counter stance: the next hit does no damage and you strike back with a counter-palm (3 damage, a stun). Let go unhit for a plain palm. Up + attack: the dragon palm launches a foe up with you; attack again in the air for jab, jab, axe kick', special: 'Dash kick: invulnerable while dashing, and it hurts enemies', passive: 'None',
+      attack: '3-hit punch combo that only builds while every punch lands (the uppercut finisher does 3). Hold attack until you glow gold to take a counter stance: the next hit does no damage and you strike back with a counter-palm (3 damage, a stun). Let go unhit for a plain palm. Up + attack: the dragon palm launches a foe up with you; attack again in the air for jab, jab, axe kick', special: 'Dash kick: invulnerable while dashing, and it hurts enemies', passive: 'None',
     },
   };
 
