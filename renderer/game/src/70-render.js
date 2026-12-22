@@ -403,6 +403,16 @@ function drawHero(g, cx, cy) {
       d.r(px - 2, py, 5, 1, '#fff0a0'); d.r(px, py - 2, 1, 5, '#fff0a0'); d.p(px, py, '#ffffff');
     }
   }
+  if (h.atkT > 0 && (h.atkKind === 'palm' || h.atkKind === 'cpalm')) {
+    // the monk's palm: a burst of chi off the open hand, bigger and longer on the counter
+    const el = h.atkLen - h.atkT, big = h.atkKind === 'cpalm';
+    if (el >= 1 && el <= (big ? 8 : 6)) {
+      const r = big ? 2 + el : 1 + Math.min(el, 4), px = x + 16 + h.face * (16 + (big ? el : 0)), py = y + 15;
+      d.r(px - r, py, r * 2 + 1, 1, '#fff0a0'); d.r(px, py - r, 1, r * 2 + 1, '#fff0a0');
+      d.r(px - 1, py - 1, 3, 3, '#ffffff');
+      if (big) { d.p(px - r + 1, py - r + 1, '#ffb060'); d.p(px + r - 1, py - r + 1, '#ffb060'); d.p(px - r + 1, py + r - 1, '#ffb060'); d.p(px + r - 1, py + r - 1, '#ffb060'); }
+    }
+  }
   if (h.atkT > 0 && h.atkKind === 'flurry') { // the monk's Flurry: a star on each of its three blows
     const el = h.atkLen - h.atkT, up = el >= 14;
     if ((el >= 2 && el <= 4) || (el >= 8 && el <= 10) || (el >= 14 && el <= 17)) {
@@ -889,7 +899,7 @@ const CLASS_TIPS = {
   ranger: 'RANGER: arrows hit from afar; hold X and let go for a stagger arrow that knocks shields aside. C: flip volley - flip the way you hold, invulnerable, firing three arrows.',
   rogue: 'ROGUE: quick dagger swings; a hit lets you slip past. Backstab from behind (x2). C dashes through foes. Hold X and let go to throw a dagger (hold Up: throw it up).',
   wizard: 'WIZARD: fireballs hit hard and burst. Hold X and let go for a great fireball that leaves fire on the ground. C blinks forward (invulnerable). Hold jump while falling to glide.',
-  monk: 'MONK: press X three times for a combo. C is a dash kick: invulnerable while dashing.',
+  monk: 'MONK: press X three times for a combo. Hold X until you glow: the next hit is countered. C is a dash kick: invulnerable while dashing.',
 };
 
 /** Pause screen. In a level it offers Resume and Return to map (Q / Backspace or click). */

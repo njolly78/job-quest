@@ -3550,9 +3550,10 @@ const PIT_FREEZE = 30;
  * works). At CHARGE_TIME[cls][1] it's ready (a flash and a chime). Letting go when ready sets off the class's charged
  * move, CHARGE_MOVES[cls](h, aim), aimed by Up, or Down in the air; letting go earlier adds nothing. Taking a hit,
  * the special, the knight's shield, a dash or flip, or a fall into a pit cancels it, and it needs a fresh press.
- * A class with no charged move yet never charges: steps 2-5 of the plan fill CHARGE_MOVES in (the rogue's throw first). */
-const CHARGE_TIME = { knight: [18, 42], ranger: [18, 42], rogue: [10, 21], wizard: [18, 54], monk: [18, 42] }; // [glow, ready]
-const CHARGE_MOVES = { rogue: rogueThrow, knight: knightStab, wizard: greatFireball, ranger: staggerArrow };
+ * Every class has one (plan steps 2-5): the rogue's throw, the knight's stab, the wizard's great fireball, the ranger's
+ * stagger arrow, and the monk's counter stance (armed while ready: hurtHero turns a hit into its counter-palm). */
+const CHARGE_TIME = { knight: [18, 42], ranger: [18, 42], rogue: [10, 21], wizard: [18, 54], monk: [14, 30] }; // [glow, ready]
+const CHARGE_MOVES = { rogue: rogueThrow, knight: knightStab, wizard: greatFireball, ranger: staggerArrow, monk: monkPalm };
 // a charge can't be ready while its move is recharging: CHARGE_WAIT[cls](h) true holds it just short of ready
 const CHARGE_WAIT = { rogue: (h) => h.throwCd > 0 };
 function chargeTime(h) { return CHARGE_TIME[h.cls] || CHARGE_TIME.knight; }
@@ -3949,6 +3950,31 @@ function staggerArrow(h, aim) {
   }
 }
 
+/* The monk's counter stance (charge attacks step 5, 2026-12-22): hold attack until ready (0.5 s, the shortest after the
+ * rogue's) and the monk is armed. The first hit that would land while armed, from either side, does no damage: the monk
+ * turns to it and strikes a counter-palm (COUNTER_*: 3 damage, a big shove, a stun on what it hits, then a moment
+ * untouchable) and the stance ends; arming again takes a fresh press. A shot the monk can punch back is sent back.
+ * What a shield can't stop (quicksand, a crusher, a web) still lands. Letting go armed and unhit throws a plain palm
+ * (PALM_*): 2 damage, a shove; up gives the rising palm, down in the air the dive. */
+const COUNTER_DMG = 3, COUNTER_KB = 5, COUNTER_STUN = 40, COUNTER_INV = 24, COUNTER_REACH = 26, PALM_DMG = 2, PALM_KB = 3.5, PALM_REACH = 20;
+function monkPalm(h, aim) {
+  if (aim === 'up' || aim === 'down') { aimedAttack(h, aim); return; }
+  h.combo = 0; h.atkT = h.atkLen = 14; h.atkKind = 'palm'; h.atkCd = 18; Sound.sfx('punch');
+  h.vx = h.face * 1.0;
+}
+/** A hit lands on the armed monk: no damage, the counter-palm toward it. */
+function monkCounter(h, fromX) {
+  const cx = h.x + h.w / 2;
+  h.face = fromX < cx ? -1 : 1;
+  cancelCharge(h);
+  // untouchable for a moment, by evadeT (as a dodge), not inv: inv blinks the sprite as if hurt and hid the palm
+  h.evadeT = Math.max(h.evadeT, COUNTER_INV); h.flashT = 8;
+  h.hitIds = new Set(); h.combo = 0; h.atkT = h.atkLen = 16; h.atkKind = 'cpalm'; h.atkCd = 18;
+  Sound.sfx('block'); Sound.sfx('punch'); hitstop(5); shake(2);
+  sparks(cx + h.face * 10, h.y + 10, 12, ['#ffffff', '#fff0a0', '#ffb060'], 2.4);
+  floatText(cx, h.y - 12, 'COUNTER!', '#ffd060', true);
+}
+
 /** A great fireball's fire patch, on the ground under (x, y) if that's within FIRE_PATCH_REACH px below. */
 function firePatch(x, y) {
   const gy = groundYAt(x);
@@ -4089,6 +4115,11 @@ function handleAttack(h, inp) {
       meleeHit({ x: h.x - 11, y: h.y - 24, w: h.w + 22, h: 36 }, 2, 2.4, true);
     } else if (h.atkKind === 'ustab' && el >= 1 && el <= 6) {
       meleeHit({ x: h.x - 4 + h.face * 3, y: h.y - 28, w: h.w + 8, h: 36 }, 1, ROGUE_KB, false);
+    } else if (h.atkKind === 'cpalm' && el >= 1 && el <= 6) {
+      // the monk's counter-palm: a heavy open palm straight out, body high (COUNTER_*)
+      meleeHit({ x: h.face > 0 ? h.x + h.w - 2 : h.x - COUNTER_REACH, y: h.y - 2, w: COUNTER_REACH + 2, h: h.h + 2 }, COUNTER_DMG, COUNTER_KB, true);
+    } else if (h.atkKind === 'palm' && el >= 2 && el <= 6) {
+      meleeHit({ x: h.face > 0 ? h.x + h.w - 2 : h.x - PALM_REACH, y: h.y + 2, w: PALM_REACH + 2, h: 14 }, PALM_DMG, PALM_KB, true);
     } else if (h.atkKind === 'upalm' && el >= 2 && el <= 7) {
       meleeHit({ x: h.x - 4 + h.face * 3, y: h.y - 26, w: h.w + 8, h: 30 }, 2, 3.5, true);
     } else if (h.atkKind === 'dslash' && el >= 3 && !h.onGround) {
@@ -4172,6 +4203,7 @@ function blink(h) {
  *  can't pin it: DESIGN-RULES 2.3). */
 function punchStun(h, t) {
   const n = heroFx().punchStun, e = t.enemy;
+  if (h.cls === 'monk' && h.atkKind === 'cpalm' && e) return COUNTER_STUN;
   if (!n || h.cls !== 'monk' || !e || !(h.atkKind.startsWith('punch') || h.atkKind === 'flurry')) return 0;
   if (e.punchStunAt != null && e.t - e.punchStunAt < 60) return 0;
   e.punchStunAt = e.t;
@@ -4227,6 +4259,7 @@ function heroPose(h) {
       case 'cast': return el < 5 ? 'atk0' : 'atk1';
       case 'blink': return 'sp1';
       case 'punch1': return 'atk1';
+      case 'palm': case 'cpalm': return el < 2 ? 'atk0' : 'atk1';
       case 'whiff': return el < 6 ? 'atk1' : 'atk0'; // overextended, then pulling back
       case 'punch2': return 'punch2';
       case 'punch3': return 'upper';
@@ -4286,6 +4319,12 @@ function hurtHero(dmg, fromX, opts) {
     if (h.movesHit.size > 24) for (const [k, t] of h.movesHit) if (G.t - t > MOVE_MEMORY) h.movesHit.delete(k);
     const at = h.movesHit.get(move);
     if (at != null && G.t - at <= MOVE_MEMORY) return h.blocking && opts.blockable !== false && sign(fromX - cx) === h.face ? 'blocked' : false;
+  }
+  // the monk armed in its counter stance: the hit is turned into a counter-palm (monkCounter)
+  if (h.cls === 'monk' && h.pwrReady && opts.blockable !== false && !opts.slow) {
+    if (move) h.movesHit.set(move, G.t);
+    monkCounter(h, fromX);
+    return 'blocked';
   }
   if (h.wardT > 0 && !opts.slow) {
     // the Iron Ward: nothing gets through (one spark and clink per touch, not every frame)
@@ -9792,6 +9831,16 @@ function drawHero(g, cx, cy) {
       d.r(px - 2, py, 5, 1, '#fff0a0'); d.r(px, py - 2, 1, 5, '#fff0a0'); d.p(px, py, '#ffffff');
     }
   }
+  if (h.atkT > 0 && (h.atkKind === 'palm' || h.atkKind === 'cpalm')) {
+    // the monk's palm: a burst of chi off the open hand, bigger and longer on the counter
+    const el = h.atkLen - h.atkT, big = h.atkKind === 'cpalm';
+    if (el >= 1 && el <= (big ? 8 : 6)) {
+      const r = big ? 2 + el : 1 + Math.min(el, 4), px = x + 16 + h.face * (16 + (big ? el : 0)), py = y + 15;
+      d.r(px - r, py, r * 2 + 1, 1, '#fff0a0'); d.r(px, py - r, 1, r * 2 + 1, '#fff0a0');
+      d.r(px - 1, py - 1, 3, 3, '#ffffff');
+      if (big) { d.p(px - r + 1, py - r + 1, '#ffb060'); d.p(px + r - 1, py - r + 1, '#ffb060'); d.p(px - r + 1, py + r - 1, '#ffb060'); d.p(px + r - 1, py + r - 1, '#ffb060'); }
+    }
+  }
   if (h.atkT > 0 && h.atkKind === 'flurry') { // the monk's Flurry: a star on each of its three blows
     const el = h.atkLen - h.atkT, up = el >= 14;
     if ((el >= 2 && el <= 4) || (el >= 8 && el <= 10) || (el >= 14 && el <= 17)) {
@@ -10278,7 +10327,7 @@ const CLASS_TIPS = {
   ranger: 'RANGER: arrows hit from afar; hold X and let go for a stagger arrow that knocks shields aside. C: flip volley - flip the way you hold, invulnerable, firing three arrows.',
   rogue: 'ROGUE: quick dagger swings; a hit lets you slip past. Backstab from behind (x2). C dashes through foes. Hold X and let go to throw a dagger (hold Up: throw it up).',
   wizard: 'WIZARD: fireballs hit hard and burst. Hold X and let go for a great fireball that leaves fire on the ground. C blinks forward (invulnerable). Hold jump while falling to glide.',
-  monk: 'MONK: press X three times for a combo. C is a dash kick: invulnerable while dashing.',
+  monk: 'MONK: press X three times for a combo. Hold X until you glow: the next hit is countered. C is a dash kick: invulnerable while dashing.',
 };
 
 /** Pause screen. In a level it offers Resume and Return to map (Q / Backspace or click). */

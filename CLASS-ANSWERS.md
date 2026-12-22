@@ -105,7 +105,11 @@ The rogue also swaps two moves, so that the special key (C) is every class's esc
 4. **Built 2026-12-22:** the ranger's stagger arrow (it reuses the knight's stun, so no new Gatekeeper state was
    needed). Checked: a plain arrow does 0 to a Gatekeeper's front; the stagger arrow knocks its shield aside for 54
    frames, and a plain arrow then lands; through two slimes in a row it hits each for 2 and stuns each 20 frames.
-5. The monk's counter stance (needs a hit check during the stance).
+5. **Built 2026-12-22:** the monk's counter stance (armed while ready, 0.5 s; the check sits in hurtHero, so it
+   catches every hit a shield could stop, from either side). Checked: armed, a slime's touch does no damage and takes
+   3 plus a 40-frame stun, from the front or behind (the monk turns); charging but not yet armed, the touch costs a
+   heart; let go unhit, the palm does 2; after a counter it must be armed again. A bot that only holds X beat the Imp
+   with no hearts lost but four times slower, and lost to the Golem and the Lich.
 
 Each step is measured with the bot and by hand before the next.
 
