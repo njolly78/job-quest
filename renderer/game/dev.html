@@ -59,6 +59,7 @@
       <div class="help" style="font:12px/1.6 system-ui,sans-serif">
         <kbd>Y</kbd> enter the room (again) · <kbd>B</kbd> next biome · <kbd>5</kbd>–<kbd>9</kbd> knight, ranger, rogue, wizard, monk<br>
         <kbd>F</kbd>/<kbd>G</kbd> previous / next foe · <kbd>N</kbd> how many · <kbd>V</kbd> stands still / fights back · <kbd>L</kbd> elite<br>
+        <kbd>-</kbd>/<kbd>=</kbd> foe health: as in the game (dummies 99), or 1x to 4x the base (the game's is 2x)<br>
         <kbd>P</kbd> put the foes in · <kbd>R</kbd> bring them all back · <kbd>O</kbd> clear the foes · <kbd>T</kbd> reset the numbers<br>
         <kbd>H</kbd> show hit areas · <kbd>U</kbd> killed foes come back · <kbd>I</kbd> hero can't be hurt · <kbd>/</kbd> key list in the game
       </div>
@@ -321,17 +322,19 @@
 
   // ---- the training room (63-training.js): a flat walled room for trying moves on dummies or live foes, run from the
   // keyboard only (user request 2026-12-22). None of these keys is a game key (80-api.js KEYMAP).
-  const TR_BIOMES = ['forest', 'caves', 'desert', 'snow', 'swamp', 'sky', 'autumn'], TR_COUNTS = [1, 2, 3, 5];
+  const TR_BIOMES = ['forest', 'caves', 'desert', 'snow', 'swamp', 'sky', 'autumn'], TR_COUNTS = [1, 2, 3, 5], TR_HP = [0, 1, 2, 3, 4];
+  const hpName = (m) => (m ? m + 'x base health' + (m === 2 ? ' (the game' + String.fromCharCode(39) + 's)' : '') : 'health as in the game (dummies 99)');
   const TR_FOES = Object.keys(JQGameDev.ENEMY_DEFS);
-  const tr = { biome: 0, foe: Math.max(0, TR_FOES.indexOf('slime')), count: 0, still: true, elite: false, auto: true, god: true, boxes: false, help: true };
+  const tr = { biome: 0, foe: Math.max(0, TR_FOES.indexOf('slime')), count: 0, still: true, elite: false, hp: 0, auto: true, god: true, boxes: false, help: true };
   const inRoom = () => !!JQGameDev.G.training;
   const foeName = (t) => (JQGameDev.ENEMY_INFO[t] ? JQGameDev.ENEMY_INFO[t].name : t);
   function trainingSync() {
-    JQGameDev.trainingSel({ foe: foeName(TR_FOES[tr.foe]), count: TR_COUNTS[tr.count], still: tr.still, elite: tr.elite, auto: tr.auto, god: tr.god, boxes: tr.boxes, help: tr.help });
+    JQGameDev.trainingSel({ foe: foeName(TR_FOES[tr.foe]), count: TR_COUNTS[tr.count], still: tr.still, elite: tr.elite, hp: TR_HP[tr.hp], auto: tr.auto, god: tr.god, boxes: tr.boxes, help: tr.help });
     JQGameDev.showHitAreas(tr.boxes);
     if (!inRoom()) return;
     JQGameDev.god(tr.god); god = tr.god; $('god').classList.toggle('on', god);
     JQGameDev.trainingAutoRespawn(tr.auto);
+    JQGameDev.trainingHealth(TR_HP[tr.hp]);
   }
   function enterRoom() {
     zones = build([{ m: 'applied', c: 'Training Hall', biome: TR_BIOMES[tr.biome], mods: [], extras: { foes: [], hazards: [] } }]);
@@ -354,6 +357,7 @@
     else if (k === 'KeyN') tr.count = (tr.count + 1) % TR_COUNTS.length;
     else if (k === 'KeyV') tr.still = !tr.still;
     else if (k === 'KeyL') tr.elite = !tr.elite;
+    else if (k === 'Minus' || k === 'Equal') { tr.hp = Math.max(0, Math.min(TR_HP.length - 1, tr.hp + (k === 'Equal' ? 1 : -1))); log({ training: hpName(TR_HP[tr.hp]) }); }
     else if (k === 'KeyH') tr.boxes = !tr.boxes;
     else if (k === 'KeyU') tr.auto = !tr.auto;
     else if (k === 'KeyI') tr.god = !tr.god;
@@ -369,7 +373,7 @@
   trainingSync();
   setInterval(() => {
     const s = JQGameDev.trainingStats();
-    const next = 'P puts in: ' + TR_COUNTS[tr.count] + ' x ' + foeName(TR_FOES[tr.foe]) + (tr.elite ? ' (elite)' : '') + ', ' + (tr.still ? 'standing still' : 'fighting back') + ' · biome ' + TR_BIOMES[tr.biome] + '\nKilled foes ' + (tr.auto ? 'come back' : 'stay dead') + ' · hero ' + (tr.god ? "can't be hurt" : 'can be hurt') + ' · hit areas ' + (tr.boxes ? 'on' : 'off');
+    const next = 'P puts in: ' + TR_COUNTS[tr.count] + ' x ' + foeName(TR_FOES[tr.foe]) + (tr.elite ? ' (elite)' : '') + ', ' + (tr.still ? 'standing still' : 'fighting back') + ' · ' + hpName(TR_HP[tr.hp]) + ' · biome ' + TR_BIOMES[tr.biome] + '\nKilled foes ' + (tr.auto ? 'come back' : 'stay dead') + ' · hero ' + (tr.god ? "can't be hurt" : 'can be hurt') + ' · hit areas ' + (tr.boxes ? 'on' : 'off');
     $('trOut').textContent = (s ? 'Damage a second (last 3 s): ' + s.dps.toFixed(1) + '\nString: ' + s.string + ' (best ' + s.best + ')   Last hit: ' + s.last + '\nTotal: ' + s.total + ' in ' + s.hits + ' hits\nFoes: ' + (s.foes.join(', ') || 'none') : 'Press Y to enter the training room.') + '\n\n' + next;
   }, 200);
 

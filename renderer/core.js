@@ -18,17 +18,17 @@
     ranger: {
       name: 'Ranger', color: '#5fae5a', accent: '#c58b3c', hearts: 4, speed: 4, power: 2, range: 5,
       blurb: 'Fast and precise. Flips out of danger and clears the path from far away.',
-      attack: 'Arrow, long range, 1 damage. Hold attack and let go for a stagger arrow: faster, 2 damage, it flies through foes and stuns each a moment, and knocks a shield aside. Let go right as it flashes ready (while the arrow glints) for a perfect shot: 3 damage, twice the stun', special: 'Flip volley: flip the way you hold (backward if you hold nothing), on the ground or in mid-air, out of harm\'s way and fire three arrows at the nearest foe ahead (short cooldown)', passive: 'None',
+      attack: 'Arrow, long range, 1 damage. Arrows stick in what they hit; the third to land in the same enemy bursts the other two, 1 more damage each. Hold attack and let go for a stagger arrow: faster, 2 damage, it flies through foes and stuns each a moment, and knocks a shield aside. Let go right as it flashes ready (while the arrow glints) for a perfect shot: 3 damage, twice the stun', special: 'Flip volley: flip the way you hold (backward if you hold nothing), on the ground or in mid-air, out of harm\'s way and fire three arrows at the nearest foe ahead (short cooldown)', passive: 'None',
     },
     rogue: {
       name: 'Rogue', color: '#8a6fd1', accent: '#2a2a3a', hearts: 4, speed: 5, power: 2, range: 2,
       blurb: 'The fastest hero. Flips over trouble with a shadow double jump.',
-      attack: 'Quick dagger swing, 1 damage (2 from behind: backstab). A hit shoves the enemy back and lets you slip past it for a moment. Hold attack and let go to throw a dagger through every enemy in its path; hold Up too to throw it up, at foes overhead', special: 'Dash through enemies: untouchable, it hits each foe you pass and leaves you behind it, turned to face it while it still looks the other way: attack right away to backstab (short cooldown)', passive: 'Shadow flip: the double jump dodges damage',
+      attack: 'Quick dagger swing, 1 damage (2 from behind: a backstab, once a second or so on each enemy; your dagger glints when one is ready). A hit shoves the enemy back and lets you slip past it for a moment. Hold attack and let go to throw a dagger through every enemy in its path; hold Up too to throw it up, at foes overhead', special: 'Dash through enemies: untouchable, it hits each foe you pass and leaves you behind it, turned to face it while it still looks the other way: attack right away to backstab (short cooldown)', passive: 'Shadow flip: the double jump dodges damage',
     },
     wizard: {
       name: 'Wizard', color: '#4c7fe0', accent: '#f2c230', hearts: 4, speed: 3, power: 4, range: 4,
       blurb: 'Big fireballs, blinks through danger, glides over gaps.',
-      attack: 'Fireball, 2 damage, slower shot; it bursts where it hits, 1 damage to anything close by. Hold attack and let go for a great fireball: bigger, faster, 3 damage, a wider burst, and it leaves fire on the ground that burns past a shield', special: 'Blink: teleport about 3.5 tiles forward, dodging damage as you go', passive: 'Glide: hold jump while falling',
+      attack: 'Three spells in a row: a frost shard chills the enemy (1 damage, it slows), an ice lance freezes a chilled one solid (2 damage; it's held still a moment), then lightning strikes from the sky on the enemy your frost hit (2 damage where it lands, it stuns) and chains to enemies nearby (1 each). Lightning shatters a frozen enemy for 4. Hold attack and let go for a great fireball: bigger, faster, 3 damage, a wider burst, and it leaves fire on the ground that burns past a shield', special: 'Blink: teleport about 3.5 tiles forward, dodging damage as you go', passive: 'Glide: hold jump while falling',
     },
     monk: {
       name: 'Monk', color: '#e08a3a', accent: '#7a3b1a', hearts: 5, speed: 4, power: 3, range: 1,

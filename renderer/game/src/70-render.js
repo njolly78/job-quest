@@ -361,6 +361,18 @@ function drawHero(g, cx, cy) {
     g.save(); g.translate(x + 16, y + 18); g.rotate(h.face * h.flipDir * turn * Math.PI * 2); g.drawImage(spr, -16, -18); g.restore();
   } else g.drawImage(spr, x, y);
   g.globalAlpha = 1;
+  // the rogue's dagger glints while a swing would backstab (backstabReady): a small four-point star on the blade's tip
+  // (the ranger's payoff shows where its arrow lands instead: quillHit)
+  if (h.cls === 'rogue' && !h.flipT && h.dead === 0 && backstabReady(h)) {
+    const tip = HeroTips[h.cls] && HeroTips[h.cls][pose] && HeroTips[h.cls][pose][flut];
+    if (tip) {
+      const gx = x + (dir === 0 ? tip[0] : 31 - tip[0]), gy = y + tip[1], big = G.t % 12 < 6;
+      g.fillStyle = '#ffffff'; g.fillRect(gx, gy, 1, 1);
+      g.fillStyle = big ? '#fff6c8' : '#bfe8ff';
+      const r = big ? 2 : 1;
+      g.fillRect(gx - r, gy, r, 1); g.fillRect(gx + 1, gy, r, 1); g.fillRect(gx, gy - r, 1, r); g.fillRect(gx, gy + 1, 1, r);
+    }
+  }
   // attack effects
   const d = painter(g);
   /* The knight's swing trails (user request 2026-12-22, after research into how attack animation flows: a trail is the
@@ -747,7 +759,7 @@ function renderWorld(g) {
   }
   for (const e of list) drawDrops(g, e.rt, cx, cy);
   for (const e of list) drawTownNpcs(g, e.rt, cx, cy);
-  for (const e of list) for (const en of e.rt.enemies) { drawEnemy(g, en, cx, cy); drawEnemyHp(g, en, cx, cy); drawStunStars(g, en, cx, cy); }
+  for (const e of list) for (const en of e.rt.enemies) { drawEnemy(g, en, cx, cy); drawSpellState(g, en, cx, cy); drawQuills(g, en, cx, cy); drawEnemyHp(g, en, cx, cy); drawStunStars(g, en, cx, cy); }
   for (const e of list) if (e.rt.boss) drawBoss(g, e.rt.boss, cx, cy);
   drawEnemyTags(g, list.flatMap((e) => e.rt.enemies), cx, cy);
   drawHero(g, cx, cy);
@@ -1006,9 +1018,9 @@ const CONTROLS_LINES = [
 ];
 const CLASS_TIPS = {
   knight: 'KNIGHT: X three times for slash, sweep, chop; hold X and let go for a long stab. Hold C to raise your shield (each block uses a guard pip). Attack with the shield up to charge!',
-  ranger: 'RANGER: arrows hit from afar; hold X and let go for a stagger arrow that knocks shields aside. C: flip volley - flip the way you hold, invulnerable, firing three arrows.',
+  ranger: 'RANGER: arrows hit from afar; they stick in a foe, and the third in it bursts the rest. Hold X and let go for a stagger arrow that knocks shields aside. C: flip volley - flip the way you hold, invulnerable, firing three arrows.',
   rogue: 'ROGUE: quick dagger swings; a hit lets you slip past. Backstab from behind (x2). C dashes through foes. Hold X and let go to throw a dagger (hold Up: throw it up).',
-  wizard: 'WIZARD: fireballs hit hard and burst. Hold X and let go for a great fireball that leaves fire on the ground. C blinks forward (invulnerable). Hold jump while falling to glide.',
+  wizard: 'WIZARD: X three times: frost chills, an ice lance freezes it solid, lightning from the sky shatters it and chains on. Hold X and let go for a great fireball that leaves fire on the ground. C blinks forward (invulnerable). Hold jump while falling to glide.',
   monk: 'MONK: press X three times for a combo. Hold X until you glow: the next hit is countered. C is a dash kick: invulnerable while dashing.',
 };
 

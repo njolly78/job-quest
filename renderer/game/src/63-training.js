@@ -14,6 +14,10 @@ const TRAIN_C0 = 6, TRAIN_LEN = 24, TRAIN_FLOOR = 3, TRAIN_RESPAWN = 60, TRAIN_D
 const TRAIN_DUMMY_HP = 99;
 // foes whose own logic is part of being hittable (a ghost fades out, a warlock blinks), so they never stand still
 const TRAIN_NEVER_STILL = new Set(['ghost', 'warlock']);
+// foe health in the room (user request 2026-12-22: "give me an option in the training room to adjust enemy health"):
+// 0 is as ever (dummies TRAIN_DUMMY_HP, fighting foes the game's), else that many times ENEMY_DEFS' health for both
+// (2 is the game's, FOE_HP_MUL; 1 as before it was doubled). The harness's - and = keys step through them.
+const TRAIN_HP_MULS = [0, 1, 2, 3, 4];
 
 function trainingRoom() {
   const entry = G.entry, h = G.hero;
@@ -61,13 +65,21 @@ function trainingMake(spec) {
   if (spec.e) rt.enemies = rt.enemies.filter((q) => q !== spec.e);
   const e = makeEnemy({ type: spec.type, x: spec.x, y: fly ? T.floorY - 22 : T.floorY, elite: spec.elite }, 0);
   e.face = Math.sign(G.hero.x - e.x) || -1;
-  if (spec.still) { e.still = true; e.hp = e.maxHp = TRAIN_DUMMY_HP; }
+  if (spec.still) e.still = true;
+  if (T.hpMul) e.hp = e.maxHp = Math.max(1, Math.round((e.maxHp * T.hpMul) / FOE_HP_MUL)); // (makeEnemy gave it FOE_HP_MUL)
+  else if (spec.still) e.hp = e.maxHp = TRAIN_DUMMY_HP;
   rt.enemies.push(e);
   spec.e = e; spec.goneT = 0;
 }
 
 /** R in the harness: every foe back where it started, at full health. */
 function trainingRespawnAll() { if (G.training && G.entry) for (const s of G.training.foes) trainingMake(s); }
+/** The harness's foe health (TRAIN_HP_MULS): every foe in the room comes back with it, and so does what P puts in. */
+function trainingHealth(mul) {
+  const T = G.training;
+  if (!T || !TRAIN_HP_MULS.includes(mul) || (T.hpMul || 0) === mul) return;
+  T.hpMul = mul; trainingRespawnAll();
+}
 function trainingClear() { if (!G.training || !G.entry) return; G.training.foes = []; G.entry.rt.enemies = []; G.projectiles = G.projectiles.filter((p) => p.friendly); }
 function trainingResetStats() { const T = G.training; if (T) Object.assign(T, { log: [], total: 0, hits: 0, last: 0, best: 0, string: 0, stringHits: 0, stringT: -999 }); }
 
@@ -99,6 +111,7 @@ function trainingStill(e) {
   if (e.stunT > 0) { updateEnemyBody(e); return; } // the stun branch moves it (knockback, the monk's launcher)
   e.t++;
   if (e.flash > 0) e.flash--;
+  if (e.slowT > 0) e.slowT--; // (a dummy isn't slowed, but the chill's blue wears off)
   if (e.kvx) { e.x += e.kvx; e.kvx *= FLIER_KB_DECAY; if (Math.abs(e.kvx) < 0.05) e.kvx = 0; }
   if (e.kvy) { e.y += e.kvy; e.kvy *= FLIER_KB_DECAY; if (Math.abs(e.kvy) < 0.05) e.kvy = 0; }
   shoveStep(e); // (the knight's and monk's push, as a fighting foe's)
@@ -126,7 +139,7 @@ function trainingStats() {
 // [key, what it does, the switch it flips (its ON/OFF is shown)]
 const TRAIN_KEYS = [
   ['Y', 'room again (B: biome)'], ['5-9', 'change class'], ['F G', 'previous / next foe'], ['N', 'how many'],
-  ['V', 'still / fights back'], ['L', 'elite', 'elite'], ['P', 'put the foes in'],
+  ['V', 'still / fights back'], ['L', 'elite', 'elite'], ['- =', 'foe health'], ['P', 'put the foes in'],
   ['R', 'bring all back'], ['O', 'clear the foes'], ['T', 'reset the numbers'], ['H', 'hit areas', 'boxes'],
   ['U', 'foes come back', 'auto'], ['I', "can't be hurt", 'god'], ['/', 'hide this list'],
 ];
@@ -144,7 +157,7 @@ function drawTraining(g) {
   if (!s) return;
   const S = G.trainSel || {};
   boxText(g, 'DPS ' + s.dps.toFixed(1) + '   STRING ' + s.string + ' (BEST ' + s.best + ')   LAST ' + s.last + '   TOTAL ' + s.total, Math.round(W / 2), 17, '#c8f0ff', 'center');
-  if (S.foe) boxText(g, 'P PUTS IN ' + S.count + 'x ' + S.foe.toUpperCase() + (S.elite ? ' (ELITE)' : '') + ', ' + (S.still ? 'STILL' : 'FIGHTING') + (S.help ? '' : '   / KEYS'), Math.round(W / 2), 28, '#fff0a0', 'center');
+  if (S.foe) boxText(g, 'P PUTS IN ' + S.count + 'x ' + S.foe.toUpperCase() + (S.elite ? ' (ELITE)' : '') + ', ' + (S.still ? 'STILL' : 'FIGHTING') + ', HEALTH ' + (S.hp ? 'X' + S.hp : 'AS GAME') + (S.help ? '' : '   / KEYS'), Math.round(W / 2), 28, '#fff0a0', 'center');
   if (S.help) {
     // two columns over the room's air, clear of the hero standing on the floor
     const rows = Math.ceil(TRAIN_KEYS.length / 2), y0 = 41, lh = 9;

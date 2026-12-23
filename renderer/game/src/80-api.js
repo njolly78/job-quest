@@ -261,7 +261,11 @@ function stepLevel(inp) {
   G.fx.rain = approach(G.fx.rain, G.mods.rain ? 1 : 0, 0.02);
   G.fx.cave = approach(G.fx.cave || 0, biomeGloom(seg, true), 0.02);
   G.fx.spell = approach(G.fx.spell || 0, G.spell ? 1 : 0, 0.05);
-  if (G.mods.wind) {
+  // no gusts in a boss room (user request 2026-12-22: "don't have gust modifiers on boss rooms"): during a boss fight,
+  // or with the hero inside a boss arena (or in its doorway, 2 tiles short)
+  const ar = G.entry && G.entry.rt.arena, hxm = G.hero ? G.hero.x + G.hero.w / 2 : 0;
+  const bossRoom = !!G.fight || !!(ar && ar.ax0 != null && hxm >= ar.ax0 - 2 * TILE && hxm <= ar.ax1);
+  if (G.mods.wind && !bossRoom) {
     const cyc = Math.floor(G.t / 300), ph = G.t % 300;
     const dir = hashStr(seg.key + ':' + cyc) & 1 ? 1 : -1;
     const s = ph >= 170 ? clamp(Math.min((ph - 170) / 20, (300 - ph) / 20), 0, 1) : 0;
@@ -609,6 +613,7 @@ if (window.JQ_DEV) {
     trainingSpawn: (type, opts) => trainingSpawn(type, opts),
     trainingRespawn: () => trainingRespawnAll(),
     trainingClear: () => trainingClear(),
+    trainingHealth: (mul) => trainingHealth(mul), // (foe health in the room: 0 as the game, else x ENEMY_DEFS')
     trainingResetStats: () => trainingResetStats(),
     trainingStats: () => trainingStats(),
     trainingAutoRespawn(on) { if (G.training) G.training.respawn = !!on; },

@@ -284,8 +284,8 @@ function drawHeroFrame(g, cls, poseName, tick) {
       d.r(bx - 6, byy - s, 2, 1, P.bow); d.r(bx - 4, byy, 2, 1, P.bow); d.r(bx - 2, byy + s, 5, 1, P.bow);
       d.r(bx + 3, byy, 2, 1, P.bow); d.r(bx + 5, byy - s, 2, 1, P.bow);
       d.line(bx - 6, byy - s, bx + 6, byy - s, P.string);
-      if (up) { d.r(bx, byy - 7, 1, 9, '#c8a060'); d.r(bx - 1, byy - 7, 3, 1, '#e0e4ec'); d.r(bx, byy - 8, 1, 1, '#e0e4ec'); }
-      else { d.r(bx, hy - 1, 1, 9, '#c8a060'); d.r(bx - 1, hy + 8, 3, 1, '#e0e4ec'); d.r(bx, hy + 9, 1, 1, '#e0e4ec'); }
+      if (up) { d.r(bx, byy - 7, 1, 9, '#c8a060'); d.r(bx - 1, byy - 7, 3, 1, '#e0e4ec'); d.r(bx, byy - 8, 1, 1, '#e0e4ec'); heroTip = [bx, byy - 8]; }
+      else { d.r(bx, hy - 1, 1, 9, '#c8a060'); d.r(bx - 1, hy + 8, 3, 1, '#e0e4ec'); d.r(bx, hy + 9, 1, 1, '#e0e4ec'); heroTip = [bx, hy + 9]; }
     } else if (pose.w === 'draw') {
       // full draw: the limbs bent back, the string pulled to the nock 8 px behind the grip, the arrow on the rest
       // (its head just past the grip, where the shot leaves), the drawing hand at the nock
@@ -295,15 +295,18 @@ function drawHeroFrame(g, cls, poseName, tick) {
       d.r(nock, byy, 13, 1, '#c8a060'); d.r(bx + 4, byy - 1, 1, 3, '#e0e4ec'); d.r(bx + 5, byy, 1, 1, '#e0e4ec');
       d.r(nock - 1, byy - 1, 1, 1, '#e04040'); d.r(nock - 1, byy + 1, 1, 1, '#e04040'); // fletching
       d.r(nock - 1, byy - 1 + 1, 2, 2, P.skin || '#e8b090');
+      heroTip = [bx + 5, byy]; // (the arrowhead: the glint, drawHero)
     } else if (pose.w === 'strike' || pose.w === 'windup' || pose.w === 'special' || pose.w === 'special2' || pose.w === 'loose') {
       const bx = pose.w === 'windup' ? hx : hx + 1, byy = pose.w === 'special2' ? hy + 1 : hy;
       d.r(bx, byy - 6, 1, 2, P.bow); d.r(bx + 1, byy - 4, 1, 3, P.bow); d.r(bx + 2, byy - 1, 1, 3, P.bow); d.r(bx + 1, byy + 2, 1, 3, P.bow); d.r(bx, byy + 5, 1, 2, P.bow);
       const pull = pose.w === 'windup' ? -3 : 0;
       d.line(bx, byy - 6, bx + pull, byy, P.string); d.line(bx + pull, byy, bx, byy + 6, P.string);
       if (pose.w === 'windup') d.r(bx - 3, byy, 8, 1, '#c8a060');
+      heroTip = [bx + 2, byy]; // (the bow's grip: the glint, drawHero)
     } else {
       d.r(hx, hy - 6, 1, 2, P.bow); d.r(hx + 1, hy - 4, 1, 3, P.bow); d.r(hx + 2, hy - 1, 1, 3, P.bow); d.r(hx + 1, hy + 2, 1, 2, P.bow); d.r(hx, hy + 4, 1, 2, P.bow);
       d.line(hx, hy - 6, hx, hy + 5, P.string);
+      heroTip = [hx + 2, hy - 1];
     }
   };
   const rogueHood = (scarf) => { // hood + mask (+ the scarf round the neck)
@@ -314,14 +317,15 @@ function drawHeroFrame(g, cls, poseName, tick) {
     if (pose.blink) d.r(18, hY + 4, 2, 1, '#1a1020'); else { d.r(18, hY + 4, 2, 1, P.eye); d.r(19, hY + 4, 1, 1, '#1a1020'); }
     d.r(16, hY + 3, 4, 1, P.mainD);               // brow
   };
+  // (heroTip: where the blade's tip is drawn, for the backstab glint: drawHero)
   const rogueDagger = (hx, hy) => {
-    if (pose.w === 'strike') { d.r(hx + 1, hy, 6, 1, P.metal); d.r(hx + 1, hy + 1, 5, 1, P.metalD); d.r(hx, hy - 1, 1, 3, '#c8a040'); }
-    else if (pose.w === 'special2' || pose.w === 'windup') { d.r(hx, hy - 4, 1, 4, P.metal); d.r(hx + 1, hy - 3, 1, 3, P.metalD); }
-    else if (pose.w === 'up') { d.r(hx - 2, hy - 1, 3, 1, '#c8a040'); d.r(hx - 1, hy - 6, 1, 5, P.metal); d.r(hx, hy - 5, 1, 4, P.metalD); }
-    else if (pose.w === 'down') { d.r(hx - 1, hy + 1, 3, 1, '#c8a040'); d.r(hx, hy + 2, 1, 6, P.metal); d.r(hx + 1, hy + 2, 1, 5, P.metalD); }
-    else if (pose.w === 'dfwd') { for (let i = 1; i <= 5; i++) { d.p(hx + i, hy + i, P.metal); d.p(hx + i, hy + i + 1, P.metalD); } d.r(hx - 1, hy, 2, 1, '#c8a040'); d.p(hx + 6, hy + 6, '#ffffff'); } // the overhand cut, driven down and out
-    else if (pose.w === 'ufwd') { for (let i = 1; i <= 5; i++) { d.p(hx + i, hy - i, P.metal); d.p(hx + i, hy - i + 1, P.metalD); } d.r(hx - 1, hy, 2, 1, '#c8a040'); }
-    else if (pose.w !== 'special') { d.r(hx, hy + 1, 1, 4, P.metal); d.r(hx + 1, hy + 1, 1, 3, P.metalD); }
+    if (pose.w === 'strike') { d.r(hx + 1, hy, 6, 1, P.metal); d.r(hx + 1, hy + 1, 5, 1, P.metalD); d.r(hx, hy - 1, 1, 3, '#c8a040'); heroTip = [hx + 6, hy]; }
+    else if (pose.w === 'special2' || pose.w === 'windup') { d.r(hx, hy - 4, 1, 4, P.metal); d.r(hx + 1, hy - 3, 1, 3, P.metalD); heroTip = [hx, hy - 4]; }
+    else if (pose.w === 'up') { d.r(hx - 2, hy - 1, 3, 1, '#c8a040'); d.r(hx - 1, hy - 6, 1, 5, P.metal); d.r(hx, hy - 5, 1, 4, P.metalD); heroTip = [hx - 1, hy - 6]; }
+    else if (pose.w === 'down') { d.r(hx - 1, hy + 1, 3, 1, '#c8a040'); d.r(hx, hy + 2, 1, 6, P.metal); d.r(hx + 1, hy + 2, 1, 5, P.metalD); heroTip = [hx, hy + 7]; }
+    else if (pose.w === 'dfwd') { for (let i = 1; i <= 5; i++) { d.p(hx + i, hy + i, P.metal); d.p(hx + i, hy + i + 1, P.metalD); } d.r(hx - 1, hy, 2, 1, '#c8a040'); d.p(hx + 6, hy + 6, '#ffffff'); heroTip = [hx + 6, hy + 6]; } // the overhand cut, driven down and out
+    else if (pose.w === 'ufwd') { for (let i = 1; i <= 5; i++) { d.p(hx + i, hy - i, P.metal); d.p(hx + i, hy - i + 1, P.metalD); } d.r(hx - 1, hy, 2, 1, '#c8a040'); heroTip = [hx + 5, hy - 5]; }
+    else if (pose.w !== 'special') { d.r(hx, hy + 1, 1, 4, P.metal); d.r(hx + 1, hy + 1, 1, 3, P.metalD); heroTip = [hx, hy + 4]; }
   };
   const wizardHat = () => { // brim + cone bending back
     d.r(9, hY + 1, 14, 2, P.main); d.r(9, hY + 2, 14, 1, P.mainD);
@@ -537,23 +541,28 @@ function drawHeroFrame(g, cls, poseName, tick) {
 
 const HERO_FRAME_NAMES = Object.keys(HERO_POSES);
 const HeroSprites = {}; // HeroSprites[cls][pose] = [right, left] (2 flutter variants each: index 0/1)
+// HeroTips[cls][pose][tick]: the rogue's dagger tip (and the ranger's bow or arrowhead, unused) in that frame, drawn facing right ([x, y] in the 32x32 frame, or null)
+const HeroTips = {};
+let heroTip = null; // (set by drawHeroFrame: rogueDagger)
 const HeroFlash = {};
 
 function buildHeroSprites(cls) {
   if (HeroSprites[cls]) return HeroSprites[cls];
-  const set = {}, flash = {};
+  const set = {}, flash = {}, tips = {};
   for (const name of HERO_FRAME_NAMES) {
-    set[name] = []; flash[name] = [];
+    set[name] = []; flash[name] = []; tips[name] = [];
     for (let tick = 0; tick < 2; tick++) {
       const c = makeCanvas(32, 32);
+      heroTip = null;
       drawHeroFrame(ctx2d(c), cls, name, tick);
+      tips[name].push(heroTip);
       outlineCanvas(c, '#140c1c');
       const l = flipCanvas(c);
       set[name].push([c, l]);
       flash[name].push([silhouette(c, '#ffffff'), silhouette(l, '#ffffff')]);
     }
   }
-  HeroSprites[cls] = set; HeroFlash[cls] = flash;
+  HeroSprites[cls] = set; HeroFlash[cls] = flash; HeroTips[cls] = tips;
   return set;
 }
 
