@@ -1,8 +1,8 @@
 JOB QUEST: CLIMB OUT OF UNEMPLOYMENT HELL  (play-test build)
 =========================================================
 
-You wake up in Unemployment Hell, still in your office clothes. Pick a weapon,
-pick a class, and climb 22 levels back up to the surface.
+You wake up in Unemployment Hell, still in your office clothes. Try the five
+classes in the Lost & Found, pick one, and climb 22 levels back up to the surface.
 
 START
 -----
@@ -30,6 +30,9 @@ CONTROLS (keyboard)
   Use / enter ..... Up or E
   Pause ........... Esc
   Mute ............ M
+  TV look ......... T   (light, full, off)
+  Settings ........ on the pause screen, or the button at the top of the page
+                    (TV look strength, sound, screen shake, flashes, tips, full screen)
 On the world map: Left/Right pick a level, Enter plays it, C changes your class.
 First, click the game once so it hears the keyboard.
 

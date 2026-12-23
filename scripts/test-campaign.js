@@ -64,6 +64,36 @@ ok('the campaign is the same every time (same levels for every player)', () => {
   assert.deepStrictEqual(z.filter((x) => x.boss && x.boss !== 'ghost').map((x) => x.boss), ['imp', 'hydra', 'golem', 'dragon', 'lich']);
 });
 
+ok('the hand-drawn levels: each can be finished, every coin and flag reached, by the slowest class, from anywhere', () => {
+  for (const [id, map] of Object.entries(K.MAPS)) {
+    assert(K.LEVELS.some((L) => L.id === id), id + ' is not a level');
+    assert.deepStrictEqual(window.JQGame.checkMap(map).problems, [], id);
+  }
+});
+
+ok('a redrawn level keeps its medal, but a best time and coins from the old one start over', () => {
+  const s = K.cleanSave(Object.assign(K.newSave({ name: 'A', cls: 'knight' }), { cleared: { 'sa-01': { at: 5, bestTime: 20, bestCoins: 50, coinsTotal: 58, challengeMet: true } } }));
+  const z = K.zonesFor(s, planZone)[0];
+  assert(z.cleared && z.challengeMet && z.bestTime === null && z.bestCoins === 0);
+  const r = K.recordClear(s, 'sa-01', { time: 60, coins: 10, coinsTotal: 30 });
+  assert.strictEqual(r.firstClear, false);
+  assert.strictEqual(s.cleared['sa-01'].bestTime, 60);
+  assert.strictEqual(s.cleared['sa-01'].bestCoins, 10);
+  assert.strictEqual(K.zonesFor(K.cleanSave(s), planZone)[0].bestTime, 60);
+});
+
+ok('the opening plays once: a new hero wakes up and picks a class; a save that beat level 1 has none', () => {
+  const s = K.newSave({ name: 'A' }), intro = (x) => K.zonesFor(x, planZone)[0].intro;
+  assert.deepStrictEqual(intro(s), { scene: true, pick: true });
+  s.seen.wake = true;
+  assert.deepStrictEqual(intro(K.cleanSave(s)), { scene: false, pick: true });
+  s.seen.picked = true;
+  assert.strictEqual(intro(K.cleanSave(s)), undefined);
+  const old = K.newSave({ name: 'A' }); delete old.seen.wake; delete old.seen.picked;
+  K.recordClear(old, 'sa-01', { time: 9 });
+  assert.strictEqual(intro(K.cleanSave(old)), undefined);
+});
+
 ok('levels open in order: a locked level can\'t be recorded; beating one opens the next', () => {
   const s = K.newSave({ name: 'A', cls: 'knight' });
   assert.strictEqual(K.recordClear(s, 'sa-03', { time: 10 }), null);
@@ -116,9 +146,10 @@ ok('cleanSave trims bad fields and drops levels beaten out of order', () => {
   assert.strictEqual(s.xp, 0);
   assert.deepStrictEqual(s.relics, ['quill', 'owl']);
   assert.deepStrictEqual(Object.keys(s.cleared), ['sa-01']);
-  assert.deepStrictEqual(s.settings, { muted: false, musicVolume: 1, sfxVolume: 0.7, crt: 'light' });
-  assert.strictEqual(K.cleanSave({ ...raw, settings: { crt: 'full' } }).settings.crt, 'full');
-  assert.deepStrictEqual(s.seen, { chapters: [0, 3], ending: false });
+  assert.deepStrictEqual(s.settings, { muted: false, musicVolume: 1, sfxVolume: 0.7, tv: 40, shake: 100, flash: 'full', tips: true });
+  assert.strictEqual(K.cleanSave({ ...raw, settings: { crt: 'full' } }).settings.tv, 100); // (a save from before the slider)
+  assert.deepStrictEqual(K.cleanSave({ ...raw, settings: { tv: 65, shake: 25, flash: 'soft', tips: false } }).settings, { muted: false, musicVolume: 0.5, sfxVolume: 0.7, tv: 65, shake: 25, flash: 'soft', tips: false });
+  assert.deepStrictEqual(s.seen, { chapters: [0, 3], ending: false, wake: true, picked: true });
 });
 
 ok('gear: a slot for each boss beaten, the amulet from the second forge, hearts at hero levels 3, 5 and 7', () => {

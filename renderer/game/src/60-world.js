@@ -33,7 +33,7 @@ function flushEvents() {
   }
 }
 
-function showMessage(text, frames) { G.message = { text: String(text), t: 0, len: frames || 220 }; }
+function showMessage(text, frames) { if (!SCREEN.tips && String(text).startsWith('Tip:')) return; G.message = { text: String(text), t: 0, len: frames || 220 }; }
 
 function zoneIsCleared(seg) { return !!(seg && seg.zone && (seg.zone.cleared || G.localCleared.has(seg.zone.id))); }
 function zoneHasStar(seg) { return !!(seg && seg.zone && (seg.zone.challengeMet || G.localStars.has(seg.zone.id))); }
@@ -59,22 +59,23 @@ function buildSegs(zones) {
     if (ms === 'response') boss = 'ghost';
     if (ms !== 'interview' && ms !== 'response') boss = null;
     planned.push({ biome, seq, modifiers, challenge: z.challenge });
-    const len = zoneLengthFor(ms, seed);
+    const map = z.map && Array.isArray(z.map.chunks) ? z.map : null; // a level drawn by hand (41-maps.js)
+    const len = map ? readMap(map).len : zoneLengthFor(ms, seed);
     const company = String(z.company || 'Unknown Guild');
     const round = Math.max(1, Math.floor(Number(z.round) || 1));
     const mods = new Set(modifiers);
     if (ms === 'offer') mods.delete('night'); // the Golden Castle is never dark (user request 2026-12-18)
     const force = window.JQ_DEV && z.devExtras && typeof z.devExtras === 'object' ? z.devExtras : undefined;
     segs.push({
-      kind: 'zone', zone: z, idx: i, x0: 0, len, biome, milestone: ms, seed, mods, boss, round, company, seq,
+      kind: 'zone', zone: z, idx: i, x0: 0, len, map, biome, milestone: ms, seed, mods, boss, round, company, seq,
       // `title` is a host's own level name (the standalone campaign's basements of unemployment hell, 2026-12-19);
       // the job tool doesn't set it, so its levels keep the engine's names
       color: bannerColor(company), title: typeof z.title === 'string' && z.title.trim() ? z.title.trim().slice(0, 40) : zoneTitle(ms, biome, seed, boss),
       // the par is worked out from the level's current length, not the one saved when the level was made (saved
       // pars predate the 2x level length)
       challenge: z.challenge && z.challenge.type ? (z.challenge.type === 'speed' ? { ...z.challenge, par: parFor(ms, len) } : z.challenge) : { type: 'nodamage' },
-      extras: planExtras(ms, biome, seed, seq, round, mods, force),
-      key: 'z|' + z.id + '|' + seed + '|' + ms + '|' + boss + '|' + (force ? JSON.stringify(force) : ''),
+      extras: map ? { hazards: mapHazards(map), foes: [], elite: 0, warlocks: 0, hazardCount: 0 } : planExtras(ms, biome, seed, seq, round, mods, force),
+      key: 'z|' + z.id + '|' + seed + '|' + ms + '|' + boss + '|' + (force ? JSON.stringify(force) : '') + (map ? '|map' : ''),
     });
   });
   return segs;
@@ -114,7 +115,7 @@ function makeRuntime(seg, geo) {
     rt.boss = makeBoss(seg.boss, rt.arena, seg.round);
   }
   if (geo.hunt) {
-    rt.arena = { ax0: null, ax1: null, floorY: WORLD_H, spotX: geo.hunt.x, spotY: geo.hunt.y };
+    rt.arena = { ax0: null, ax1: null, floorY: WORLD_H, spotX: geo.hunt.x, spotY: geo.hunt.y, hx0: geo.hunt.x0, hx1: geo.hunt.x1 }; // (hx0, hx1: its clearing; no walls)
     rt.boss = makeBoss('ghost', rt.arena, 1);
   }
   return rt;
@@ -137,10 +138,10 @@ function resetBossKeepHp(rt) {
  * enemies past the checkpoint"): every enemy placed past x is back, fresh, where it started; those placed before it
  * stay as they are (dead or alive). Anything summoned goes.
  */
-function respawnFoesPast(entry, x) {
+function respawnFoesPast(entry, x, y) {
   if (!entry || !entry.rt) return;
   const had = new Map(entry.rt.enemies.filter((e) => e.def).map((e) => [e.def, e]));
-  entry.rt.enemies = entry.geo.enemies.map((d) => (d.x <= x && had.has(d) ? had.get(d) : Object.assign(makeEnemy(d, 0), { def: d })));
+  entry.rt.enemies = entry.geo.enemies.map((d) => ((entry.geo.map ? d.y > y + 40 : d.x <= x) && had.has(d) ? had.get(d) : Object.assign(makeEnemy(d, 0), { def: d })));
 }
 
 /** The hero died in the fight (SPEC 7.10): a fresh boss at full health in its starting state. */
@@ -163,7 +164,9 @@ function tileAtPx(px, py) {
   if (entry.rt.walls.size && entry.rt.walls.has(c)) return 1;
   const hh = geo.heights[c];
   if (hh && ty >= ROWS - hh) return 1;
-  if (py >= 0) { const i = ty * geo.len + c; if (geo.plat[i] && !entry.rt.platOff.has(i)) return 2; }
+  if (entry.rt.gateShut && c === geo.gate.c && ty >= geo.gate.r0 && ty <= geo.gate.r1) return 1; // (77-scene.js)
+  // (plat: 1 a thin shelf, 3 a solid block of a drawn map)
+  if (py >= 0) { const i = ty * geo.len + c, p = geo.plat[i]; if (p === 3) return 1; if (p && !entry.rt.platOff.has(i)) return 2; }
   return 0;
 }
 
@@ -173,6 +176,10 @@ function groundYAt(x) {
   if (!entry) return null;
   const c = Math.floor(x / TILE);
   if (c < 0 || c >= entry.geo.len) return null;
+  if (entry.geo.map) { // floors above floors: the first one under the hero
+    for (let r = Math.max(0, Math.floor((G.hero ? G.hero.y : 0) / TILE)); r < ROWS; r++) if (tileAtPx(x, r * TILE + 1)) return r * TILE;
+    return null;
+  }
   const hh = entry.geo.heights[c];
   return hh ? surfY(hh) : null;
 }
@@ -227,6 +234,7 @@ function enterLevel(seg) {
   G.cache.clear();
   G.level = seg;
   G.world = { segs: [seg], totalT: seg.len, totalPx: seg.len * TILE };
+  setWorldRows(seg.map ? readMap(seg.map).rows : 0);
   G.entry = getEntry(seg);
   const entry = G.entry;
   G.run = { seg, zoneId: seg.zone.id, frames: 0, coins: 0, coinsTotal: entry.rt.coins.length, damage: 0, cleared: false };
@@ -235,7 +243,7 @@ function enterLevel(seg) {
   G.hero.safe = { x: sp.x + 14, y: sp.y };
   G.checkpoint = { x: sp.x, y: sp.y };
   G.cam.x = clamp(G.hero.x - W / 2, 0, G.world.totalPx - W);
-  G.cam.y = WORLD_H - H; G.cam.shake = 0; G.cam.look = 0;
+  G.cam.y = seg.map ? clamp(G.hero.y + G.hero.h - 122, 0, WORLD_H - H) : WORLD_H - H; G.cam.shake = 0; G.cam.look = 0;
   G.particles = []; G.projectiles = []; G.ambient = []; G.rain = [];
   G.fight = null; G.spell = null; G.ripple = null; G.bossRefill = null; G.lockHero = false;
   Sound.setWarp(false);
@@ -253,6 +261,7 @@ function enterLevel(seg) {
     emit({ type: 'townEntered', townId: seg.zone.id, name: seg.town.name, kind: seg.town.kind });
     return;
   }
+  if (seg.map && seg.zone.intro) startIntro(seg, seg.zone.intro); // (the campaign's opening: 77-scene.js)
   if (seg.mods.has('lowgrav')) showMessage(MOD_INFO.lowgrav.line, 260);
   else if (G.entry.geo.stacks && seg.seq <= 3) showMessage('Tip: Down + Jump drops you through a thin platform.', 220);
   // the rogue's throw (held attack since 2026-12-22, aimed up with Up), once a session: nothing on screen would tell you
@@ -268,6 +277,7 @@ function exitLevel(reason, quiet) {
   G.training = null;
   if (G.fight) endFight(false);
   if (G.spell) endSpell(false);
+  setWorldRows(0); G.scene = null;
   G.level = null; G.entry = null; G.run = null; G.fight = null; G.lockHero = false;
   G.spell = null; G.ripple = null; G.bossRefill = null; G.interactTarget = null; G.hitList = null; G.shop = null;
   if (G.death) closeDeath();
@@ -441,7 +451,8 @@ function updateEntry(entry) {
   if (geo.hunt && !cleared && !rt.objectiveDone) rt.walls.add(Math.floor(geo.exitX / TILE));
 
   // G.cause: who hurts the hero during this update (the death screen's "taken out by", causeNow in 50-entities.js)
-  for (const e of rt.enemies) if (!e.dead && e.x + e.w > camL && e.x < camR) { G.cause = foeCause(e); updateEnemy(e); }
+  const offFloor = (e) => geo.map && (e.y + e.h < G.cam.y - 40 || e.y > G.cam.y + H + 40); // (a drawn map's other floors wait)
+  for (const e of rt.enemies) if (!e.dead && e.x + e.w > camL && e.x < camR && !offFloor(e)) { G.cause = foeCause(e); updateEnemy(e); }
   G.cause = null;
   if (G.training) trainingTick(); // (the dev harness's training room, 63-training.js)
   for (const dm of rt.dummies) dm.wob *= 0.88;
@@ -463,6 +474,8 @@ function updateEntry(entry) {
       }
       setCheckpoint(p.x, p.y);
     }
+    // a drawn level's signs speak up the first time the hero passes, so nobody has to know about reading them
+    if (p.auto && !p.on && SCREEN.tips && h.dead === 0 && heroNear(p.x, p.y, 20, 40)) { p.on = true; showMessage(p.text, 320); }
     if (p.raise != null && p.raise < 1) p.raise = Math.min(1, p.raise + 0.04);
   }
 
@@ -491,10 +504,10 @@ function updateEntry(entry) {
   if (G.lockHero) return; // the results screen is up: no more clears
   // exits
   const hx = h.x + h.w / 2;
-  if (geo.exitX != null && G.run && !G.run.cleared && !isTown(seg) && hx > geo.exitX && h.dead === 0) {
+  if (geo.exitX != null && G.run && !G.run.cleared && !isTown(seg) && hx > geo.exitX && h.dead === 0 && !(geo.exitY && Math.abs(h.y + h.h - geo.exitY) > 40)) { // (exitY: a drawn map can pass under its own exit)
     const ms = seg.milestone;
     if (ms === 'applied' || ((ms === 'response' || ms === 'interview') && rt.objectiveDone)) clearZone(seg, 'exit');
-    else if (ms === 'rejected' && !rt.warned) { rt.warned = true; showMessage('Tip: use the anvil (Up or E) to forge your armour and clear this level.', 260); }
+    else if (ms === 'rejected' && !rt.warned) { rt.warned = true; showMessage('Use the anvil (Up or E) to forge your armour and clear this level.', 260); }
   }
   // offer pedestal
   if (geo.special.pedestal && G.run && !G.run.cleared) {
@@ -537,6 +550,8 @@ function findInteract() {
   if (!entry) return null;
   for (const p of entry.rt.props) {
     if (p.type === 'sign') consider('sign', p.x, p.y, 14, { text: p.text });
+    else if (p.type === 'rack') consider('rack', p.x, p.y, 11, { cls: p.cls, label: CLASS_DEFS[p.cls].name.toUpperCase() });
+    else if (p.type === 'exitGate' && entry.rt.gateShut) consider('exitGate', p.x, p.y, 22, { label: 'LEAVE' });
     else if (p.type === 'anvil' && G.run && !G.run.cleared && !entry.rt.forge) consider('anvil', p.x, p.y, 18, { entry });
     else if (p.type === 'smithAnvil') consider('smith', p.x, p.y, 22);
     else if (p.type === 'stall') consider('merchant', p.x, p.y, 24);
@@ -548,6 +563,8 @@ function doInteract(t) {
   const h = G.hero;
   switch (t.type) {
     case 'sign': showMessage(t.text, 300); Sound.sfx('menuMove'); break;
+    case 'rack': takeRack(t.cls); break;
+    case 'exitGate': tryGate(); break;
     case 'anvil': t.entry.rt.forge = { t: 0 }; h.vx = 0; break;
     case 'smith': openShop('smith'); break;
     case 'merchant': openShop('merchant'); break;

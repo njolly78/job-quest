@@ -259,9 +259,47 @@ const RANGER_SHOT = {
   rloose3: { by: 0, near: [4, 6, 0, 0], far: [-3, -6, 0, -1], ab: 'fling', af: 'aim', w: 'loose', tilt: 2 },
 };
 for (const n of Object.keys(RANGER_SHOT)) { const p = RANGER_SHOT[n]; HERO_CLASS_POSES.ranger[n] = Object.assign({ lb: [p.far[1] + 1, 0], lf: [p.near[1] - 2, 0] }, p); }
+/* The aimed, charged and special moves, after the strings (user 2026-12-23, "Yes, do those"). Filmed, they shared three
+ * frozen poses: the bow still held an arrow it had shot, the throwing arm wound back after the dagger had gone, the staff
+ * hung hidden behind the robe. Each now shows its cause on the frame it happens, with one clear extreme held. */
+const AIMED = {
+  knight: { kup: { by: -1, near: [2, 3, 0, 0], far: [-2, -4, 0, -1], ab: 'back', af: 'up', w: 'ufwd', pl: 1 },
+    // the shield rush: driven in behind the shield, off the back foot, the plume streaming
+    krush: { by: 2, near: [4, 6, 0, 0], far: [-4, -7, 0, -1], ab: 'out', af: 'out', w: 'special', pl: -1, tilt: 3 } },
+  ranger: {
+    bup0: { by: 1, near: [2, 3, 0, 0], far: [-2, -4, 0, 0], ab: 'fling', af: 'high', w: 'upsnap' },
+    bup1: { by: 0, near: [2, 3, 0, 0], far: [-2, -4, 0, 0], ab: 'fling', af: 'high', w: 'uploose' },
+    bdn0: { by: -2, near: [1, -1, 4, -1], far: [-1, -4, 5, -1], ab: 'fling', af: 'down', w: 'downsnap' },
+    bdn1: { by: -2, near: [2, 0, 4, -1], far: [-1, -4, 5, -1], ab: 'fling', af: 'down', w: 'downloose' },
+  },
+  rogue: {
+    rfling: { by: 1, near: [3, 5, 0, 0], far: [-3, -6, 0, -1], ab: 'back', af: 'out', w: 'none', tilt: 2 },
+    rflung: { by: 1, near: [3, 5, 0, 0], far: [-3, -5, 0, 0], ab: 'back', af: 'low', w: 'none', tilt: 2 },
+    rflingu: { by: 0, near: [2, 4, 0, 0], far: [-2, -5, 0, -1], ab: 'back', af: 'rise', w: 'none' },
+    rflungu: { by: 0, near: [2, 4, 0, 0], far: [-2, -5, 0, 0], ab: 'back', af: 'out', w: 'none' },
+    rup0: { by: 3, near: [3, 2, 0, 0], far: [-3, -4, 0, 0], ab: 'back', af: 'low', w: 'dfwd' },
+    rup1: { by: -2, near: [1, 1, 0, -1], far: [-1, -3, 0, -1], ab: 'back', af: 'sky', w: 'up' },
+    rdrop: { by: -2, near: [0, -3, 4, -1], far: [-3, -6, 6, -1], ab: 'upback', af: 'down', w: 'down', tilt: 1 },
+  },
+  wizard: {
+    wdip: { by: 3, near: [2, 3, 0, 0], far: [-2, -4, 0, 0], ab: 'fwd', af: 'fwd', w: 'windup' },
+    wsky: { by: -1, near: [2, 3, 0, 0], far: [-3, -4, 0, -1], ab: 'up', af: 'high', w: 'hoist' },
+    wdown: { by: -2, near: [1, -1, 3, -1], far: [-1, -4, 4, -1], ab: 'upback', af: 'fwd', w: 'plunge' },
+    wfire0: { by: 1, near: [4, 6, 0, 0], far: [-4, -7, 0, -1], ab: 'out', af: 'out', w: 'strike', tilt: 1 },
+    wfire1: { by: 1, near: [3, 5, 0, 1], far: [-3, -6, 0, 0], ab: 'out', af: 'out', w: 'strike', tilt: -1 },
+  },
+  monk: {
+    mpalm: { by: 2, near: [4, 7, 0, 0], far: [-4, -8, 0, -1], ab: 'back', af: 'out', w: 'strike', tilt: 3, fist: true },
+    kick: { by: 0, lb: [-3, 2], lf: [0, 0], ab: 'back', af: 'chamber', w: 'run', kick: true, tilt: -2 },
+  },
+};
+for (const cls of Object.keys(AIMED)) for (const n of Object.keys(AIMED[cls])) {
+  const p = AIMED[cls][n];
+  HERO_CLASS_POSES[cls][n] = p.near ? Object.assign({ lb: [p.far[1] + 1, p.far[2]], lf: [p.near[1] - 2, p.near[2]] }, p) : p;
+}
 /* Attacking on the move: the ranger and the wizard keep their full speed as they shoot, and with the attack's own legs they
  * skated. '<pose>_r<frame>' is the attack's upper body on the walk's legs (heroPose picks it while they move). */
-const MOVING_SHOTS = { ranger: ['rsnap', 'rloose', 'rreach', 'rnock', 'rsnap2', 'rloose2', 'rnock2', 'rsnap3', 'rloose3', 'rnock3'], wizard: ['atk1', 'wtwirl', 'wsweep', 'wraise', 'wslam'] };
+const MOVING_SHOTS = { ranger: ['rsnap', 'rloose', 'rreach', 'rnock', 'rsnap2', 'rloose2', 'rnock2', 'rsnap3', 'rloose3', 'rnock3', 'bup0', 'bup1'], wizard: ['wdip', 'wsky', 'wfire0', 'wfire1', 'atk1', 'wtwirl', 'wsweep', 'wraise', 'wslam'] };
 for (const cls of Object.keys(MOVING_SHOTS)) for (const n of MOVING_SHOTS[cls]) for (let i = 0; i < RUN_FRAMES; i++) {
   const up = HERO_CLASS_POSES[cls][n] || HERO_POSES[n], run = HERO_POSES['run' + i];
   HERO_CLASS_POSES[cls][n + '_r' + i] = Object.assign({}, run, { ab: up.ab, af: up.af, w: up.w, pl: up.pl, tilt: cls === 'ranger' ? 1 : 0 });
@@ -279,7 +317,7 @@ for (const cls of Object.keys(READY)) for (let i = 0; i < 4; i++) {
 }
 
 function drawHeroFrame(g, cls, poseName, tick) {
-  let P = HERO_PAL[cls]; // (the class's item gear recolours it below)
+  let P = HERO_PAL[cls] || HERO_PAL.monk; // (the class's item gear recolours it below)
   const pose = (HERO_CLASS_POSES[cls] && HERO_CLASS_POSES[cls][poseName]) || HERO_POSES[poseName] || HERO_POSES.idle0;
   const d = painter(g);
   const by = pose.by;
@@ -337,7 +375,8 @@ function drawHeroFrame(g, cls, poseName, tick) {
       return;
     }
     if (kick) { // horizontal kick
-      d.r(x, legTop, 9, 3, col); d.r(x, legTop + 2, 9, 1, colD); d.r(x + 8, legTop - 1, 3, 4, boot); d.r(x + 8, legTop + 2, 3, 1, bootD);
+      d.r(x - 1, legTop - 2, 6, 5, col); d.r(x + 4, legTop - 2, 6, 4, col); d.r(x - 1, legTop + 2, 6, 1, colD); d.r(x + 5, legTop + 1, 5, 1, colD);
+      d.r(x + 10, legTop - 4, 3, 7, boot); d.r(x + 9, legTop - 2, 2, 4, boot); d.r(x + 12, legTop - 4, 1, 7, bootD);
       return;
     }
     if (pose.duck) {
@@ -442,6 +481,8 @@ function drawHeroFrame(g, cls, poseName, tick) {
         for (let r = 3; r <= 10; r++) d.p(Math.round(hx + Math.cos(a) * r), Math.round(hy - (pose.w === 'smearOver' ? Math.sin(a) : -Math.sin(a)) * r), lead ? (r > 8 ? edge : blade) : r > 8 ? '#cfe0f4' : '#b8c8e0');
       }
       d.r(hx - 1, hy - 1, 3, 3, P.gold);
+    } else if (pose.w === 'ufwd') { // up and forward: the up slash's end
+      diagBlade(hx, hy, 1, -1, 9, blade, bladeD, edge);
     } else if (pose.w === 'dfwd') { // down and forward: the slash's follow-through, the chop's end
       diagBlade(hx, hy, 1, 1, 9, blade, bladeD, edge);
     } else if (pose.w === 'overback') { // over the shoulder, point up and back: the sweep's end, the chop's start
@@ -466,7 +507,18 @@ function drawHeroFrame(g, cls, poseName, tick) {
   };
   const rangerQuiver = () => { d.r(10, tY - 1, 3, 8, P.leather); d.r(10, tY, 1, 7, P.leatherD); d.r(10, tY - 1, 3, 1, P.leatherL); d.r(10, tY + 4, 3, 1, P.leatherD); d.r(10, tY - 3, 1, 2, P.accent); d.r(12, tY - 3, 1, 2, '#e04040'); d.r(11, tY - 2, 1, 1, P.accent); };
   const rangerBow = (hx, hy) => {
-    if (pose.w === 'up' || pose.w === 'down') {
+    if (pose.w === 'upsnap' || pose.w === 'uploose' || pose.w === 'downsnap' || pose.w === 'downloose') {
+      // aimed up or down, the arrow gone: the string's path as a pale wedge from full draw, the limbs sprung toward the
+      // shot (snap), then the bow at rest across the line of the shot, its string straight (loose)
+      const u = pose.w.startsWith('up') ? -1 : 1, snap = pose.w.endsWith('snap'), bx = hx, byy = hy + u * 2;
+      if (snap) for (let k = -5; k <= 5; k++) { const n = Math.round(9 * (1 - Math.abs(k) / 6)); d.r(bx + k, u < 0 ? byy : byy - n + 1, 1, n, Math.abs(k) < 2 ? '#ffffff' : '#fff2c8'); }
+      else d.r(bx - 6, byy - u, 13, 1, P.string);
+      const c = snap ? 1 : 0;
+      d.r(bx - 7, byy - u + u * c * 2, 2, 1, P.bow); d.r(bx + 6, byy - u + u * c * 2, 2, 1, P.bow);
+      d.r(bx - 5, byy + u * c, 3, 1, P.bow); d.r(bx + 3, byy + u * c, 3, 1, P.bow); d.r(bx - 5, byy + u * (c + 1), 3, 1, P.bow); d.r(bx + 3, byy + u * (c + 1), 3, 1, P.bow);
+      d.r(bx - 2, u < 0 ? byy - 2 - c : byy + 1 + c, 5, 2, P.leatherD || P.bowD);
+      heroTip = [bx, byy + u * 3];
+    } else if (pose.w === 'up' || pose.w === 'down') {
       // bow held flat, arrow nocked and pointing straight up (overhead) or straight down (below the hand)
       const up = pose.w === 'up', bx = hx - 1, s = up ? -1 : 1, byy = up ? hy - 2 : hy + 2;
       d.r(bx - 6, byy - s, 2, 1, P.bow); d.r(bx - 4, byy, 2, 1, P.bow); d.r(bx - 2, byy + s, 5, 1, P.bow);
@@ -541,6 +593,7 @@ function drawHeroFrame(g, cls, poseName, tick) {
   };
   // (heroTip: where the blade's tip is drawn, for the backstab glint: drawHero)
   const rogueDagger = (hx, hy) => {
+    if (pose.w === 'none') return; // (thrown)
     if (pose.w === 'strike') { d.r(hx + 1, hy - 1, 7, 1, '#ffffff'); d.r(hx + 1, hy, 9, 1, P.metal); d.r(hx + 1, hy + 1, 7, 1, P.metalD); d.r(hx, hy - 2, 1, 5, '#c8a040'); heroTip = [hx + 9, hy]; }
     else if (pose.w === 'special2' || pose.w === 'windup') { d.r(hx, hy - 4, 1, 4, P.metal); d.r(hx + 1, hy - 3, 1, 3, P.metalD); heroTip = [hx, hy - 4]; }
     else if (pose.w === 'up') { d.r(hx - 2, hy - 1, 3, 1, '#c8a040'); d.r(hx - 1, hy - 6, 1, 5, P.metal); d.r(hx, hy - 5, 1, 4, P.metalD); heroTip = [hx - 1, hy - 6]; }
@@ -566,6 +619,8 @@ function drawHeroFrame(g, cls, poseName, tick) {
       d.r(hx - 1, hy - 6, 1, 13, P.staff); d.r(hx - 2, hy - 9, 3, 3, P.gem); d.r(hx - 2, hy - 9, 1, 1, '#ffffff'); d.r(hx, hy - 7, 1, 1, P.gemD);
     } else if (pose.w === 'down') { // pointed at the ground, gem at the bottom
       d.r(hx - 1, hy - 5, 1, 12, P.staff); d.r(hx - 2, hy + 7, 3, 3, P.gem); d.r(hx - 2, hy + 7, 1, 1, '#ffffff'); d.r(hx, hy + 9, 1, 1, P.gemD);
+    } else if (pose.w === 'plunge') { // held upright out in front, driven at the ground, the gem below
+      d.r(hx, hy - 10, 1, 21, P.staff); d.r(hx, hy - 10, 1, 7, P.staffD); d.r(hx - 1, hy + 11, 3, 3, P.gem); d.r(hx - 1, hy + 11, 1, 1, '#ffffff'); d.r(hx + 1, hy + 13, 1, 1, P.gemD);
     } else if (pose.w === 'dfwd' || pose.w === 'ufwd') { // mid-twirl: the staff slanted through the hand, the gem leading
       const s = pose.w === 'dfwd' ? 1 : -1;
       for (let i = -4; i <= 6; i++) d.p(hx + i, hy + s * i, i < 0 ? P.staffD : P.staff);

@@ -88,9 +88,11 @@ function buildNightLayers(biome) {
   NIGHT_LAYERS[biome] = { sky, moon, far: nightShade(L.far, NIGHT_TINT), mid: nightShade(L.mid, NIGHT_TINT), near: nightShade(L.near, NIGHT_TINT) };
   return NIGHT_LAYERS[biome];
 }
+const BG_CLIMB = 110;
 function drawLayers(g, L, cx, cy) {
   g.drawImage(L.sky, 0, 0);
-  const vy = (WORLD_H - H) - cy;
+  // (a tall map would slide the hills out of sight: the whole climb moves them BG_CLIMB px's worth at most)
+  const span = WORLD_H - H, vy = (span - cy) * Math.min(1, BG_CLIMB / span);
   drawStrip(g, L.far, 0.12, cx + G.t * 0.05, -14 + vy * 0.15);
   if (L.moon) g.drawImage(L.moon, 234, 18);
   drawStrip(g, L.mid, 0.3, cx, -14 + vy * 0.3);
@@ -110,10 +112,62 @@ function drawBackground(g, cx, cy) {
   }
 }
 
+/* ---------------- the ghost's drained ground ---------------- */
+const BLIGHT_FADE = 14 * TILE; // how far outside the clearing the grass has started to turn
+/**
+ * How drained the ground is at x (px in the level), 0 to 1: three quarters at the clearing's edges, all of it where the ghost
+ * waits. When the ghost is beaten the life comes back, from the middle outward.
+ */
+function blightAt(entry, x) {
+  const z = entry.geo.hunt; if (!z) return 0;
+  const mid = (z.x0 + z.x1) / 2, half = (z.x1 - z.x0) / 2, d = Math.abs(x - mid);
+  const v = d < half ? 1 - 0.25 * (d / half) : 0.75 * Math.max(0, 1 - (d - half) / BLIGHT_FADE);
+  const b = entry.rt.boss;
+  if (!b || !b.dead) return v;
+  return v * clamp((d - (G.t - b.deadAt) * 3) / 64 + 1, 0, 1);
+}
+/** A bare, twisted tree (v: 0 to 2), drawn once. */
+const DEAD_TREES = [];
+function deadTree(v) {
+  if (DEAD_TREES[v]) return DEAD_TREES[v];
+  const c = makeCanvas(40, 48), d = painter(ctx2d(c)), O = '#1c1228', M = '#4a3a56', L = '#7a6688';
+  // limbs: [x0, y0, x1, y1, thickness], from the root up; y 48 is the ground
+  const limbs = [
+    [[20, 48, 19, 30, 5], [19, 32, 22, 18, 4], [22, 20, 18, 6, 2], [21, 24, 32, 14, 2], [32, 14, 34, 7, 1], [28, 17, 35, 17, 1], [19, 31, 8, 22, 2], [8, 22, 7, 14, 1], [12, 25, 4, 25, 1]],
+    [[19, 48, 21, 34, 4], [21, 35, 17, 22, 3], [17, 23, 23, 10, 2], [18, 26, 8, 17, 2], [8, 17, 9, 10, 1], [21, 34, 31, 26, 2], [31, 26, 31, 19, 1], [23, 11, 29, 6, 1]],
+    [[20, 48, 18, 36, 5], [18, 37, 24, 26, 3], [24, 27, 33, 21, 2], [33, 21, 32, 14, 1], [18, 37, 11, 27, 2], [11, 27, 13, 18, 1], [11, 28, 4, 26, 1]],
+  ][v];
+  const draw = (grow, col, side) => { for (const [x0, y0, x1, y1, w] of limbs) { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)); for (let i = 0; i <= n; i++) { const x = Math.round(lerp(x0, x1, i / n) - w / 2), y = Math.round(lerp(y0, y1, i / n)); if (side) d.r(x, y, 1, 1, col); else d.r(x - grow, y - grow, w + grow * 2, 1 + grow * 2, col); } } };
+  draw(1, O); draw(0, M); draw(0, L, true);
+  d.r(14, 46, 4, 2, M); d.r(22, 46, 4, 2, M); // roots
+  return (DEAD_TREES[v] = c);
+}
+
 /* ---------------- decorations ---------------- */
+/** The wall behind a room of a drawn map (41-maps.js): x its left edge, y its floor. Only the part on screen is drawn. */
+const ROOM_LOOKS = {
+  office: { wall: '#2a2236', alt: '#30283e', trim: '#463c56', base: '#1c1626' },
+  lost: { wall: '#33291f', alt: '#3b3026', trim: '#6a5438', base: '#201810' },
+  top: { wall: '#262a40', alt: '#2c314a', trim: '#465078', base: '#191c2c' },
+};
+function drawRoomWall(g, dc, x, y) {
+  const d = painter(g), L = ROOM_LOOKS[dc.look] || ROOM_LOOKS.office, x0 = Math.max(0, x), x1 = Math.min(W, x + dc.w), top = y - dc.h;
+  if (x1 <= x0 || y < 0 || top > H) return;
+  d.r(x0, top, x1 - x0, dc.h, L.wall);
+  for (let q = Math.floor((x0 - x) / 32) * 32; x + q < x1; q += 32) { const a = Math.max(x0, x + q), b = Math.min(x1, x + q + 16); if (b > a) d.r(a, top, b - a, dc.h, L.alt); }
+  d.r(x0, top + 5, x1 - x0, 1, L.trim); d.r(x0, y - 30, x1 - x0, 1, L.trim); d.r(x0, y - 4, x1 - x0, 4, L.base);
+  if (dc.look === 'top' && dc.h > 120) for (let q = 40; q < dc.w - 30; q += 112) { // windows onto the next climb: a little daylight, far up
+    const wx = x + q; if (wx > W || wx < -40) continue;
+    d.r(wx - 1, y - 72, 34, 34, L.trim); d.r(wx, y - 71, 32, 32, '#4a5a8a'); d.r(wx, y - 71, 32, 9, '#7a90c0'); d.r(wx, y - 48, 32, 9, '#38406a'); d.r(wx + 15, y - 71, 2, 32, L.trim); d.r(wx, y - 56, 32, 1, L.trim);
+  }
+  if (dc.label) { const w = textWidth(dc.label) + 10; d.r(x + 6, y - 62, w, 11, '#140c1c'); d.r(x + 7, y - 61, w - 2, 9, '#c8a04a'); drawText(g, dc.label, x + 11, y - 59, '#2a1c0c'); }
+}
+
 function drawDeco(g, dc, x, y) {
   const d = painter(g), v = dc.v;
   switch (dc.type) {
+    case 'deadTree': g.drawImage(deadTree(v), x - 20, y - 48); break;
+    case 'witheredTuft': d.r(x - 2, y - 2, 1, 2, '#5a3e74'); d.r(x, y - 4, 1, 4, '#8a68a8'); d.r(x + 1, y - 4, 2, 1, '#8a68a8'); d.r(x + 2, y - 2, 1, 2, '#46305e'); break; // (bent over)
     case 'flower': d.r(x, y - 4, 1, 4, '#3a8a3a'); d.r(x - 1, y - 6, 3, 2, ['#ff6a8a', '#ffe060', '#8ab8ff', '#ffffff'][v]); d.p(x, y - 6, '#fff8c0'); break;
     case 'grass': d.r(x - 2, y - 3, 1, 3, '#3aa84a'); d.r(x, y - 5, 1, 5, '#4ab85a'); d.r(x + 2, y - 3, 1, 3, '#2e8a3a'); break;
     case 'grassDry': d.r(x - 2, y - 3, 1, 3, '#b8964a'); d.r(x, y - 5, 1, 5, '#d8b060'); d.r(x + 2, y - 4, 1, 4, '#a8863a'); break;
@@ -152,6 +206,45 @@ function drawDeco(g, dc, x, y) {
       d.r(x - 3, y - 7, 7, 2, '#2a2a36'); d.r(x - 3, y - 7, 7, 1, '#44445a');
       d.r(x, y - 5, 1, 3, '#6a6a78'); d.r(x - 3, y - 2, 7, 1, '#6a6a78'); d.r(x - 3, y - 1, 1, 1, '#3a3a46'); d.r(x + 3, y - 1, 1, 1, '#3a3a46');
       break;
+    // drawn levels' office (41-maps.js): a desk with its old monitor still on, a cubicle wall and a lift shaft behind
+    case 'desk': {
+      const on = (G.t + v * 40) % 170 > 6; // (the screen flickers)
+      d.r(x - 12, y - 10, 25, 2, '#8a6a4a'); d.r(x - 12, y - 10, 25, 1, '#b08a60'); d.r(x - 11, y - 8, 2, 8, '#5a4430'); d.r(x + 10, y - 8, 2, 8, '#5a4430');
+      d.r(x + 4, y - 8, 6, 6, '#6e5238'); d.r(x + 6, y - 5, 2, 1, '#c8a878');
+      d.r(x - 7, y - 20, 12, 9, '#b8b09a'); d.r(x - 7, y - 20, 12, 1, '#dcd4bc'); d.r(x - 5, y - 18, 8, 5, on ? '#3ad0a8' : '#16382e'); d.r(x - 4, y - 11, 6, 1, '#8a8470');
+      if (on) { d.r(x - 4, y - 17, 5, 1, '#c8fff0'); d.r(x - 4, y - 15, 3, 1, '#c8fff0'); }
+      d.r(x + 7, y - 13, 3, 3, '#e8e4dc'); d.r(x + 10, y - 12, 1, 1, '#e8e4dc'); // a mug
+      break;
+    }
+    case 'ownDesk': // the hero's own: lower, papers and a dead monitor pushed aside (they sleep on it)
+      d.r(x - 10, y - 10, 27, 2, '#8a6a4a'); d.r(x - 10, y - 10, 27, 1, '#b08a60'); d.r(x - 8, y - 8, 2, 8, '#5a4430'); d.r(x + 14, y - 8, 2, 8, '#5a4430'); d.r(x + 8, y - 8, 6, 6, '#6e5238'); d.r(x + 10, y - 5, 2, 1, '#c8a878');
+      d.r(x + 6, y - 19, 10, 8, '#b8b09a'); d.r(x + 6, y - 19, 10, 1, '#dcd4bc'); d.r(x + 8, y - 17, 6, 4, '#16302a'); d.r(x + 8, y - 11, 6, 1, '#8a8470');
+      break;
+    case 'tube': { // a strip light: some of them flicker
+      const on = v !== 1 || (G.t + x) % 97 > 9 && G.t % 211 > 6;
+      d.r(x - 11, y, 22, 2, '#5a566a'); d.r(x - 9, y + 2, 18, 2, on ? '#f4f0ff' : '#4a4658');
+      if (on) { g.globalAlpha = 0.045; for (let q = 0; q < 36; q++) { g.globalAlpha = 0.07 * (1 - q / 36); d.r(x - 11 - Math.round(q * 0.7), y + 4 + q * 2, 22 + Math.round(q * 0.7) * 2, 2, '#e8e0ff'); } g.globalAlpha = 1; }
+      break;
+    }
+    case 'speaker': {
+      const talk = G.scene && SCENE_WAKE[G.scene.i] && SCENE_WAKE[G.scene.i][0] === 'LOUDSPEAKER' && G.t % 8 < 4;
+      d.r(x - 6, y + 1, 12, 9, '#7a768c'); d.r(x - 6, y + 1, 12, 1, '#a8a4b8'); d.r(x - 4, y + 3, 8, 5, '#2a2636'); d.r(x - 3, y + 4, 6, 1, '#5a566a'); d.r(x - 3, y + 6, 6, 1, '#5a566a'); d.r(x + 4, y + 8, 1, 1, talk ? '#ff5a4a' : '#5a2a2a');
+      if (talk) { d.r(x - 9, y + 3, 1, 5, '#f0e0b0'); d.r(x + 8, y + 3, 1, 5, '#f0e0b0'); }
+      break;
+    }
+    case 'room': drawRoomWall(g, dc, x, y); break;
+    case 'cubicle':
+      d.r(x - 22, y - 27, 44, 27, '#4a3e52'); d.r(x - 22, y - 27, 44, 2, '#7a6c84'); d.r(x - 22, y - 25, 1, 25, '#625670'); d.r(x + 21, y - 25, 1, 25, '#33293c'); d.r(x, y - 25, 1, 25, '#3c3246');
+      d.r(x - 16, y - 21, 7, 8, '#d8d0b8'); d.r(x - 15, y - 19, 5, 1, '#8a8470'); d.r(x - 15, y - 17, 4, 1, '#8a8470');
+      if (v % 2) { d.r(x + 6, y - 22, 9, 6, '#c8a04a'); d.r(x + 7, y - 21, 7, 4, '#7a9ac0'); } else { d.r(x + 7, y - 20, 4, 4, '#e8d060'); d.r(x + 12, y - 17, 4, 4, '#e88aa0'); }
+      break;
+    case 'shaft': {
+      const h = dc.h;
+      d.r(x - 20, y - h, 40, h, '#15101c'); d.r(x - 20, y - h, 2, h, '#4e4a5e'); d.r(x + 18, y - h, 2, h, '#4e4a5e'); d.r(x - 18, y - h, 1, h, '#2c2838'); d.r(x + 17, y - h, 1, h, '#2c2838');
+      for (let q = 8; q < h; q += 16) { d.r(x - 18, y - q, 36, 1, '#262030'); d.r(x - 20, y - q - 1, 2, 3, '#7a768c'); d.r(x + 18, y - q - 1, 2, 3, '#7a768c'); }
+      d.r(x - 5, y - h, 1, h, '#5a5668'); d.r(x + 4, y - h, 1, h, '#5a5668'); // the cables
+      break;
+    }
     case 'deadPlant':
       d.r(x - 2, y - 4, 5, 4, '#a8643a'); d.r(x - 3, y - 5, 7, 1, '#c8844a'); d.r(x - 2, y - 1, 5, 1, '#7a4422');
       d.r(x, y - 10, 1, 5, '#6a4a2a'); d.r(x - 2, y - 8, 2, 1, '#6a4a2a'); d.r(x + 1, y - 11, 2, 1, '#7a5a3a');
@@ -175,7 +268,7 @@ function drawSegTiles(g, entry, cx, cy) {
   const c1 = Math.min(geo.len - 1, Math.floor((cx + W) / TILE) - seg.x0 + 1);
   const r0 = Math.max(0, Math.floor(cy / TILE));
   for (let c = c0; c <= c1; c++) {
-    const ts = buildTileset(tileKey(seg, geo, c));
+    const ts = buildTileset(tileKey(seg, geo, c), Math.round(blightAt(entry, c * TILE + 8) * BLIGHT_STEPS));
     const hh = geo.heights[c];
     const x = (seg.x0 + c) * TILE - cx;
     if (hh) {
@@ -193,9 +286,10 @@ function drawSegTiles(g, entry, cx, cy) {
       if (hl < hh) { const yTop = top * TILE - cy, yb = (hl ? Math.min(bottom, ROWS - hl) : bottom) * TILE - cy; g.fillStyle = 'rgba(20,12,28,0.45)'; g.fillRect(x, yTop + 1, 2, yb - yTop - 1); g.fillStyle = ts.pal.topL; g.fillRect(x, yTop, 1, 4); }
       if (hr < hh) { const yTop = top * TILE - cy, yb = (hr ? Math.min(bottom, ROWS - hr) : bottom) * TILE - cy; g.fillStyle = 'rgba(20,12,28,0.55)'; g.fillRect(x + 14, yTop + 1, 2, yb - yTop - 1); }
     }
-    for (let r = r0; r < ROWS; r++) {
+    for (let r = r0; r < ROWS && r * TILE - cy <= H; r++) {
       const i = r * geo.len + c;
       if (!geo.plat[i] || entry.rt.platOff.has(i)) continue;
+      if (geo.plat[i] === 3) { drawBlock(g, geo, ts, c, r, x, r * TILE - cy); continue; }
       const jig = entry.rt.platShake.has(i) && G.t % 4 < 2 ? 1 : 0;
       if (entry.rt.crumbleIdx.has(i)) {
         // crumbling ledges / clouds: same tile, a little paler so they read as different
@@ -204,6 +298,15 @@ function drawSegTiles(g, entry, cx, cy) {
       } else g.drawImage(ts.plat, x, r * TILE - cy);
     }
   }
+}
+
+/** A solid block of a drawn map (41-maps.js): the ground's own tiles, shaded where it faces the open. */
+function drawBlock(g, geo, ts, c, r, x, y) {
+  const solid = (cc, rr) => cc < 0 || cc >= geo.len || rr < 0 || rr >= ROWS - geo.heights[cc] || geo.plat[rr * geo.len + cc] === 3;
+  g.drawImage(solid(c, r - 1) ? ts.fill[(c * 5 + r * 3) % 7 === 0 ? 1 : 0] : ts.top[(c * 7) % 3], x, y);
+  if (!solid(c, r + 1)) { g.fillStyle = 'rgba(20,12,28,0.6)'; g.fillRect(x, y + 13, 16, 3); g.fillStyle = '#140c1c'; g.fillRect(x, y + 15, 16, 1); }
+  if (!solid(c - 1, r)) { g.fillStyle = 'rgba(20,12,28,0.45)'; g.fillRect(x, y + 1, 2, 15); }
+  if (!solid(c + 1, r)) { g.fillStyle = 'rgba(20,12,28,0.55)'; g.fillRect(x + 14, y + 1, 2, 15); }
 }
 
 function drawSegBack(g, entry, cx, cy) {
@@ -298,6 +401,8 @@ function drawProps(g, entry, cx, cy, front) {
         g.drawImage((Math.abs(wob) > 2 && G.t % 4 < 2 ? Spr.dummy[1] : Spr.dummy[0])[wob < 0 ? 'l' : 'r'], x - 9 + Math.round(wob / 6), y - 28);
         break;
       }
+      case 'rack': if (!front) drawRack(g, p, x, y); break;
+      case 'exitGate': if (!front) drawExitGate(g, p, x, y, rt.gateShut); break;
       case 'forge':
         if (!front) { g.drawImage(Spr.forge.r, x - 18, y - 40); if (G.t % 8 === 0) G.particles.push({ x: p.x - 4 + Math.random() * 8, y: p.y - 40, vx: 0.1, vy: -0.4, life: 50, max: 50, c: '#6a6a6a', s: 2, g: -0.002 }); }
         break;
@@ -349,7 +454,9 @@ function drawHero(g, cx, cy) {
   const h = G.hero;
   if (!h) return;
   if (h.inv > 0 && h.hurtT < 10 && Math.floor(h.inv / 3) % 2 === 0 && h.dead === 0) return;
-  const set = buildHeroSprites(h.cls);
+  if (h.asleep) { drawSleeper(g, Math.round(h.x + h.w / 2 - cx), Math.round(h.y + h.h - cy)); return; } // (77-scene.js)
+  const who = h.bare ? 'bare' : h.cls; // (bare: the office worker before picking a class)
+  const set = buildHeroSprites(who);
   const pose = heroPose(h);
   const flut = Math.floor(G.t / 8) % 2;
   const fr = set[pose] || set.idle0;
@@ -357,10 +464,10 @@ function drawHero(g, cx, cy) {
   const spin = h.atkT > 0 && h.atkKind === 'stab' && h.combo === 3 && h.atkLen - h.atkT < 2;
   const dir = (h.face > 0) !== spin ? 0 : 1;
   // (the bow kicks the ranger back a pixel or two as the string goes: looks only)
-  const kickEl = h.cls === 'ranger' && h.atkT > 0 && h.atkKind === 'shoot' ? h.atkLen - h.atkT : 99, kick = kickEl < 3 ? (h.combo === 3 ? 3 : 2) : kickEl < 6 ? 1 : 0;
+  const kickEl = h.atkT > 0 && ((h.cls === 'ranger' && h.atkKind === 'shoot') || h.atkKind === 'gcast') ? h.atkLen - h.atkT : 99, kick = kickEl < 3 ? (h.atkKind === 'gcast' ? kickEl + 1 : h.combo === 3 ? 3 : 2) : kickEl < 6 ? (h.atkKind === 'gcast' ? 3 : 1) : 0;
   const x = Math.round(h.x - 11 - cx) - h.face * kick, y = Math.round(h.y - 13 - cy);
   if (h.dead > 0) g.globalAlpha = clamp((h.dead - 1) / (DEATH_ANIM - 1), 0, 1);
-  const spr = h.hurtT > 14 || (h.flashT > 0 && h.flashT % 4 < 2) || (h.pwrReady && G.t % 24 < 3) ? HeroFlash[h.cls][pose][flut][dir] : fr[flut][dir];
+  const spr = h.hurtT > 14 || (h.flashT > 0 && h.flashT % 4 < 2) || (h.pwrReady && G.t % 24 < 3) ? HeroFlash[who][pose][flut][dir] : fr[flut][dir];
   if (h.flipT > 0) {
     const turn = 1 - h.flipT / (h.flipLen || 18); // one full turn, forward or backward (flipDir)
     g.save(); g.translate(x + 16, y + 18); g.rotate(h.face * h.flipDir * turn * Math.PI * 2); g.drawImage(spr, -16 - HERO_PAD, -18 - HERO_PAD); g.restore();
@@ -392,6 +499,15 @@ function drawHero(g, cx, cy) {
         const f = 1 - j / Math.max(R, 1);
         d.p(Math.round(cx0 + Math.cos(a) * R * f * dir), Math.round(cy0 + Math.sin(a) * ry * f), fading ? pal[j === 0 ? 1 : 2] : j < 2 ? '#ffffff' : pal[j < w - 1 ? 0 : 2]);
       }
+    }
+  };
+  /* spike draws a stab's trail: a blade of light from its base (yA, w px wide) to its point (yB), white down the middle. */
+  const spike = (sx, yA, yB, w, fading, pal, core) => { // (core: its middle's colour, for a blade drawn over it)
+    const n = Math.abs(yB - yA), s = Math.sign(yB - yA);
+    for (let i = 0; i <= n; i++) {
+      const u = i / n, ww = Math.max(1, Math.round((fading ? w / 2 : w) * Math.min(1, (1 - u) * 1.6))), hw = ww >> 1;
+      d.r(sx - hw, yA + s * i, hw * 2 + 1, 1, pal[fading || core ? 2 : 1]);
+      if (hw > 0) d.r(sx - Math.max(0, hw - 1), yA + s * i, Math.max(0, hw - 1) * 2 + 1, 1, fading ? pal[1] : core || '#ffffff');
     }
   };
   if (h.atkT > 0 && h.atkKind === 'slash') {
@@ -434,6 +550,16 @@ function drawHero(g, cx, cy) {
     if (el <= (big ? 5 : 4)) swingTrail(x + 16 + h.face * 7, y + 21 + low, 8 + el + (big ? 2 : 0), h.combo === 2 ? 6 : big ? 13 : 9, -1.15, 1.15, h.face, big ? 5 : 3, el > (big ? 2 : 1), TRAIL_BOW);
     if (el <= (big ? 5 : 3)) { const len = 6 + el * 5 + (big ? 6 : 0), xa = h.face > 0 ? bow : bow - len; d.r(xa, ay - 1, len, 3, '#ffe9a0'); d.r(xa, ay, len, 1, '#ffffff'); }
   }
+  if (h.atkT > 0 && h.atkKind === 'throw' && h.atkLen - h.atkT <= 4) {
+    // the rogue's throw: the arm's sweep over the shoulder, ending at the empty hand
+    const el = h.atkLen - h.atkT;
+    swingTrail(x + 17, y + 18, 13, 13, -2.2, h.throwUp ? -0.75 : 0.05, h.face, 5, el > 2, TRAIL_ROGUE);
+  }
+  if (h.dashT > 0 && h.cls === 'monk') { // the flying kick: a bow wave off the sole, streaks off the back
+    const fx = x + 16 + h.face * 6;
+    swingTrail(fx, y + 23, 11, 9, -1.2, 1.2, h.face, 4, G.t % 4 > 1, TRAIL_MONK);
+    for (let i = 0; i < 3; i++) d.r(h.face > 0 ? x - 2 - i * 3 : x + 25 + i * 3, y + 13 + i * 5, 9, 1, i === 1 ? '#ffffff' : '#ffe070');
+  }
   if (h.atkT > 0 && h.atkKind === 'cstab') {
     // the knight's charged stab: the lunge frame's blade runs past the 32 px frame, so the rest of it is drawn here, from
     // the frame's edge to the hit area's tip (KNIGHT_STAB_BLADE past the body), in the frame's blade rows (by 2: 20-21),
@@ -475,9 +601,11 @@ function drawHero(g, cx, cy) {
   }
   if (h.atkT > 0 && (h.atkKind === 'palm' || h.atkKind === 'cpalm')) {
     // the monk's palm: a burst of chi off the open hand, bigger and longer on the counter
-    const el = h.atkLen - h.atkT, big = h.atkKind === 'cpalm';
-    if (el >= 1 && el <= (big ? 8 : 6)) {
-      const r = big ? 2 + el : 1 + Math.min(el, 4), px = x + 16 + h.face * (16 + (big ? el : 0)), py = y + 15;
+    // (it opens on the palm the frame the palm is out, then rolls off it: it hung ahead of an arm still drawn back)
+    const el = h.atkLen - h.atkT, big = h.atkKind === 'cpalm', t0 = big ? 1 : 2;
+    if (el >= t0 && el <= (big ? 8 : 6)) {
+      const r = big ? 2 + el : 2 + Math.min(el, 4), px = x + 16 + h.face * (15 + (big ? el : el - t0)), py = y + 20;
+      if (el <= t0 + 2) for (let i = 0; i < 3; i++) d.r(h.face > 0 ? x + 2 - i * 2 : x + 23 + i * 2, y + 15 + i * 4, 7, 1, '#ffe070');
       d.r(px - r, py, r * 2 + 1, 1, '#fff0a0'); d.r(px, py - r, 1, r * 2 + 1, '#fff0a0');
       d.r(px - 1, py - 1, 3, 3, '#ffffff');
       if (big) { d.p(px - r + 1, py - r + 1, '#ffb060'); d.p(px + r - 1, py - r + 1, '#ffb060'); d.p(px - r + 1, py + r - 1, '#ffb060'); d.p(px + r - 1, py + r - 1, '#ffb060'); }
@@ -494,12 +622,29 @@ function drawHero(g, cx, cy) {
   if (h.atkT > 0) {
     const el = h.atkLen - h.atkT, k = h.atkKind;
     if (k === 'uslash' && el >= 2 && el <= 11) {
-      // (a crescent from behind, over the helmet, to the front: bright for 2 frames, then faint while it still hits)
-      swingTrail(x + 16, y + 14, 19, 19, -Math.PI * 0.95, -Math.PI * 0.05, h.face, 5, el > 4);
+      // (a crescent from behind, over the helmet, to the blade: bright for 3 frames, then faint while it still hits)
+      swingTrail(x + 16, y + 14, 19, 19, -Math.PI * 0.95, -Math.PI * 0.12, h.face, 7, el > 4);
     } else if (k === 'ustab' && el >= 1 && el <= 6) {
-      // glint running up off the dagger's point (frame column 21, mirrored when facing left)
-      const gx = h.face > 0 ? x + 21 : x + 10;
-      d.r(gx, y - 1 - el, 1, 4, '#ffffff'); d.p(gx, y + 4, '#d8e0f0');
+      // the stab's whole reach (its hit area's top) as one blade of light off the dagger
+      spike(x + 16 + h.face * 6, y + 4, y - 14, 7, el > 3, TRAIL_ROGUE);
+    } else if (k === 'dstab' && el >= 2 && !h.onGround) {
+      // (bright as it goes in, then faint for as long as it hits, all the way down; to the hit area's foot)
+      spike(x + 16 + h.face * 2, y + 30, y + 44, 7, el > 5, TRAIL_ROGUE);
+      if (el <= 5) for (let i = 0; i < 2; i++) d.r(x + 9 + i * 13, y + 4 + i * 3, 1, 8, '#d8c0ff');
+    } else if ((k === 'ushoot' || k === 'dshoot') && el <= 4) {
+      // the bow's twang, as the level shot's, turned to the shot (the arrow draws its own streak: on the move, one drawn
+      // from the bow slid off it)
+      const up = k === 'ushoot', bx = x + 16 + h.face * 5, by = up ? y - 1 : y + 31, big = h.atkLen === 14;
+      const w = (big ? 7 : 5) + el, s = up ? -1 : 1;
+      if (el <= 3) for (let i = -w; i <= w; i++) { const q = Math.round((i * i) / w * 0.7); d.r(bx + i, by + s * (5 + el - q), 1, el < 2 && Math.abs(i) < w - 2 ? 2 : 1, el < 2 ? '#fff6d0' : '#d8b060'); }
+    } else if (k === 'dlance' && el <= 4) {
+      const r = 6 - el, gx = x + 16 + h.face * 5, gy = y + 32; // the frost off the gem as the lance leaves it
+      d.disk(gx, gy, Math.max(1, r - 2), el < 2 ? '#ffffff' : '#9af0ff'); d.r(gx - r - 2, gy, r * 2 + 5, 1, '#9af0ff');
+    } else if ((k === 'gcast' || k === 'ucast' || k === 'dcast') && el <= 6) {
+      // the great fireball's blast at the gem: a burst of flame, opening then thinning to a ring
+      const gx = k === 'gcast' ? x + 16 + h.face * 16 : x + 16 + h.face * 4, gy = k === 'gcast' ? y + 19 : k === 'ucast' ? y - 6 : y + 33, r = 4 + el;
+      if (el < 3) { d.disk(gx, gy, r + 1, '#ff8a2a'); d.disk(gx, gy, r - 1, '#ffd060'); d.disk(gx, gy, Math.max(1, r - 3), '#ffffff'); }
+      for (let a = 0; a < 8; a++) { const q = r + 3, an = (a * Math.PI) / 4 + 0.2; d.r(Math.round(gx + Math.cos(an) * q), Math.round(gy + Math.sin(an) * q), 2, 2, el < 4 ? '#ffd060' : '#ff6a2a'); }
     } else if (k === 'axe' && el >= 3 && el <= 10) {
       // the axe kick: the heel's arc coming down in front, ending in a flash below the feet
       const ax = x + 16 + h.face * 13, k2 = Math.min(1, (el - 3) / 4), len = Math.round(26 * k2);
@@ -522,16 +667,17 @@ function drawHero(g, cx, cy) {
       // hitbox than the sword he holds in standard animations"; it was 16 px, and the hit area reached 7 px past its tip)
       // (3 px wide since the bolder sword: frame columns 18-20, the edge on 18, mirrored when facing left)
       const bx = h.face > 0 ? x + 18 : x + 11;
-      d.r(bx - 1, y + 32, 5, 2, '#140c1c'); d.r(bx, y + 32, 3, 2, '#e8eef8'); d.r(h.face > 0 ? bx + 2 : bx, y + 32, 1, 2, '#9aa4b8'); d.r(h.face > 0 ? bx : bx + 2, y + 32, 1, 2, '#ffffff');
+      // the reach as one wide point of light round the blade, down to the hit area's foot, 15 px below the feet: bright as
+      // it goes in, then faint for as long as it hits, all the way down (a crescent under the feet looked like a bubble)
+      if (el >= 3) { spike(bx + 1, y + 24, y + 45, el > 6 ? 11 : 13, el > 6, TRAIL_STEEL, '#bfe8ff'); if (el <= 6) for (let i = 0; i < 2; i++) d.r(x + 6 + i * 19, y + 6 + i * 4, 1, 10, '#bfe8ff'); }
+      // (from y + 25: over the trail, the frame's own blade again)
+      d.r(bx - 1, y + 25, 5, 9, '#140c1c'); d.r(bx, y + 25, 3, 9, '#e8eef8'); d.r(h.face > 0 ? bx + 2 : bx, y + 25, 1, 9, '#9aa4b8'); d.r(h.face > 0 ? bx : bx + 2, y + 25, 1, 9, '#ffffff');
       d.r(bx, y + 34, 3, 1, '#140c1c'); d.p(bx + 1, y + 34, '#e8eef8'); d.p(bx + 1, y + 35, '#140c1c');
-      // the reach is the slash, as with the forward swings' arcs: a crescent under the feet that fills the hit area
-      // (its box: 4 px past the body each side, down to 15 px below the feet), swept from behind to in front
-      // (bright for 2 frames, then faint for as long as it hits, all the way down)
-      if (el >= 3) swingTrail(x + 16, y + 31, 10, 14, 0.2, Math.PI - 0.2, -h.face, 4, el > 4);
     } else if (k === 'dive' && !h.onGround) {
-      for (let i = 0; i < 3; i++) d.r(x + 12 + i * 4, y + 4 - ((G.t + i * 3) % 6), 1, 4, '#fff0a0');
-      const fx = h.face > 0 ? x + 18 : x + 12; // the driving foot
-      if (G.t % 4 < 2) { d.p(fx, y + 33, '#fff0a0'); d.p(fx + 1, y + 34, '#ffffff'); }
+      // chi driven ahead of the heel to the hit area's foot, 8 px past the feet (speed lines over the head
+      // looked like horns; a crescent under the heel, like a bubble)
+      const fx = x + 16 + h.face * 2;
+      spike(fx, y + 27, y + 39, 11, G.t % 4 > 1, TRAIL_MONK);
     }
   }
   if (h.blocking) { d.r(x + 16 + h.face * 12, y + 10 + (G.t % 20 < 10 ? 0 : 1), 1, 1, '#ffffff'); }
@@ -594,6 +740,18 @@ function drawParticles(g, cx, cy) {
       g.globalAlpha = a; g.strokeStyle = p.c; g.lineWidth = 1;
       g.beginPath(); g.arc(x + 0.5, y + 0.5, Math.max(1, p.r), 0, Math.PI * 2); g.stroke();
       g.globalAlpha = 1;
+    } else if (p.zap) { // the lightning's jump to another foe (arcLine): as its bolt, a white and yellow core in a violet glow
+      if (p.life < p.max * 0.5 && p.life % 3 === 0) continue;
+      const [zx, zy] = p.zap, n = Math.max(2, Math.round(Math.hypot(zx, zy) / 6)), len = Math.hypot(zx, zy) || 1, pts = [];
+      for (let i = 0; i <= n; i++) {
+        const j = i === 0 || i === n ? 0 : ((hashStr(p.seed + ':' + i + ':' + Math.floor(p.life / 3)) >>> 0) % 9) - 4;
+        pts.push([x + (zx * i) / n - (zy / len) * j, y + (zy * i) / n + (zx / len) * j]);
+      }
+      for (const [wd, col] of [[4, () => '#9a6aff'], [2, (i) => (i % 2 ? '#ffffff' : '#fff07a')]]) for (let i = 1; i < pts.length; i++) {
+        const [ax, ay] = pts[i - 1], [bx, by] = pts[i], m = Math.max(1, Math.round(Math.max(Math.abs(bx - ax), Math.abs(by - ay))));
+        g.fillStyle = col(i);
+        for (let s = 0; s <= m; s++) g.fillRect(Math.round(lerp(ax, bx, s / m)) - wd / 2, Math.round(lerp(ay, by, s / m)) - wd / 2, wd, wd);
+      }
     } else if (p.flashBox) { // (iceShatter's flash)
       g.globalAlpha = a; g.fillStyle = '#ffffff'; g.fillRect(x, y, p.w, p.h); g.globalAlpha = 1;
     } else if (p.chunk) { // an ice chunk (iceShatter): its mask turned a quarter turn per p.rot, outlined dark, fading at the end
@@ -739,10 +897,11 @@ function renderWorld(g) {
     if (x0 < W && x1 > 0) { g.save(); g.beginPath(); g.rect(Math.max(0, x0), 0, Math.min(W, x1) - Math.max(0, x0), H); g.clip(); drawStrip(g, buildCastleLayer(), 0.6, cx, -20 + ((WORLD_H - H) - cy) * 0.5); g.restore(); }
   }
   for (const e of list) drawSegBack(g, e, cx, cy);
+  for (const e of list) for (const dc of e.geo.decos) if (dc.back) { const x = Math.round(e.seg.x0 * TILE + dc.x - cx); if (x > -48 - (dc.w || 0) && x < W + 48) drawDeco(g, dc, x, Math.round(dc.y - cy)); }
   for (const e of list) drawSegTiles(g, e, cx, cy);
   for (const e of list) {
     const ox = e.seg.x0 * TILE;
-    for (const dc of e.geo.decos) { const x = Math.round(ox + dc.x - cx); if (x > -10 && x < W + 10) drawDeco(g, dc, x, Math.round(dc.y - cy)); }
+    for (const dc of e.geo.decos) { if (dc.back) continue; const x = Math.round(ox + dc.x - cx); if (x > -24 && x < W + 24) drawDeco(g, dc.type !== 'deadTree' && blightAt(e, dc.x) > 0.4 ? { type: 'witheredTuft', v: dc.v } : dc, x, Math.round(dc.y - cy)); }
   }
   for (const e of list) drawHazardsBack(g, e, cx, cy);
   for (const e of list) drawProps(g, e, cx, cy, false);
@@ -793,11 +952,11 @@ function renderWorld(g) {
   drawRoar(g, cx, cy);
   // night modifier (and the gloom of the caves) — light holes around hero, torches, fire
   drawNight(g, cx, cy, Math.max(G.fx.night, G.fx.cave || 0));
-  if (G.lightning > 0) { g.fillStyle = 'rgba(255,255,255,' + (G.lightning / 16).toFixed(2) + ')'; g.fillRect(0, 0, W, H); }
+  if (G.lightning > 0) { g.fillStyle = 'rgba(255,255,255,' + ((G.lightning / 16) * (SCREEN.flash === 'soft' ? 0.25 : 1)).toFixed(2) + ')'; g.fillRect(0, 0, W, H); }
   // interact prompt
   if (G.interactTarget && G.hero && G.hero.dead === 0 && G.state === 'play') {
     const t = G.interactTarget, x = Math.round(t.x - cx), y = Math.round(G.hero.y - cy - 16 + Math.sin(G.t * 0.15) * 1.5);
-    const label = { sign: 'READ', anvil: 'FORGE', smith: 'SHARPEN', merchant: 'TRADE' }[t.type] || 'USE';
+    const label = { sign: 'READ', anvil: 'FORGE', smith: 'SHARPEN', merchant: 'TRADE' }[t.type] || t.label || 'USE';
     const tw = textWidth(label, 'small') + 12;
     const px = clamp(Math.round(G.hero.x + G.hero.w / 2 - cx) - tw / 2, 2, W - tw - 2);
     const d = painter(g);
@@ -878,7 +1037,7 @@ function panel(g, x, y, w, h, fill, border) {
 
 function renderHUD(g) {
   const h = G.hero;
-  if (!h) return;
+  if (!h || G.scene) return;
   // hearts
   const full = Math.floor(h.hearts);
   for (let i = 0; i < h.maxHearts; i++) g.drawImage(Spr.heart[i < full ? 0 : 2].r, 5 + i * 10, 5);
@@ -896,7 +1055,7 @@ function renderHUD(g) {
     if (txt) { drawText(g, txt, 5, y, G.run.cleared ? '#a0ffa0' : ok === false ? '#ff9a9a' : '#d8d0ff', { outline: '#140c1c' }); y += 9; }
   }
   // class special: cooldown bar, or the knight's shield (greyed with a ring while knocked away)
-  if (h.cls === 'knight') {
+  if (h.bare) { /* nothing to show yet */ } else if (h.cls === 'knight') {
     const broken = h.shieldCd > 0;
     g.drawImage(Spr.shieldIcon[broken ? 1 : 0].r, 5, y - 1);
     if (broken) drawRing(g, 9, y + 3, 6, h.shieldCd / GUARD_COOLDOWN, '#ffd060');
@@ -932,7 +1091,7 @@ function renderHUD(g) {
   drawText(g, lv, right, 5, '#fff0a0', { align: 'right', outline: '#140c1c' });
   const lvw = textWidth(lv, 'small');
   drawText(g, nm, right - lvw - 6, 5, '#ffffff', { align: 'right', outline: '#140c1c' });
-  const ic = Spr.classIcon[h.cls];
+  const ic = !h.bare && Spr.classIcon[h.cls];
   if (ic) g.drawImage(ic.r, right - lvw - 6 - textWidth(nm, 'small') - 13, 3);
   // modifier icons; the warlock's feather glows with a draining ring while its spell is on
   let mx = right - 8;
@@ -976,7 +1135,7 @@ function renderHUD(g) {
 
   // purse (coins, scrap) and the 1-4 hotbar (58-economy.js)
   // the shop menu shows its own purse and hotbar
-  if (!G.shop) { drawPurse(g); drawHotbar(g); }
+  if (!G.shop && !h.bare) { drawPurse(g); drawHotbar(g); }
   // message box (above the hotbar)
   drawMessageBox(g, b || G.bossRefill ? H - 32 : H - 22);
 
@@ -1041,13 +1200,12 @@ const CLASS_TIPS = {
   monk: 'MONK: press X three times for a combo. Hold X until you glow: the next hit is countered, with an uppercut if you hold up. C is a dash kick, even mid-punch: invulnerable while dashing and a moment after.',
 };
 
-/** Pause screen. In a level it offers Resume and Return to map (Q / Backspace or click). */
+/** The pause screen's buttons: arrows and Enter, or a click; in a level also back to the map (Q / Backspace). */
 function pauseButtons() {
-  if (!G.level || G.state !== 'play') return [];
-  return [
-    { id: 'resume', label: 'RESUME (ESC)', x: W / 2 - 104, y: 140, w: 100, h: 13 },
-    { id: 'map', label: 'RETURN TO MAP (Q)', x: W / 2 + 4, y: 140, w: 100, h: 13 },
-  ];
+  const list = [['resume', 'RESUME (ESC)'], ['settings', 'SETTINGS']];
+  if (G.level && G.state === 'play') list.push(['map', 'TO THE MAP (Q)']);
+  const w = 90, gap = 6, x0 = Math.round((W - list.length * w - (list.length - 1) * gap) / 2);
+  return list.map(([id, label], i) => ({ id, label, x: x0 + i * (w + gap), y: 142, w, h: 13 }));
 }
 
 function renderPause(g) {
@@ -1065,13 +1223,13 @@ function renderPause(g) {
     tip.forEach((ln, i) => drawText(g, ln, W / 2, 117 + i * 8, '#7af8ff', { align: 'center' }));
   }
   const btns = pauseButtons();
-  for (const b of btns) {
-    panel(g, b.x, b.y, b.w, b.h, '#2a2050', b.id === 'map' ? '#fff0a0' : '#7af8ff');
-    drawText(g, b.label, b.x + b.w / 2, b.y + 4, '#ffffff', { align: 'center' });
-  }
-  if (G.autoPaused) drawText(g, 'CLICK THE GAME TO CONTINUE', W / 2, 158, '#ffffff', { align: 'center' });
-  else if (!btns.length && G.t % 60 < 40) drawText(g, 'PRESS ESC OR ENTER TO RESUME', W / 2, 150, '#ffffff', { align: 'center' });
-  drawText(g, 'T  TV LOOK: ' + (G.crt || 'light').toUpperCase() + (Sound.muted ? '     M  SOUND MUTED' : ''), W / 2, 168, '#a8a0c0', { align: 'center' });
+  btns.forEach((b, i) => {
+    const on = G.paused && i === (G.pauseSel || 0);
+    panel(g, b.x, b.y, b.w, b.h, on ? '#4a3a90' : '#2a2050', on ? '#fff0a0' : '#5a5290');
+    drawText(g, b.label, b.x + b.w / 2, b.y + 4, on ? '#ffffff' : '#c8c0e8', { align: 'center' });
+  });
+  if (G.autoPaused) drawText(g, 'CLICK THE GAME TO CONTINUE', W / 2, 160, '#ffffff', { align: 'center' });
+  drawText(g, 'T  TV LOOK: ' + pct(SCREEN.tv) + (Sound.muted ? '     M  SOUND MUTED' : ''), W / 2, 168, '#a8a0c0', { align: 'center' });
 }
 
 function renderTitle(g) {

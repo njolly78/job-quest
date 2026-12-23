@@ -3,7 +3,7 @@
 Status: **v1 built 2026-12-19** (`renderer/standalone/`, SPEC §7.20), with the recommended answers to decisions 1–3
 and 5: a web page, the Job Quest name and joke, 22 levels, the caves as the bottom of the climb for now. Tested with
 the dev hooks and `scripts/test-campaign.js`; not yet played end to end by hand. Differences from the plan below:
-the hero picks a class on a setup screen after the opening card (not the map's picker), and the engine also takes
+the hero picked a class on a setup screen after the opening card (since 2026-12-23: a wake-up scene and class stands inside Level 1, SPEC §7.20), and the engine also takes
 a level `title` so the first four levels are the basements of unemployment hell. Added the same day: the
 office-worker hero look (`setHeroLook('office')`, SPEC §7.20), the base for RPG growth, and the Unemployment Hell
 area for levels 1–4 (decision 5's second half, with the office touches on the world map).

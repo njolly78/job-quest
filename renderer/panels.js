@@ -1070,8 +1070,9 @@
       const mute = h('input', { type: 'checkbox', checked: !!s.muted });
       const music = h('input', { type: 'range', min: 0, max: 100, step: 5, value: Math.round(s.musicVolume * 100), 'aria-label': 'Music volume' });
       const sfx = h('input', { type: 'range', min: 0, max: 100, step: 5, value: Math.round(s.sfxVolume * 100), 'aria-label': 'Sound effects volume' });
-      const crt = h('select', { 'aria-label': 'TV look' }, [['light', 'Light'], ['full', 'Full'], ['off', 'Off']].map(([v, l]) => h('option', { value: v, selected: (s.crt || 'light') === v }, l)));
-      crt.addEventListener('change', () => { s.crt = crt.value; App().syncScreen(); App().touch(); });
+      const tv = h('input', { type: 'range', min: 0, max: 100, step: 5, value: Number.isFinite(s.tv) ? s.tv : 40, 'aria-label': 'TV look' });
+      const tvVal = h('span', `${tv.value}%`);
+      tv.addEventListener('input', () => { s.tv = Number(tv.value); tvVal.textContent = `${tv.value}%`; App().syncScreen(); App().touch(); });
       const musicVal = h('span', `${music.value}%`);
       const sfxVal = h('span', `${sfx.value}%`);
       const apply = () => {
@@ -1092,7 +1093,7 @@
         h('div.slider-row', h('span', 'Music'), music, musicVal),
         h('div.slider-row', h('span', 'Sound effects'), sfx, sfxVal),
         h('h3', 'Picture'),
-        h('div.slider-row', h('span', 'TV look (T in game)'), crt));
+        h('div.slider-row', h('span', 'TV look (T in game)'), tv, tvVal));
     }
 
     async function loadBackups() {

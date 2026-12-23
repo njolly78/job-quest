@@ -38,6 +38,7 @@ function onKeyDown(e) {
   if (!a) return;
   e.preventDefault();
   e.stopPropagation();
+  if (G.autoPaused) { onFocus(); if (a === 'pause') return; } // a key that reaches the game means it has the keyboard
   if (a === 'mute') {
     if (!e.repeat) {
       Sound.toggleMute();
@@ -46,8 +47,8 @@ function onKeyDown(e) {
     }
     return;
   }
-  if (a === 'crt') { // the TV look: light, full, off (CRT_LOOKS); an event so the app can remember it, as mute's
-    if (!e.repeat) { setScreen({ crt: CRT_NEXT[G.crt || 'light'] }); G.crtShown = 90; emit({ type: 'screen', crt: G.crt }); }
+  if (a === 'crt') { // the TV look: T steps through light, full and off (the settings menu has the whole slider)
+    if (!e.repeat) { SCREEN.tv = SCREEN.tv === 0 ? TV_NAMES.light : SCREEN.tv < 70 ? TV_NAMES.full : TV_NAMES.off; G.crtShown = 90; emitScreen(); }
     return;
   }
   if (!e.repeat) IN.pressed[a] = true;
@@ -79,18 +80,19 @@ function canvasPoint(e) {
 function onPointerDown(e) {
   Sound.unlock();
   try { G.canvas.focus({ preventScroll: true }); } catch (err) { G.canvas.focus(); }
-  if (G.state === 'title') { if (G.armed) IN.pressed.start = true; return; }
+  if (G.state === 'title' && !G.settings) { if (G.armed) IN.pressed.start = true; return; }
   const p = canvasPoint(e);
+  if (G.settings) { settingsClick(p); return; }
   if (G.paused) {
     for (const b of pauseButtons()) {
       if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) {
-        if (b.id === 'resume') resume(); else toMapImpl();
+        choosePause(b.id);
         return;
       }
     }
     return;
   }
-  if (G.autoPaused) return; // this click just gives the game its focus back
+  if (G.autoPaused) { onFocus(); return; } // this click just gives the game its focus back (even if the browser never says so)
   if (G.death) {
     if (G.death.t < DEATH_INPUT_DELAY) return;
     const hit = deathButtons().findIndex((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
@@ -142,6 +144,13 @@ function beginGame() {
   openMap({});
 }
 
+/** A button of the pause screen (pauseButtons). */
+function choosePause(id) {
+  if (id === 'settings') openSettings();
+  else if (id === 'map') toMapImpl();
+  else { resume(); Sound.sfx('pause'); }
+}
+
 const NO_INPUT = { held: {}, pressed: {} };
 
 function tickCards() {
@@ -163,6 +172,8 @@ function update() {
     if (G.fade && G.fade.mid) return done();
   }
 
+  if (G.settings) { updateSettings(P); return done(); } // (76-settings.js: it takes the keys; all else stands still)
+
   if (G.state === 'title') {
     if (G.armed && (P.start || P.jump || P.attack)) beginGame();
     else if (P.pause) emit({ type: 'menu' });
@@ -172,9 +183,13 @@ function update() {
   // pause handling (map and levels)
   if (G.paused || G.autoPaused) {
     if (G.paused) {
-      if (P.pause || P.start) resume();
+      const btns = pauseButtons(), n = btns.length;
+      G.pauseSel = Math.min(G.pauseSel || 0, n - 1);
+      if (P.left || P.up) { G.pauseSel = (G.pauseSel + n - 1) % n; Sound.sfx('menuMove'); }
+      else if (P.right || P.down) { G.pauseSel = (G.pauseSel + 1) % n; Sound.sfx('menuMove'); }
+      if (P.pause) choosePause('resume');
       else if (P.quit && G.level && G.state === 'play') toMapImpl();
-      if (P.pause || P.start) Sound.sfx('pause');
+      else if (P.start || P.jump || P.attack) choosePause(btns[G.pauseSel].id);
     }
     return done();
   }
@@ -195,7 +210,7 @@ function update() {
     // the hero picker takes the keys while it is open (the map keeps animating behind it)
     if (G.map && G.map.picker) { updateHeroPicker(P); updateMap({}); tickCards(); Sound.music('map'); return done(); }
     if (P.special && G.map && !G.fade) { openHeroPicker(); return done(); }
-    if (P.pause) { G.paused = true; Sound.setDuck(true); Sound.sfx('pause'); emit({ type: 'menu' }); return done(); }
+    if (P.pause) { G.paused = true; G.pauseSel = 0; Sound.setDuck(true); Sound.sfx('pause'); emit({ type: 'menu' }); return done(); }
     updateMap(P);
     tickCards();
     Sound.music('map');
@@ -220,9 +235,10 @@ function update() {
     stepLevel(NO_INPUT);
     return done();
   }
+  if (G.scene) { updateScene(P); stepLevel(NO_INPUT); return done(); } // (77-scene.js: Esc skips it)
   // playing a level
   if (P.pause) {
-    G.paused = true; Sound.setDuck(true); Sound.sfx('pause');
+    G.paused = true; G.pauseSel = 0; Sound.setDuck(true); Sound.sfx('pause');
     emit({ type: 'menu' });
     return done();
   }
@@ -272,7 +288,8 @@ function stepLevel(inp) {
   // no gusts in a boss room (user request 2026-12-22: "don't have gust modifiers on boss rooms"): during a boss fight,
   // or with the hero inside a boss arena (or in its doorway, 2 tiles short)
   const ar = G.entry && G.entry.rt.arena, hxm = G.hero ? G.hero.x + G.hero.w / 2 : 0;
-  const bossRoom = !!G.fight || !!(ar && ar.ax0 != null && hxm >= ar.ax0 - 2 * TILE && hxm <= ar.ax1);
+  // (the ghost's clearing counts, hx0 to hx1)
+  const bossRoom = !!G.fight || !!(ar && ar.ax0 != null && hxm >= ar.ax0 - 2 * TILE && hxm <= ar.ax1) || !!(ar && ar.hx0 != null && hxm >= ar.hx0 && hxm <= ar.hx1);
   if (G.mods.wind && !bossRoom) {
     const cyc = Math.floor(G.t / 300), ph = G.t % 300;
     const dir = hashStr(seg.key + ':' + cyc) & 1 ? 1 : -1;
@@ -292,7 +309,7 @@ function stepLevel(inp) {
 
   updateCamera();
   updateWeather(Math.round(G.cam.x), Math.round(G.cam.y));
-  if (G.run && !G.run.cleared) G.run.frames++;
+  if (G.run && !G.run.cleared && !G.scene) G.run.frames++;
   tickCards();
   Sound.music(pickMusic());
 }
@@ -320,21 +337,42 @@ function updateCamera() {
 function render() {
   const g = G.bctx;
   g.imageSmoothingEnabled = false;
-  if (G.state === 'title') renderTitle(g);
-  else if (G.state === 'map') renderMap(g);
+  if (G.state === 'title') { renderTitle(g); drawVignette(g); }
+  else if (G.state === 'map') { renderMap(g); drawVignette(g); }
   else if (G.entry && G.hero) {
     renderWorld(g);
+    drawVignette(g); // (under the hearts, coins and messages, so they stay clear)
     if (G.fight && G.fight.intro) drawIntroBars(g, G.fight.intro);
+    if (G.scene) drawScene(g);
     if (G.state === 'results') {
       renderResults(g);
       if (!G.results || G.results.delay <= 0) drawParticles(g, Math.round(G.cam.x), Math.round(G.cam.y));
     } else { renderHUD(g); if (G.training) drawTraining(g); drawShop(g); drawDeath(g); }
   } else { g.fillStyle = '#07050d'; g.fillRect(0, 0, W, H); }
   if (G.gearPick && (G.state === 'map' || G.state === 'play')) drawGearPick(g);
-  if (G.paused || G.autoPaused) renderPause(g);
+  if ((G.paused || G.autoPaused) && !G.settings) renderPause(g);
   renderFade(g);
-  if (G.crtShown > 0) { G.crtShown--; drawText(g, 'TV LOOK: ' + (G.crt || 'light').toUpperCase(), W / 2, 24, '#fff0a0', { align: 'center', outline: '#140c1c' }); } // (just switched)
+  if (G.settings) drawSettings(g);
+  if (G.crtShown > 0) { G.crtShown--; drawText(g, 'TV LOOK: ' + pct(SCREEN.tv), W / 2, 24, '#fff0a0', { align: 'center', outline: '#140c1c' }); } // (just switched)
   blit();
+}
+
+/** The picture darkens a little toward its edges and corners (user request 2026-12-23: "add a slight graphical vignette to
+ *  the borders of the game"). VIGNETTE: how dark the very corners get, 0 to 1. */
+const VIGNETTE = 0.42;
+let vignetteArt = null;
+function drawVignette(g) {
+  if (!vignetteArt) {
+    vignetteArt = makeCanvas(W, H);
+    const q = ctx2d(vignetteArt), im = q.createImageData(W, H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const u = Math.abs((x + 0.5) / W - 0.5) * 2, v = Math.abs((y + 0.5) / H - 0.5) * 2;
+      const d = clamp((Math.pow(Math.pow(u, 3) + Math.pow(v, 3), 1 / 3) - 0.68) / 0.58, 0, 1), i = (y * W + x) * 4;
+      im.data[i] = 7; im.data[i + 1] = 4; im.data[i + 2] = 14; im.data[i + 3] = Math.round(255 * VIGNETTE * d * d * (3 - 2 * d));
+    }
+    q.putImageData(im, 0, 0);
+  }
+  g.drawImage(vignetteArt, 0, 0);
 }
 
 function resizeBacking() {
@@ -353,11 +391,27 @@ function resizeBacking() {
  * neighbours, sideways only, as a TV's beam did, in game pixels; lines: how dark the gap between rows gets; glow: bright
  * areas spilling over; mask: the coloured dots of the screen. The blur, glow and mask are done on a strip as wide as the
  * picture on screen but only the game's 180 rows high, so they are cheap; then it is stretched and the lines laid over.
+ * "light" is 40 on the settings menu's slider and "full" is 100 (user request 2026-12-23: "allow the player to determine
+ * how much CRT filter is applied"); crtLook works out the strengths in between, 0 being off.
  * Rows under CRT_LINES_MIN screen pixels tall can't show an even line, so a small window gets the blur alone. */
 const CRT_LOOKS = { off: null, light: { blur: 0.25, lines: 0.3, glow: 0.14, mask: 0 }, full: { blur: 0.32, lines: 0.55, glow: 0.26, mask: 0.16 } };
-const CRT_NEXT = { light: 'full', full: 'off', off: 'light' }, CRT_LINES_MIN = 3;
+const CRT_LINES_MIN = 3;
+function crtLook(tv) {
+  if (!(tv > 0)) return null;
+  const L = CRT_LOOKS.light, F = CRT_LOOKS.full, at = TV_NAMES.light, out = {};
+  for (const k of Object.keys(L)) out[k] = tv <= at ? (L[k] * tv) / at : L[k] + ((F[k] - L[k]) * (tv - at)) / (100 - at);
+  return out;
+}
 const crtCache = {};
-function setScreen(o) { if (o && Object.prototype.hasOwnProperty.call(CRT_LOOKS, o.crt)) G.crt = o.crt; }
+/** The picture's settings (SCREEN, 76-settings.js); each is optional. crt: one of the old three names, for tv. */
+function setScreen(o) {
+  if (!o) return;
+  if (Object.prototype.hasOwnProperty.call(TV_NAMES, o.crt)) SCREEN.tv = TV_NAMES[o.crt];
+  if (Number.isFinite(o.tv)) SCREEN.tv = clamp(Math.round(o.tv), 0, 100);
+  if (Number.isFinite(o.shake)) SCREEN.shake = clamp(Math.round(o.shake), 0, 100);
+  if (o.flash === 'full' || o.flash === 'soft') SCREEN.flash = o.flash;
+  if (typeof o.tips === 'boolean') SCREEN.tips = o.tips;
+}
 function crtLines(g, scale, a) {
   const k = scale + ':' + a;
   if (crtCache.linesKey !== k) {
@@ -396,7 +450,7 @@ function blit() {
   g.fillStyle = '#07050d';
   if (dx > 0) { g.fillRect(0, 0, dx, ch); g.fillRect(dx + dw, 0, cw - dx - dw, ch); }
   if (dy > 0) { g.fillRect(0, 0, cw, dy); g.fillRect(0, dy + dh, cw, ch - dy - dh); }
-  const look = scale >= 2 ? CRT_LOOKS[G.crt || 'light'] : null;
+  const look = scale >= 2 ? crtLook(SCREEN.tv) : null;
   if (!look) { g.drawImage(G.buf, 0, 0, W, H, dx, dy, dw, dh); return; }
   g.drawImage(crtStrip(look, dw, scale), 0, 0, dw, H, dx, dy, dw, dh);
   if (scale >= CRT_LINES_MIN) { g.save(); g.translate(dx, dy); g.fillStyle = crtLines(g, scale, look.lines); g.fillRect(0, 0, dw, dh); g.restore(); }
@@ -537,7 +591,7 @@ function playZoneImpl(zoneId) {
   return true;
 }
 
-function pause() { if ((G.state === 'play' || G.state === 'map') && !G.paused) { G.paused = true; Sound.setDuck(true); } }
+function pause() { if ((G.state === 'play' || G.state === 'map') && !G.paused) { G.paused = true; G.pauseSel = 0; Sound.setDuck(true); } }
 function resume() { G.paused = false; G.autoPaused = false; Sound.setDuck(false); }
 // Only an explicit pause (Esc or pause()) counts. Losing keyboard focus also freezes the game
 // ("click the game to continue"), but that clears itself when the canvas gets focus back.
@@ -556,7 +610,7 @@ function freshState() {
     hitstop: 0, particles: [], projectiles: [], ambient: [], rain: [],
     state: 'title', armed: false, started: false, paused: false, autoPaused: false, focused: false,
     message: null, card: null, bossCard: null, fightBanner: null, fade: null,
-    events: [], run: null, fight: null, checkpoint: null, gearPick: null, // (G.gear and G.levelHearts stay: the page sets them)
+    events: [], scene: null, settings: null, pauseSel: 0, run: null, fight: null, checkpoint: null, gearPick: null, // (G.gear and G.levelHearts stay: the page sets them)
     mods: { night: false, rain: false, wind: false, movers: false, lowgrav: false },
     spell: null, ripple: null, bossRefill: null, lockHero: false,
     windPush: 0, fx: { night: 0, rain: 0, wind: 0, cave: 0, spell: 0 }, lightning: 0,
@@ -586,7 +640,8 @@ window.JQGame = {
   resume,
   isPaused,
   setAudio,
-  setScreen, // { crt: 'off' | 'light' | 'full' }
+  setScreen, // { tv: 0-100, shake: 0-100, flash: 'full' | 'soft', tips }, or { crt: 'off' | 'light' | 'full' }
+  openSettings: () => { openSettings(); focusCanvas(); },
   focus: focusCanvas,
   destroy,
   // Revision 2 (SPEC 7.4)
@@ -599,6 +654,8 @@ window.JQGame = {
   getStash: () => JSON.parse(JSON.stringify(G.stash)),
   // the heroes' look: 'classic' (default, the job tool) or 'office' (the standalone campaign); any time, mount or not
   setGear: (o) => setGearImpl(o), // the campaign's gear (57-gear.js); null turns it off
+  /** A hand-drawn map's problems (none: []), and its size, for the campaign's tests (41-maps.js). */
+  checkMap: (map) => { const g = checkedMap(map); return { len: g.len, coins: g.coins.length, foes: g.enemies.length, problems: g.problems }; },
   setLevelHearts: (n) => setLevelHeartsImpl(n), // the campaign's +1 heart at hero levels 3, 5, 7 (0-3), gear or not
   getGear: () => (G.gear ? JSON.parse(JSON.stringify(G.gear)) : null),
   gearPickOpen: () => !!G.gearPick || !!(G.gear && G.state === 'map' && missingGearSlot(G.heroInfo.cls) >= 0), // open, or about to

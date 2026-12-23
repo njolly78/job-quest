@@ -80,9 +80,16 @@ const SPECIAL_TILES = {
 };
 
 const TILESETS = {};
-function buildTileset(key) {
-  if (TILESETS[key]) return TILESETS[key];
-  const T = (BIOMES[key] && BIOMES[key].tile) || SPECIAL_TILES[key];
+// ground the hunt's ghost has drained (user 2026-12-23: "Maybe the grass is dead/poisoned/purple. Fade from green to purple
+// in a gradient to show how the ghost has stolen the life from the area around it"): any biome's tiles mixed toward
+// these, in BLIGHT_STEPS steps; the grass goes all the way, the earth and platforms partly
+const BLIGHT_STEPS = 12;
+const BLIGHT_PAL = { top: ['#6e4a8e', 1], topL: ['#ac86cc', 1], topD: ['#46305e', 1], fill: ['#3e2e4e', 0.65], fillD: ['#2a1e38', 0.65], fillL: ['#5c4672', 0.65], plat: ['#5e4a72', 0.6], platD: ['#3a2c4a', 0.6], platL: ['#8e76a6', 0.6] };
+function buildTileset(key, blight) {
+  const id = blight ? key + '~' + blight : key;
+  if (TILESETS[id]) return TILESETS[id];
+  let T = (BIOMES[key] && BIOMES[key].tile) || SPECIAL_TILES[key];
+  if (blight) { T = Object.assign({}, T); for (const k in BLIGHT_PAL) T[k] = mix(T[k], BLIGHT_PAL[k][0], (BLIGHT_PAL[k][1] * blight) / BLIGHT_STEPS); }
   const rng = makeRng(hashStr('tiles-' + key));
   const ts = { top: [], fill: [], plat: null, under: null, side: T.fillD, pal: T };
   const speckle = (d, n) => { for (let i = 0; i < n; i++) { const x = rng.int(0, 15), y = rng.int(5, 15); d.r(x, y, rng.int(1, 2), 1, rng.chance(0.5) ? T.fillD : T.fillL); } };
@@ -129,10 +136,10 @@ function buildTileset(key) {
     const c = makeCanvas(16, 16), d = painter(ctx2d(c));
     d.r(2, 0, 12, 5, T.fillD); d.r(4, 5, 8, 4, T.fillD); d.r(6, 9, 4, 3, T.fillD); d.r(7, 12, 2, 3, T.fillD);
     d.r(3, 0, 2, 4, T.fill); d.r(5, 5, 2, 3, T.fill);
-    d.r(10, 2, 1, 6, '#3aa84a'); d.r(10, 8, 1, 2, '#6ad86a');
+    d.r(10, 2, 1, 6, T.topD); d.r(10, 8, 1, 2, T.top);
     ts.under = c;
   }
-  TILESETS[key] = ts;
+  TILESETS[id] = ts;
   return ts;
 }
 

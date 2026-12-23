@@ -5,6 +5,9 @@
  * jumped by the slowest class.
  * ======================================================================== */
 
+// a lily pad: the frames it bears the hero before it starts to sink (it was 20: user 2026-12-23, "make lily pads drop a
+// little sooner after being stepped on"), how far any landing sends it, and how long it waits before it rises
+const PAD_HOLD = 12, PAD_DROP = 10, PAD_REST = 40;
 /** Build the runtime state for a level's hazards. Lily pads also join rt.movers. */
 function makeHazards(geo, rt, ox) {
   rt.platOff = new Set(); rt.platShake = new Set();
@@ -14,7 +17,7 @@ function makeHazards(geo, rt, ox) {
     if (o.type === 'dropper') o.state = 'hang';
     if (o.type === 'crumble') o.state = 'solid';
     if (o.type === 'lily') {
-      const m = { type: 'lily', x: o.x, y: o.y, bx: o.x, by: o.y, w: o.w, h: 4, dx: 0, dy: 0, load: 0, sunk: false, back: 0 };
+      const m = { type: 'lily', x: o.x, y: o.y, bx: o.x, by: o.y, w: o.w, h: 4, dx: 0, dy: 0, load: 0, sunk: false, back: 0, to: o.y, on: false, off: 0 };
       rt.movers.push(m); o.pad = m;
     }
     return o;
@@ -194,14 +197,17 @@ function updateHazards(entry) {
         const m = z.pad;
         const prevY = m.y;
         if (m.sunk) {
-          if (--m.back <= 0) { m.sunk = false; m.y = m.by; m.load = 0; puff(m.x + m.w / 2, m.by, 6, '#8ac8a0', 2, 0.4); }
-        } else if (live && h.onMover === m) {
-          m.load++;
-          if (m.load > 20) { m.y += 0.5; if (m.load % 8 === 0) puff(m.x + Math.random() * m.w, m.y + 2, 1, '#bfe0d0', 0.6, 0.4); }
-          if (m.load === 21) Sound.sfx('blub');
+          if (--m.back <= 0) { m.sunk = false; m.y = m.to = m.by; m.load = 0; puff(m.x + m.w / 2, m.by, 6, '#8ac8a0', 2, 0.4); }
         } else {
-          m.load = Math.max(0, m.load - 2);
-          m.y = Math.max(m.by, m.y - 0.3);
+          // each landing commits it to dropping PAD_DROP px more, even if the hero is off again at once (user 2026-12-23:
+          // "the lily pad should still drop even if only stepped on briefly ... to prevent people from just hopping on them
+          // infinitely"); left alone PAD_REST frames, it comes back up, and only then bears a weight for PAD_HOLD again
+          const on = live && h.onMover === m;
+          if (on && !m.on) m.to = m.y + PAD_DROP;
+          m.on = on; m.off = on ? 0 : (m.off || 0) + 1;
+          if (on || m.y < m.to) m.load++;
+          if (m.load > PAD_HOLD && (on || m.y < m.to)) { m.y += 0.5; if (m.load % 8 === 0) puff(m.x + Math.random() * m.w, m.y + 2, 1, '#bfe0d0', 0.6, 0.4); if (m.load === PAD_HOLD + 1) Sound.sfx('blub'); }
+          else if (!on && m.off > PAD_REST) { m.to = m.y = Math.max(m.by, m.y - 0.3); if (m.y === m.by) m.load = 0; }
         }
         if (!m.sunk && m.y > m.by + 26) { m.sunk = true; m.back = 150; if (h.onMover === m) { h.onMover = null; h.onGround = false; } }
         m.dy = m.y - prevY; m.dx = 0;
@@ -244,7 +250,7 @@ function updateHazards(entry) {
       }
       case 'lava': {
         const p = (G.t + z.phase) % 150;
-        if ((p === 50 || p === 85) && onScreen(z.x0)) Sound.sfx('blub');
+        if ((p === 50 || p === 85) && onScreen(z.x0) && Math.abs(z.surf - G.cam.y - H / 2) < H) Sound.sfx('blub');
         if (p >= 50 && p < 110 && p % Math.max(2, 9 - Math.floor((p - 50) / 10)) === 0 && onScreen(z.x0))
           G.particles.push({ x: z.x0 + 4 + Math.random() * (z.x1 - z.x0 - 8), y: z.surf - 1, vx: (Math.random() - 0.5) * 0.3, vy: -0.6 - Math.random() * 0.6, life: 22, max: 22, c: Math.random() < 0.5 ? '#ffd060' : '#ff8a2a', s: 1, g: 0 });
         if (p >= 110) {
@@ -252,7 +258,7 @@ function updateHazards(entry) {
           hurtBox({ x: z.x0 + 4, y: z.surf - hgt, w: z.x1 - z.x0 - 8, h: hgt }, (z.x0 + z.x1) / 2, false, away(LAVA_LAUNCH, (z.x0 + z.x1) / 2));
         }
         // touching the lava itself: a hot-foot bounce out (lavaBurn), invulnerable or not
-        if (live && feet > z.surf + 2 && h.x + h.w > z.x0 + 2 && h.x < z.x1 - 2 && !G.lockHero && G.state === 'play') lavaBurn(z);
+        if (live && feet > z.surf + 2 && feet < z.y + 6 && h.x + h.w > z.x0 + 2 && h.x < z.x1 - 2 && !G.lockHero && G.state === 'play') lavaBurn(z);
         break;
       }
       default: break;
@@ -526,7 +532,7 @@ function drawHazardsFront(g, entry, cx, cy) {
         if (m.sunk) break;
         const x = Math.round(m.x - cx), y = Math.round(m.y - cy);
         if (x < -30 || x > W + 10) break;
-        g.drawImage(Spr.lily.r, x - 1, y - 2);
+        g.drawImage(Spr.lily.r, x, y - 2);
         break;
       }
       case 'devil': {

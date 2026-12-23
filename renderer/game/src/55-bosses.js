@@ -19,7 +19,7 @@ function makeBoss(id, arena, round) {
     case 'golem': Object.assign(b, { w: 40, h: 44, hp: 12, x: ax1 - 64, y: fy - 44, vy: 0, pounds: 0 }); break;
     case 'dragon': Object.assign(b, { w: 44, h: 28, hp: 18, x: ax1 - 80, y: fy - 120, cycle: 0 }); break;
     case 'lich': Object.assign(b, { w: 22, h: 36, hp: 20 + Math.max(0, (round || 5) - 5) * 5, x: (ax0 + ax1) / 2, y: fy - 90, cycle: 0 }); break;
-    case 'ghost': Object.assign(b, { w: 24, h: 24, hp: 5, x: arena.spotX - 12, y: arena.spotY - 12, state: 'hidden', alpha: 0, intro: 0, guarded: false }); break;
+    case 'ghost': Object.assign(b, { w: 24, h: 24, hp: GHOST_HP, x: arena.spotX - 12, y: arena.spotY - 12, state: 'hidden', alpha: 0, intro: 0, guarded: false }); break;
     default: break;
   }
   // health grows 10% a level like the other enemies (user request 2026-12-18)
@@ -30,6 +30,11 @@ function makeBoss(id, arena, round) {
   return b;
 }
 
+// the hunt's ghost: its health, and how long it chases each visit, frames; it flickers for the last GHOST_WARN of them
+// It was too hard on its first day on the clock (user 2026-12-23: "ghosting ghost boss is tough. Even i'm struggling with
+// it"): it now shoots twice, not three times, then hangs spent for GHOST_SPENT frames at chest height, where every class
+// reaches it, and it hurts to touch only while it chases
+const GHOST_HP = 16, GHOST_CHASE = 110, GHOST_SPENT = 80;
 // every state change is a new move: the shots and contact of one move take at most one heart (hurtHero opts.move)
 function bossSet(b, state, st) { b.state = state; b.st = st || 0; b.moveN = (b.moveN || 0) + 1; }
 function bossMoveKey(b) { return 'b' + b.id + ':' + (b.moveN || 0); }
@@ -80,10 +85,11 @@ function bossHittables(b) {
         return true;
       }
       if (b.id === 'ghost') {
-        b.hp -= 1; b.flash = 8; Sound.sfx('boo'); shake(2);
-        floatText(b.x + b.w / 2, b.y - 4, b.hp > 0 ? 'BOO!' : 'GHOSTED NO MORE!', '#e0e0ff', true);
-        sparks(b.x + b.w / 2, b.y + b.h / 2, 10, ['#ffffff', '#c4c4ec', '#3a8af0']);
-        if (b.hp <= 0) startBossDeath(b); else bossSet(b, 'fade', 30);
+        // (every hit used to count 1 and send it away, so the ranger won in 8 s and the knight in 15; it goes by its clock
+        // now, and damage counts: updateBoss's ghost)
+        bossTakeDamage(b, dmg);
+        sparks(b.x + b.w / 2, b.y + b.h / 2, 6, ['#ffffff', '#c4c4ec', '#3a8af0']);
+        if (b.hp <= 0) floatText(b.x + b.w / 2, b.y - 14, 'GHOSTED NO MORE!', '#e0e0ff', true);
         return true;
       }
       if (b.id === 'imp' && b.alpha < 0.5) return false;
@@ -100,7 +106,7 @@ function bossContacts(b) {
     // each head's bite (wind, lunge, hold, pull back) is one move: one heart at most (user report 2026-12-18)
     case 'hydra': return [{ x: b.x + 6, y: b.y + 8, w: b.w - 8, h: b.h - 8 }].concat(b.heads.filter((hd) => hd.alive).map((hd) => ({ x: hd.x + 2, y: hd.y + 2, w: hd.w - 4, h: hd.h - 4, move: hd.state !== 'idle' ? hd.move : null })));
     case 'golem': return b.state === 'stun' ? [] : [{ x: b.x + 4, y: b.y + 6, w: b.w - 8, h: b.h - 6 }];
-    case 'ghost': return b.alpha > 0.6 && b.state !== 'fade' ? [{ x: b.x + 3, y: b.y + 3, w: b.w - 6, h: b.h - 6 }] : [];
+    case 'ghost': return b.state === 'chase' ? [{ x: b.x + 3, y: b.y + 3, w: b.w - 6, h: b.h - 6 }] : [];
     case 'imp': return b.alpha > 0.5 ? [{ x: b.x + 1, y: b.y + 2, w: b.w - 2, h: b.h - 2 }] : [];
     default: return [{ x: b.x + 4, y: b.y + 4, w: b.w - 8, h: b.h - 8 }];
   }
@@ -118,7 +124,7 @@ function updateBoss(b) {
     b.dying--;
     if (b.dying % 7 === 0) { sparks(b.x + Math.random() * b.w, b.y + Math.random() * b.h, 10, ['#ffffff', '#fff0a0', '#ff8a3a'], 3); Sound.sfx('hit'); shake(4); }
     if (b.id === 'ghost') b.alpha = b.dying / 100;
-    if (b.dying === 0) { b.dead = true; sparks(bx, by, 40, ['#ffffff', '#fff0a0', '#ffc040', '#ff6a3a'], 4); onBossDefeated(b); }
+    if (b.dying === 0) { b.dead = true; b.deadAt = G.t; sparks(bx, by, 40, ['#ffffff', '#fff0a0', '#ffc040', '#ff6a3a'], 4); onBossDefeated(b); }
     return;
   }
   if (b.state === 'intro') {
@@ -331,6 +337,7 @@ function updateBoss(b) {
       break;
     }
     case 'ghost': {
+      // on a clock, as the little ones (user 2026-12-23): appears, shoots, chases, flickers, fades, gone; hits don't change it
       b.st++;
       if (b.state === 'hidden') {
         if (b.t % 20 === 0) G.particles.push({ x: b.x + b.w / 2 + (Math.random() - 0.5) * 30, y: b.y + b.h / 2 + (Math.random() - 0.5) * 20, vx: 0, vy: -0.2, life: 40, max: 40, c: '#c4c4ec', s: 2, g: 0 });
@@ -339,31 +346,38 @@ function updateBoss(b) {
         b.alpha = Math.min(1, b.st / foeT(40));
         // back after a hit (guarded): it opens fire at once instead of chasing first, and stays out of reach until the
         // first shot is out (user report 2026-12-19: "still able to hit the ghosting ghost the moment it reappears")
-        if (b.st >= foeT(40)) bossSet(b, b.guarded ? 'shoot' : 'chase');
+        if (b.st >= foeT(40)) bossSet(b, 'shoot'); // every visit opens with its shots
       } else if (b.state === 'chase') {
-        const d = Math.hypot(hx - bx, hy - by) || 1;
-        b.x += ((hx - bx) / d) * 0.8; b.y += ((hy - 16 - by) / d) * 0.6 + Math.sin(b.t * 0.08) * 0.4;
+        const d = Math.hypot(hx - bx, hy - by) || 1, go = b.flash > 0 ? 0 : 1; // (a hit stops it a moment)
+        b.x += ((hx - bx) / d) * 0.8 * go; b.y += ((hy - 6 - by) / d) * 0.6 * go + Math.sin(b.t * 0.08) * 0.4;
         b.face = hx > bx ? 1 : -1;
-        if (b.st > foeT(130)) bossSet(b, 'shoot');
+        if (b.st > GHOST_CHASE) bossSet(b, 'fade');
       } else if (b.state === 'shoot') {
-        if (b.st % foeT(16) === foeT(4) && b.st < foeT(52)) {
+        if (b.st === foeT(12) || b.st === foeT(36)) {
           const d = Math.hypot(hx - bx, hy - by) || 1;
           spawnProj({ friendly: false, kind: 'typing', x: bx, y: by, vx: ((hx - bx) / d) * 1.7, vy: ((hy - by) / d) * 1.7, dmg: 1, life: 150, ghostly: true });
           Sound.sfx('spit');
           b.guarded = false; // its attack is out: it can be hit again
         }
-        if (b.st > foeT(60)) bossSet(b, 'chase');
+        if (b.st > foeT(48)) bossSet(b, 'spent');
+      } else if (b.state === 'spent') {
+        // the opening: it sags to the hero's height and pants, harmless
+        b.y += clamp(hy - 14 - b.y, -0.8, 0.8); b.face = hx > bx ? 1 : -1;
+        if (b.st % 16 === 0) G.particles.push({ x: bx - b.face * 8, y: b.y + 4, vx: -b.face * 0.4, vy: -0.4, life: 18, max: 18, c: '#9ad8ff', s: 2, g: 0.03 });
+        if (b.st > GHOST_SPENT) bossSet(b, 'chase');
       } else if (b.state === 'fade') {
         b.alpha = Math.max(0, 1 - b.st / 30);
         if (b.st >= 30) bossSet(b, 'gone');
       } else if (b.state === 'gone') {
-        if (b.st >= foeT(70)) appearNear(b);
+        // (it waits while the hero is out of its clearing: the fight doesn't follow into the next enemies)
+        if (b.st >= foeT(70) && hx > A.hx0 - 16 && hx < A.hx1 + 16) appearNear(b);
       }
       break;
     }
     default: break;
   }
-  // keep inside arena horizontally
+  // keep inside arena horizontally (the ghost, its clearing)
+  if (b.id === 'ghost') b.x = clamp(b.x, A.hx0, A.hx1 - b.w);
   if (A.ax0 != null && b.id !== 'ghost') b.x = clamp(b.x, A.ax0 - 20, A.ax1 + 20 - b.w);
 
   // contact damage (not while the rogue slips past after a hit, or the knight's shield charge rushes in, as with enemies)
@@ -376,9 +390,11 @@ function updateBoss(b) {
 
 function appearNear(b) {
   const h = G.hero;
-  const side = Math.random() < 0.5 ? -1 : 1;
-  b.x = h.x + h.w / 2 + side * (60 + Math.random() * 30) - b.w / 2;
-  b.y = clamp(h.y - 24 - Math.random() * 20, 20, WORLD_H - 70);
+  const A = b.arena, hc = h.x + h.w / 2;
+  let side = Math.random() < 0.5 ? -1 : 1;
+  if (hc + side * 90 < A.hx0 || hc + side * 90 > A.hx1) side = -side; // (from inside its clearing)
+  b.x = hc + side * (60 + Math.random() * 30) - b.w / 2;
+  b.y = clamp(h.y - 14 - Math.random() * 12, 20, WORLD_H - 70); // (low enough for a level shot: it was 24-44 over)
   b.alpha = 0; b.face = -side;
   if (b.firstShow) b.guarded = true; // every return after the first: see 'appear'
   bossSet(b, 'appear');
@@ -516,6 +532,7 @@ function drawBoss(g, b, ox, oy) {
     }
     case 'ghost': {
       if (b.guarded) g.globalAlpha = Math.min(g.globalAlpha, 0.55); // see-through while out of reach
+      else if (b.state === 'chase' && b.st > GHOST_CHASE - GHOST_WARN && Math.floor(b.st / 4) % 2) g.globalAlpha *= 0.65; // about to go
       g.drawImage(pick(Spr.bigGhost[Math.floor(b.t / 14) % 2]), x - 4, y - 4);
       break;
     }

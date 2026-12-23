@@ -17,10 +17,10 @@ a class has no real answer. Nothing below the table is built: it's a list of ide
 
 | Problem | Knight | Ranger | Rogue | Wizard | Monk |
 |---|---|---|---|---|---|
-| **A foe overhead** (bats, the Lich, the Dragon) | Jump + up-slash: 2 damage, wide arc | Shoots straight up from the ground | Steps back and throws up at 50°; Shadowstep follows | Casts fire straight up: 2 damage | The dragon palm: springs ~2 tiles up to the foe, hitting all the way up (2 damage); once more in the air per jump |
+| **A foe overhead** (bats, the Lich, the Dragon) | Jump + up-slash: 2 damage, wide arc | Shoots straight up from the ground | Steps back and throws up at 50°; Shadowstep follows | Lightning straight up the staff: 2 damage to everything in the column | The dragon palm: springs ~2 tiles up to the foe, hitting all the way up (2 damage); once more in the air per jump |
 | **A shot coming at you** | Blocks it with the shield, sends it back | Flips out of it (untouchable) | Dashes through it (untouchable; the blade cuts it) | Blinks through it | Punches it back |
 | **A shielded foe** (the Gatekeeper) | Charge stuns it and drops its shield | A stagger arrow knocks the shield aside, then shoot | Dashes past the shield, then backstabs for double damage | A great fireball's fire patch burns it from underfoot, past the shield | **GAP:** from above or behind, like everyone |
-| **A crowd** (imps, slimes, summons) | Charge stuns everything near the impact | Volley; piercing arrows (gear) | Piercing dagger down the line | Fireball burst hits a group | Dash kick through them; flurry (gear) |
+| **A crowd** (imps, slimes, summons) | Charge stuns everything near the impact | Volley; piercing arrows (gear) | Piercing dagger down the line | The lightning chains; the great fireball's burst hits a group | Dash kick through them; flurry (gear) |
 | **A fast swooper** (the bat's dive) | Block it, or swing as it comes | Shoot it on the way in | Slip past it | Blink away | Dash through it |
 | **A gap or pit** | Plain jump; the slowest runner, so the shortest jump | Flip covers distance | Double jump | Glide | Dash kick across |
 

@@ -8,7 +8,6 @@ When an idea gets built, move it to **Done** with the date.
 
 - [ ] 2026-12-18 — A two-phase final boss for "offer accepted" in the Golden Castle.
 - [ ] 2026-12-18 — More variety in the music themes for different areas.
-- [ ] 2026-12-18 — An opening scene / tutorial for a new hero.
 - [ ] 2026-12-18 — Give the Golden Castle a final boss (pick from the ideas offered); once it's beaten, play a treasure room cutscene and then a "JOB QUEST COMPLETE" victory screen. (Builds on the two-phase final boss idea above.)
 - [ ] 2026-12-18 — Consumables: SteelSkin Potion (2 silver hearts of armor on top of HP). (The Angel Feather from this idea is done.)
 - [ ] 2026-12-18 — Unlockable items from completing stages that give buffs to speed, jump, health, etc. when equipped.
@@ -29,3 +28,4 @@ When an idea gets built, move it to **Done** with the date.
 - [x] 2026-12-19 — The Angel Feather: sold at rest stops, used from the death screen to rise where you fell with full hearts, once per level; a boss keeps its damage (from the consumables idea).
 - [x] 2026-12-23 — The monk's special should interrupt the combo and be usable at all times (mid-swing and mid-recovery), and the same should apply to every hero with a dash or movement skill: the rogue's dash-through, the ranger's flip volley and the wizard's blink; each special's own cooldown still applies (Nate confirmed). (Built 2026-12-23.)
 - [x] 2026-12-23 — The monk's kick should have invulnerability for a brief moment after it ends: ending the kick inside an enemy always costs a hit, with nothing the player can do about it (check the rogue's dash-through for the same problem). (Built 2026-12-23.)
+- [x] 2026-12-23 — An opening scene / tutorial for a new hero (SPEC 7.20: the wake-up scene, the Lost & Found, and Level 1 drawn by hand).

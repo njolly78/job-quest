@@ -64,11 +64,6 @@ const JUMP_CUT = 1.2; // the upward speed kept when jump is let go early (sets t
 // the take-off and landing squat (user request 2026-12-22; the user chose the look only, so jumping and moving never wait
 // on it): frames drawn squatting as the hero leaves the ground, and after landing (longer from a big fall)
 const TAKEOFF_SQUAT = 3, LAND_SQUAT = 4, LAND_SQUAT_BIG = 7;
-// Two bosses are weak to arrows and fireballs: +1 damage a hit (user request 2026-12-18). Measured with a bot, the ranger
-// and wizard took about twice as long as the melee classes on the Technical Golem (only hurt while stunned, a short
-// window) and the wizard on the Panel Hydra. The other bosses were even or favoured shots already (the dragon and the
-// lich float out of melee reach), so they have no weakness. The flip volley's arrows never get it (6 a volley was too much).
-const BOSS_WEAK_TO = { golem: ['arrow', 'fire'], hydra: ['arrow', 'fire'] }, BOSS_SHOT_BONUS = 1;
 const BAT_GLIDE = 1.2; // the most a patrolling bat moves toward its path in a frame
 // attack wind-ups (user report 2026-12-19: "enemies should have more wind up / indication of attacks"), in frames
 // before FOE_SLOW: the bat's pull-back before a swoop, the warlock's glowing staff before a rune, the goblin's throw
@@ -125,10 +120,10 @@ function shieldBurst(h, frames) {
 function stunEnemy(e, frames) {
   if (!frames || e.dead || (e.elite && e.type !== 'keeper')) return;
   if (e.type === 'ghost') {
-    // a little Ghosting Ghost bashed by the shield stays solid and hittable through the stun, then ghosts you as
-    // usual when it wears off (user request 2026-12-19: "ghosting ghost should remain tangible when shield bashed",
+    // a little Ghosting Ghost bashed by the shield stays solid and hittable through the stun, then goes
+    // back to its clock when it wears off (user request 2026-12-19: "ghosting ghost should remain tangible when shield bashed",
     // "specifically the little ones"; the boss is unchanged). Only if it could be hit: faded, it is out of reach
-    if (e.alpha <= 0.6 || e.shield) return;
+    if (e.alpha <= 0.6) return;
     e.bashed = true; e.alpha = 1;
   }
   e.stunT = Math.max(e.stunT || 0, frames); e.warn = 0;
@@ -152,7 +147,7 @@ function sparks(x, y, n, cols, speed) {
 function floatText(x, y, text, col, big) {
   G.particles.push({ x, y, vx: 0, vy: -0.6, life: 50, max: 50, text: typeof text === 'number' ? dmgLabel(text) : String(text), c: col || '#ffffff', big: !!big, g: 0.01 });
 }
-function shake(amount) { G.cam.shake = Math.max(G.cam.shake, amount); }
+function shake(amount) { G.cam.shake = Math.max(G.cam.shake, (amount * SCREEN.shake) / 100); } // (the settings menu: 76-settings.js)
 /* Hitstop (freeze frames). A small one (under HITSTOP_BIG: a hit, a kill, a burst) is skipped if a freeze ran within
  * HITSTOP_GAP frames, unless it's the same frame (user report 2026-12-22: the monk's dash kick through a crowd "creates
  * a noticeable frame rate lag": it hits and kills each foe on a different frame, and the freezes chained, 20 frozen
@@ -174,9 +169,18 @@ function boxSolid(x, y, w, h) {
   return tileAtPx(x + w - 1, y + h - 1) === 1;
 }
 
+/* Off a sinking lily pad: up to PAD_STEP px down, whoever stands on it steps up onto the next pad or the bank as they walk
+ * into it (user 2026-12-23: pads "should still be a hazard, just a minor one"). A pad is down about 6 px (9 into a gust of wind) by the time a run
+ * has crossed it, so without this a run went in under the next pad. Deeper than that, it takes a jump. */
+const PAD_STEP = 11;
+const onPad = (e) => !!(e.onMover && e.onMover.type === 'lily');
 function moveX(e, dx) {
   if (!dx) return false;
   e.x += dx;
+  if (onPad(e)) {
+    const x = dx > 0 ? e.x + e.w - 0.01 : e.x, foot = e.y + e.h, top = Math.floor((foot - 2) / TILE) * TILE;
+    if (tileAtPx(x, foot - 2) === 1 && foot - top <= PAD_STEP && !boxSolid(e.x, top - e.h, e.w, e.h)) { e.y = top - e.h; e.onMover = null; return false; }
+  }
   const ys = [e.y + 1, e.y + e.h / 2, e.y + e.h - 2];
   if (dx > 0) {
     const rx = e.x + e.w;
@@ -203,7 +207,7 @@ function moveY(e, dy, useMovers) {
     if (useMovers && oneWay) {
       for (const m of activeMovers()) {
         if (m.sunk) continue;
-        if (e.x + e.w > m.x && e.x < m.x + m.w && prevBottom <= m.y + 1.5 && e.y + e.h >= m.y) {
+        if (e.x + e.w > m.x && e.x < m.x + m.w && prevBottom <= m.y + (m.type === 'lily' && onPad(e) ? PAD_STEP : 1.5) && e.y + e.h >= m.y) {
           e.y = m.y - e.h; e.vy = 0; e.onGround = true; e.onMover = m; return;
         }
       }
@@ -304,7 +308,7 @@ const RELEASE_BUF = 20; // (frames a let-go-early attack waits for the last atta
  * dropped, and one during the pause after the second hit, just when the third is pressed, was never read at all). */
 const ATK_BUF = 10;
 function updateCharge(h, inp, ctrl) {
-  if (!CHARGE_MOVES[h.cls] || inp === NO_INPUT || inp.frozen || !ctrl || h.chargeT > 0 || h.dashT > 0 || h.backflip > 0 || h.blocking || inp.pressed.special) { cancelCharge(h); return; }
+  if (!CHARGE_MOVES[h.cls] || h.bare || inp === NO_INPUT || inp.frozen || !ctrl || h.chargeT > 0 || h.dashT > 0 || h.backflip > 0 || h.blocking || inp.pressed.special) { cancelCharge(h); return; }
   if (inp.pressed.attack) { h.pwrT = 1; h.pwrReady = false; h.holdT = 1; return; }
   if (h.pwrT === 0) return;
   if (inp.held.attack && ++h.holdT < CHARGE_MAX_HOLD) {
@@ -390,7 +394,7 @@ function updateHero(inp) {
   const sand = h.surface === 'sand', ice = h.surface === 'ice';
 
   // ---- knight block (hold special); not while staggered or while the shield is knocked away
-  h.blocking = h.cls === 'knight' && ctrl && inp.held.special && h.atkT === 0 && h.shieldCd === 0;
+  h.blocking = h.cls === 'knight' && ctrl && !h.bare && inp.held.special && h.atkT === 0 && h.shieldCd === 0;
   // ---- duck: hold Down on the ground (user request 2026-12-18). Stops you; you can still turn around.
   const wasDuck = h.duck;
   h.duck = ctrl && h.onGround && inp.held.down && !h.blocking && h.atkT === 0 && h.dropT === 0;
@@ -519,7 +523,8 @@ function updateHero(inp) {
     if (h.atkKind === 'dslash' && h.cls === 'knight' && heroFx().shieldDrop) shieldDrop(h); // Signature gear, back slot
     h.atkT = 0;
   }
-  if (ctrl) handleAttack(h, inp);
+  if (ctrl && !h.bare) handleAttack(h, inp);
+  else if (h.bare && inp.pressed.attack && !(h.bareT > G.t)) { h.bareT = G.t + 90; floatText(h.x + h.w / 2, h.y - 10, 'NO WEAPON', '#d8d0ff'); }
 
   // ---- move + collide
   const wasGround = h.onGround;
@@ -531,7 +536,7 @@ function updateHero(inp) {
     // stick to the moving platform
     const m = h.onMover;
     if (h.x + h.w > m.x && h.x < m.x + m.w && !m.sunk) { h.y = m.y - h.h; h.vy = 0; h.onGround = true; }
-    else { h.onMover = null; moveY(h, h.vy, true); }
+    else moveY(h, h.vy, true); // (it clears onMover; it needs it first, for the step off a pad: PAD_STEP)
   } else moveY(h, h.vy, true);
 
   if (!wasGround && !h.onGround) h.fallPeak = Math.max(h.fallPeak, h.vy);
@@ -664,6 +669,7 @@ function arcJump(from) {
  */
 function rogueThrow(h, aim) {
   const cx = h.x + h.w / 2, twin = heroFx().twinDagger;
+  h.throwUp = aim === 'up'; // (the pose's)
   h.throwCd = ROGUE_THROW_CD; h.atkT = h.atkLen = 10; h.atkKind = 'throw'; Sound.sfx('throw');
   const dagger = (x, y, vx, vy) => spawnProj({ friendly: true, kind: 'dagger', x, y, w: 9, h: 10, vx, vy, dmg: 1, life: 56, spin: true, pierce: true });
   if (aim === 'up') {
@@ -697,7 +703,7 @@ function greatFireball(h, aim) {
     spawnProj(Object.assign(base, { vert: true, x: cx + h.face * 4, y: up ? h.y - 9 : h.y + h.h + 8, vx: 0, vy: up ? -GREAT_FIRE_SPEED : GREAT_FIRE_SPEED }));
     if (!up) recoil(h);
   } else {
-    h.atkKind = 'cast';
+    h.atkKind = 'gcast'; // (not 'cast': that one's look goes by its place in the string)
     spawnProj(Object.assign(base, { x: cx + h.face * 12, y: h.y + 7, vx: GREAT_FIRE_SPEED * h.face, vy: 0 }));
   }
 }
@@ -804,11 +810,22 @@ function monkCounter(h, fromX) {
   floatText(cx, h.y - 12, 'COUNTER!', '#ffd060', true);
 }
 
-/** A great fireball's fire patch, on the ground under (x, y) if that's within FIRE_PATCH_REACH px below. */
+/** A great fireball's fire patch, on the first thing to stand on under (x, y) within FIRE_PATCH_REACH px: the ground, a
+ *  platform or a moving one, which carries it (user report 2026-12-23: it only knew the ground, so a foe hit up on a
+ *  platform burned the floor under it, or nothing). Shifted or cut short so it doesn't burn on past an edge. */
 function firePatch(x, y) {
-  const gy = groundYAt(x);
-  if (gy == null || y > gy + 8 || gy - y > FIRE_PATCH_REACH) return;
-  spawnProj({ friendly: true, kind: 'firepatch', x, y: gy - 4, w: FIRE_PATCH_W, h: 8, vx: 0, vy: 0, dmg: 1, life: FIRE_PATCH_LIFE, ghostly: true, pierce: true });
+  let gy = Math.floor(y);
+  for (let k = 0; k < TILE && tileAtPx(x, gy) !== 0; k++) gy--; // (burst inside a tile: up to its top)
+  if (tileAtPx(x, gy) !== 0) return;
+  const last = y + FIRE_PATCH_REACH;
+  while (gy <= last && tileAtPx(x, gy) === 0) gy++;
+  let on = null, top = gy;
+  for (const m of activeMovers()) if (!m.sunk && x >= m.x && x <= m.x + m.w && m.y >= y - 4 && m.y < top) { on = m; top = m.y; }
+  if (top > last) return;
+  const edge = (s) => { let n = 0; while (n < FIRE_PATCH_W && (on ? x + s * (n + 1) >= on.x && x + s * (n + 1) <= on.x + on.w : tileAtPx(x + s * (n + 1), top + 1) !== 0 && tileAtPx(x + s * (n + 1), top - 1) === 0)) n++; return n; };
+  const l = edge(-1), r = edge(1), half = FIRE_PATCH_W / 2;
+  const a = Math.min(l, Math.max(half, FIRE_PATCH_W - r)), b = Math.min(r, FIRE_PATCH_W - a);
+  spawnProj({ friendly: true, kind: 'firepatch', x: x + (b - a) / 2, y: top - 4, w: Math.max(8, a + b), h: 8, vx: 0, vy: 0, dmg: 1, life: FIRE_PATCH_LIFE, ghostly: true, pierce: true, on });
 }
 
 /** The rogue's Shadowstep (Signature back): special while a thrown dagger flies takes the rogue to it. */
@@ -851,7 +868,8 @@ const STRING_GAP = 14;
  *     else the first foe along the wizard's facing line (where a shot would go), else the floor BOLT_MISS px ahead. It
  *     strikes BOLT_CALL frames after the cast, a crackle over the target meanwhile and, for the last BOLT_SHADOW, a
  *     dark purple shadow of the very bolt. Only its foot hurts: BOLT_DMG to everything within BOLT_AOE px of where it
- *     lands, stunning BOLT_STUN; then it chains, an arc to every other foe within CHAIN_R px, CHAIN_DMG each. A foe
+ *     lands, stunning BOLT_STUN; then, if it struck a foe, it chains: an arc to every other foe within CHAIN_R px with
+ *     no wall between, CHAIN_DMG each. A foe
  *     frozen solid, struck or chained, shatters: +SHATTER_DMG, a heavy hit, ice bursting off.
  * On one foe a string does 1, 2, 4. Fire left the string: the great fireball (the held attack) is still fire. It went
  * through a fireball first and a flame wave third, fire to soak then lightning to conduct, and a horizontal beam. */
@@ -868,7 +886,7 @@ const LIGHTNING_REACH = 200, BOLT_CALL = 10, BOLT_LIFE = 12, BOLT_MISS = 56;
 // (the shadow: 2 frames, then 3, "add 1 more frame to the lightning bolt shadow. I can't quite separate it from the
 // bolt"; then 4 and darker)
 const BOLT_SHADOW = 4;
-const BOLT_DMG = 2, BOLT_STUN = 24, BOLT_AOE = 14, CHAIN_R = 72, CHAIN_DMG = 1, SHATTER_DMG = 2;
+const BOLT_DMG = 2, BOLT_STUN = 24, BOLT_AOE = 14, CHAIN_R = 48, CHAIN_DMG = 1, SHATTER_DMG = 2;
 function chilled(o) { return !!o && G.t < (o.chillUntil || 0); }
 function frozenSolid(o) { return !!o && G.t < (o.frozenUntil || 0); }
 /** The frost shard or ice lance hit t: it chills, or the lance freezes a chilled foe solid. */
@@ -949,7 +967,15 @@ function boltCallStep(p) {
   p.dead = true;
   strikeLightning(p);
 }
-/** The bolt lands: BOLT_DMG round its foot (BOLT_AOE), then an arc to every other foe within CHAIN_R. */
+/* The bolt lands: BOLT_DMG round its foot (BOLT_AOE), then it jumps from the foe it struck to every other within CHAIN_R.
+ * It used to jump from bare floor too, 72 px, through walls, drawn as a few dots (user 2026-12-23: "the wizard's lightning
+ * bolt will hit in 1 spot but damage an enemy far away from it"). */
+/** No solid block between two points (px). */
+function clearLine(ax, ay, bx, by) {
+  const n = Math.ceil(Math.hypot(bx - ax, by - ay) / 4);
+  for (let i = 1; i < n; i++) if (tileAtPx(lerp(ax, bx, i / n), lerp(ay, by, i / n)) === 1) return false;
+  return true;
+}
 function strikeLightning(p) {
   const b = p.tb, x = b.x + b.w / 2, top = b.y - 2, bot = b.y + b.h + 2, iy = b.y + b.h * 0.6;
   spawnProj({ friendly: true, kind: 'bolt', x, y: (top + bot) / 2, w: 10, h: bot - top, vx: 0, vy: 0, dmg: 0, life: BOLT_LIFE, ghostly: true, light: true, face: p.face, seed: p.seed });
@@ -958,12 +984,28 @@ function strikeLightning(p) {
   G.particles.push({ ring: true, x, y: iy, vx: 0, vy: 0, r: 2, vr: 2, life: 6, max: 6, c: '#d8b8ff' });
   const box = { x: x - BOLT_AOE, y: b.y - 4, w: BOLT_AOE * 2, h: b.h + 8 }, struck = new Set();
   for (const t of hittables()) if (rectsOverlap(box, t.box) && zapHit(t, BOLT_DMG, x, 'medium')) struck.add(t.ref);
+  if (!struck.size) return;
   for (const t of hittables()) {
     if (struck.has(t.ref)) continue;
     const tx = t.box.x + t.box.w / 2, ty = t.box.y + t.box.h / 2;
     if (Math.hypot(tx - x, ty - iy) > CHAIN_R) continue;
+    if (!clearLine(x, iy, tx, ty) && !clearLine(x, b.y, tx, t.box.y)) continue; // (middles, or tops over a step)
     if (zapHit(t, CHAIN_DMG, x, 'light')) arcLine(x, iy, tx, ty);
   }
+}
+/* The wizard aimed up: a bolt out of the raised staff, straight up, through everything over it for SKY_BOLT_H px or to the
+ * first solid block (platforms don't stop it). It hits as the string's lightning does (zapHit: the stun, and it shatters
+ * a frozen foe) without the chain. The hit area is the drawn bolt's, SKY_BOLT_W wide, and starts at the wizard's head. */
+const SKY_BOLT_AT = 2, SKY_BOLT_H = 120, SKY_BOLT_W = 20, SKY_GEM = 20;
+function skyBolt(h) {
+  const x = h.x + h.w / 2 + h.face * 4, foot = h.y - SKY_GEM;
+  let top = foot;
+  while (top > foot - SKY_BOLT_H && tileAtPx(x, top - 2) !== 1) top -= 2;
+  spawnProj({ friendly: true, kind: 'bolt', sky: true, x, y: (top + foot) / 2, w: 10, h: Math.max(2, foot - top), vx: 0, vy: 0, dmg: 0, life: BOLT_LIFE, ghostly: true, light: true, face: h.face, seed: G.t });
+  Sound.sfx('zap'); shake(1); G.lightning = Math.max(G.lightning || 0, 2);
+  sparks(x, foot, 8, ['#ffffff', '#fff07a', '#b08aff'], 2);
+  const box = { x: x - SKY_BOLT_W / 2, y: top, w: SKY_BOLT_W, h: h.y + 4 - top };
+  for (const t of hittables()) if (rectsOverlap(box, t.box) && zapHit(t, BOLT_DMG, x, 'medium')) sparks(x, clamp(t.box.y + t.box.h / 2, top, foot), 6, ['#ffffff', '#fff07a', '#b08aff'], 2);
 }
 /** A lightning hit (the bolt's foot or its chain): it stuns, and shatters a foe frozen solid. */
 function zapHit(t, dmg, fromX, tier) {
@@ -1003,16 +1045,14 @@ function iceShatter(b) {
       g: 0.2, rot: i, spin: (out >= 0 ? 1 : -1) * (3 + (i % 3)), life: 44, max: 44, bounced: false });
   }
 }
+/** The lightning's jump from one foe to the next: a jagged bolt lying on its side (drawParticles). */
 function arcLine(ax, ay, bx, by) {
-  const n = Math.max(3, Math.round(Math.hypot(bx - ax, by - ay) / 3));
-  for (let i = 0; i <= n; i++) {
-    const k = i / n, j = i === 0 || i === n ? 0 : (Math.random() - 0.5) * 6;
-    G.particles.push({ x: ax + (bx - ax) * k, y: ay + (by - ay) * k + j, vx: 0, vy: 0, life: 10, max: 10, c: i % 2 ? '#ffffff' : '#b08aff', s: 2, g: 0 });
-  }
+  G.particles.push({ zap: [bx - ax, by - ay], seed: G.t + ':' + Math.round(bx), x: ax, y: ay, vx: 0, vy: 0, g: 0, life: 14, max: 14 });
+  sparks(bx, by, 6, ['#ffffff', '#fff07a', '#b08aff'], 1.8);
 }
 /** The bolt's jagged path (screen px) from the top of the screen down to (mx, by); it forks anew each `fork`. */
-function boltPath(mx, by, seed, fork) {
-  const pts = [[mx, Math.min(0, by - 40)]];
+function boltPath(mx, by, seed, fork, top) { // (top: where it starts, else the top of the screen)
+  const pts = [[mx, top == null ? Math.min(0, by - 40) : top]];
   for (let i = 1, py = pts[0][1]; py < by; i++) {
     py = Math.min(by, py + 7);
     const r = (hashStr(seed + ':' + i + ':' + fork) >>> 0) % 7;
@@ -1233,6 +1273,8 @@ function handleAttack(h, inp) {
       h.atkCd = Math.max(h.atkCd, MONK_WHIFF_CD - 7);
       h.atkKind = 'whiff'; h.atkT = h.atkLen = MONK_WHIFF_CD - 7;
       puff(h.x + h.w / 2 + h.face * 16, h.y + 8, 2, '#d8d0c8', 0.8, 0.3);
+    } else if (h.atkKind === 'ubolt') {
+      if (el === SKY_BOLT_AT) skyBolt(h);
     } else if (h.atkKind === 'uslash' && el >= 2 && el <= 11) {
       // the arc sweeps from behind, over the helmet, to the front: it also catches what the hop rises past
       meleeHit({ x: h.x - 11, y: h.y - 24, w: h.w + 22, h: 36 }, 2, 2.4, true);
@@ -1289,9 +1331,14 @@ function aimedAttack(h, aim) {
       if (!up) recoil(h);
       break;
     case 'wizard':
-      h.atkT = h.atkLen = 14; h.atkKind = up ? 'ucast' : 'dcast'; h.atkCd = 32; Sound.sfx('fireball');
-      spawnProj({ friendly: true, kind: 'fire', vert: true, x: cx + h.face * (up ? 5 : 3), y: up ? h.y - 6 : h.y + h.h + 5, vx: 0, vy: up ? -2.8 : 2.8, dmg: 2, life: 95, light: true });
-      if (!up) recoil(h);
+      // up, lightning out of the staff (skyBolt, on frame SKY_BOLT_AT); down, an ice lance: the string's own magic, fire
+      // being the great fireball's (user 2026-12-23: "does it make sense for the wizard's up attack to be a fireball?")
+      h.atkT = h.atkLen = 14; h.atkKind = up ? 'ubolt' : 'dlance'; h.atkCd = 32;
+      if (!up) {
+        Sound.sfx('fwip');
+        spawnProj({ friendly: true, kind: 'lance', vert: true, x: cx + h.face * 4, y: h.y + h.h + 6, w: 5, h: 13, vx: 0, vy: LANCE_SPEED, dmg: 2, life: 64, light: true, face: h.face });
+        recoil(h);
+      }
       break;
     default: break;
   }
@@ -1530,7 +1577,7 @@ function heroPoseBase(h) {
   if (h.dead > 0) return 'hurt';
   if (h.hurtT > 8 || h.stagger > 0) return 'hurt';
   if (h.dashT > 0) return h.cls === 'rogue' ? 'atk1' : 'kick';
-  if (h.chargeT > 0) return 'sp0';
+  if (h.chargeT > 0) return h.cls === 'knight' ? 'krush' : 'sp0';
   if (h.backflip > 0) return 'flip0';
   if (h.blocking) return 'sp0';
   if (h.atkT > 0) {
@@ -1550,21 +1597,28 @@ function heroPoseBase(h) {
       case 'volley': return el < 5 ? 'atk0' : 'sp1';
       case 'stab': return h.combo === 2 ? (el < 2 ? 'rcut0' : 'rcut1') : h.combo === 3 ? (el < 2 ? 'atk0' : 'rlunge') : el < 1 ? 'rwind' : 'atk1';
       case 'cstab': return el < 4 ? 'charge0' : 'lunge'; // coiled, then driven out
-      case 'throw': return el < 4 ? 'atk0' : 'sp1';
+      case 'throw': return (el < 3 ? 'rfling' : 'rflung') + (h.throwUp ? 'u' : ''); // the arm flung out, empty: the dagger leaves on frame 0
       // (the wizard's: the staff thrusts as the shard leaves it, then drops low; whips up as the lance leaves; is raised and
       // driven down. The shots leave on frame 0, and the staff used to thrust at frame 5, after they had gone)
       case 'cast': return h.combo === 2 ? (el < 2 ? 'atk1' : 'wsweep') : h.combo === 3 ? (el < STAFF_SLAM ? 'wraise' : 'wslam') : el < 9 ? 'atk1' : 'wtwirl';
       case 'blink': return 'sp1';
       case 'punch1': return el < 2 ? 'mchamber' : 'mjab';
-      case 'palm': case 'cpalm': return el < 2 ? 'atk0' : 'atk1';
+      case 'palm': case 'cpalm': return el < (h.atkKind === 'palm' ? 2 : 1) ? 'mchamber' : 'mpalm'; // (out as it starts to hit)
       case 'whiff': return el < 6 ? 'mjab' : 'mchamber'; // overextended, then pulling back
       case 'punch2': return el < 2 ? 'mjab' : 'punch2'; // the lead hand still out, then the cross
       case 'punch3': return el < 2 ? 'squat' : 'upper'; // a crouch, then up (it hits from frame 2)
       case 'flurry': return el < 6 ? 'mjab' : el < 12 ? 'punch2' : el < 14 ? 'squat' : 'upper'; // jab, jab, uppercut
-      case 'uslash': return el < 3 ? 'atk0' : 'uatk';
-      case 'ustab': case 'ushoot': case 'ucast': return 'uatk';
+      case 'uslash': return el < 2 ? 'atk0' : el === 2 ? 'ksmear1' : 'kup'; // wound back, a smear over the helmet, held high in front
+      case 'ustab': return el < 1 ? 'rup0' : el < 7 ? 'rup1' : 'rcut0'; // sunk, driven up on the toes, the arm easing
+      case 'ushoot': return el < 3 ? 'bup0' : 'bup1'; // (loosed on frame 0: the string's snap, then follow-through, no arrow on it)
+      case 'ubolt': return el < SKY_BOLT_AT ? 'wdip' : 'wsky';
+      case 'ucast': return 'wsky';
+      case 'gcast': return el < 3 ? 'wfire0' : el < 10 ? 'wfire1' : 'wtwirl'; // both arms thrown out, kicked back on the heels
       case 'upalm': return el < 1 ? 'squat' : 'upper'; // the string's uppercut, rising (a flat raised palm didn't read as one)
-      case 'dslash': case 'dstab': case 'dshoot': case 'dcast': return 'thrust';
+      case 'dslash': return 'thrust';
+      case 'dstab': return el < 2 ? 'thrust' : 'rdrop';
+      case 'dshoot': return el < 3 ? 'bdn0' : 'bdn1';
+      case 'dlance': case 'dcast': return 'wdown';
       case 'dive': return 'stomp';
       case 'axe': return el < 4 ? 'upper' : 'stomp'; // the leg goes up, then the heel comes down
       default: return 'atk1';
@@ -1705,7 +1759,7 @@ function respawnAtCheckpoint() {
   h.safe = { x: cp.x + 12, y: cp.y };
   const wasFight = !!G.fight;
   endFight(false, true);
-  respawnFoesPast(G.entry, cp.x); // the stretch ahead is fresh again
+  respawnFoesPast(G.entry, cp.x, cp.y); // the stretch ahead is fresh again
   if (G.run) G.run.lastStand = false; // and the Rejection Amulet's Last Stand comes back (user request 2026-12-19)
   G.projectiles = G.projectiles.filter((p) => p.friendly);
   if (wasFight && G.bossRefill) showMessage(G.bossRefill.name + ' regains its strength.', 180);
@@ -1899,7 +1953,10 @@ function updateProjectiles() {
       p.x += p.vx * ts; p.y += p.vy * ts;
     }
     if (p.kind === 'boltcall') { boltCallStep(p); continue; }
-    if (p.kind === 'bolt') { if (--p.life <= 0) p.dead = true; continue; } // (only a look: strikeLightning did the harm)
+    if (p.kind === 'bolt') {
+      if (p.sky && h && h.atkKind === 'ubolt' && h.atkT > 0) { const foot = h.y - SKY_GEM; p.x = h.x + h.w / 2 + h.face * 4 - p.w / 2; p.h = Math.max(2, foot - p.y); } // (it stays on the staff)
+      if (--p.life <= 0) p.dead = true; continue;
+    } // (only a look: strikeLightning did the harm)
     const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
     if (p.kind === 'bomb') {
       // the hotbar bomb: a lit fuse, and it goes off on the ground, a wall, a foe, or when the fuse runs out
@@ -1918,7 +1975,8 @@ function updateProjectiles() {
       // ground shockwave: follows the floor, dies at walls
       if (tileAtPx(cx + Math.sign(p.vx) * 8, cy) === 1 || tileAtPx(cx, p.y + p.h + 2) !== 1) { p.dead = true; puff(cx, p.y + p.h, 6, '#c8b8a0', 2, 1); continue; }
       if (p.t % 3 === 0) puff(cx, p.y + p.h, 1, '#c8b8a0', 1, 1.2);
-    } else if (!p.ghostly && tileAtPx(cx, p.kind === 'rock' || p.kind === 'jargon' ? p.y + p.h : cy) === 1) {
+      // (a great fireball aimed down bursts on a platform's top too; every other shot passes through platforms)
+    } else if (!p.ghostly && (tileAtPx(cx, p.kind === 'rock' || p.kind === 'jargon' ? p.y + p.h : cy) === 1 || (p.kind === 'fire' && p.big && p.vert && p.vy > 0 && tileAtPx(cx, cy) === 2))) {
       p.dead = true;
       if (p.kind === 'jargon') { boomAt(cx, p.y + p.h); continue; }
       if (p.kind === 'rock') { puff(cx, p.y + p.h, 8, '#a89880', 2.4, 1.2); sparks(cx, p.y + p.h, 5, ['#d8c8b0', '#8a7a6a'], 1.6); Sound.sfx('shatter'); continue; }
@@ -1939,6 +1997,7 @@ function updateProjectiles() {
     if (p.friendly) {
       // a great fireball's fire patch burns again every FIRE_PATCH_TICK frames, flickering
       if (p.kind === 'firepatch') {
+        if (p.on) { p.x += p.on.dx; p.y = p.on.y - 8; if (p.on.sunk) { p.dead = true; continue; } } // (carried by a moving platform)
         if (p.t % FIRE_PATCH_TICK === 0) p.hitRefs = null;
         if (p.t % 4 === 0) G.particles.push({ x: p.x + Math.random() * p.w, y: p.y + 2, vx: 0, vy: -0.5, life: 14, max: 14, c: Math.random() < 0.5 ? '#ffd060' : '#ff6a2a', s: 1, g: -0.01 });
       }
@@ -1946,9 +2005,6 @@ function updateProjectiles() {
         if (p.dead) break;
         if (p.hitRefs && p.hitRefs.has(t.ref)) continue;
         if (!rectsOverlap(p, t.box)) continue;
-        // a boss's weakness to arrows and fireballs (the first weak hit of a fight says so)
-        const weak = t.boss && (BOSS_WEAK_TO[t.boss.id] || '').includes(p.kind) && !p.volley ? BOSS_SHOT_BONUS : 0;
-        if (weak && !t.boss.weakShown) { t.boss.weakShown = true; floatText(t.box.x + t.box.w / 2, t.box.y - 14, 'WEAK SPOT!', '#7af8ff', true); }
         // "from above" (past the Gatekeeper's shield) only when it comes down steeply onto the top of the target: the
         // flip volley, angled down at its target, used to count and went straight through (user report 2026-12-19)
         const above = p.vy > 1.5 && p.vy > Math.abs(p.vx) * 1.2 && cy < t.box.y + 8;
@@ -1959,7 +2015,7 @@ function updateProjectiles() {
         // the ranger's stagger arrow stuns what it hits (a Gatekeeper's shield is knocked aside for longer)
         const stun = p.stagger ? (t.enemy && t.enemy.type === 'keeper' ? STAGGER_KEEPER : p.perfect ? PERFECT_STUN : STAGGER_STUN) : 0;
         const kb = p.kind === 'fire' ? 2 : p.kind === 'lance' ? 0.8 : p.kind === 'frost' ? 0.6 : patch ? 0.5 : p.stagger ? STAGGER_KB : 1;
-        const res = t.hit(heroDmg(p.dmg) + weak, dir, kb, p.dmg >= 2, { fromAbove: above, under: patch, stun });
+        const res = t.hit(heroDmg(p.dmg), dir, kb, p.dmg >= 2, { fromAbove: above, under: patch, stun });
         if (res === false) continue;
         if (p.kind === 'frost' || p.kind === 'lance') frostHit(t, p.kind); // (the wizard's string: FROST_SPEED)
         if ((p.quill || p.stagger) && t.enemy) quillHit(t.enemy, p, cx, cy); // (the power shot counts too: QUILL_PERFECT_MUL)
@@ -2007,6 +2063,10 @@ function drawProjectile(g, p, ox, oy) {
   if (p.fade && p.life < p.fade) g.globalAlpha = clamp(p.life / p.fade, 0.1, 1);
   switch (p.kind) {
     case 'arrow': {
+      if (p.friendly && Math.abs(p.vy) > 4 && Math.abs(p.vx) < 1 && p.t <= 6) { // aimed up or down: its streak as it leaves the bow
+        const len = 4 + p.t * 3, my = p.vy < 0 ? y + p.h : y - len, mx = x + (p.w >> 1);
+        d.r(mx - 1, my, 3, len, p.t > 3 ? '#d8b060' : '#ffe9a0'); d.r(mx, my, 1, len, '#ffffff');
+      }
       if (p.vy) { g.save(); g.translate(x + p.w / 2, y + p.h / 2); g.rotate(Math.atan2(p.vy, p.vx) - (right ? 0 : Math.PI)); g.drawImage(right ? Spr.arrow.r : Spr.arrow.l, -6, -2); g.restore(); }
       else blit(Spr.arrow, -1, Math.round(p.h / 2) - 2); // the shaft (sprite row 2) on the box's middle row
       break;
@@ -2032,6 +2092,15 @@ function drawProjectile(g, p, ox, oy) {
       break;
     }
     case 'lance': {
+      if (p.vert) { // aimed down: the same spike, point first
+        for (let i = 0; i < 13; i++) {
+          const half = i < 2 ? 0 : i < 6 ? 1 : 2, row = y + p.h - 1 - i, mx = x + 2;
+          d.r(mx - half, row, half * 2 + 1, 1, i < 2 ? '#ffffff' : i < 6 ? '#9ad8ff' : '#4a8ad8');
+          if (i >= 6) { d.r(mx - half, row, 1, 1, '#2a5aa8'); d.r(mx + half, row, 1, 1, '#2a5aa8'); }
+        }
+        d.r(x + 2, y + p.h - 4, 1, 1, '#ffffff');
+        break;
+      }
       // the ice lance: a long spike, deeper blue than the shard and edged darker, its point white
       const f = right ? 1 : -1, px = x + (right ? p.w - 1 : 0), py = y + 2;
       for (let i = 0; i < 13; i++) {
@@ -2055,7 +2124,7 @@ function drawProjectile(g, p, ox, oy) {
       // the lightning bolt: a jagged white-hot line from the top of the screen down to the strike, in a violet glow; it
       // re-forks every 3 frames and flickers as it fades
       if (p.life < BOLT_LIFE * 0.6 && p.t % 3 === 0) break;
-      const mx = x + Math.round(p.w / 2), by = y + p.h, pts = boltPath(mx, by, p.seed, Math.floor(p.t / 3));
+      const mx = x + Math.round(p.w / 2), by = y + p.h, pts = boltPath(mx, by, p.seed, Math.floor(p.t / 3), p.sky ? y : null);
       // (a 5 px violet glow, then a 3 px white-and-yellow core over it: the storm hazard's bolt is 3 px white, no glow)
       drawBoltPath(g, pts, 5, () => '#9a6aff');
       drawBoltPath(g, pts, 3, (i) => ((i + Math.floor(p.t / 2)) % 2 ? '#ffffff' : '#fff07a'));
@@ -2183,7 +2252,7 @@ function enemyHarmful(e) {
 
 function enemyHit(e, dmg, dir, kb, heavy, info) {
   if (e.dead) return false;
-  if (e.type === 'ghost' && (e.alpha <= 0.6 || e.shield)) return false;
+  if (e.type === 'ghost' && e.alpha <= 0.6) return false;
   if (e.type === 'warlock' && e.state === 'blink') return false;
   info = info || {};
   // (stunned, its shield is down as in 'recover': user request 2026-12-19, "stunning the gatekeeper should make him drop
@@ -2216,27 +2285,21 @@ function enemyHit(e, dmg, dir, kb, heavy, info) {
     if (e.type === 'mimic') coinBurst(e);
     if (e.type === 'warlock' && G.spell && G.spell.src === e) endSpell(true);
   } else if (e.type === 'warlock') warlockBlink(e);
-  else if (e.type === 'ghost' && !(e.stunT > 0)) ghostOut(e); // bashed and stunned, it stays (stunEnemy)
   return true;
 }
 
 /**
- * The Ghosting Ghost ghosts you (user report 2026-12-19: "can be chained with attacks too easily. Any competent person
- * will never see an attack"): when hit, it fades out at once (so it can't be hit), drifts away, fades back in and
- * opens with its read-receipt orb. Every hit does it (2026-12-19, second report "can still be hitlocked": a 4 s gap
- * between fades let a ranger land 5 hits with no orb in between), except while its eyes already glow: those hits land
- * and the orb still comes. So between any two fades there is always an orb. It comes back quicker to keep a tough
- * ghost from dragging on.
+ * The Ghosting Ghost fades on a clock, whatever is done to it (user report 2026-12-23: "ghosting ghost should fade in and
+ * out based on timing/clock rather than hit. Otherwise, it's just hit and run which is unfair for some classes"). It used
+ * to vanish at every hit (2026-12-19: "can be chained with attacks too easily. Any competent person will never see an
+ * attack", "can still be hitlocked"), which left the classes that hit once and wait with one blow a visit. The clock keeps
+ * that fixed too: each solid spell opens with its read-receipt orb, and hits can't stop the orb or put off the fade.
+ * One round is GHOST_CYCLE frames: solid (two full strings of any class), flickering for GHOST_WARN at the end of it,
+ * fading out, faint and out of reach, then fading back in. It hurts to touch only while it can be hit.
  */
-function ghostOut(e) {
-  if (e.glowT > 0) return;
-  e.outAt = G.t;
-  const ph = e.t % 300;
-  e.t += (200 - ph + 300) % 300; // into the dim phase: untouchable from now (alpha under 0.6), fully back after ~100 frames
-  e.ghostT = 75; e.comeBack = true; e.glowT = 0;
-  e.shield = e.seq >= 1; // out of reach (drawn see-through) until its orb is out; first-level ghosts don't attack
-  puff(e.x + e.w / 2, e.y + e.h / 2, 5, '#e8e8ff', 1, 0.6);
-  Sound.sfx('boo');
+const GHOST_CYCLE = 300, GHOST_SOLID = 150, GHOST_WARN = 36, GHOST_FADE = 24, GHOST_BACK = 270;
+function ghostAlpha(ph) {
+  return ph < GHOST_SOLID ? 1 : ph < GHOST_SOLID + GHOST_FADE ? 1 - ((ph - GHOST_SOLID) / GHOST_FADE) * 0.85 : ph < GHOST_BACK ? 0.15 : 0.15 + ((ph - GHOST_BACK) / (GHOST_CYCLE - GHOST_BACK)) * 0.85;
 }
 
 function walkerPhysics(e, speed) {
@@ -2327,8 +2390,8 @@ function updateEnemyBody(e) {
   if (e.stunT > 0) {
     // stunned by the knight's charge: frozen mid-attack (its timers wait), sliding to a stop under its knockback
     e.stunT--;
-    // a bashed ghost ghosts you when the stun wears off, so the knight can't keep it pinned (DESIGN-RULES 2.3)
-    if (e.bashed && e.stunT <= 0) { e.bashed = false; e.glowT = 0; ghostOut(e); }
+    // (a bashed ghost's clock runs on through the stun, so it can't be kept pinned: DESIGN-RULES 2.3)
+    if (e.bashed && e.stunT <= 0) e.bashed = false;
     if (!(ENEMY_DEFS[e.type] || {}).fly && e.type !== 'spider') {
       e.vy = Math.min(e.vy + gravityNow(), 5); e.vx *= 0.85;
       if (moveX(e, e.vx)) e.vx = 0;
@@ -2462,12 +2525,11 @@ function updateEnemyBody(e) {
       break;
     }
     case 'ghost': {
-      const ph = e.t % 300;
-      e.alpha = ph < 150 ? 1 : ph < 180 ? 1 - (ph - 150) / 30 * 0.85 : ph < 270 ? 0.15 : 0.15 + ((ph - 270) / 30) * 0.85;
-      if (e.ghostT > 0) {
-        // ghosting you after a hit (ghostOut): faded and untouchable, it drifts away, then fades back in to attack
-        e.ghostT--;
-        e.x -= Math.sign(dx) * 0.55; e.y += (e.home.y - 14 - e.y) * 0.03; e.face = dx > 0 ? 1 : -1;
+      const ph = e.t % GHOST_CYCLE;
+      e.alpha = ghostAlpha(ph);
+      if (e.alpha <= 0.6 && Math.abs(dx) < 56 && Math.abs(dy) < 60) {
+        // faint, it backs away from a hero close by, so it doesn't turn solid on top of them
+        e.x -= (Math.sign(dx) || 1) * 0.6; e.y += (e.home.y - 14 - e.y) * 0.03; e.face = dx > 0 ? 1 : -1;
         break;
       }
       if (Math.abs(dx) < 140 && Math.abs(dy) < 100) { e.x += Math.sign(dx) * 0.35; e.y += Math.sign(dy) * 0.2; e.face = dx > 0 ? 1 : -1; }
@@ -2480,10 +2542,11 @@ function updateEnemyBody(e) {
           spawnProj({ friendly: false, kind: 'receipt', x: ex, y: ey, vx: v.vx, vy: v.vy, homing: 100, turn: 0.022, dmg: 1, life: 170, fade: 40, ghostly: true });
           Sound.sfx('boo');
         }
-        if (e.glowT === 0) e.shield = false; // the orb is out: it can be hit again
-      } else if (e.seq >= 1 && ph < 110 && --e.cd2 <= 0 && Math.abs(dx) < 150 && Math.abs(dy) < 100) { e.glowT = foeT(24); e.cd2 = Math.round(260 * e.cdMul); }
-      else if (e.comeBack && e.seq >= 1 && ph < 110 && Math.abs(dx) < 150 && Math.abs(dy) < 100) { e.comeBack = false; e.glowT = foeT(24); e.cd2 = Math.round(260 * e.cdMul); } // back from ghosting you: attack at once (not on the first level, as before)
-      if (e.shield && G.t - e.outAt > 420) e.shield = false; // the hero never came near: don't stay untouchable
+      } else if (e.seq >= 1 && ph < 140 && Math.abs(dx) < 150 && Math.abs(dy) < 100) {
+        // the orb opens each solid spell; an elite sends a second one later in it
+        const spell = Math.floor(e.t / GHOST_CYCLE) * 2 + (e.elite && ph >= 78 ? 1 : 0);
+        if (e.orbAt !== spell) { e.orbAt = spell; e.glowT = foeT(24); }
+      }
       break;
     }
     case 'wisp': {
@@ -2684,7 +2747,8 @@ function drawEnemy(g, e, ox, oy) {
     case 'goblin': g.drawImage(pick(Spr.goblin[e.state === 'throw' ? 2 : !e.onGround ? 1 : e.cd < 10 ? 1 : 0]), x - 2, y + e.h - 18 - el); break;
     case 'bat': g.drawImage(pick(Spr.bat[Math.floor(e.t / 6) % 2]), x - 3, y - 3); break;
     case 'ghost': {
-      g.globalAlpha = clamp(e.shield ? Math.min(e.alpha, 0.6) : e.alpha, 0.1, 1); // see-through while out of reach
+      const ph = e.t % GHOST_CYCLE, warn = !(e.stunT > 0) && ph >= GHOST_SOLID - GHOST_WARN && ph < GHOST_SOLID && Math.floor(ph / 4) % 2;
+      g.globalAlpha = clamp(warn ? 0.65 : e.alpha, 0.1, 1); // see-through while out of reach; a flicker says it is about to go
       g.drawImage(pick(Spr.ghost[Math.floor(e.t / 12) % 2]), x - 2, y - 2);
       if (e.glowT > 0) { const d = painter(g); d.r(x + 2, y - 3, 3, 2, '#3a8af0'); d.r(x + 7, y - 3, 3, 2, '#3a8af0'); }
       g.globalAlpha = 1;

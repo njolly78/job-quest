@@ -1,0 +1,211 @@
+/* ==========================================================================
+ * 41-maps.js — levels drawn by hand (user 2026-12-23: "I'd like to have consistent maps we can design to fit the theme
+ * of each level rather than generation for the standalone"). A zone that carries a `map` gets it instead of the
+ * generator's level (generateGeo); the standalone campaign's are in renderer/standalone/maps.js. The job tool's zones
+ * have none, so its levels are still generated.
+ *
+ * A map: { v?, mods?, challenge?, chunks: [{ name, rows, deco?, rooms?, lift?, signs? }] }. A chunk is a stretch of the
+ * level; its rows are strings, one letter a tile, the last row the bottom of the world, all the same width. Chunks sit side
+ * by side, left to right. A map can be as tall as it likes: the world is as high as its tallest chunk (14 rows at least),
+ * and floors can sit above floors. v goes up when a level is redrawn, so old best times don't count.
+ *
+ *   #  solid ground or wall                   S  start          F  checkpoint flag     E  the exit's arch
+ *   =  shelf (jump up through, Down+Z drops)  B  company banner 1-9  a sign: signs[n], shown as the hero passes
+ *   ~  crumbling shelf                        o  coin           c v q p  crate, vase, barrel, box
+ *   L  lava, in place of a floor's top tile   !  ember drip, from here down
+ *   s slime  r auto-reject bot  g goblin  b bat  i intern pack  w wisp  k gatekeeper  x spider  m mimic  h ghost
+ *   H  a class's stand (the first is the knight's, then CLASS_IDS' order)  T  practice dummy   G  the opening's gate
+ *   ^  strip light on a ceiling               *  loudspeaker on a wall
+ *
+ * deco: { height: string }: furniture standing on the floor of that height, one letter a column (MAP_DECO). rooms: a wall
+ * behind a stretch of level, { x, w, from, to, look, label? } in tiles and heights. lift: { x, from, to }: a lift two tiles
+ * wide, in a shaft, from ground height `from` to `to`. A letter for another hazard goes in here when a map needs it.
+ * ======================================================================== */
+
+const MAP_FOES = { s: 'slime', r: 'bot', g: 'goblin', b: 'bat', i: 'intern', w: 'wisp', k: 'keeper', x: 'spider', m: 'mimic', h: 'ghost' };
+const MAP_BREAKS = { c: 'crate', v: 'vase', q: 'barrel', p: 'box' };
+const MAP_DECO = { f: 'fileCabinet', w: 'waterCooler', p: 'paperStack', c: 'officeChair', d: 'deadPlant', D: 'desk', O: 'ownDesk', C: 'cubicle' };
+const LIFT_SPEED = 0.016;
+
+/** The chunks side by side: { len, rows, at(c, k) } (k: 1 is the bottom row of tiles), and what's wrong with the drawing. */
+function readMap(map) {
+  const cols = [], problems = [], starts = [];
+  let rows = BASE_ROWS;
+  for (const ch of map.chunks) {
+    const w = ch.rows[0].length; starts.push(cols.length);
+    rows = Math.max(rows, ch.rows.length);
+    ch.rows.forEach((r, i) => { if (r.length !== w) problems.push(ch.name + ': row ' + (i + 1) + ' is ' + r.length + ' wide, not ' + w); });
+    for (const s of Object.values(ch.deco || {})) if (s.length > w) problems.push(ch.name + ': deco is wider than its rows');
+    for (let x = 0; x < w; x++) cols.push(ch.rows.map((r) => r[x] || ' ').reverse());
+  }
+  return { len: cols.length, rows, starts, problems, at: (c, k) => (cols[c] && cols[c][k - 1]) || ' ' };
+}
+
+/** The hazards a map holds, for the world map's card. */
+function mapHazards(map) {
+  const all = map.chunks.map((ch) => ch.rows.join('')).join('');
+  return [['L', 'lava'], ['!', 'ember'], ['~', 'crumble']].filter(([t]) => all.includes(t)).map(([, k]) => k);
+}
+
+/** A map as a level's geometry (generateGeo's shape). The world must already be as tall as the map (setWorldRows). */
+function mapGeo(map) {
+  const M = readMap(map), geo = newGeo(M.len), H = geo.heights, problems = M.problems;
+  geo.hazards = []; geo.hzCols = new Set(); geo.breakables = []; geo.map = true; geo.gate = null; geo.exitY = null;
+  const flying = new Set(['bat', 'ghost', 'wisp', 'spider']);
+  for (let c = 0; c < M.len; c++) {
+    let hh = 0; while (M.at(c, hh + 1) === '#') hh++;
+    H[c] = hh;
+    for (let k = hh + 1; k <= ROWS; k++) if (M.at(c, k) === '#') geo.plat[(ROWS - k) * M.len + c] = 3;
+  }
+  const chunkOf = (c) => { let i = 0; while (i + 1 < M.starts.length && M.starts[i + 1] <= c) i++; return i; };
+  let stands = 0;
+  for (let c = 0; c < M.len; c++) for (let k = 1; k <= ROWS; k++) {
+    const t = M.at(c, k), row = ROWS - k, x = c * TILE + 8, foot = (row + 1) * TILE;
+    if (t === ' ' || t === '#') continue;
+    const on = M.at(c, k - 1), held = on === '#' || on === '=' || on === '~';
+    if (t === '=' || t === '~') {
+      geo.plat[row * M.len + c] = 1;
+      if (t === '~' && M.at(c - 1, k) !== '~') { let n = 1; while (M.at(c + n, k) === '~') n++; geo.hazards.push({ type: 'crumble', look: 'crumble', c0: c, n, row }); }
+    } else if (t === 'L') {
+      if (on !== '#') problems.push('lava with no floor under it at col ' + c);
+      if (M.at(c - 1, k) !== 'L') { let n = 1; while (M.at(c + n, k) === 'L') n++; geo.hazards.push({ type: 'lava', x0: c * TILE, x1: (c + n) * TILE, y: surfY(k - 1), surf: surfY(k) + 4, phase: (c * 37) % 150 }); }
+    } else if (t === '!') {
+      let kk = k - 1; while (kk > 0 && M.at(c, kk) !== '#') kk--;
+      geo.hazards.push({ type: 'ember', x, top: row * TILE, y: surfY(kk), phase: (c * 37) % 240 });
+    } else if (t === 'o') geo.coins.push({ x, y: row * TILE + 6 });
+    else if (t === '^') geo.decos.push({ type: 'tube', x, y: row * TILE, v: c % 4, back: true });
+    else if (t === '*') geo.decos.push({ type: 'speaker', x, y: row * TILE, v: 0, back: true });
+    else if (MAP_FOES[t]) {
+      const type = MAP_FOES[t], fly = flying.has(type);
+      let kk = k - 1; while (kk > 0 && M.at(c, kk) !== '#' && M.at(c, kk) !== '=') kk--;
+      if (type === 'intern') for (let i = 0; i < 3; i++) geo.enemies.push({ type, x: x + (i - 1) * 12, y: foot, elite: false, pack: i });
+      else geo.enemies.push({ type, x, y: fly ? row * TILE + 8 : foot, elite: false, ground: surfY(kk) });
+      if (!fly && !held) problems.push(type + ' over nothing at col ' + c);
+    } else {
+      if (!held) problems.push('"' + t + '" over nothing at col ' + c + ', height ' + k);
+      if (t === 'S') { geo.props.push({ type: 'startPost', x, y: foot }); geo.checkpoints.push({ x, y: foot, kind: 'start' }); }
+      else if (t === 'F') { geo.props.push({ type: 'flag', x, y: foot }); geo.checkpoints.push({ x, y: foot, kind: 'flag' }); }
+      else if (t === 'B') geo.props.push({ type: 'bannerPost', x, y: foot });
+      else if (t === 'T') geo.props.push({ type: 'dummy', x, y: foot });
+      else if (t === 'H') geo.props.push({ type: 'rack', x, y: foot, cls: CLASS_IDS[stands++] || 'knight' });
+      else if (t === 'G') { geo.gate = { c, r0: row - 3, r1: row }; geo.props.push({ type: 'exitGate', x, y: foot }); }
+      else if (t === 'E') { geo.exitX = x; geo.exitY = foot; geo.props.push({ type: 'arch', x, y: foot }); }
+      else if (t >= '1' && t <= '9') {
+        const text = (map.chunks[chunkOf(c)].signs || {})[t];
+        if (!text) problems.push('sign ' + t + ' has no text');
+        geo.props.push({ type: 'sign', x, y: foot, text: text || '', auto: true });
+      } else if (MAP_BREAKS[t]) geo.breakables.push({ kind: MAP_BREAKS[t], x, y: foot });
+      else problems.push('unknown letter "' + t + '" at col ' + c);
+    }
+  }
+  const walls = [];
+  map.chunks.forEach((ch, i) => {
+    const c0 = M.starts[i];
+    for (const r of ch.rooms || []) walls.push({ type: 'room', x: (c0 + r.x) * TILE, y: surfY(r.from), w: r.w * TILE, h: (r.to - r.from) * TILE, look: r.look || 'office', label: r.label, v: 0, back: true });
+    for (const [k, s] of Object.entries(ch.deco || {})) [...s].forEach((t, x) => {
+      if (t === ' ') return;
+      const type = MAP_DECO[t], c = c0 + x;
+      if (!type) { problems.push('unknown deco "' + t + '" at col ' + c); return; }
+      if (M.at(c, +k) !== '#' && M.at(c, +k) !== '=') problems.push(type + ' over nothing at col ' + c + ', height ' + k);
+      geo.decos.push({ type, x: c * TILE + 8, y: surfY(+k), v: (c * 7) % 4, back: type === 'cubicle' });
+    });
+    if (ch.lift) {
+      const L = ch.lift, x = (c0 + L.x) * TILE, y0 = surfY(L.from) - 8;
+      geo.movers.push({ x, y: y0, w: 32, axis: 'y', range: y0 - surfY(L.to), speed: LIFT_SPEED, phase: 0, from: L.from, to: L.to });
+      walls.push({ type: 'shaft', x: x + 16, y: surfY(L.from), v: 0, h: surfY(L.from) - surfY(L.to) + 48, back: true });
+    }
+  });
+  geo.decos = walls.concat(geo.decos); // (behind the furniture)
+  if (!geo.checkpoints.some((p) => p.kind === 'start')) problems.push('no start (S)');
+  if (geo.exitX == null) problems.push('no exit (E)');
+  geo.problems = problems;
+  return geo;
+}
+
+/** A map's geometry with its problems, the ones checkMapGeo finds too (JQGame.checkMap, for the campaign's tests). */
+function checkedMap(map) {
+  const was = ROWS;
+  setWorldRows(readMap(map).rows);
+  try { const geo = mapGeo(map); geo.problems = geo.problems.concat(checkMapGeo(geo)); return geo; } finally { setWorldRows(was); }
+}
+
+/**
+ * Can the slowest class (the knight: a plain jump, no specials) reach the exit, every flag, box and coin, and still get to
+ * the exit from everywhere it can go? It tries the jumps for real, with the hero's own size, speed and gravity (PHYS),
+ * from every place it finds it can stand: straight up, to each side (at once, late, let go early), a run-up, a step off
+ * an edge, and a drop through a shelf. A pit ends a try, as does lava. A lift counts as standing room all along its shaft.
+ */
+function checkMapGeo(geo) {
+  const out = [], len = geo.len, w = 10, h = 18, speed = CLASS_DEFS.knight.speed;
+  const tile = (px, py) => {
+    if (px < 0 || px >= len * TILE) return 1;
+    if (py >= WORLD_H) return 0;
+    const c = Math.floor(px / TILE), r = Math.max(0, Math.floor(py / TILE));
+    if (geo.heights[c] && r >= ROWS - geo.heights[c]) return 1;
+    const p = py >= 0 ? geo.plat[r * len + c] : 0;
+    return p === 3 ? 1 : p ? 2 : 0;
+  };
+  const lava = geo.hazards.filter((z) => z.type === 'lava');
+  const lifts = geo.movers.map((m) => ({ x0: m.x, x1: m.x + m.w, c: Math.round(m.x / TILE), from: m.from, to: m.to }));
+  const id = (c, k) => c * 64 + k, next = new Map(), back = new Map(), got = new Set();
+  const onLift = (c, k) => lifts.find((f) => (c === f.c || c === f.c + 1) && k >= f.from && k <= f.to);
+  const inLava = (x, feet) => lava.some((z) => feet > z.surf + 2 && feet < z.y + 6 && x + w > z.x0 + 2 && x < z.x1 - 2);
+  // one try from standing at (c, k); returns the places it touches down
+  const tryMove = (c, k, dir, t0, t1, jump, run, drop) => {
+    const found = [];
+    let x = c * TILE + 3, y = surfY(k) - h, vx = run ? speed * dir : 0, vy = jump ? -PHYS.jumpV : 0;
+    if (drop) y += 1;
+    for (let t = 0; t < 240; t++) {
+      const push = dir && t >= t0 && t < t1 ? dir : 0;
+      vx = push ? clamp(vx + push * PHYS.airAccel, -speed, speed) : Math.abs(vx) <= 0.18 ? 0 : vx - Math.sign(vx) * 0.18;
+      vy = Math.min(vy + PHYS.g, PHYS.maxFall);
+      x += vx;
+      for (const yy of [y + 1, y + h / 2, y + h - 2]) {
+        if (vx > 0 && tile(x + w - 0.01, yy) === 1) { x = Math.floor((x + w - 0.01) / TILE) * TILE - w; vx = 0; }
+        else if (vx < 0 && tile(x, yy) === 1) { x = (Math.floor(x / TILE) + 1) * TILE; vx = 0; }
+      }
+      const was = y + h; y += vy;
+      const xs = [x + w / 2, x + 1, x + w - 1];
+      if (vy < 0) { for (const xx of xs) if (tile(xx, y) === 1) { y = (Math.floor(y / TILE) + 1) * TILE; vy = 0; break; } }
+      geo.coins.forEach((q, i) => { if (Math.abs(x + w / 2 - q.x) < 9 && Math.abs(y + h / 2 - q.y) < 13) got.add(i); });
+      if (inLava(x, y + h) || y > WORLD_H) return found;
+      if (vy <= 0) continue;
+      for (const f of lifts) if (x + w > f.x0 && x < f.x1) for (let q = f.from + 1; q <= f.to; q++) if (was <= surfY(q) + 0.5 && y + h >= surfY(q)) found.push([f.c, q]);
+      for (const xx of xs) {
+        const tt = tile(xx, y + h - 0.01), top = Math.floor((y + h - 0.01) / TILE) * TILE;
+        if (tt === 1 || (tt === 2 && was <= top + 0.5 && !(drop && t < PHYS.dropFrames))) { found.push([Math.floor(xx / TILE), ROWS - top / TILE]); return found; }
+      }
+    }
+    return found;
+  };
+  const link = (a, b) => { if (a === b) return; if (!next.has(a)) next.set(a, new Set()); next.get(a).add(b); if (!back.has(b)) back.set(b, new Set()); back.get(b).add(a); };
+  const stand = (p) => [Math.floor(p.x / TILE), ROWS - Math.round(p.y / TILE)];
+  const start = geo.checkpoints.find((p) => p.kind === 'start'), exit = geo.props.find((p) => p.type === 'arch');
+  if (!start || !exit) return out;
+  const seen = new Set(), todo = [stand(start)];
+  while (todo.length) {
+    const [c, k] = todo.pop(), a = id(c, k);
+    if (seen.has(a)) continue;
+    seen.add(a);
+    const lift = onLift(c, k), thin = tile(c * TILE + 8, surfY(k) + 1) === 2, land = [];
+    if (lift) for (let q = lift.from; q <= lift.to; q++) for (const e of [0, 1]) land.push([lift.c + e, q]);
+    land.push(...tryMove(c, k, 0, 0, 0, true));
+    for (const dir of [-1, 1]) {
+      for (const [t0, t1] of [[0, 999], [0, 12], [0, 22], [8, 999], [16, 999], [24, 999], [10, 22]]) land.push(...tryMove(c, k, dir, t0, t1, true));
+      land.push(...tryMove(c, k, dir, 0, 999, true, true), ...tryMove(c, k, dir, 0, 999, false), ...tryMove(c, k, dir, 0, 14, false));
+      const cc = c + dir; // a step along the floor
+      if (tile(cc * TILE + 8, surfY(k) + 1) && tile(cc * TILE + 8, surfY(k) - 2) !== 1 && tile(cc * TILE + 8, surfY(k) - 17) !== 1) land.push([cc, k]);
+    }
+    if (thin) land.push(...tryMove(c, k, 0, 0, 0, false, false, true));
+    for (const [cc, kk] of land) { link(a, id(cc, kk)); if (!seen.has(id(cc, kk))) todo.push([cc, kk]); }
+  }
+  const home = new Set([id(...stand(exit))]), far = [...home];
+  while (far.length) for (const b of back.get(far.pop()) || []) if (!home.has(b)) { home.add(b); far.push(b); }
+  const spot = (n) => 'col ' + (n >> 6) + ', height ' + (n & 63), can = (p) => seen.has(id(...stand(p)));
+  if (!can(exit)) out.push('the exit can\'t be reached');
+  for (const n of seen) if (!home.has(n)) { out.push('stuck at ' + spot(n)); break; }
+  for (const p of geo.checkpoints) if (!can(p)) out.push('checkpoint out of reach at ' + spot(id(...stand(p))));
+  for (const p of geo.breakables) if (!can(p)) out.push(p.kind + ' out of reach at ' + spot(id(...stand(p))));
+  geo.coins.forEach((p, i) => { if (!got.has(i)) out.push('coin out of reach at ' + spot(id(Math.floor(p.x / TILE), ROWS - Math.floor(p.y / TILE)))); });
+  return out;
+}

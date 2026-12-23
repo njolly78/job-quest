@@ -61,6 +61,7 @@ State on 2026-12-20: `main` on GitHub has all local work. Two games share one en
 * `dist/`: `npm run dist` builds the installer. See **Publish a release** below.
 * `dist-web/`: `npm run build-web` builds the standalone campaign as a static web page (rebuild the engine first).
   It isn't published on the web yet: that's the user's call.
+* `exports/Job-Quest-Demo.zip`: `npm run demo-zip`, the same build as a demo.
 * `exports/Job-Quest-Climb-playtest.zip`: `npm run playtest-zip` (see **Send a play test**).
 
 ## Send a play test (standalone campaign)

@@ -14,6 +14,7 @@
 <header>
   <h1>Job Quest <small>Climb out of unemployment hell</small></h1>
   <nav>
+    <button id="btnSettings" type="button">Settings</button>
     <button id="btnSave" type="button">Save to file</button>
     <button id="btnLoad" type="button">Load from file</button>
     <button id="btnNew" type="button">New game</button>
@@ -36,12 +37,10 @@
 
     <div id="setup" class="overlay" hidden>
       <form id="setupForm" class="box setup">
-        <h2>Who climbs out?</h2>
+        <h2>Who are you?</h2>
         <label>Your hero's name <input id="heroName" maxlength="16" value="" placeholder="Hero" autocomplete="off"></label>
-        <p class="hint">You're still in your office clothes. Pick what you'll fight with; you can switch any time on the world map (C).</p>
-        <div id="classes" class="classes"></div>
-        <p id="clsInfo" class="hint"></p>
-        <button type="submit" class="primary">Start the climb</button>
+        <p class="hint">It has been a long day at the office. You'll choose how to fight once you're in there.</p>
+        <button type="submit" class="primary">Close your eyes for a minute</button>
       </form>
     </div>
   </div>
@@ -49,12 +48,13 @@
   <p class="help">
     <kbd>←</kbd><kbd>→</kbd> or <kbd>A</kbd><kbd>D</kbd> move · <kbd>Z</kbd> or <kbd>Space</kbd> jump ·
     <kbd>X</kbd> or <kbd>J</kbd> attack (hold <kbd>↑</kbd>/<kbd>W</kbd>, or <kbd>↓</kbd>/<kbd>S</kbd> in the air, to aim) · <kbd>C</kbd> or <kbd>K</kbd> special · hold <kbd>X</kbd> and let go for a charged attack ·
-    <kbd>1</kbd>–<kbd>4</kbd> items · <kbd>↑</kbd> or <kbd>E</kbd> use · <kbd>Esc</kbd> pause · <kbd>M</kbd> mute · <kbd>T</kbd> TV look.
+    <kbd>1</kbd>–<kbd>4</kbd> items · <kbd>↑</kbd> or <kbd>E</kbd> use · <kbd>Esc</kbd> pause · <kbd>M</kbd> mute · <kbd>T</kbd> TV look. Settings are on the pause screen.
     Your game saves in this browser as you play.
   </p>
 </main>
 <script src="../core.js"></script>
 <script src="../game/index.js"></script>
+<script src="maps.js"></script>
 <script src="campaign-core.js"></script>
 <script src="campaign.js"></script>
 </body>

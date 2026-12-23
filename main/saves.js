@@ -54,12 +54,13 @@ function num(v, def = 0) {
   const n = Number(v);
   return Number.isFinite(n) ? n : def;
 }
+const pct100 = (v, def) => Math.min(100, Math.max(0, Math.round(num(v, def))));
 function objArray(v) {
   return Array.isArray(v) ? v.filter(isPlainObject) : [];
 }
 
 function defaultSettings() {
-  return { model: MODELS[0], muted: false, musicVolume: 0.5, sfxVolume: 0.7, crt: 'light' };
+  return { model: MODELS[0], muted: false, musicVolume: 0.5, sfxVolume: 0.7, tv: 40, shake: 100, flash: 'full', tips: true };
 }
 
 /**
@@ -160,7 +161,9 @@ function validateSave(input) {
     muted: typeof st.muted === 'boolean' ? st.muted : def.muted,
     musicVolume: Math.min(1, Math.max(0, num(st.musicVolume, def.musicVolume))),
     sfxVolume: Math.min(1, Math.max(0, num(st.sfxVolume, def.sfxVolume))),
-    crt: ['off', 'light', 'full'].includes(st.crt) ? st.crt : def.crt, // the TV look
+    // the picture (the game's settings menu); a save from before the slider has crt, one of three looks
+    tv: pct100(st.tv, { off: 0, light: 40, full: 100 }[st.crt] ?? def.tv), shake: pct100(st.shake, def.shake),
+    flash: st.flash === 'soft' ? 'soft' : 'full', tips: st.tips !== false,
   };
   data.createdAt = num(data.createdAt, Date.now());
   data.updatedAt = num(data.updatedAt, data.createdAt);

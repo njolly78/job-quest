@@ -156,7 +156,7 @@ function buildExtraSprites() {
   Spr.vent = makeSprite(16, 6, (d) => { d.r(1, 1, 14, 5, '#4a5a3a'); d.r(3, 0, 10, 2, '#6a7a4a'); d.r(5, 1, 6, 1, '#1a2010'); }, '#140c1c');
   Spr.nozzle = makeSprite(6, 10, (d) => { d.r(0, 1, 6, 8, '#5a5468'); d.r(0, 1, 6, 1, '#8a84a0'); d.r(0, 4, 2, 3, '#140c1c'); d.r(4, 0, 2, 10, '#3a3448'); }, '#140c1c');
   Spr.blade = makeSprite(18, 12, (d) => { d.ellipse(9, 6, 8, 5, '#c8d0e0'); d.ellipse(9, 6, 6, 3, '#e8eef8'); d.r(8, 0, 2, 4, '#5a5468'); d.r(2, 6, 14, 1, '#8a94a8'); }, '#140c1c');
-  Spr.lily = makeSprite(22, 6, (d) => { d.ellipse(11, 3, 10, 2, '#3a8a4a'); d.ellipse(11, 2, 9, 1, '#5aaa5a'); d.tri(11, 3, 15, 1, 15, 4, '#2a5a2a'); d.r(5, 1, 2, 1, '#f8a8c8'); }, '#0a2010');
+  Spr.lily = makeSprite(26, 6, (d) => { d.ellipse(13, 3, 12, 2, '#3a8a4a'); d.ellipse(13, 2, 11, 1, '#5aaa5a'); d.tri(13, 3, 17, 1, 17, 4, '#2a5a2a'); d.r(5, 1, 2, 1, '#f8a8c8'); }, '#0a2010');
   Spr.pipe = makeSprite(12, 10, (d) => { d.r(2, 0, 8, 7, '#5a4a3a'); d.r(0, 6, 12, 4, '#6a5a4a'); d.r(0, 6, 12, 1, '#8a7a6a'); d.r(4, 9, 4, 1, '#ff8a2a'); }, '#140c1c');
   Spr.startPost = makeSprite(12, 26, (d) => {
     d.r(5, 6, 2, 20, '#6a4422'); d.r(1, 2, 10, 6, '#f8e8b0'); d.r(1, 2, 10, 1, '#ffffff'); d.r(1, 7, 10, 1, '#c8b880');

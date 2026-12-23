@@ -71,7 +71,7 @@
     gameCall('setAudio', { muted: !!s.muted, musicVolume: Number(s.musicVolume), sfxVolume: Number(s.sfxVolume) });
   }
   function syncScreen() {
-    if (App.data) gameCall('setScreen', { crt: App.data.settings.crt || 'light' });
+    if (App.data) { const { tv, shake, flash, tips } = App.data.settings; gameCall('setScreen', { tv, shake, flash, tips }); }
   }
   App.syncAudio = syncAudio;
   App.syncScreen = syncScreen;
@@ -689,8 +689,9 @@
         case 'menu':
           showPaused();
           break;
-        case 'screen': // the T key: the TV look, remembered in the save as mute is
-          if (['off', 'light', 'full'].includes(evt.crt)) { App.data.settings.crt = evt.crt; App.touch(); if (App.tab === 'settings') window.JQPanels.render(); }
+        case 'screen': // the picture's settings (T, or the game's settings menu), remembered in the save as mute is
+          for (const k of ['tv', 'shake', 'flash', 'tips']) if (evt[k] !== undefined) App.data.settings[k] = evt[k];
+          App.touch(); if (App.tab === 'settings') window.JQPanels.render();
           break;
         case 'mute':
         case 'audio': {

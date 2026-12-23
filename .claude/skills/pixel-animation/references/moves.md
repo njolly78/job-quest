@@ -61,6 +61,10 @@ Four beats: load, smear, hit held, settle.
   slightly longer here than at rest.
 - **Settle**: overshoot by a pixel, then return. Loose parts arrive a frame or two late.
 - **Trail**: one solid crescent along the arc, brightest as it lands. Match its outer edge to the real hit area.
+  Straight strikes (a plunge, a dive kick) get a tapering spike behind them: a U-shaped arc under a character reads as a
+  bubble. Draw the weapon over its trail, never under it.
+- **Streaks belong to whatever moves.** A shot's streak is drawn by the shot. Hung on the character, it slides off the
+  arrow as soon as they run.
 
 Draw the striking limb *outside* the body. In a side view a cross thrown with the far arm disappears unless it is drawn
 past the chest with a big fist on it. Check this in a flat-colour silhouette.

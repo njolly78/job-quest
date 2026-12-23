@@ -68,6 +68,8 @@
         case 'heroChanged':
           if (K.CLASS_IDS.includes(evt.cls)) { save.hero.cls = evt.cls; persist(); }
           break;
+        case 'sceneSeen': save.seen.wake = true; persist(); break;
+        case 'classPicked': save.seen.picked = true; if (K.CLASS_IDS.includes(evt.cls)) save.hero.cls = evt.cls; persist(); break;
         case 'gearPicked':
           // a slot's version chosen (after a boss, or a refit at a blacksmith; the engine took any coins)
           if (gearOn() && K.CLASS_IDS.includes(evt.cls) && K.GEAR_PATHS.includes(evt.path) && Number.isInteger(evt.slot) && evt.slot >= 0 && evt.slot < K.gearTier(save)) {
@@ -83,8 +85,9 @@
           if (Number.isFinite(evt.sfxVolume)) save.settings.sfxVolume = Math.min(1, Math.max(0, evt.sfxVolume));
           persist();
           break;
-        case 'screen': // the TV look (T)
-          if (['off', 'light', 'full'].includes(evt.crt)) { save.settings.crt = evt.crt; persist(); }
+        case 'screen': // the picture's settings (T, or the settings menu)
+          for (const k of ['tv', 'shake', 'flash', 'tips']) if (evt[k] !== undefined) save.settings[k] = evt[k];
+          persist();
           break;
         case 'zoneCleared':
           onCleared(evt);
@@ -182,48 +185,19 @@
     btn.focus();
   }
 
-  // ------------------------------------------------------------------ a new game: the opening, then name and class
+  // ------------------------------------------------------------------ a new game: a name, then straight into Level 1,
+  // which opens with the hero waking up and lets them try every class before picking one (game/src/77-scene.js; user
+  // request 2026-12-23)
   function newGame() {
-    const ch = K.CHAPTERS[0];
-    showCard(ch.title, ch.text, null, 'Begin', () => showSetup());
-  }
-
-  function showSetup() {
-    const wrap = $('classes');
-    wrap.textContent = '';
-    let pick = 'knight';
-    const canvases = [];
-    K.CLASS_IDS.forEach((cls) => {
-      const info = C.CLASSES[cls];
-      const b = document.createElement('button');
-      b.type = 'button'; b.className = 'cls'; b.dataset.cls = cls;
-      const cv = document.createElement('canvas'); cv.width = 32; cv.height = 32;
-      canvases.push([cv, cls]);
-      const name = document.createElement('span'); name.textContent = info.name;
-      b.append(cv, name);
-      b.onclick = () => { pick = cls; render(); };
-      wrap.appendChild(b);
-    });
-    function render() {
-      wrap.querySelectorAll('.cls').forEach((b) => b.classList.toggle('on', b.dataset.cls === pick));
-      const info = C.CLASSES[pick];
-      $('clsInfo').textContent = `${info.name}: ${info.blurb} ${info.hearts} hearts.`;
-    }
-    render();
-    // drawHeroPreview takes seconds as a fraction (4 idle steps a second), as the job tool passes them; a whole
-    // number would count as one step, so a step every screen refresh made the heroes twitch
-    let raf = 0;
-    const tick = () => { const t = performance.now() / 1000 + 0.0001; canvases.forEach(([cv, cls]) => call('drawHeroPreview', cv, cls, t)); raf = requestAnimationFrame(tick); };
-    tick();
     $('setup').hidden = false;
     $('heroName').focus();
     $('setupForm').onsubmit = (e) => {
       e.preventDefault();
-      cancelAnimationFrame(raf);
-      save = K.newSave({ name: $('heroName').value, cls: pick });
+      save = K.newSave({ name: $('heroName').value });
       persist();
       $('setup').hidden = true;
       mountGame();
+      call('playZone', K.LEVELS[0].id);
     };
   }
 
@@ -267,6 +241,7 @@
     if (!K || !C) { $('placeholder').hidden = false; return; }
     // the hero woke up in unemployment hell in office clothes: every class is the same office worker with its gear
     call('setHeroLook', 'office');
+    $('btnSettings').onclick = () => { if (mounted) call('openSettings'); };
     $('btnSave').onclick = saveToFile;
     $('btnLoad').onclick = () => $('fileIn').click();
     $('fileIn').onchange = (e) => { loadFromFile(e.target.files[0]); e.target.value = ''; };

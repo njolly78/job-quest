@@ -76,10 +76,10 @@ module.exports = {
       id: 'ghost', name: 'Ghosting Ghost', elite: 'Principal Ghosting Ghost', hp: '2 (3 by level 6, 4 by level 11)', size: '12 × 12 px', kind: 'flies',
       where: 'Caves, snow, swamp, sky, autumn',
       sprites: ['ghost.0', 'ghost.1'],
-      moves: 'Fades in and out on a 5 s cycle: solid for 2.5 s, then fading, faint, and back. It drifts toward you when you are close and wanders otherwise.',
+      moves: 'Fades in and out on a 5 s clock, whatever you do to it: solid for 2.5 s (it flickers for the last 0.6 s), then faint, and back. It drifts toward you while solid and backs away while faint.',
       attacks: [
         'Touch: 1 heart, only while it is solid.',
-        'Read receipt (from level 2): early in its solid phase its eyes glow blue and "!" shows for 0.4 s, then it sends a slow receipt that homes in on you for almost 2 s. Every 4.3 s.',
+        'Read receipt (from level 2): early in its solid phase its eyes glow blue and "!" shows for 0.4 s, then it sends a slow receipt that homes in on you for almost 2 s. Once each time it turns solid; plain hits do not stop it, a stun or freeze can.',
       ],
       shots: ['receipt'],
       tips: ['While faint it can\'t hurt you and can\'t be hit. Time your attacks for when it is solid.'],
@@ -197,7 +197,6 @@ module.exports = {
       tips: [
         'Beat all three heads (each shows its health pips). The body can\'t be hurt, but touching it, or a head, costs a heart.',
         'Hit a head while it holds after a lunge.',
-        'Weak to arrows and fireballs: they do +1 damage to a head ("WEAK SPOT!"; not the ranger\'s flip volley).',
       ],
     },
     {
@@ -213,7 +212,6 @@ module.exports = {
       tips: [
         'It only takes damage while stunned (otherwise "CLINK"), and it doesn\'t hurt to touch while stunned.',
         'Jump the shockwaves: no shield stops them. Step off the marked spots.',
-        'Weak to arrows and fireballs: while it is stunned they do +1 damage ("WEAK SPOT!"; not the ranger\'s flip volley).',
       ],
     },
     {
@@ -244,15 +242,16 @@ module.exports = {
       tips: ['It can always be hit, even while fading. The best moment is the Low move.', 'Stand in the gap of the ring or the spiral.'],
     },
     {
-      id: 'ghost', name: 'Ghosting Ghost (hunt)', tagline: 'Seen 3 days ago. No reply.', hp: '5 hits (8 by level 6, 10 by level 11): every hit counts as 1, whatever its damage', where: '"Response" levels: hides somewhere; the exit stays walled until it is beaten',
+      id: 'ghost', name: 'Ghosting Ghost (hunt)', tagline: 'Seen 3 days ago. No reply.', hp: '16 (24 by level 6, 32 by level 11)', where: '"Response" levels: its own clearing halfway through, where the ground has turned purple and the trees are dead; the exit stays walled until it is beaten',
       sprites: ['bigGhost.0', 'bigGhost.1'], px: 3,
       moves: [
         'Faint sparkles show where it hides. When you come near, it appears beside you and above, fading in over 0.67 s.',
-        'Chases you for about 2.2 s, then stops and sends three typing bubbles at you, then chases again.',
-        'Each hit: "BOO!", it fades out and is gone for about 1.2 s, then reappears beside you.',
+        'Sends two typing bubbles at you, then sags to your height, spent and harmless, for 1.3 s.',
+        'Chases you for 1.8 s (the only time touching it hurts), flickers, and fades out for about 1.2 s. Then it starts again. Hits do not change its clock.',
+        'It never leaves its clearing, and waits if you do.',
       ],
       shots: ['typing'],
-      tips: ['It can only be hit, and only hurts, while solid.'],
+      tips: ['Hit it while it is spent, right after its two bubbles.', 'The platforms reach it when it appears overhead.'],
     },
   ],
 

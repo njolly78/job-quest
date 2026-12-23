@@ -74,6 +74,7 @@
           <option value="bosses">Interview bosses, rounds 1–6</option>
           <option value="modifiers">Every modifier</option>
           <option value="biomes">Every biome</option>
+          <option value="campaign">standalone campaign (all 22 levels)</option>
           <option value="empty">Empty world (gate only)</option>
           <optgroup label="One level per hazard" id="optHazards"></optgroup>
           <optgroup label="One level per new enemy" id="optFoes"></optgroup>
@@ -141,6 +142,8 @@
 </main>
 <script>window.JQ_DEV = true;</script>
 <script src="index.js"></script>
+<script src="../standalone/maps.js"></script>
+<script src="../standalone/campaign-core.js"></script>
 <script>
 (function () {
   'use strict';
@@ -205,6 +208,8 @@
       { m: 'applied', c: 'Saffron & Sons', mods: ['lowgrav'] }, { m: 'response', c: 'Copperleaf Health', mods: ['night', 'rain'] },
     ]),
     biomes: () => build(['forest', 'caves', 'desert', 'snow', 'swamp', 'sky', 'autumn'].map((b, i) => ({ m: i === 3 ? 'response' : 'applied', c: COMPANIES[i], biome: b, mods: [] }))),
+    // the standalone campaign, every level open (its hand-drawn maps: ../standalone/maps.js)
+    campaign: () => { const K = window.JQCampaign, s = K.newSave({ name: 'Dev', cls: 'knight' }); K.LEVELS.forEach((L) => { s.cleared[L.id] = { at: 1 }; }); return K.zonesFor(s, JQGame.planZone).map((z) => Object.assign(z, { cleared: false, firstClearAt: null, bestTime: null, intro: z.id === 'sa-01' ? { scene: true, pick: true } : null })); },
     empty: () => [],
   };
   // one level per hazard (in a biome that has it) and per new enemy, pinned with devExtras (JQ_DEV only)
@@ -240,7 +245,8 @@
   // ---- mount like the app does
   JQGame.mount(canvas, {
     onEvent(evt) {
-      if (evt.type === 'screen') { try { localStorage.setItem('jq-dev-crt', evt.crt); } catch { /* not kept */ } }
+      if (evt.type === 'screen') { try { localStorage.setItem('jq-dev-screen', JSON.stringify(evt)); } catch { /* not kept */ } }
+      if (evt.type === 'heroChanged' && evt.cls) hero.cls = evt.cls;
       if (evt.type === 'stash') { showStash(); return; } // frequent: shown in the economy panel, not the log
       log(evt);
       if (evt.type === 'zoneCleared') {
@@ -268,7 +274,7 @@
   });
   JQGame.setHero(hero);
   JQGame.setAudio({ muted: false, musicVolume: 0.5, sfxVolume: 0.7 });
-  try { JQGame.setScreen({ crt: localStorage.getItem('jq-dev-crt') || 'light' }); } catch { /* no storage: the engine's own default */ }
+  try { JQGame.setScreen(JSON.parse(localStorage.getItem('jq-dev-screen')) || { crt: localStorage.getItem('jq-dev-crt') }); } catch { /* no storage: the engine's own default */ }
   loadPreset();
   JQGame.start();
   canvas.focus();

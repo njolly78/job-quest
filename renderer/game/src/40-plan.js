@@ -124,6 +124,7 @@ const HAZARD_ROOM = { stalactite: 13, icicle: 13, rubble: 13, crumble: 9, cloud:
 
 function generateGeo(seg) {
   if (isTown(seg)) return generateTownGeo(seg);
+  if (seg.map) return mapGeo(seg.map); // (drawn by hand: 41-maps.js)
   const len = seg.len, ms = seg.milestone, mods = seg.mods;
   const rng = makeRng(((seg.seed >>> 0) ^ 0x51ED270B) >>> 0);
   const ex = seg.extras || planExtras(ms, seg.biome, seg.seed, seg.seq || 0, seg.round || 1, mods);
@@ -277,7 +278,9 @@ function generateGeo(seg) {
           const n = kind === 'one' ? 1 : 2 + (roll % 2);
           for (let k = 0; k < n; k++) {
             const p = c; H[c++] = 0; H[c++] = 0;
-            geo.hazards.push({ type: 'lily', x: p * TILE + 6, y: surfY(h) + 1, w: 20, water: [p, p + 1] });
+            // (26 px wide, so the water between two pads at rest is 6 px and the 10 px hero can't slip down it; it was 12: user
+            // request 2026-12-23. Drawn a pixel narrower each side)
+            geo.hazards.push({ type: 'lily', x: p * TILE + 3, y: surfY(h) + 1, w: 26, water: [p, p + 1] });
           }
           if (n === 1) for (let i = -1; i <= 1; i++) coin(a * TILE + 16 + i * 12, surfY(h) - 40 + Math.abs(i) * 6);
           else for (let k = 0; k < n; k++) coin((a + k * 2) * TILE + 16, surfY(h) - 30);
@@ -331,7 +334,28 @@ function generateGeo(seg) {
   // costs a quick retry, not a walk back (LEVEL-DESIGN.md)
   const FLAG_PULL = 24;
   const flagDue = () => flagsPlaced < flagCols.length && c >= flagCols[flagsPlaced];
+  /* The hunt's clearing: the Ghosting Ghost's own open stretch (user 2026-12-23: "i think the ghosting ghost boss feels unfair
+   * because there are so many enemies around it. It should have its own "room" or stage without new enemies and with
+   * platforms", "it doesnt have to be a room since it's more of a mini boss, just a designated area"). It hid at a random
+   * spot of the ordinary level. HUNT_W flat tiles, no walls, a torch at either end: two low platforms and a higher one
+   * between them, each a jump from the last, a flag just before, and no enemy placed within HUNT_CALM tiles of it. */
+  const HUNT_W = 26, HUNT_CALM = 12, huntAt = ms === 'response' ? Math.min(Math.floor(len * 0.5), bodyEnd - HUNT_W - 8) : Infinity;
+  const huntClearing = () => {
+    while (h > 4) { h -= Math.min(2, h - 4); setFlat(3); }
+    setFlat(2);
+    if (!geo.checkpoints.length || c * TILE - geo.checkpoints[geo.checkpoints.length - 1].x > 10 * TILE) { flag(c - 1); if (flagDue()) flagsPlaced++; }
+    setFlat(4);
+    const a = c, row = ROWS - h - 3;
+    setFlat(HUNT_W);
+    platform(a + 4, 4, row); platform(a + 10, 6, row - 2); platform(a + 18, 4, row);
+    for (let i = 0; i < 3; i++) coin((a + 12 + i) * TILE, (row - 2) * TILE - 10);
+    geo.torches.push({ x: a * TILE + 8, y: surfY(h) }, { x: (a + HUNT_W - 1) * TILE + 8, y: surfY(h) });
+    geo.hunt = { x: (a + HUNT_W / 2) * TILE, y: surfY(h) - 40, x0: a * TILE, x1: (a + HUNT_W) * TILE };
+    for (let i = a - HUNT_CALM; i < c + HUNT_CALM; i++) calm.add(i);
+    setFlat(2);
+  };
   while (c < bodyEnd) {
+    if (!geo.hunt && c >= huntAt) { huntClearing(); continue; }
     // checkpoint flag on flat ground at each third
     if (flagDue()) {
       const nx = hzQueue[0];
@@ -507,13 +531,6 @@ function generateGeo(seg) {
   }
   for (let i = 0; i < len; i++) if (H[i] > 6 && i < len) H[i] = Math.min(H[i], 7);
 
-  // ---- hunt hiding spot
-  if (ms === 'response') {
-    let hc = rng.int(Math.floor(len * 0.45), Math.floor(len * 0.8));
-    hc = clamp(hc, 14, bodyEnd - 2);
-    geo.hunt = { x: hc * TILE + 8, y: surfY(H[hc] || 3) - 40 };
-  }
-
   // ---- enemies (spaced, on flat ground, away from start/checkpoints/arena/hazards)
   const density = { applied: 11, response: 13, interview: 13, offer: 30, rejected: 0 }[ms] || 12;
   const leadEnd = ms === 'interview' ? geo.arena.wallL - 4 : bodyEnd;
@@ -605,6 +622,11 @@ function generateGeo(seg) {
   placeBreakables(geo, seg, ms === 'offer' && geo.castleFrom ? Math.min(leadEnd, Math.floor(geo.castleFrom / TILE) - 2) : leadEnd);
   const propCols = new Set(geo.props.map((p) => Math.floor(p.x / TILE)));
   addDecos(geo, rng, seg.biome, 1, len - 1, (cc) => propCols.has(cc) || propCols.has(cc - 1) || propCols.has(cc + 1) || geo.hzCols.has(cc) || (geo.arena && cc >= geo.arena.wallL - 1 && cc <= geo.arena.wallR + 1));
+  // the drained ground round the hunt's ghost: dead trees clear of the platforms, and a couple out where the grass turns
+  if (geo.hunt) {
+    const a = geo.hunt.x0 / TILE, flat = (cc) => H[cc] && H[cc - 1] === H[cc] && H[cc + 1] === H[cc] && !geo.hzCols.has(cc) && !geo.props.some((p) => Math.abs(p.x / TILE - cc) < 2);
+    [[-9, 1], [2, 0], [8, 2], [16, 1], [23, 0], [33, 2]].forEach(([k, v]) => { if (flat(a + k)) geo.decos.push({ type: 'deadTree', x: (a + k) * TILE + 8, y: surfY(H[a + k]), v }); });
+  }
   return geo;
 }
 

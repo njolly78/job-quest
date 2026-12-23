@@ -5,6 +5,9 @@
 (function (root) {
   'use strict';
 
+  // the levels drawn by hand, by level id (maps.js); the rest come from the engine's generator
+  const MAPS = (typeof module !== 'undefined' && module.exports ? require('./maps.js') : root.JQMaps) || {};
+
   const SAVE_KEY = 'jobquest.standalone.v1';
   const SAVE_VERSION = 1;
   const CLASS_IDS = ['knight', 'ranger', 'rogue', 'wizard', 'monk'];
@@ -105,8 +108,8 @@
       v: SAVE_VERSION, createdAt: now, updatedAt: now,
       hero: { name: cleanName(hero && hero.name), cls: CLASS_IDS.includes(hero && hero.cls) ? hero.cls : 'knight' },
       xp: 0, relics: [], cleared: {}, stash: null, gear: emptyGear(),
-      settings: { muted: false, musicVolume: 0.5, sfxVolume: 0.7, crt: 'light' },
-      seen: { chapters: [0], ending: false },
+      settings: { muted: false, musicVolume: 0.5, sfxVolume: 0.7, tv: 40, shake: 100, flash: 'full', tips: true },
+      seen: { chapters: [0], ending: false, wake: false, picked: false }, // (wake, picked: Level 1's opening, 77-scene.js)
     };
   }
 
@@ -133,16 +136,21 @@
         bestCoins: Math.round(num(e.bestCoins, 0, 9999, 0)),
         coinsTotal: Math.round(num(e.coinsTotal, 0, 9999, 0)),
         challengeMet: e.challengeMet === true,
+        map: Math.round(num(e.map, 0, 9999, 0)),
       };
     }
     if (raw.stash && typeof raw.stash === 'object' && !Array.isArray(raw.stash)) s.stash = raw.stash; // the engine's setStash cleans it
     s.gear = cleanGear(raw.gear); // an older save has none: its earned slots are chosen on the map, free
     const st = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
-    s.settings = { muted: st.muted === true, musicVolume: num(st.musicVolume, 0, 1, 0.5), sfxVolume: num(st.sfxVolume, 0, 1, 0.7), crt: ['off', 'light', 'full'].includes(st.crt) ? st.crt : 'light' };
+    s.settings = { muted: st.muted === true, musicVolume: num(st.musicVolume, 0, 1, 0.5), sfxVolume: num(st.sfxVolume, 0, 1, 0.7),
+      // (the picture: 76-settings.js; a save from before the slider has crt, one of three looks)
+      tv: Math.round(num(st.tv, 0, 100, { off: 0, light: 40, full: 100 }[st.crt] ?? 40)), shake: Math.round(num(st.shake, 0, 100, 100)), flash: st.flash === 'soft' ? 'soft' : 'full', tips: st.tips !== false };
     const seen = raw.seen && typeof raw.seen === 'object' ? raw.seen : {};
     s.seen = {
       chapters: [...new Set((Array.isArray(seen.chapters) ? seen.chapters : []).filter((k) => Number.isInteger(k) && k >= 0 && k < CHAPTERS.length).concat([0]))].sort((a, b) => a - b),
       ending: seen.ending === true && !!s.cleared[LEVELS[LEVELS.length - 1].id],
+      // (a save from before the opening was made picked its class on the first page; it is past all this once it beat level 1)
+      wake: seen.wake === true || !!s.cleared[LEVELS[0].id], picked: seen.picked === true || !!s.cleared[LEVELS[0].id],
     };
     return s;
   }
@@ -153,18 +161,26 @@
   const unlockedCount = (s) => Math.min(LEVELS.length, clearedCount(s) + 1);
   const isComplete = (s) => clearedCount(s) === LEVELS.length;
 
+  /** Was this record set on the level as it is now? A redrawn level (its map's `v`) keeps its medal and star, but the
+   *  best time and coins belonged to another level, so they start over. */
+  const mapVersion = (L) => (MAPS[L.id] ? MAPS[L.id].v || 1 : 0);
+  const sameMap = (L, c) => !!c && (c.map || 0) === mapVersion(L);
+
   /** The zones for JQGame.setWorld. `planZone` is JQGame.planZone: same input, same level, for every player. */
   function zonesFor(s, planZone) {
-    const zones = [];
+    const zones = [], plans = []; // (plans: what the generator set, so drawing one level never reshuffles the ones after it)
     for (let i = 0; i < unlockedCount(s); i++) {
       const L = LEVELS[i], c = s.cleared[L.id];
-      const plan = planZone({ milestone: L.milestone, round: L.round || 1, company: L.company, seq: i, biome: L.biome, prevZones: zones.map((z) => ({ seq: z.seq, biome: z.biome, modifiers: z.modifiers, challenge: z.challenge })) });
+      const plan = planZone({ milestone: L.milestone, round: L.round || 1, company: L.company, seq: i, biome: L.biome, prevZones: plans.map((z) => ({ seq: z.seq, biome: z.biome, modifiers: z.modifiers, challenge: z.challenge })) });
+      plans.push({ seq: i, biome: plan.biome, modifiers: plan.modifiers || [], challenge: plan.challenge || { type: 'nodamage' } });
+      const map = MAPS[L.id], best = sameMap(L, c) ? c : null;
       zones.push({
         id: L.id, seq: i, questId: 'campaign', company: L.company, milestone: L.milestone, round: L.round,
-        seed: plan.seed >>> 0, biome: plan.biome, modifiers: plan.modifiers || [], challenge: plan.challenge || { type: 'nodamage' },
+        seed: plan.seed >>> 0, biome: plan.biome, map, modifiers: map ? map.mods || [] : plan.modifiers || [], challenge: (map && map.challenge) || plan.challenge || { type: 'nodamage' },
         boss: plan.boss || null, name: L.name || plan.name || '', title: L.name || undefined,
-        cleared: !!c, firstClearAt: c ? c.at : null, bestTime: c ? c.bestTime : null,
-        bestCoins: c ? c.bestCoins : 0, coinsTotal: c ? c.coinsTotal : undefined, challengeMet: !!(c && c.challengeMet),
+        intro: i === 0 && !(s.seen.wake && s.seen.picked) ? { scene: !s.seen.wake, pick: !s.seen.picked } : undefined,
+        cleared: !!c, firstClearAt: c ? c.at : null, bestTime: best ? best.bestTime : null,
+        bestCoins: best ? best.bestCoins : 0, coinsTotal: best ? best.coinsTotal : undefined, challengeMet: !!(c && c.challengeMet),
       });
     }
     return zones;
@@ -186,17 +202,19 @@
     const idx = LEVELS.findIndex((L) => L.id === zoneId);
     if (idx < 0 || idx >= unlockedCount(s)) return null;
     const L = LEVELS[idx];
-    const old = s.cleared[L.id];
+    const old = s.cleared[L.id], best = sameMap(L, old) ? old : null;
     const t = Number(evt.time);
     const time = Number.isFinite(t) && t > 0 ? Math.round(t * 10) / 10 : null;
     const coins = Math.max(0, Math.round(Number(evt.coins) || 0));
     s.cleared[L.id] = {
       at: old ? old.at : Date.now(),
-      bestTime: old && old.bestTime && time ? Math.min(old.bestTime, time) : (old && old.bestTime) || time,
-      bestCoins: Math.max(old ? old.bestCoins : 0, coins),
-      coinsTotal: Math.round(Number(evt.coinsTotal) || 0) || (old ? old.coinsTotal : 0),
+      bestTime: best && best.bestTime && time ? Math.min(best.bestTime, time) : (best && best.bestTime) || time,
+      bestCoins: Math.max(best ? best.bestCoins : 0, coins),
+      coinsTotal: Math.round(Number(evt.coinsTotal) || 0) || (best ? best.coinsTotal : 0),
+      map: mapVersion(L),
       challengeMet: !!(old && old.challengeMet) || !!evt.challengeMet,
     };
+    if (idx === 0) s.seen.wake = s.seen.picked = true; // (past the opening for good)
     return { firstClear: !old, level: L };
   }
 
@@ -219,7 +237,7 @@
   }
 
   const API = {
-    SAVE_KEY, SAVE_VERSION, CLASS_IDS, LEVELS, CHAPTERS, ENDING, GAME_TEXT, GAME_TEXT_DONE,
+    MAPS, SAVE_KEY, SAVE_VERSION, CLASS_IDS, LEVELS, CHAPTERS, ENDING, GAME_TEXT, GAME_TEXT_DONE,
     newSave, cleanSave, cleanName, clearedCount, unlockedCount, isComplete, zonesFor, firstClearXp, recordClear,
     pendingCard, chapterIndexFor, stats,
     GEAR_LIVE, GEAR_PATHS, GEAR_REFIT_COST, BOSS_LEVEL_IDS, AMULET_LEVEL_ID, gearTier, hasAmulet, levelHearts, cleanGear, gearFor,

@@ -4,8 +4,12 @@
 
 const W = 320, H = 180;          // internal resolution
 const TILE = 16;                 // tile size in px
-const ROWS = 14;                 // world height in tiles
-const WORLD_H = ROWS * TILE;     // 224 px
+// the world's height in tiles: 14, or as tall as the level's map is drawn (41-maps.js; user 2026-12-23: "We can add more
+// verticality to make it more of a platformer too"). Set as a level is entered (setWorldRows).
+const BASE_ROWS = 14;
+let ROWS = BASE_ROWS;
+let WORLD_H = ROWS * TILE;       // 224 px
+function setWorldRows(n) { ROWS = n || BASE_ROWS; WORLD_H = ROWS * TILE; }
 const STEP_MS = 1000 / 60;       // fixed update step
 
 const CLASS_IDS = ['knight', 'ranger', 'rogue', 'wizard', 'monk'];

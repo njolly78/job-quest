@@ -30,7 +30,8 @@ list before it is shown, and add a rule when a play test teaches a new one.
 2. **One attack, one heart.** A move that keeps touching you costs at most one heart.
 3. **No hit-locks, either way.** The player can't stun-lock a foe into never attacking, and a foe can't chain hits on
    the player.
-   *The Ghosting Ghost is untouchable until its orb is out, and its boss form too.*
+   *The Ghosting Ghost, little or boss, goes by its own clock: plain hits neither send it away nor stop its shot, and it can't be
+   hit while faint. (It used to vanish at each hit, which made every fight hit and run, unfair to the slower classes.)*
 4. **Everything required is reachable with normal moves:** normal gravity, any class.
 5. **Hazards push you clear**, not hold you in them. *Lava throws you back out.*
 6. **Forgiving, with stakes.** A checkpoint refills hearts; a pit costs one heart, not the run. A death brings back
