@@ -1038,7 +1038,7 @@ const CLASS_TIPS = {
   ranger: 'RANGER: arrows hit from afar; they stick in a foe, and the third in it bursts the rest. Hold X and let go for a stagger arrow that knocks shields aside. C: flip volley - flip the way you hold, invulnerable, firing three arrows.',
   rogue: 'ROGUE: quick dagger swings; a hit lets you slip past. Backstab from behind (x2). C dashes through foes. Hold X and let go to throw a dagger (hold Up: throw it up).',
   wizard: 'WIZARD: X three times: frost chills, an ice lance freezes it solid, lightning from the sky shatters it and chains on. Hold X and let go for a great fireball that leaves fire on the ground. C blinks forward (invulnerable). Hold jump while falling to glide.',
-  monk: 'MONK: press X three times for a combo. Hold X until you glow: the next hit is countered, with an uppercut if you hold up. C is a dash kick: invulnerable while dashing.',
+  monk: 'MONK: press X three times for a combo. Hold X until you glow: the next hit is countered, with an uppercut if you hold up. C is a dash kick, even mid-punch: invulnerable while dashing and a moment after.',
 };
 
 /** Pause screen. In a level it offers Resume and Return to map (Q / Backspace or click). */

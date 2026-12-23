@@ -4754,6 +4754,18 @@ function quillHit(e, p, cx, cy) {
   hitWeight({ enemy: e }, boost ? 'heavy' : 'medium');
   Sound.sfx(boost ? 'boom' : 'hit');
 }
+/* The movement specials (the monk's dash kick, the rogue's dash, the ranger's flip, the wizard's blink) cut into anything
+ * the hero is doing: a swing, its recovery, the monk's missed punch (user request 2026-12-23: "monk's special should
+ * interrupt the combo and be useable at all times. That should apply to all heroes with dashes or movement skills",
+ * "cooldown still applies. mid swing and recovery"). The rest of the swing is dropped, with any press waiting behind it,
+ * and the string starts over. The ranger's and wizard's shot has already gone, so its recovery runs on: cutting in
+ * must not make them shoot faster. */
+function cutString(h) { h.atkT = 0; h.atkKind = ''; h.combo = 0; h.comboT = 0; h.atkBuf = 0; h.relAtk = 0; h.recoilT = 0; }
+/* The kick is untouchable KICK_SAFE frames after it ends, and touching a foe doesn't hurt until it is clear of it
+ * (ROGUE_SLIP_MORE frames more at most), as after the rogue's hits (user request 2026-12-23: "the monk's kick should have
+ * invulnerablity for a brief moment after the kick ends. If someone ends the kick inside an enemy, they always take a hit
+ * without being able to do anything about it"; it was 2 frames). */
+const KICK_LEN = 14, KICK_SAFE = 14;
 function stringNext(h) { return h.comboT > 0 && h.combo < 3 ? h.combo + 1 : 1; }
 function handleAttack(h, inp) {
   const cx = h.x + h.w / 2;
@@ -4810,11 +4822,10 @@ function handleAttack(h, inp) {
   }
   // the rogue's Shadowstep: while a thrown dagger flies, special goes to it (instead of throwing another)
   if (inp.pressed.special && h.cls === 'rogue' && heroFx().shadowstep && h.backflip === 0 && shadowstep(h)) inp.pressed.special = false;
-  // (the rogue's dash is an escape: it cuts its own swing short)
-  if (inp.pressed.special && h.spCd === 0 && (h.atkT === 0 || h.cls === 'rogue') && h.backflip === 0) {
+  if (inp.pressed.special && h.spCd === 0 && h.backflip === 0) { // (it cuts any swing short: cutString)
     switch (h.cls) {
       case 'ranger':
-        h.spCd = specialCd('ranger');
+        h.spCd = specialCd('ranger'); cutString(h);
         {
           // flip volley (SPEC 7.6): leap toward the held direction (backward when nothing is held),
           // invulnerable, and fire the volley the way the hero faces at the top of the flip. On the
@@ -4839,14 +4850,23 @@ function handleAttack(h, inp) {
         const held = (inp.held.right ? 1 : 0) - (inp.held.left ? 1 : 0);
         if (held) h.face = held;
         h.spCd = specialCd('rogue'); h.dashT = ROGUE_DASH_LEN; h.evadeT = Math.max(h.evadeT, ROGUE_DASH_EVADE);
-        h.hitIds = new Set(); h.atkT = 0; h.atkKind = ''; Sound.sfx('shadowflip');
+        cutString(h); h.hitIds = new Set(); Sound.sfx('shadowflip');
+        // (the slip from the start, not only from its first hit: a dash that stopped just as it reached a foe hadn't hit it
+        // yet, and was hurt 5 frames later)
+        h.slipT = Math.max(h.slipT, ROGUE_DASH_LEN + ROGUE_SLIP); h.slipMore = ROGUE_SLIP_MORE;
         puff(cx, h.y + h.h / 2, 6, '#3a2a5a', 1.4, 0);
         break;
       }
       case 'wizard': blink(h); break;
-      case 'monk':
-        h.spCd = specialCd('monk'); h.dashT = 14; h.evadeT = Math.max(h.evadeT, 16); h.hitIds = new Set(); Sound.sfx('dash');
+      case 'monk': {
+        // toward the held direction, as the rogue's: mid-swing the monk can't turn, and an escape would have gone forward
+        const held = (inp.held.right ? 1 : 0) - (inp.held.left ? 1 : 0);
+        if (held) h.face = held;
+        cutString(h); h.atkCd = Math.min(h.atkCd, KICK_LEN); // (ready to punch as the kick ends)
+        h.spCd = specialCd('monk'); h.dashT = KICK_LEN; h.evadeT = Math.max(h.evadeT, KICK_LEN + KICK_SAFE); h.hitIds = new Set(); Sound.sfx('dash');
+        h.slipT = Math.max(h.slipT, KICK_LEN + KICK_SAFE); h.slipMore = ROGUE_SLIP_MORE;
         break;
+      }
       default: break;
     }
   }
@@ -4892,7 +4912,7 @@ function handleAttack(h, inp) {
       else if (el >= 14 && el <= 17) { if (meleeHit({ x: h.face > 0 ? h.x + h.w - 4 : h.x - 12, y: h.y - 10, w: 16, h: 24 }, 2, 3.5, true)) h.punchLanded = true; if (el === 14) { Sound.sfx('punch'); if (h.onGround) h.vy = -2; } }
       if (el === 8) Sound.sfx('punch');
     } else if (h.atkKind.startsWith('punch') && el === 7 && !h.punchLanded) {
-      // the punch whiffed: endlag. He stays overextended, then pulls back; no punch, dash kick or aimed strike
+      // the punch whiffed: endlag. He stays overextended, then pulls back; no punch or aimed strike
       // until it ends (about a third of a second from the start of the missed punch)
       h.atkCd = Math.max(h.atkCd, MONK_WHIFF_CD - 7);
       h.atkKind = 'whiff'; h.atkT = h.atkLen = MONK_WHIFF_CD - 7;
@@ -4994,6 +5014,7 @@ function blink(h) {
   }
   h.x = tx; h.vy = Math.min(h.vy, 0); h.blinkT = 12; h.evadeT = Math.max(h.evadeT, 12);
   sparks(h.x + h.w / 2, h.y + 9, 8, ['#7af8ff', '#b8a0ff', '#ffffff'], 1.4);
+  cutString(h);
   h.spCd = specialCd('wizard'); h.atkT = h.atkLen = 12; h.atkKind = 'blink';
   Sound.sfx('blink');
 }
@@ -11810,7 +11831,7 @@ const CLASS_TIPS = {
   ranger: 'RANGER: arrows hit from afar; they stick in a foe, and the third in it bursts the rest. Hold X and let go for a stagger arrow that knocks shields aside. C: flip volley - flip the way you hold, invulnerable, firing three arrows.',
   rogue: 'ROGUE: quick dagger swings; a hit lets you slip past. Backstab from behind (x2). C dashes through foes. Hold X and let go to throw a dagger (hold Up: throw it up).',
   wizard: 'WIZARD: X three times: frost chills, an ice lance freezes it solid, lightning from the sky shatters it and chains on. Hold X and let go for a great fireball that leaves fire on the ground. C blinks forward (invulnerable). Hold jump while falling to glide.',
-  monk: 'MONK: press X three times for a combo. Hold X until you glow: the next hit is countered, with an uppercut if you hold up. C is a dash kick: invulnerable while dashing.',
+  monk: 'MONK: press X three times for a combo. Hold X until you glow: the next hit is countered, with an uppercut if you hold up. C is a dash kick, even mid-punch: invulnerable while dashing and a moment after.',
 };
 
 /** Pause screen. In a level it offers Resume and Return to map (Q / Backspace or click). */
