@@ -13,7 +13,7 @@
     knight: {
       name: 'Knight', color: '#c9d1d6', accent: '#ff5a36', hearts: 6, speed: 2, power: 5, range: 2,
       blurb: 'Slow and sturdy. Hits hard, raises a shield and shrugs off knockback.',
-      attack: '3-swing combo, hit or miss: a wide slash (2 damage), a quick backhand (1) and an overhead chop (3). Hold attack and let go for a lunging stab: the knight drives forward with the sword straight out, 3 damage, a heavy shove (you stand still to charge it; a charge held 2 s goes off by itself)', special: 'Hold to raise a shield: blocks hits from the front, move at half speed; each block uses one of 3 guard pips, which refill 1 s after the last block; losing all 3 breaks the guard. Attack with the shield up for a shield charge: a short rush that shoves enemies aside', passive: 'Knockback resistant',
+      attack: '3-swing combo, hit or miss: a wide slash (2 damage), a quick flat sweep (1) and an overhead chop (3). Hold attack and let go for a lunging stab: the knight drives forward with the sword straight out, 3 damage, a heavy shove (you stand still to charge it; a charge held 2 s goes off by itself)', special: 'Hold to raise a shield: blocks hits from the front, move at half speed; each block uses one of 3 guard pips, which refill 1 s after the last block; losing all 3 breaks the guard. Attack with the shield up for a shield charge: a short rush that shoves enemies aside', passive: 'Knockback resistant',
     },
     ranger: {
       name: 'Ranger', color: '#5fae5a', accent: '#c58b3c', hearts: 4, speed: 4, power: 2, range: 5,

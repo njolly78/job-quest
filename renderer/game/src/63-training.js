@@ -101,6 +101,7 @@ function trainingStill(e) {
   if (e.flash > 0) e.flash--;
   if (e.kvx) { e.x += e.kvx; e.kvx *= FLIER_KB_DECAY; if (Math.abs(e.kvx) < 0.05) e.kvx = 0; }
   if (e.kvy) { e.y += e.kvy; e.kvy *= FLIER_KB_DECAY; if (Math.abs(e.kvy) < 0.05) e.kvy = 0; }
+  shoveStep(e); // (the knight's and monk's push, as a fighting foe's)
   if (!(ENEMY_DEFS[e.type] || {}).fly && e.type !== 'spider') {
     e.vy = Math.min(e.vy + gravityNow(), 5); e.vx *= 0.85;
     if (moveX(e, e.vx)) e.vx = 0;

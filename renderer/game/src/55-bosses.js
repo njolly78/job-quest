@@ -315,6 +315,7 @@ function updateBoss(b) {
             const sx = A.ax0 + 30 + Math.random() * (A.ax1 - A.ax0 - 60);
             const e = makeEnemy({ type: 'slime', x: 0, y: A.floorY - 60 }, sx);
             e.summoned = true;
+            e.hp = e.maxHp = Math.max(1, Math.round(e.maxHp / FOE_HP_MUL)); // (its adds keep their health: the fight is tuned to it)
             if (G.fight) G.fight.entry.rt.enemies.push(e);
             puff(sx, A.floorY - 60, 10, '#7af07a', 2, 1);
           }

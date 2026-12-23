@@ -363,42 +363,40 @@ function drawHero(g, cx, cy) {
   g.globalAlpha = 1;
   // attack effects
   const d = painter(g);
-  if (h.atkT > 0 && h.atkKind === 'slash') {
-    const el = h.atkLen - h.atkT;
-    if (el >= 5 && el <= 11) {
-      const k = (el - 5) / 6, cxp = x + 16 + h.face * 6, cyp = y + 16;
-      for (let a = -1.3; a <= 1.3; a += 0.12) {
-        if (a > -1.3 + k * 2.6 + 0.6) break;
-        const r = 20, px = cxp + Math.cos(a) * r * h.face, py = cyp + Math.sin(a) * r;
-        d.r(px, py, 2, 2, k < 0.5 ? '#ffffff' : '#bfe8ff');
-        d.r(cxp + Math.cos(a) * (r - 3) * h.face, cyp + Math.sin(a) * (r - 3), 1, 1, '#7ac8ff');
+  /* The knight's swing trails (user request 2026-12-22, after research into how attack animation flows: a trail is the
+   * strike's climax, one clean crescent thick at its leading edge and thin at its tail, bright for 1-2 frames, then
+   * fading; dotted trails drawn bit by bit read as stray pixels). swingTrail draws one along an arc from a0 to the
+   * head a1 (x = cx + cos a * rx * dir, y = cy + sin a * ry; rx may depend on a), thick at the head. */
+  const swingTrail = (cx0, cy0, rx, ry, a0, a1, dir, thick, fading) => {
+    const span = a1 - a0, rmax = typeof rx === 'function' ? Math.max(rx(a0), rx(a1), rx((a0 + a1) / 2)) : rx, stepA = 0.8 / Math.max(rmax, Math.abs(ry)) * Math.sign(span);
+    for (let a = a0; Math.sign(span) * (a1 - a) >= 0; a += stepA) {
+      const u = (a - a0) / span, w = Math.max(1, Math.round((fading ? thick / 2 : thick) * u)), R = typeof rx === 'function' ? rx(a) : rx;
+      for (let j = 0; j < w; j++) {
+        const f = 1 - j / Math.max(R, 1);
+        d.p(Math.round(cx0 + Math.cos(a) * R * f * dir), Math.round(cy0 + Math.sin(a) * ry * f), fading ? (j === 0 ? '#bfe8ff' : '#7ac8ff') : j < 2 ? '#ffffff' : j < w - 1 ? '#e4f4ff' : '#7ac8ff');
       }
     }
+  };
+  if (h.atkT > 0 && h.atkKind === 'slash') {
+    // the slash: from over the head down to the front, bright as it lands (frames 5-6), fading (7-8)
+    const el = h.atkLen - h.atkT;
+    if (el >= 5 && el <= 8) swingTrail(x + 16 + h.face * 6, y + 16, 20, 20, -1.3, 1.3, h.face, 6, el > 6);
   }
   if (h.atkT > 0 && h.atkKind === 'slash2') {
-    // the knight's backhand: a shorter arc sweeping back up from below
+    // the knight's sweep: a long, flat crescent from the body's back edge round the near side, level through the front
+    // at the waist out to its hit area's reach (BACKHAND_REACH past the body), then rising at the front to chest height
+    // (its hit area's top), bright as it cuts (frames 2-3), fading (4-5)
     const el = h.atkLen - h.atkT;
-    if (el >= 2 && el <= 7) {
-      const k = (el - 2) / 5, cxp = x + 16 + h.face * 6, cyp = y + 17;
-      for (let a = 1.1; a >= -1.0; a -= 0.14) {
-        if (a < 1.1 - k * 2.1 - 0.5) break;
-        const r = 17, px = cxp + Math.cos(a) * r * h.face, py = cyp + Math.sin(a) * r;
-        d.r(px, py, 2, 1, k < 0.5 ? '#ffffff' : '#bfe8ff');
-      }
-    }
+    if (el >= 2 && el <= 5) swingTrail(x + 16, y + 21, 5 + BACKHAND_REACH, 15, 1.9, -0.95, h.face, 6, el > 3);
   }
   if (h.atkT > 0 && h.atkKind === 'chop') {
     // the overhead chop: a wide, heavy arc from behind the head down onto the front, with a flash where it lands
     const el = h.atkLen - h.atkT;
-    if (el >= 6 && el <= 14) {
-      // (it ends on the ground in front, aEnd: the wider arc would otherwise sweep on under the floor)
-      const k = Math.min(1, (el - 6) / 5), cxp = x + 16, cyp = y + 14, aEnd = Math.asin(Math.min(1, 19 / CHOP_ARC_R));
-      for (let a = -2.4; a <= aEnd; a += 0.1) {
-        if (a > -2.4 + k * 3.4 + 0.5) break;
-        const r = CHOP_ARC_R, aa = h.face > 0 ? a : Math.PI - a; // (its reach is the hit area's: CHOP_REACH)
-        d.r(cxp + Math.cos(aa) * r, cyp + Math.sin(aa) * r, 3, 2, k < 0.6 ? '#ffffff' : '#bfe8ff');
-        d.r(cxp + Math.cos(aa) * (r - 3), cyp + Math.sin(aa) * (r - 3), 1, 1, '#7ac8ff');
-      }
+    if (el >= 8 && el <= 14) {
+      // (it ends on the ground in front, aEnd: the wider arc would otherwise sweep on under the floor; its reach is the
+      // hit area's, CHOP_REACH)
+      const cxp = x + 16, cyp = y + 14, aEnd = Math.asin(Math.min(1, 19 / CHOP_ARC_R));
+      if (el <= 11) swingTrail(cxp, cyp, CHOP_ARC_R, CHOP_ARC_R, -2.4, aEnd, h.face, 8, el > 9);
       if (el >= 10 && el <= 12) { const fx = cxp + Math.cos(h.face > 0 ? aEnd : Math.PI - aEnd) * CHOP_ARC_R; d.r(fx - 3, cyp + 20, 7, 1, '#ffffff'); d.r(fx, cyp + 17, 1, 7, '#fff0a0'); }
     }
   }
@@ -495,13 +493,8 @@ function drawHero(g, cx, cy) {
   if (h.atkT > 0) {
     const el = h.atkLen - h.atkT, k = h.atkKind;
     if (k === 'uslash' && el >= 2 && el <= 11) {
-      const p = (el - 2) / 9, cxp = x + 16, cyp = y + 14;
-      for (let a = -Math.PI * 0.95; a <= -Math.PI * 0.05; a += 0.12) {
-        const aa = h.face > 0 ? a : -Math.PI - a;
-        if ((a + Math.PI * 0.95) / (Math.PI * 0.9) > p + 0.35) break;
-        d.r(cxp + Math.cos(aa) * 19, cyp + Math.sin(aa) * 19, 2, 2, p < 0.5 ? '#ffffff' : '#bfe8ff');
-        d.r(cxp + Math.cos(aa) * 16, cyp + Math.sin(aa) * 16, 1, 1, '#7ac8ff');
-      }
+      // (a crescent from behind, over the helmet, to the front: bright for 2 frames, then faint while it still hits)
+      swingTrail(x + 16, y + 14, 19, 19, -Math.PI * 0.95, -Math.PI * 0.05, h.face, 5, el > 4);
     } else if (k === 'ustab' && el >= 1 && el <= 6) {
       // glint running up off the dagger's point (frame column 21, mirrored when facing left)
       const gx = h.face > 0 ? x + 21 : x + 10;
@@ -530,15 +523,8 @@ function drawHero(g, cx, cy) {
       d.r(bx, y + 34, 3, 1, '#140c1c'); d.p(bx + 1, y + 34, '#e8eef8'); d.p(bx + 1, y + 35, '#140c1c');
       // the reach is the slash, as with the forward swings' arcs: a crescent under the feet that fills the hit area
       // (its box: 4 px past the body each side, down to 15 px below the feet), swept from behind to in front
-      if (el >= 3 && el <= 12) {
-        const k = Math.min(1, (el - 3) / 4), fcx = x + 16, fy = y + 31;
-        for (let a = 0.2; a <= Math.PI - 0.2; a += 0.1) {
-          const t = (a - 0.2) / (Math.PI - 0.4), aa = h.face > 0 ? Math.PI - a : a; // (sweeps back to front)
-          if (t > k + 0.15) break;
-          d.r(fcx + Math.cos(aa) * 10, fy + Math.sin(aa) * 14, 2, 2, el < 8 ? '#ffffff' : '#bfe8ff');
-          d.r(fcx + Math.cos(aa) * 8, fy + Math.sin(aa) * 11, 1, 1, '#7ac8ff');
-        }
-      }
+      // (bright for 2 frames, then faint for as long as it hits, all the way down)
+      if (el >= 3) swingTrail(x + 16, y + 31, 10, 14, 0.2, Math.PI - 0.2, -h.face, 4, el > 4);
     } else if (k === 'dive' && !h.onGround) {
       for (let i = 0; i < 3; i++) d.r(x + 12 + i * 4, y + 4 - ((G.t + i * 3) % 6), 1, 4, '#fff0a0');
       const fx = h.face > 0 ? x + 18 : x + 12; // the driving foot
@@ -1019,7 +1005,7 @@ const CONTROLS_LINES = [
   ['ESC / M', 'Pause / mute'],
 ];
 const CLASS_TIPS = {
-  knight: 'KNIGHT: X three times for slash, backhand, chop; hold X and let go for a long stab. Hold C to raise your shield (each block uses a guard pip). Attack with the shield up to charge!',
+  knight: 'KNIGHT: X three times for slash, sweep, chop; hold X and let go for a long stab. Hold C to raise your shield (each block uses a guard pip). Attack with the shield up to charge!',
   ranger: 'RANGER: arrows hit from afar; hold X and let go for a stagger arrow that knocks shields aside. C: flip volley - flip the way you hold, invulnerable, firing three arrows.',
   rogue: 'ROGUE: quick dagger swings; a hit lets you slip past. Backstab from behind (x2). C dashes through foes. Hold X and let go to throw a dagger (hold Up: throw it up).',
   wizard: 'WIZARD: fireballs hit hard and burst. Hold X and let go for a great fireball that leaves fire on the ground. C blinks forward (invulnerable). Hold jump while falling to glide.',

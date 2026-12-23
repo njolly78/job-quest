@@ -78,7 +78,7 @@ const HERO_POSES = {
   jump: { by: -1, lb: [-2, 3], lf: [2, 1], ab: 'up', af: 'fwd', w: 'run' },
   fall: { by: 0, lb: [-3, 1], lf: [3, 0], ab: 'out', af: 'out', w: 'run' },
   atk0: { by: 0, lb: [-2, 0], lf: [2, 0], ab: 'down', af: 'upback', w: 'windup' },
-  atk1: { by: 0, lb: [-3, 0], lf: [3, 0], ab: 'back', af: 'out', w: 'strike' },
+  atk1: { by: 0, lb: [-3, 0], lf: [3, 0], ab: 'back', af: 'out', w: 'strike', pl: -1 },
   sp0: { by: 0, lb: [-2, 0], lf: [2, 0], ab: 'out', af: 'out', w: 'special' },
   sp1: { by: 0, lb: [-3, 0], lf: [3, 0], ab: 'back', af: 'up', w: 'special2' },
   hurt: { by: 0, lb: [-2, 1], lf: [2, 0], ab: 'upback', af: 'up', w: 'drop', hurt: true },
@@ -120,13 +120,22 @@ const HERO_POSES = {
   /* The combo strings (user request 2026-12-22: "let's orchestrate combos across the board to improve fluidity. Even if
    * they don't change a ton on the combat side, animations are crucial for visual complexity"). Each hit of a string
    * has its own pose, and each ends where the next one starts (heroPose picks them):
-   * the knight: slash (atk0, atk1) follows through low (bhand0) = the backhand's start; the backhand sweeps up through
-   * the front (bhand1) and ends over the shoulder (bhand2), near the chop's overhead start (uatk); the chop ends with
-   * the blade at the ground in front (chop1). */
-  bhand0: { by: 1, lb: [-2, 0], lf: [3, 0], ab: 'back', af: 'low', w: 'dfwd' },
-  bhand1: { by: 0, lb: [-3, 0], lf: [3, 0], ab: 'back', af: 'rise', w: 'ufwd' },
+   * the knight: slash (atk0, atk1) follows through low (bhand0); the sweep (user report 2026-12-22: the backhand looked
+   * like fencing, "it needs to feel unique though") draws the blade back past the hip, the shield arm forward
+   * (hsweep0), then cuts flat across the front at the waist, twisting, the shield arm swung back (hsweep1, held:
+   * hsweep1h), and lifts over the shoulder (bhand2), near the chop's overhead start (uatk); the chop ends with the blade
+   * at the ground in front (chop1). */
+  bhand0: { by: 1, lb: [-2, 0], lf: [3, 0], ab: 'back', af: 'low', w: 'dfwd', pl: 1 },
+  hsweep0: { by: 1, lb: [-2, 0], lf: [3, 0], ab: 'fwd', af: 'back', w: 'windup', pl: 0 },
+  hsweep1: { by: 2, lb: [-5, 0], lf: [4, 0], ab: 'up', af: 'waist', w: 'strike', pl: -1 },
+  hsweep1h: { by: 1, lb: [-4, 0], lf: [4, 0], ab: 'up', af: 'out', w: 'strike', pl: 1 }, // (the sweep carried up to the chest)
   bhand2: { by: -1, lb: [-2, 0], lf: [2, 1], ab: 'down', af: 'upback', w: 'overback' },
-  chop1: { by: 2, lb: [-4, 0], lf: [4, 0], ab: 'back', af: 'low', w: 'dfwd' },
+  chop1: { by: 2, lb: [-4, 0], lf: [4, 0], ab: 'back', af: 'low', w: 'dfwd', pl: 1 },
+  // the knight's smear frames (one each, the frame before the blade lands: the slash's over the top, the chop's down
+  // the front) and the strike's held pose, the plume swung forward as the body stops (pl, knightHelmet)
+  ksmear1: { by: 0, lb: [-3, 0], lf: [3, 0], ab: 'back', af: 'up', w: 'smearOver', pl: -1 },
+  ksmear2: { by: 1, lb: [-3, 0], lf: [4, 0], ab: 'back', af: 'out', w: 'smearDown', pl: -1 },
+  katkhold: { by: 0, lb: [-3, 0], lf: [3, 0], ab: 'back', af: 'out', w: 'strike', pl: 1 },
   // the rogue: thrust (atk1); an overhand cut, dagger raised (rcut0) then driven down and out (rcut1); a turning cut
   // (spun: drawHero shows its first frames from behind), ending in a low lunge (rlunge)
   rcut0: { by: -1, lb: [-2, 0], lf: [2, 1], ab: 'back', af: 'high', w: 'up' },
@@ -168,6 +177,8 @@ function drawHeroFrame(g, cls, poseName, tick) {
       // (the combo strings, 2026-12-22) reaching down and forward, and up and forward
       case 'low': d.r(sx, sy, 2, 2, col); d.r(sx + 2, sy + 2, 2, 2, col); d.r(sx + 4, sy + 4, 2, 2, hand); return [sx + 5, sy + 5];
       case 'rise': d.r(sx, sy - 1, 2, 2, col); d.r(sx + 2, sy - 3, 2, 2, col); d.r(sx + 4, sy - 5, 2, 2, hand); return [sx + 5, sy - 5];
+      // reaching forward at the waist (the knight's sweep)
+      case 'waist': d.r(sx, sy, 2, 2, col); d.r(sx + 2, sy + 2, 3, 2, col); d.r(sx + 5, sy + 3, 2, 2, hand); return [sx + 6, sy + 3];
       // the ranger's bow arm at full draw: straight out, a little down, so the bow sits where the arrow leaves
       case 'aim': d.r(sx, sy, 3, 2, col); d.r(sx + 3, sy + 1, 2, 2, col); d.r(sx + 5, sy + 2, 2, 2, col); d.r(sx + 6, sy + 3, 2, 2, hand); return [sx + 7, sy + 3];
       default: d.r(sx, sy, 2, 5, col); d.r(sx, sy + 5, 2, 1, hand); return [sx + 1, sy + 5];
@@ -213,8 +224,10 @@ function drawHeroFrame(g, cls, poseName, tick) {
     d.r(15, hY + 4, 6, 2, '#1a1020'); // visor slit
     if (!pose.blink) d.r(18, hY + 4, 1, 1, '#7af0ff');
     d.r(16, hY + 7, 5, 1, P.metalD); d.r(20, hY + 2, 1, 6, P.metalD);
-    // plume
-    d.r(12, hY - 2, 4, 2, P.accent); d.r(9 - wave, hY - 1, 4, 2, P.accent); d.r(7 - wave, hY + 1, 3, 2, P.accentD); d.r(13, hY - 2, 2, 1, '#ff7a6a');
+    // plume (it lags the body, pose.pl: -1 streams back and low while a swing drives forward, +1 swings forward and up
+    // as the body stops on the hold; user request 2026-12-22, after the research: loose parts trail a frame or two)
+    const pl = pose.pl || 0, px = pl > 0 ? 2 : pl < 0 ? -2 : 0, py = pl > 0 ? -1 : pl < 0 ? 1 : 0;
+    d.r(12, hY - 2, 4, 2, P.accent); d.r(9 - wave + px, hY - 1 + py, 4, 2, P.accent); d.r(7 - wave + px * 2, hY + 1 + py * 2, 3, 2, P.accentD); d.r(13, hY - 2, 2, 1, '#ff7a6a');
   };
   // the sword reads bolder (user decision 2026-12-22, over an axe for the knight): a 3 px blade with a bright edge, and
   // a wider crossguard; the diagonal blades (dfwd, ufwd, overback) are the combo string's in-between angles
@@ -229,11 +242,21 @@ function drawHeroFrame(g, cls, poseName, tick) {
       d.r(hx - 1, hy - 8, 3, 8, blade); d.r(hx + 1, hy - 8, 1, 8, bladeD); d.r(hx - 1, hy - 8, 1, 7, edge); d.r(hx - 2, hy, 5, 1, P.gold); d.r(hx, hy + 1, 2, 2, '#6a4a2a');
     } else if (pose.w === 'windup') {
       d.r(hx - 9, hy - 2, 9, 3, blade); d.r(hx - 9, hy, 9, 1, bladeD); d.r(hx - 8, hy - 2, 8, 1, edge); d.r(hx, hy - 3, 1, 5, P.gold);
-    } else if (pose.w === 'dfwd') { // down and forward: the slash's follow-through, the backhand's start, the chop's end
+    } else if (pose.w === 'smearOver' || pose.w === 'smearDown') {
+      // a smear frame (user request 2026-12-22, after the research: one frame of the blade's blur bridges the wind-up
+      // and the strike): the blade's path as a pale fan, from behind the shoulder over the top to the front (the
+      // slash), or from overhead down to the front (the chop), its bright edge leading
+      const [a0, a1] = pose.w === 'smearOver' ? [Math.PI, 0.15] : [-Math.PI / 2, 0.7];
+      for (let a = a0; a0 > a1 ? a >= a1 : a <= a1; a += (a1 - a0) / 48) { // (dense: gaps between rays get outlined into stripes)
+        const lead = Math.abs(a - a1) < 0.4;
+        for (let r = 3; r <= 10; r++) d.p(Math.round(hx + Math.cos(a) * r), Math.round(hy - (pose.w === 'smearOver' ? Math.sin(a) : -Math.sin(a)) * r), lead ? (r > 8 ? edge : blade) : r > 8 ? '#cfe0f4' : '#b8c8e0');
+      }
+      d.r(hx - 1, hy - 1, 3, 3, P.gold);
+    } else if (pose.w === 'dfwd') { // down and forward: the slash's follow-through, the chop's end
       diagBlade(hx, hy, 1, 1, 9, blade, bladeD, edge);
-    } else if (pose.w === 'ufwd') { // up and forward: the backhand sweeping up through the front
+    } else if (pose.w === 'ufwd') { // up and forward (no knight pose uses it now)
       diagBlade(hx, hy, 1, -1, 9, blade, bladeD, edge);
-    } else if (pose.w === 'overback') { // over the shoulder, point up and back: the backhand's end, the chop's start
+    } else if (pose.w === 'overback') { // over the shoulder, point up and back: the sweep's end, the chop's start
       diagBlade(hx, hy, -1, -1, 9, blade, bladeD, edge);
     } else if (pose.w === 'strike') {
       d.r(hx + 1, hy - 1, 11, 3, blade); d.r(hx + 1, hy + 1, 11, 1, bladeD); d.r(hx + 2, hy - 1, 10, 1, edge); d.r(hx + 12, hy, 1, 1, blade); d.r(hx, hy - 2, 1, 5, P.gold);
