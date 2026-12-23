@@ -60,7 +60,7 @@
         <kbd>Y</kbd> enter the room (again) · <kbd>B</kbd> next biome · <kbd>5</kbd>–<kbd>9</kbd> knight, ranger, rogue, wizard, monk<br>
         <kbd>F</kbd>/<kbd>G</kbd> previous / next foe · <kbd>N</kbd> how many · <kbd>V</kbd> stands still / fights back · <kbd>L</kbd> elite<br>
         <kbd>-</kbd>/<kbd>=</kbd> foe health: as in the game (dummies 99), or 1x to 4x the base (the game's is 2x)<br>
-        <kbd>P</kbd> put the foes in · <kbd>R</kbd> bring them all back · <kbd>O</kbd> clear the foes · <kbd>T</kbd> reset the numbers<br>
+        <kbd>P</kbd> put the foes in · <kbd>R</kbd> bring them all back · <kbd>O</kbd> clear the foes · <kbd>0</kbd> reset the numbers<br>
         <kbd>H</kbd> show hit areas · <kbd>U</kbd> killed foes come back · <kbd>I</kbd> hero can't be hurt · <kbd>/</kbd> key list in the game
       </div>
       <div id="trOut" style="margin-top:6px;font:11px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;color:#c8f0ff">Press Y to enter the training room.</div>
@@ -240,6 +240,7 @@
   // ---- mount like the app does
   JQGame.mount(canvas, {
     onEvent(evt) {
+      if (evt.type === 'screen') { try { localStorage.setItem('jq-dev-crt', evt.crt); } catch { /* not kept */ } }
       if (evt.type === 'stash') { showStash(); return; } // frequent: shown in the economy panel, not the log
       log(evt);
       if (evt.type === 'zoneCleared') {
@@ -267,6 +268,7 @@
   });
   JQGame.setHero(hero);
   JQGame.setAudio({ muted: false, musicVolume: 0.5, sfxVolume: 0.7 });
+  try { JQGame.setScreen({ crt: localStorage.getItem('jq-dev-crt') || 'light' }); } catch { /* no storage: the engine's own default */ }
   loadPreset();
   JQGame.start();
   canvas.focus();
@@ -365,7 +367,7 @@
     else if (room && k === 'KeyP') JQGameDev.trainingSpawn(TR_FOES[tr.foe], { n: TR_COUNTS[tr.count], still: tr.still, elite: tr.elite });
     else if (room && k === 'KeyR') JQGameDev.trainingRespawn();
     else if (room && k === 'KeyO') JQGameDev.trainingClear();
-    else if (room && k === 'KeyT') JQGameDev.trainingResetStats();
+    else if (room && k === 'Digit0') JQGameDev.trainingResetStats();
     else return;
     ev.preventDefault();
     trainingSync();

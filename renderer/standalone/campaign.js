@@ -55,6 +55,7 @@
     syncWorld();
     if (save.stash) call('setStash', save.stash);
     call('setAudio', save.settings);
+    call('setScreen', save.settings);
     if (K.isComplete(save)) call('setText', K.GAME_TEXT_DONE);
     call('start');
     call('focus');
@@ -81,6 +82,9 @@
           if (Number.isFinite(evt.musicVolume)) save.settings.musicVolume = Math.min(1, Math.max(0, evt.musicVolume));
           if (Number.isFinite(evt.sfxVolume)) save.settings.sfxVolume = Math.min(1, Math.max(0, evt.sfxVolume));
           persist();
+          break;
+        case 'screen': // the TV look (T)
+          if (['off', 'light', 'full'].includes(evt.crt)) { save.settings.crt = evt.crt; persist(); }
           break;
         case 'zoneCleared':
           onCleared(evt);

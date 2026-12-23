@@ -202,15 +202,15 @@ for (let i = 0; i < RUN_FRAMES; i++) {
   // the wizard walks upright (user report 2026-12-23: "wizard leans too far forward when walking. His legs look disconnected
   // from the body at the hip": the lean slid the robe's top off its skirt)
   HERO_CLASS_POSES.wizard['run' + i] = Object.assign({}, p, { tilt: 0 });
-  // the knight carries its sword on guard, point up and ahead
-  HERO_CLASS_POSES.knight['run' + i] = Object.assign({}, p, { af: 'fwd', w: 'ufwd', tilt: 1 }); // (a lean of 2 put a kink in the blade)
+  // the knight runs behind its shield, the sword in the back hand as it stands (knightSword)
+  HERO_CLASS_POSES.knight['run' + i] = Object.assign({}, p, { af: 'back', w: 'run', tilt: 1 });
 }
 /* Ready stances (2026-12-23, after the user's "take a look at shovel knight for inspiration": what reads there is feet
  * planted apart with a gap between them and the weapon held clear of the body, and the standing pose, the one seen most,
  * says who the character is). These stood with feet together and arms down. The legs are the walk's, so standing and
  * walking match. The knight on guard, the ranger square with the bow out, the rogue low with the dagger ahead. */
 const READY = {
-  knight: { by: 0, near: [1, 2, 0, 0], far: [-1, -3, 0, 0], ab: 'down', af: 'fwd', w: 'ufwd' },
+  knight: { by: 0, near: [1, 2, 0, 0], far: [-1, -3, 0, 0], ab: 'down', af: 'back', w: 'rest' },
   ranger: { by: 0, near: [1, 2, 0, 0], far: [-1, -3, 0, 0], ab: 'back', af: 'fwd', w: 'rest' },
   rogue: { by: 1, near: [3, 3, 0, 0], far: [-2, -4, 0, 0], ab: 'back', af: 'fwd', w: 'rest', tilt: 1 },
 };
@@ -266,6 +266,13 @@ for (const cls of Object.keys(MOVING_SHOTS)) for (const n of MOVING_SHOTS[cls]) 
   const up = HERO_CLASS_POSES[cls][n] || HERO_POSES[n], run = HERO_POSES['run' + i];
   HERO_CLASS_POSES[cls][n + '_r' + i] = Object.assign({}, run, { ab: up.ab, af: up.af, w: up.w, pl: up.pl, tilt: cls === 'ranger' ? 1 : 0 });
 }
+/* Holding attack, the knight coils: low behind the shield, the sword drawn back at the hip with its point ahead, ready to
+ * drive into the charged stab. (The sword trailing behind was tried, in the run and in this: user 2026-12-23, "trailing
+ * sword just looks weird on the knight. Doesn't fit the vibe".) */
+Object.assign(HERO_CLASS_POSES.knight, {
+  charge0: { by: 2, lb: [-5, 0], lf: [3, 0], near: [3, 5, 0, 0], far: [-3, -6, 0, 0], ab: 'fwd', af: 'coil', w: 'coil' },
+  charge1: { by: 2, lb: [-3, 0], lf: [2, 1], near: [3, 4, 1, 0], far: [-2, -4, 0, 0], ab: 'fwd', af: 'coil', w: 'coil' },
+});
 for (const cls of Object.keys(READY)) for (let i = 0; i < 4; i++) {
   const r = READY[cls];
   HERO_CLASS_POSES[cls]['idle' + i] = Object.assign({ lb: [r.far[1] + 1, 0], lf: [r.near[1] - 2, 0] }, r, { by: r.by + (i === 1 ? 1 : 0), blink: i === 3 });
@@ -298,6 +305,8 @@ function drawHeroFrame(g, cls, poseName, tick) {
       case 'waist': d.r(sx, sy, 2, 2, col); d.r(sx + 2, sy + 2, 3, 2, col); d.r(sx + 5, sy + 3, 2, 2, hand); return [sx + 6, sy + 3];
       // the ranger's bow arm at full draw: straight out, a little down, so the bow sits where the arrow leaves
       case 'aim': d.r(sx, sy, 3, 2, col); d.r(sx + 3, sy + 1, 2, 2, col); d.r(sx + 5, sy + 2, 2, 2, col); d.r(sx + 6, sy + 3, 2, 2, hand); return [sx + 7, sy + 3];
+      // the knight's sword arm drawn right back, the elbow behind (the charged stab's wind-up)
+      case 'coil': d.r(sx - 2, sy, 3, 2, col); d.r(sx - 4, sy + 2, 3, 2, col); d.r(sx - 7, sy + 3, 3, 2, hand); return [sx - 6, sy + 4];
       // the monk's guard: the far arm out ahead past the body, palm up; the near one bent, elbow behind, fist at the hip
       case 'far': d.r(sx + 7, sy + 1, 4, 2, col); d.r(sx + 11, sy, 2, 2, col); d.r(sx + 12, sy - 2, 2, 3, hand); return [sx + 13, sy - 1];
       // the ranger's drawing hand: flung back as the string goes, then up to the quiver for an arrow
@@ -360,7 +369,16 @@ function drawHeroFrame(g, cls, poseName, tick) {
   }
   const shieldT = gt(3), SH = shieldT ? { a: shieldT.m, ad: shieldT.d, g: shieldT.l } : { a: P.accent, ad: P.accentD, g: P.gold };
   const knightBlocking = cls === 'knight' && (pose.w === 'special' || pose.w === 'special2');
-  const knightBackShield = () => { d.r(7, tY + 1, 6, 8, SH.a); d.r(7, tY + 1, 6, 1, SH.g); d.r(7, tY + 8, 6, 1, SH.ad); d.r(11, tY + 2, 2, 6, SH.ad); d.r(9, tY + 2, 2, 6, SH.g); d.r(8, tY + 4, 4, 1, SH.g); if (!shieldT) { d.r(10, tY + 5, 1, 3, P.goldD); d.r(9, tY + 2, 1, 1, P.goldL); d.r(7, tY + 2, 1, 2, P.accentL); } };
+  // the shield on the front arm (user report 2026-12-23: "the shield looks more like a backpack. It should be in the front
+  // hand"; it hung on the back). It goes where that arm goes: ahead at rest, swung back behind the body as the sword cuts.
+  // It is carried low and smaller than the raised one (knightFrontShield): it only blocks while special is held
+  const knightCarriedShield = () => {
+    const swung = !carried && (pose.ab === 'back' || pose.ab === 'upback'), x = swung ? 6 : 20, y = tY + (swung ? 0 : pose.duck ? -2 : -1);
+    d.r(x, y, 7, 8, SH.g); d.r(x + 1, y + 8, 5, 1, SH.g); d.r(x + 2, y + 9, 3, 1, SH.ad); // the rim, tapering to a point
+    d.r(x + 1, y + 1, 5, 7, SH.a); d.r(x + 2, y + 8, 3, 1, SH.a); d.r(x + 5, y + 1, 1, 7, SH.ad);
+    d.r(x + 3, y + 2, 1, 5, SH.g); d.r(x + 2, y + 3, 3, 1, SH.g); // a small cross
+    if (!shieldT) { d.r(x + 6, y + 1, 1, 7, P.goldD); d.p(x, y, P.goldL); d.r(x + 1, y + 1, 1, 2, P.accentL); }
+  };
   const knightHelmet = () => {
     d.r(11, hY + 1, 10, 8, P.metal); d.r(12, hY, 8, 1, P.metal);
     d.r(11, hY + 1, 2, 8, P.metalD); d.r(13, hY + 1, 3, 1, P.metalL); d.r(13, hY + 2, 1, 2, P.metalL);
@@ -382,13 +400,37 @@ function drawHeroFrame(g, cls, poseName, tick) {
     d.p(hx + sx * (len + 1), hy + sy * (len + 1), edge);
     d.r(hx - 1, hy - 1, 3, 3, P.gold); d.p(hx - sx * 2, hy - sy * 2, '#6a4a2a'); // crossguard, pommel
   };
+  // carried (standing, walking, crouching, in the air): the knight grips its sword in the hand furthest from the front, at
+  // the back hip, and the blade crosses low past the body (user 2026-12-23: "shovel knight holds his shovel in the hand
+  // furthest away from "front" to give space for it"; the front hand holds the shield). It was held up and ahead at one
+  // angle, which stuck out and looked like a strike. The blade dips and rises with the step (swayOf)
+  const carried = pose.w === 'coil' || pose.w === 'rest' || pose.w === 'run' || pose.w === 'drop' || pose.w === 'glide';
+  const swayOf = () => { const r = /^run(\d)/.exec(poseName); if (r) return [1, 2, 1, -1, 1, 2, 1, -1][+r[1]]; return { idle1: 1, idle2: 1, jump: 2, fall: -2, duck: -1, squat: 2, glide: -3 }[poseName] || 0; };
+  const slantBlade = (hx, hy, dx, dy, blade, bladeD, edge) => { // a blade from the hand to (dx, dy) away, 3 px thick, any slant
+    const flat = Math.abs(dx) >= Math.abs(dy), n = Math.max(Math.abs(dx), Math.abs(dy)), sx = Math.sign(dx), sy = Math.sign(dy) || 1;
+    for (let i = 1; i < n; i++) { const x = hx + Math.round((dx * i) / n), y = hy + Math.round((dy * i) / n); if (x >= 11 && x <= 26) { d.p(x, y - 2, '#140c1c'); d.p(x, y + 2, '#140c1c'); } } // (dark round the blade where it crosses the body and the shield)
+    for (let i = 1; i <= n; i++) {
+      const x = hx + Math.round((dx * i) / n), y = hy + Math.round((dy * i) / n), tip = i > n - 1;
+      if (flat) { if (!tip) d.p(x, y - 1, edge); d.p(x, y, tip ? edge : blade); if (i < n - 1) d.p(x, y + 1, bladeD); }
+      else { d.p(x, y, blade); if (!tip) d.p(x + sx, y, edge); if (i < n - 1) d.p(x - sx, y, bladeD); }
+    }
+    if (flat) d.r(hx + sx, hy - 2, 1, 5, P.gold); else d.r(hx - 2, hy + sy, 5, 1, P.gold);
+    d.p(hx - sx, hy, '#6a4a2a'); d.r(hx - (sx < 0 ? 0 : 0), hy, 1, 1, P.gold);
+  };
   const knightSword = (hx, hy) => {
     const blade = '#e8eef8', bladeD = '#9aa4b8', edge = '#ffffff';
-    if (pose.w === 'rest' || pose.w === 'run' || pose.w === 'drop' || pose.w === 'glide') {
-      // on guard, point up and ahead, as it stands and walks (READY): crouching, jumping, falling and landing it was still
-      // held straight up against the body and blended into the armour (user report 2026-12-23)
-      diagBlade(hx, hy, 1, -1, 9, blade, bladeD, edge);
-    } else if (pose.w === 'windup') {
+    if (pose.w === 'coil') {
+      slantBlade(hx, hy, 17, 1, blade, bladeD, edge);
+      d.r(hx - 2, hy - 1, 2, 2, '#6a4a2a'); d.p(hx - 3, hy - 1, P.gold); d.r(hx - 1, hy - 1, 2, 3, P.metalD);
+      return;
+    }
+    if (carried) {
+      const dy = Math.min(7 - swayOf(), 29 - hy); // (never into the ground, in a crouch)
+      slantBlade(hx, hy, 15, dy, blade, bladeD, edge);
+      d.r(hx - 2, hy - 1, 2, 2, '#6a4a2a'); d.p(hx - 3, hy - 1, P.gold); d.r(hx - 1, hy - 1, 2, 3, P.metalD); // the grip, the pommel, the fist
+      return;
+    }
+    if (pose.w === 'windup') {
       d.r(hx - 9, hy - 2, 9, 3, blade); d.r(hx - 9, hy, 9, 1, bladeD); d.r(hx - 8, hy - 2, 8, 1, edge); d.r(hx, hy - 3, 1, 5, P.gold);
     } else if (pose.w === 'smearOver' || pose.w === 'smearDown') {
       // a smear frame (user request 2026-12-22, after the research: one frame of the blade's blur bridges the wind-up
@@ -402,8 +444,6 @@ function drawHeroFrame(g, cls, poseName, tick) {
       d.r(hx - 1, hy - 1, 3, 3, P.gold);
     } else if (pose.w === 'dfwd') { // down and forward: the slash's follow-through, the chop's end
       diagBlade(hx, hy, 1, 1, 9, blade, bladeD, edge);
-    } else if (pose.w === 'ufwd') { // up and forward (no knight pose uses it now)
-      diagBlade(hx, hy, 1, -1, 9, blade, bladeD, edge);
     } else if (pose.w === 'overback') { // over the shoulder, point up and back: the sweep's end, the chop's start
       diagBlade(hx, hy, -1, -1, 9, blade, bladeD, edge);
     } else if (pose.w === 'strike') {
@@ -549,7 +589,7 @@ function drawHeroFrame(g, cls, poseName, tick) {
   };
   // standing or running, the wizard's arm is bent and the staff held in front (hanging or swung back, its gem crossed the
   // face); the ranger holds the bow out the same way, clear of the body
-  const heldArm = (kind) => ((cls === 'wizard' || cls === 'ranger' || (cls === 'knight' && pose.near)) && (pose.w === 'rest' || pose.w === 'run') && (kind === 'down' || kind === 'back') ? 'fwd' : kind);
+  const heldArm = (kind) => (cls === 'knight' && carried ? (pose.w === 'coil' ? 'coil' : 'back') : (cls === 'wizard' || cls === 'ranger') && (pose.w === 'rest' || pose.w === 'run') && (kind === 'down' || kind === 'back') ? 'fwd' : kind);
   // held in front, the staff stands 1 px past the fist, so its gem clears the nose
   const staffOut = () => (heldArm(pose.af) === 'fwd' && (pose.w === 'rest' || pose.w === 'run' || pose.w === 'plant') ? 1 : 0);
   const shadedArm = (col, shade, hand, handD) => { arm(18, tY + 2, heldArm(pose.af), shade, handD); return arm(19, tY + 1, heldArm(pose.af), col, hand); };
@@ -587,7 +627,7 @@ function drawHeroFrame(g, cls, poseName, tick) {
       d.r(10 - wave, tY + 6, 3, 2, gBack.m); d.r(9 - wave, tY + 8, 3, 4, gBack.m); d.r(9 - wave, tY + 8, 1, 4, gBack.d);
       d.r(7 - wave * 2, tY + 8, 2, 5, gBack.m); d.r(7 - wave * 2, tY + 13, 2, 1, gBack.d); d.r(9 - wave, tY + 12, 3, 1, gBack.d);
     }
-    if (cls === 'knight' && !knightBlocking) knightBackShield();
+    if (cls === 'knight' && !knightBlocking) knightCarriedShield();
     if (cls === 'ranger') rangerQuiver();
     if (cls === 'monk') monkBandTails();
     arm(12, tY + 1, pose.ab, gHands ? gHands.d : O.shirtD, backHand);
@@ -657,8 +697,8 @@ function drawHeroFrame(g, cls, poseName, tick) {
   // (the detail pass, 2026-12-23: every class lit from the front, its back in shadow, folds in the cloth, faces with a
   // brow, nose and cheek, and the front arm shaded apart from the body)
   if (cls === 'knight') {
-    // shield on back (unless blocking)
-    if (!knightBlocking) knightBackShield();
+    // the shield on the front arm (unless raised)
+    if (!knightBlocking) knightCarriedShield();
     arm(12, tY + 1, pose.ab, P.metalD, P.metalDD);
     leg(13 + pose.lb[0], pose.lb[1], P.metalD, P.metalDD, P.boot, P.bootD, false, P.bootL);
     leg(17 + pose.lf[0], pose.lf[1], P.metal, P.metalD, P.boot, P.bootD, pose.kick, P.bootL);
@@ -671,7 +711,9 @@ function drawHeroFrame(g, cls, poseName, tick) {
     d.r(11, tY + 6, 10, 1, '#5a4030'); d.r(18, tY + 6, 2, 1, '#7a5a44'); d.r(16, tY + 6, 2, 1, P.gold);
     knightHelmet();
     // front arm + sword, a rounded plate on the shoulder
-    const [hx, hy] = shadedArm(P.metal, P.metalDD, P.metalD, P.metalDD);
+    const grip = pose.w === 'coil' ? 'coil' : 'back';
+    if (carried) arm(18, tY + 2, grip, P.metalDD, P.metalDD);
+    const [hx, hy] = carried ? arm(19, tY + 1, grip, P.metal, P.metalD) : shadedArm(P.metal, P.metalDD, P.metalD, P.metalDD);
     d.r(18, tY + 1, 4, 2, P.metalM); d.r(19, tY, 2, 1, P.metalL); d.r(18, tY + 2, 1, 1, P.metalD);
     knightSword(hx, hy);
     if (knightBlocking) knightFrontShield();

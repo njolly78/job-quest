@@ -128,6 +128,9 @@ try {
     assert.strictEqual(v.data.settings.model, 'claude-sonnet-5-5');
     assert.strictEqual(v.data.settings.musicVolume, 1);
     assert.strictEqual(v.data.settings.muted, false);
+    assert.strictEqual(v.data.settings.crt, 'light'); // an older save gets the standard TV look
+    assert.strictEqual(validateSave({ ...sample(), settings: { crt: 'off' } }).data.settings.crt, 'off');
+    assert.strictEqual(validateSave({ ...sample(), settings: { crt: 'huge' } }).data.settings.crt, 'light');
   });
 
   ok('validateSave cleans the economy stash', () => {

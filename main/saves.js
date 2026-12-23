@@ -59,7 +59,7 @@ function objArray(v) {
 }
 
 function defaultSettings() {
-  return { model: MODELS[0], muted: false, musicVolume: 0.5, sfxVolume: 0.7 };
+  return { model: MODELS[0], muted: false, musicVolume: 0.5, sfxVolume: 0.7, crt: 'light' };
 }
 
 /**
@@ -160,6 +160,7 @@ function validateSave(input) {
     muted: typeof st.muted === 'boolean' ? st.muted : def.muted,
     musicVolume: Math.min(1, Math.max(0, num(st.musicVolume, def.musicVolume))),
     sfxVolume: Math.min(1, Math.max(0, num(st.sfxVolume, def.sfxVolume))),
+    crt: ['off', 'light', 'full'].includes(st.crt) ? st.crt : def.crt, // the TV look
   };
   data.createdAt = num(data.createdAt, Date.now());
   data.updatedAt = num(data.updatedAt, data.createdAt);

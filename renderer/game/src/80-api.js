@@ -10,7 +10,7 @@ const KEYMAP = {
   // set is WASD, Space, J attack and K special: W is Up (it was a jump key, which left that hand no way to aim up)
   KeyZ: 'jump', Space: 'jump',
   KeyX: 'attack', KeyJ: 'attack', KeyC: 'special', KeyK: 'special',
-  KeyE: 'interact', Escape: 'pause', KeyM: 'mute', Enter: 'start', NumpadEnter: 'start',
+  KeyE: 'interact', Escape: 'pause', KeyM: 'mute', KeyT: 'crt', Enter: 'start', NumpadEnter: 'start',
   KeyQ: 'quit', Backspace: 'quit',
   // the 1-4 hotbar (user request 2026-12-18)
   Digit1: 'item1', Digit2: 'item2', Digit3: 'item3', Digit4: 'item4', Numpad1: 'item1', Numpad2: 'item2', Numpad3: 'item3', Numpad4: 'item4',
@@ -44,6 +44,10 @@ function onKeyDown(e) {
       // optional event so the app can remember the choice in the save
       emit(Object.assign({ type: 'audio' }, Sound.volumes)); // delivered by the next update step
     }
+    return;
+  }
+  if (a === 'crt') { // the TV look: light, full, off (CRT_LOOKS); an event so the app can remember it, as mute's
+    if (!e.repeat) { setScreen({ crt: CRT_NEXT[G.crt || 'light'] }); G.crtShown = 90; emit({ type: 'screen', crt: G.crt }); }
     return;
   }
   if (!e.repeat) IN.pressed[a] = true;
@@ -329,6 +333,7 @@ function render() {
   if (G.gearPick && (G.state === 'map' || G.state === 'play')) drawGearPick(g);
   if (G.paused || G.autoPaused) renderPause(g);
   renderFade(g);
+  if (G.crtShown > 0) { G.crtShown--; drawText(g, 'TV LOOK: ' + (G.crt || 'light').toUpperCase(), W / 2, 24, '#fff0a0', { align: 'center', outline: '#140c1c' }); } // (just switched)
   blit();
 }
 
@@ -343,6 +348,42 @@ function resizeBacking() {
   G.ctx.imageSmoothingEnabled = false;
 }
 
+/* The CRT TV look (user request 2026-12-23: "is there a way to create a slight blur between "pixels" to get more of the CRT
+ * TV look?", "give an option for off, light, and full. Make light the standard"). blur: how far each pixel bleeds into its
+ * neighbours, sideways only, as a TV's beam did, in game pixels; lines: how dark the gap between rows gets; glow: bright
+ * areas spilling over; mask: the coloured dots of the screen. The blur, glow and mask are done on a strip as wide as the
+ * picture on screen but only the game's 180 rows high, so they are cheap; then it is stretched and the lines laid over.
+ * Rows under CRT_LINES_MIN screen pixels tall can't show an even line, so a small window gets the blur alone. */
+const CRT_LOOKS = { off: null, light: { blur: 0.25, lines: 0.3, glow: 0.14, mask: 0 }, full: { blur: 0.32, lines: 0.55, glow: 0.26, mask: 0.16 } };
+const CRT_NEXT = { light: 'full', full: 'off', off: 'light' }, CRT_LINES_MIN = 3;
+const crtCache = {};
+function setScreen(o) { if (o && Object.prototype.hasOwnProperty.call(CRT_LOOKS, o.crt)) G.crt = o.crt; }
+function crtLines(g, scale, a) {
+  const k = scale + ':' + a;
+  if (crtCache.linesKey !== k) {
+    const c = makeCanvas(4, scale), x = ctx2d(c);
+    for (let y = 0; y < scale; y++) { const d = Math.abs((y + 0.5) / scale - 0.5) * 2; x.fillStyle = 'rgba(0,0,0,' + (a * d * d).toFixed(3) + ')'; x.fillRect(0, y, 4, 1); }
+    crtCache.linesKey = k; crtCache.lines = g.createPattern(c, 'repeat');
+  }
+  return crtCache.lines;
+}
+function crtStrip(look, dw, scale) {
+  if (!crtCache.strip || crtCache.strip.width !== dw) { crtCache.strip = makeCanvas(dw, H); crtCache.glow = makeCanvas(W / 4, H / 4); }
+  const s = crtCache.strip, g = s.getContext('2d'), b = look.blur * scale;
+  g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.imageSmoothingEnabled = false;
+  g.drawImage(G.buf, 0, 0, W, H, 0, 0, dw, H);
+  g.globalAlpha = 0.5; g.drawImage(G.buf, 0, 0, W, H, b, 0, dw, H);
+  g.globalAlpha = 0.34; g.drawImage(G.buf, 0, 0, W, H, -b, 0, dw, H);
+  g.globalAlpha = 0.25; g.drawImage(G.buf, 0, 0, W, H, b / 2, 0, dw, H);
+  const q = crtCache.glow.getContext('2d'); q.imageSmoothingEnabled = true; q.drawImage(G.buf, 0, 0, W, H, 0, 0, W / 4, H / 4);
+  g.imageSmoothingEnabled = true; g.globalCompositeOperation = 'screen'; g.globalAlpha = look.glow; g.drawImage(crtCache.glow, 0, 0, W / 4, H / 4, 0, 0, dw, H);
+  if (look.mask && scale >= CRT_LINES_MIN) {
+    if (!crtCache.mask) { const c = makeCanvas(3, 1), x = ctx2d(c); ['#ff5050', '#50ff50', '#5a5aff'].forEach((q2, i) => { x.fillStyle = q2; x.fillRect(i, 0, 1, 1); }); crtCache.mask = g.createPattern(c, 'repeat'); }
+    g.globalCompositeOperation = 'overlay'; g.globalAlpha = look.mask; g.fillStyle = crtCache.mask; g.fillRect(0, 0, dw, H);
+  }
+  g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+  return s;
+}
 function blit() {
   const c = G.canvas, g = G.ctx;
   const cw = c.width, ch = c.height;
@@ -355,7 +396,10 @@ function blit() {
   g.fillStyle = '#07050d';
   if (dx > 0) { g.fillRect(0, 0, dx, ch); g.fillRect(dx + dw, 0, cw - dx - dw, ch); }
   if (dy > 0) { g.fillRect(0, 0, cw, dy); g.fillRect(0, dy + dh, cw, ch - dy - dh); }
-  g.drawImage(G.buf, 0, 0, W, H, dx, dy, dw, dh);
+  const look = scale >= 2 ? CRT_LOOKS[G.crt || 'light'] : null;
+  if (!look) { g.drawImage(G.buf, 0, 0, W, H, dx, dy, dw, dh); return; }
+  g.drawImage(crtStrip(look, dw, scale), 0, 0, dw, H, dx, dy, dw, dh);
+  if (scale >= CRT_LINES_MIN) { g.save(); g.translate(dx, dy); g.fillStyle = crtLines(g, scale, look.lines); g.fillRect(0, 0, dw, dh); g.restore(); }
 }
 
 /* ---------------- public API ---------------- */
@@ -542,6 +586,7 @@ window.JQGame = {
   resume,
   isPaused,
   setAudio,
+  setScreen, // { crt: 'off' | 'light' | 'full' }
   focus: focusCanvas,
   destroy,
   // Revision 2 (SPEC 7.4)

@@ -70,7 +70,11 @@
     const s = App.data.settings;
     gameCall('setAudio', { muted: !!s.muted, musicVolume: Number(s.musicVolume), sfxVolume: Number(s.sfxVolume) });
   }
+  function syncScreen() {
+    if (App.data) gameCall('setScreen', { crt: App.data.settings.crt || 'light' });
+  }
   App.syncAudio = syncAudio;
+  App.syncScreen = syncScreen;
   App.syncHero = syncHero;
 
   App.focusGame = function () {
@@ -375,6 +379,7 @@
       syncWorld();
       syncStash();
       syncAudio();
+      syncScreen();
       return;
     }
     if (!g || typeof g.mount !== 'function') {
@@ -390,6 +395,7 @@
       syncWorld();
       syncStash();
       syncAudio();
+      syncScreen();
       gameCall('start');
     } catch (err) {
       console.error('The game engine failed to start:', err);
@@ -682,6 +688,9 @@
         }
         case 'menu':
           showPaused();
+          break;
+        case 'screen': // the T key: the TV look, remembered in the save as mute is
+          if (['off', 'light', 'full'].includes(evt.crt)) { App.data.settings.crt = evt.crt; App.touch(); if (App.tab === 'settings') window.JQPanels.render(); }
           break;
         case 'mute':
         case 'audio': {

@@ -141,7 +141,7 @@ function trainingStats() {
 const TRAIN_KEYS = [
   ['Y', 'room again (B: biome)'], ['5-9', 'change class'], ['F G', 'previous / next foe'], ['N', 'how many'],
   ['V', 'still / fights back'], ['L', 'elite', 'elite'], ['- =', 'foe health'], ['P', 'put the foes in'],
-  ['R', 'bring all back'], ['O', 'clear the foes'], ['T', 'reset the numbers'], ['H', 'hit areas', 'boxes'],
+  ['R', 'bring all back'], ['O', 'clear the foes'], ['0', 'reset the numbers'], ['H', 'hit areas', 'boxes'],
   ['U', 'foes come back', 'auto'], ['I', "can't be hurt", 'god'], ['/', 'hide this list'],
 ];
 

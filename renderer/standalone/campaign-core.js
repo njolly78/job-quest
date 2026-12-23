@@ -105,7 +105,7 @@
       v: SAVE_VERSION, createdAt: now, updatedAt: now,
       hero: { name: cleanName(hero && hero.name), cls: CLASS_IDS.includes(hero && hero.cls) ? hero.cls : 'knight' },
       xp: 0, relics: [], cleared: {}, stash: null, gear: emptyGear(),
-      settings: { muted: false, musicVolume: 0.5, sfxVolume: 0.7 },
+      settings: { muted: false, musicVolume: 0.5, sfxVolume: 0.7, crt: 'light' },
       seen: { chapters: [0], ending: false },
     };
   }
@@ -138,7 +138,7 @@
     if (raw.stash && typeof raw.stash === 'object' && !Array.isArray(raw.stash)) s.stash = raw.stash; // the engine's setStash cleans it
     s.gear = cleanGear(raw.gear); // an older save has none: its earned slots are chosen on the map, free
     const st = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
-    s.settings = { muted: st.muted === true, musicVolume: num(st.musicVolume, 0, 1, 0.5), sfxVolume: num(st.sfxVolume, 0, 1, 0.7) };
+    s.settings = { muted: st.muted === true, musicVolume: num(st.musicVolume, 0, 1, 0.5), sfxVolume: num(st.sfxVolume, 0, 1, 0.7), crt: ['off', 'light', 'full'].includes(st.crt) ? st.crt : 'light' };
     const seen = raw.seen && typeof raw.seen === 'object' ? raw.seen : {};
     s.seen = {
       chapters: [...new Set((Array.isArray(seen.chapters) ? seen.chapters : []).filter((k) => Number.isInteger(k) && k >= 0 && k < CHAPTERS.length).concat([0]))].sort((a, b) => a - b),

@@ -48,7 +48,7 @@
       if (data[k] !== undefined && !Array.isArray(data[k])) return `The save's ${k} list is damaged.`;
       if (data[k] === undefined) data[k] = [];
     }
-    data.settings = Object.assign({ model: 'claude-sonnet-5-5', muted: false, musicVolume: 0.5, sfxVolume: 0.7 }, data.settings || {});
+    data.settings = Object.assign({ model: 'claude-sonnet-5-5', muted: false, musicVolume: 0.5, sfxVolume: 0.7, crt: 'light' }, data.settings || {});
     if (!data.stash || typeof data.stash !== 'object') data.stash = { coins: 0, scrap: 0, smith: 0, hotbar: [null, null, null, null] };
     return '';
   }

@@ -1070,6 +1070,8 @@
       const mute = h('input', { type: 'checkbox', checked: !!s.muted });
       const music = h('input', { type: 'range', min: 0, max: 100, step: 5, value: Math.round(s.musicVolume * 100), 'aria-label': 'Music volume' });
       const sfx = h('input', { type: 'range', min: 0, max: 100, step: 5, value: Math.round(s.sfxVolume * 100), 'aria-label': 'Sound effects volume' });
+      const crt = h('select', { 'aria-label': 'TV look' }, [['light', 'Light'], ['full', 'Full'], ['off', 'Off']].map(([v, l]) => h('option', { value: v, selected: (s.crt || 'light') === v }, l)));
+      crt.addEventListener('change', () => { s.crt = crt.value; App().syncScreen(); App().touch(); });
       const musicVal = h('span', `${music.value}%`);
       const sfxVal = h('span', `${sfx.value}%`);
       const apply = () => {
@@ -1088,7 +1090,9 @@
         h('h3', 'Sound'),
         h('label.check', mute, 'Mute all sound (M in game)'),
         h('div.slider-row', h('span', 'Music'), music, musicVal),
-        h('div.slider-row', h('span', 'Sound effects'), sfx, sfxVal));
+        h('div.slider-row', h('span', 'Sound effects'), sfx, sfxVal),
+        h('h3', 'Picture'),
+        h('div.slider-row', h('span', 'TV look (T in game)'), crt));
     }
 
     async function loadBackups() {
@@ -1105,6 +1109,7 @@
       a.dirty = false;
       a.currentZoneId = null;
       a.syncAudio();
+      a.syncScreen();
       a.commit({ world: true });
       UI.toast(message, { kind: 'good' });
       loadBackups();
@@ -1252,8 +1257,8 @@
           h('span', 'Power'), pips(k.power, 5),
           h('span', 'Range'), pips(k.range, 5)),
         h('ul.kit',
-          h('li', h('b', 'Attack (C/J): '), k.attack),
-          h('li', h('b', 'Special (Z/K): '), k.special),
+          h('li', h('b', 'Attack (X/J): '), k.attack),
+          h('li', h('b', 'Special (C/K): '), k.special),
           h('li', h('b', 'Passive: '), k.passive)));
     });
 
@@ -1286,7 +1291,7 @@
       h('div.card', UI.field('Hero name', name, 'Shown in the game. Never sent to web search.')),
       h('div', h('h2', { style: { marginBottom: '10px', fontSize: '17px' } }, 'Choose a class'),
         h('div.class-grid', { role: 'radiogroup', 'aria-label': 'Class' }, cards),
-        h('p.small.muted', { style: { marginTop: '8px' } }, 'Every hero: \u2190 \u2192 move, X (or Space) jump, hold \u2193 to duck, \u2193 + Jump drop down through a platform, C attack, \u2191 + C attack upward, \u2193 + C in the air attack downward (bounces off foes), E interact, 1\u20134 use hotbar items. The special (Z/K) is also each class\u2019s way to dodge, except the rogue, whose double jump is the dodge.')),
+        h('p.small.muted', { style: { marginTop: '8px' } }, 'Every hero: \u2190 \u2192 move, Z (or Space) jump, hold \u2193 to duck, \u2193 + Jump drop down through a platform, X attack, \u2191 + X attack upward, \u2193 + X in the air attack downward (bounces off foes), hold X and let go for a charged attack, E interact, 1\u20134 use hotbar items. The special (C/K) is also each class\u2019s way to dodge.')),
       h('div.card',
         h('h2', { style: { fontSize: '17px' } }, 'What jobs are you hunting?'),
         h('p.small.muted', 'Claude uses these to search for real US postings. Only these settings are sent to web search: never your name or resume.'),

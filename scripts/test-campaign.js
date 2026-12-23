@@ -116,7 +116,8 @@ ok('cleanSave trims bad fields and drops levels beaten out of order', () => {
   assert.strictEqual(s.xp, 0);
   assert.deepStrictEqual(s.relics, ['quill', 'owl']);
   assert.deepStrictEqual(Object.keys(s.cleared), ['sa-01']);
-  assert.deepStrictEqual(s.settings, { muted: false, musicVolume: 1, sfxVolume: 0.7 });
+  assert.deepStrictEqual(s.settings, { muted: false, musicVolume: 1, sfxVolume: 0.7, crt: 'light' });
+  assert.strictEqual(K.cleanSave({ ...raw, settings: { crt: 'full' } }).settings.crt, 'full');
   assert.deepStrictEqual(s.seen, { chapters: [0, 3], ending: false });
 });
 

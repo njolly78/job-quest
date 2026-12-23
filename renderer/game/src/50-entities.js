@@ -1549,7 +1549,7 @@ function heroPoseBase(h) {
       case 'shoot': { const s = h.combo === 2 ? '2' : h.combo === 3 ? '3' : ''; if (el < 3) return 'rsnap' + s; if (el < (s === '3' ? 11 : 9)) return 'rloose' + s; return 'rreach'; } // the string snaps, follow-through, a hand to the quiver (then rnock, below: RANGER_SHOT)
       case 'volley': return el < 5 ? 'atk0' : 'sp1';
       case 'stab': return h.combo === 2 ? (el < 2 ? 'rcut0' : 'rcut1') : h.combo === 3 ? (el < 2 ? 'atk0' : 'rlunge') : el < 1 ? 'rwind' : 'atk1';
-      case 'cstab': return el < 4 ? 'atk0' : 'lunge';
+      case 'cstab': return el < 4 ? 'charge0' : 'lunge'; // coiled, then driven out
       case 'throw': return el < 4 ? 'atk0' : 'sp1';
       // (the wizard's: the staff thrusts as the shard leaves it, then drops low; whips up as the lance leaves; is raised and
       // driven down. The shots leave on frame 0, and the staff used to thrust at frame 5, after they had gone)

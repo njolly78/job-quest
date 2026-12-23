@@ -63,6 +63,7 @@ showRewards({ firstClear, xp, breakdown: [{ label, xp }], relic: { id, name, rar
 toMap()                           // leave the level (or the results screen) and show the World Map
 playZone(zoneId)                  // enter that level from anywhere; false for an unknown id
 setAudio({ muted, musicVolume, sfxVolume })   // volumes 0..1
+setScreen({ crt })   // the CRT TV look: 'off', 'light' (the standard) or 'full'
 setStash({ coins, scrap, smith, hotbar })     // the economy from the save (hotbar: 4 × null | { id, n }); call after load
 getStash()                                    // a copy of the current stash
 focus()                           // give keyboard focus back to the canvas
@@ -89,6 +90,7 @@ destroy()                         // stops the loop and audio, removes every lis
 { type: 'bossDefeated', zoneId, boss }  // boss: 'imp'|'hydra'|'golem'|'dragon'|'lich', or 'ghost' for a hunt
 { type: 'menu' }                        // Esc: the game is now paused
 { type: 'audio', muted, musicVolume, sfxVolume }   // optional: player pressed M
+{ type: 'screen', crt }   // optional: player pressed T (the TV look)
 ```
 
 Events are queued and delivered after each update step, so handlers may call `setWorld`, `setHero`, etc. directly.
@@ -240,7 +242,7 @@ pit (landing one tile higher): 50 px normal, 38 px into a wind gust, 95 px under
   at both ends with nothing in it (`B` next biome), `5`–`9` change class, `F`/`G` pick a foe, `N` how many, `V`
   standing still (a dummy with 99 health that never attacks; ghosts and warlocks always act) or fighting back, `L`
   elite, `-`/`=` foe health (as in the game, dummies 99; or 1x to 4x the base for every foe, the game's being 2x;
-  the foes in the room come back with it), `P` puts them in, `R` brings them all back, `O` clears them, `T` resets the numbers, `H` draws hit areas
+  the foes in the room come back with it), `P` puts them in, `R` brings them all back, `O` clears them, `0` resets the numbers, `H` draws hit areas
   (red: what the hero hits with, orange: foes' bodies, green: the hero's hurt box), `U` killed foes come back after
   1 s, `I` the hero can't be hurt, `/` the key list in the game. Over the room: damage a second (last 3 s), the
   current string of hits (it ends after 1 s without one) and its best, the last hit and the total.

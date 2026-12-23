@@ -1031,7 +1031,7 @@ const CONTROLS_LINES = [
   ['C / K', 'Class special (your evade)'],
   ['↑ / E', 'Use: signs, anvils, the merchant'],
   ['1 - 4', 'Use a hotbar item'],
-  ['ESC / M', 'Pause / mute'],
+  ['ESC / M / T', 'Pause / mute / TV look'],
 ];
 const CLASS_TIPS = {
   knight: 'KNIGHT: X three times for slash, sweep, chop; hold X and let go for a long stab. Hold C to raise your shield (each block uses a guard pip). Attack with the shield up to charge!',
@@ -1054,7 +1054,7 @@ function renderPause(g) {
   g.fillStyle = 'rgba(8,6,20,0.8)'; g.fillRect(0, 0, W, H);
   drawText(g, 'PAUSED', W / 2, 5, '#ffffff', { align: 'center', font: 'big', scale: 2, outline: '#140c1c' });
   if (G.state === 'map') {
-    const lines = [['← → / A D', 'Choose a level'], ['↑ ↓', 'Follow the path where it turns'], ['ENTER / Z / X', 'Play the level'], ['ESC', 'Pause'], ['M', 'Mute']];
+    const lines = [['← → / A D', 'Choose a level'], ['↑ ↓', 'Follow the path where it turns'], ['ENTER / Z / X', 'Play the level'], ['ESC', 'Pause'], ['M', 'Mute'], ['T', 'TV look: light, full, off']];
     lines.forEach(([k, v], i) => { drawText(g, k, 150, 40 + i * 11, '#fff0a0', { align: 'right' }); drawText(g, v, 160, 40 + i * 11, '#d8d0ff'); });
   } else {
     CONTROLS_LINES.forEach(([k, v], i) => {
@@ -1071,7 +1071,7 @@ function renderPause(g) {
   }
   if (G.autoPaused) drawText(g, 'CLICK THE GAME TO CONTINUE', W / 2, 158, '#ffffff', { align: 'center' });
   else if (!btns.length && G.t % 60 < 40) drawText(g, 'PRESS ESC OR ENTER TO RESUME', W / 2, 150, '#ffffff', { align: 'center' });
-  if (Sound.muted) drawText(g, 'SOUND MUTED (M)', W / 2, 168, '#a8a0c0', { align: 'center' });
+  drawText(g, 'T  TV LOOK: ' + (G.crt || 'light').toUpperCase() + (Sound.muted ? '     M  SOUND MUTED' : ''), W / 2, 168, '#a8a0c0', { align: 'center' });
 }
 
 function renderTitle(g) {
