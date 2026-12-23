@@ -247,7 +247,7 @@ function makeHero(cls, x, y) {
     inv: 0, hurtT: 0, atkT: 0, atkLen: 1, atkKind: '', atkCd: 0, spCd: 0, combo: 0, comboT: 0, punchLanded: false,
     blocking: false, dashT: 0, blinkT: 0, gliding: false, flipT: 0, flipLen: 18, flipDir: 1, hitIds: new Set(),
     evadeT: 0, duck: false, speedT: 0, whetT: 0, wardT: 0, movesHit: new Map(), backflip: 0, flipVx: 0, volleyAt: 0, flipGrace: 0, slipT: 0, chargeT: 0, chargeCd: 0, pogoT: 0, stagger: 0, shieldCd: 0, guard: guardMax({ cls }), guardWait: 0, guardRegen: 0, blockCool: 0, flashT: 0,
-    dropT: 0, slowT: 0, sinkT: 0, surface: null, pwrT: 0, pwrReady: false, readyT: 0, holdT: 0, relAtk: 0, turnLock: 0, recoilT: 0, recoilV: 0, throwCd: 0, takeoffT: 0, landT: 0,
+    dropT: 0, slowT: 0, sinkT: 0, surface: null, pwrT: 0, pwrReady: false, readyT: 0, holdT: 0, relAtk: 0, atkBuf: 0, heldPress: {}, turnLock: 0, recoilT: 0, recoilV: 0, throwCd: 0, takeoffT: 0, landT: 0,
     animT: 0, dead: 0, runDust: 0, safe: { x, y }, wasGround: false, fallPeak: 0,
   };
 }
@@ -297,6 +297,12 @@ function perfectRelease(h) { return h.cls === 'ranger' && h.pwrReady && h.readyT
 // holding on does nothing more until a fresh press. The monk's counter stance ends then too, in a plain palm.
 const CHARGE_MAX_HOLD = 120;
 const RELEASE_BUF = 20; // (frames a let-go-early attack waits for the last attack's recovery: h.relAtk, handleAttack)
+/* An attack press is kept until the hero can attack again and ATK_BUF frames more: pressed while the last attack is
+ * still recovering, however long that is, or during a hit's pause (hitstop, which runs no hero step), it comes out as
+ * soon as the hero can attack (one press, one attack: a second press only renews it) (user report 2026-12-22: "3rd
+ * keypress needs buffer. The window to read it is too small and misses inputs"; a press during the recovery was
+ * dropped, and one during the pause after the second hit, just when the third is pressed, was never read at all). */
+const ATK_BUF = 10;
 function updateCharge(h, inp, ctrl) {
   if (!CHARGE_MOVES[h.cls] || inp === NO_INPUT || inp.frozen || !ctrl || h.chargeT > 0 || h.dashT > 0 || h.backflip > 0 || h.blocking || inp.pressed.special) { cancelCharge(h); return; }
   if (inp.pressed.attack) { h.pwrT = 1; h.pwrReady = false; h.holdT = 1; return; }
@@ -338,8 +344,16 @@ function pitAhead(x, face, reach) {
   return null;
 } // (NO_INPUT, the empty input, is in 80-api.js)
 
+/* Presses made during a hit's pause (hitstop) are kept in h.heldPress and count on the hero's next step as if made then
+ * (ATK_BUF: the user report), so they start a charge, fill the attack buffer, or jump. */
+const HELD_PRESSES = ['attack', 'jump', 'special'];
 function updateHero(inp) {
   const h = G.hero;
+  if (HELD_PRESSES.some((a) => h.heldPress[a])) {
+    inp = { ...inp, pressed: { ...inp.pressed } };
+    for (const a of HELD_PRESSES) if (h.heldPress[a]) inp.pressed[a] = true;
+    h.heldPress = {};
+  }
   // the stand-still after a pit fall (PIT_FREEZE) blocks everything but jump: a held direction can't walk you back into
   // the hole, but a jump pressed during it counts at once (user report 2026-12-22: "after falling into a pit and
   // respawning, I cannot immediately jump, but I can move" - the press was thrown away, and holding didn't count)
@@ -906,9 +920,9 @@ function staffFx(p) {
     Sound.sfx('dummy');
   }
   // raised, the gem flares (a growing ring round it, up and behind the head); planted, it crackles, sparks rising
-  if (el < STAFF_SLAM && el % 2 === 0) G.particles.push({ ring: true, x: h.x + h.w / 2 - h.face * 5, y: h.y - 13, vx: 0, vy: 0, r: 1 + el * 0.6, vr: 0.5, life: 4, max: 4, c: el % 4 ? '#ffffff' : '#5af0f8' });
+  if (el < STAFF_SLAM && el % 2 === 0) G.particles.push({ ring: true, x: h.x + h.w / 2 + h.face * 4, y: h.y - 19, vx: 0, vy: 0, r: 1 + el * 0.6, vr: 0.5, life: 4, max: 4, c: el % 4 ? '#ffffff' : '#5af0f8' });
   if (p.t % 2 === 0) {
-    const gx = el >= STAFF_SLAM ? fx : h.x + h.w / 2 - h.face * 5, gyy = el >= STAFF_SLAM ? h.y - 2 : h.y - 13;
+    const gx = el >= STAFF_SLAM ? fx : h.x + h.w / 2 + h.face * 4, gyy = el >= STAFF_SLAM ? h.y - 2 : h.y - 19;
     G.particles.push({ x: gx + (Math.random() - 0.5) * 4, y: gyy + (Math.random() - 0.5) * 4, vx: 0, vy: -0.3, life: 6, max: 6, c: Math.random() < 0.5 ? '#ffffff' : '#b08aff', s: 1, g: 0 });
   }
 }
@@ -948,12 +962,32 @@ function zapHit(t, dmg, fromX, tier) {
   if (shat) {
     o.frozenUntil = 0;
     const fx = t.box.x + t.box.w / 2, fy = t.box.y + t.box.h / 2;
-    sparks(fx, fy, 18, ['#ffffff', '#bfe8ff', '#7ac8ff', '#4a8ad8'], 3.4);
-    for (let i = 0; i < 6; i++) { const a = Math.random() * Math.PI * 2, s = 1.2 + Math.random() * 1.6; G.particles.push({ x: fx, y: fy, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 1, life: 20, max: 20, c: i % 2 ? '#bfe8ff' : '#ffffff', s: 2, g: 0.12 }); }
+    sparks(fx, fy, 10, ['#ffffff', '#bfe8ff', '#7ac8ff'], 3.4);
+    iceShatter(t.box);
     Sound.sfx('shatter');
   }
   hitWeight(t, shat ? 'heavy' : tier);
   return true;
+}
+/* The ice block bursts (user, 2026-12-22, on the shatter: "the particles got lost under the flash"): a white flash
+ * the block's shape for 4 frames, then ICE_CHUNKS large shards from across it, flung out and up, tumbling (a quarter
+ * turn every few frames, kept to whole pixels), outlined dark so they read over the bolt's white and violet, bouncing
+ * once off the floor and outlasting the bolt (chunk particles: updateParticles, drawParticles). */
+const ICE_CHUNKS = 5;
+const ICE_SHARDS = [ // pixel masks: X ice, H highlight
+  ['..XX..', '.XHXX.', 'XHXXXX', 'XXXXX.', '.XXX..'],
+  ['XXX.', 'HXXX', 'XXXX', '.XX.'],
+  ['.XXX.', 'XHXXX', 'XXXX.', '.XX..', '..X..'],
+];
+function iceShatter(b) {
+  G.particles.push({ flashBox: true, x: b.x - 2, y: b.y - 2, w: b.w + 4, h: b.h + 4, vx: 0, vy: 0, life: 4, max: 4 });
+  const cx = b.x + b.w / 2;
+  for (let i = 0; i < ICE_CHUNKS; i++) {
+    const u = (i + 0.5) / ICE_CHUNKS, x = b.x + b.w * u, y = b.y + b.h * (0.3 + Math.random() * 0.5);
+    const out = (x - cx) / Math.max(1, b.w / 2); // -1 at the left edge, 1 at the right
+    G.particles.push({ chunk: ICE_SHARDS[i % ICE_SHARDS.length], x, y, vx: out * 2.2 + (Math.random() - 0.5) * 0.8, vy: -1.5 - Math.random() * 1.2,
+      g: 0.2, rot: i, spin: (out >= 0 ? 1 : -1) * (3 + (i % 3)), life: 44, max: 44, bounced: false });
+  }
 }
 function arcLine(ax, ay, bx, by) {
   const n = Math.max(3, Math.round(Math.hypot(bx - ax, by - ay) / 3));
@@ -996,6 +1030,7 @@ function spellStateFx() {
  * popping, its damage gold, with a medium hit's weight. They fall out QUILL_LIFE frames after the last one landed.
  * Nothing on the bow or the arrow says which one will burst: it's the foe that shows how many it has. */
 const QUILL_MAX = 2, QUILL_LIFE = 150;
+const QUILL_PERFECT_MUL = 2;
 function quillHit(e, p, cx, cy) {
   if (e.dead) return;
   const vert = !p.vx && !!p.vy, dir = vert ? Math.sign(p.vy) : Math.sign(p.vx) || 1;
@@ -1006,19 +1041,29 @@ function quillHit(e, p, cx, cy) {
     e.quillT = G.t;
     return;
   }
-  for (const q of qs) { const qx = e.x + q.dx, qy = e.y + q.dy; puff(qx, qy, 5, '#ffffff', 1.6, 0.3); sparks(qx, qy, 8, ['#ffffff', '#ffe070', '#c8a060'], 2.2); }
+  // a perfect power shot landing as the third arrow sets the burst off bigger, at QUILL_PERFECT_MUL the damage (user
+  // request 2026-12-22: "Have ranger's perfectly charged power shot cause the 3 arrow burst to explode bigger with
+  // double damage", "boost the burst as the 3rd arrow only"); the power shot sticks like an arrow as the first or second
+  const boost = !!p.perfect, mul = boost ? QUILL_PERFECT_MUL : 1;
+  for (const q of qs) {
+    const qx = e.x + q.dx, qy = e.y + q.dy;
+    puff(qx, qy, boost ? 10 : 5, '#ffffff', boost ? 2.6 : 1.6, 0.3); sparks(qx, qy, boost ? 16 : 8, ['#ffffff', '#ffe070', '#c8a060'], boost ? 3.4 : 2.2);
+    if (boost) G.particles.push({ ring: true, x: qx, y: qy, vx: 0, vy: 0, r: 2, vr: 1.8, life: 9, max: 9, c: '#ffe070' });
+  }
+  if (boost) G.particles.push({ ring: true, x: e.x + e.w / 2, y: e.y + e.h / 2, vx: 0, vy: 0, r: 4, vr: 2.4, life: 11, max: 11, c: '#ffffff' });
   const n = qs.length; e.quills = [];
-  enemyHit(e, heroDmg(1) * n, vert ? 0 : dir, 0.5, false, { burst: true });
-  hitWeight({ enemy: e }, 'medium');
-  Sound.sfx('hit');
+  enemyHit(e, heroDmg(1) * n * mul, vert ? 0 : dir, boost ? 1.5 : 0.5, false, { burst: true, big: boost });
+  hitWeight({ enemy: e }, boost ? 'heavy' : 'medium');
+  Sound.sfx(boost ? 'boom' : 'hit');
 }
 function stringNext(h) { return h.comboT > 0 && h.combo < 3 ? h.combo + 1 : 1; }
 function handleAttack(h, inp) {
   const cx = h.x + h.w / 2;
   if (h.relAtk > 0) h.relAtk--;
-  const press = inp.pressed.attack || h.relAtk > 0;
+  if (inp.pressed.attack) h.atkBuf = h.atkCd + ATK_BUF; else if (h.atkBuf > 0) h.atkBuf--;
+  const press = h.atkBuf > 0 || h.relAtk > 0;
   if (press && h.atkCd === 0 && h.dashT === 0 && h.backflip === 0 && h.chargeT === 0) {
-    h.relAtk = 0;
+    h.relAtk = 0; h.atkBuf = 0;
     h.hitIds = new Set();
     const aim = inp.held.up ? 'up' : inp.held.down && !h.onGround ? 'down' : '';
     if (aim) aimedAttack(h, aim);
@@ -1869,7 +1914,7 @@ function updateProjectiles() {
         const res = t.hit(heroDmg(p.dmg) + weak, dir, kb, p.dmg >= 2, { fromAbove: above, under: patch, stun });
         if (res === false) continue;
         if (p.kind === 'frost' || p.kind === 'lance') frostHit(t, p.kind); // (the wizard's string: FROST_SPEED)
-        if (p.quill && t.enemy) quillHit(t.enemy, p, cx, cy);
+        if ((p.quill || p.stagger) && t.enemy) quillHit(t.enemy, p, cx, cy); // (the power shot counts too: QUILL_PERFECT_MUL)
         // the burst centres on what it hit, so an enemy right behind is caught too
         if (p.kind === 'fire') {
           sparks(cx, cy, 10, ['#ffa030', '#ff5a1a', '#fff0a0'], 2.5); fireBurst(t.box.x + t.box.w / 2, t.box.y + t.box.h / 2, t.ref, p.big);
@@ -2109,7 +2154,7 @@ function enemyHit(e, dmg, dir, kb, heavy, info) {
   if (info.melee) kb = Math.max(kb, MELEE_MIN_KB); // every melee hit pushes a little (user request 2026-12-18)
   e.hp -= dmg; e.flash = 8;
   if (G.training) trainingHit(dmg); // (the dev harness's training room counts it)
-  floatText(e.x + e.w / 2, e.y - 2, dmg, info.back ? '#ff4a4a' : info.burst ? '#ffe070' : info.zap ? '#d8b8ff' : '#ffffff'); // (a backstab's in red, the ranger's arrows bursting gold, the wizard's lightning through water violet)
+  floatText(e.x + e.w / 2, e.y - 2, dmg, info.back ? '#ff4a4a' : info.burst ? '#ffe070' : info.zap ? '#d8b8ff' : '#ffffff', info.big); // (a backstab's in red, the ranger's arrows bursting gold, the wizard's lightning through water violet)
   if (WALKERS.has(e.type)) { e.vx = dir * kb * 0.8; e.vy = e.type === 'mimic' ? 0 : -1.2; e.st = 10; }
   // fliers slide back over a few frames (about 3 x kb in all) instead of jumping there at once (user report 2026-12-18)
   else if (e.type !== 'spider' && e.type !== 'warlock') e.kvx = (e.kvx || 0) + dir * kb * FLIER_KB;

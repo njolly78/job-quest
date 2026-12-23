@@ -870,7 +870,8 @@ const Sound = (function () {
 /* ==========================================================================
  * 20-heroes.js \u2014 the five hero classes, drawn in code as a pixel paper doll
  * (legs, torso, head, arms + class gear), then auto-outlined and mirrored.
- * Canvas 32x32, facing right, feet on row 30, body centred on x=16.
+ * Drawn in a 32x32 frame, facing right, feet on row 30, body centred on x=16; the built sprite is 48x48 with that frame
+ * in its middle, so poses may reach 8 px past it on every side (HERO_PAD).
  * ======================================================================== */
 
 const HERO_PAL = {
@@ -1218,10 +1219,10 @@ function drawHeroFrame(g, cls, poseName, tick) {
       d.r(hx + 6, hy + s * 6 - 1, 3, 3, P.gem); d.p(hx + 7, hy + s * 6 - 1, '#ffffff');
     } else if (pose.w === 'strike' || pose.w === 'special' || pose.w === 'special2') {
       d.r(hx - 4, hy, 10, 1, P.staff); d.r(hx + 6, hy - 1, 2, 3, P.gem); d.r(hx + 7, hy - 1, 1, 1, '#ffffff');
-    } else if (pose.w === 'hoist') { // swung up and back over the head, the gem high behind (the slam's wind-up)
-      for (let i = -4; i <= 10; i++) d.p(hx - Math.round(i * 0.6), hy - i, i < 0 ? P.staffD : P.staff);
-      const gx = hx - 6, gy = hy - 10;
-      d.r(gx - 1, gy - 2, 3, 3, P.gem); d.r(gx - 1, gy - 2, 1, 1, '#ffffff'); d.r(gx + 1, gy, 1, 1, P.gemD);
+    } else if (pose.w === 'hoist') { // held straight up high over the hat, the gem to the sky (the slam's wind-up; it
+      // reaches above the old 32 x 32 frame: HERO_PAD)
+      d.r(hx, hy - 13, 1, 19, P.staff); d.r(hx, hy + 1, 1, 5, P.staffD);
+      d.r(hx - 1, hy - 16, 3, 3, P.gem); d.r(hx - 1, hy - 16, 1, 1, '#ffffff'); d.r(hx + 1, hy - 14, 1, 1, P.gemD);
     } else if (pose.w === 'plant') { // planted upright, its foot in the ground, the gem at the top
       d.r(hx, hy - 9, 1, 32 - (hy - 9), P.staff); d.r(hx, hy + 2, 1, 30 - (hy + 2), P.staffD);
       d.r(hx - 1, hy - 12, 3, 3, P.gem); d.r(hx - 1, hy - 12, 1, 1, '#ffffff'); d.r(hx + 1, hy - 10, 1, 1, P.gemD);
@@ -1421,6 +1422,13 @@ function drawHeroFrame(g, cls, poseName, tick) {
 }
 
 const HERO_FRAME_NAMES = Object.keys(HERO_POSES);
+/* Hero frames are HERO_FRAME (48) px square: the 32 x 32 hero drawing sits in the middle with HERO_PAD (8) px of room
+ * on every side, so a pose can reach past the old edge (the wizard's staff raised over its hat, a wide swing) without
+ * being cut off; the body is the same size and in the same place (user choice 2026-12-22, "option 1": a bigger frame,
+ * the same body, after the 32 x 32 frame left no room to raise the staff). drawHeroFrame still draws in the 32 x 32
+ * frame's coordinates (they may now go from -8 to 39); everything that draws a hero sprite puts it HERO_PAD up and left
+ * of where the 32 x 32 frame went. */
+const HERO_PAD = 8, HERO_FRAME = 32 + HERO_PAD * 2;
 const HeroSprites = {}; // HeroSprites[cls][pose] = [right, left] (2 flutter variants each: index 0/1)
 // HeroTips[cls][pose][tick]: the rogue's dagger tip (and the ranger's bow or arrowhead, unused) in that frame, drawn facing right ([x, y] in the 32x32 frame, or null)
 const HeroTips = {};
@@ -1433,9 +1441,9 @@ function buildHeroSprites(cls) {
   for (const name of HERO_FRAME_NAMES) {
     set[name] = []; flash[name] = []; tips[name] = [];
     for (let tick = 0; tick < 2; tick++) {
-      const c = makeCanvas(32, 32);
+      const c = makeCanvas(HERO_FRAME, HERO_FRAME), cg = ctx2d(c);
       heroTip = null;
-      drawHeroFrame(ctx2d(c), cls, name, tick);
+      cg.translate(HERO_PAD, HERO_PAD); drawHeroFrame(cg, cls, name, tick); cg.setTransform(1, 0, 0, 1, 0, 0);
       tips[name].push(heroTip);
       outlineCanvas(c, '#140c1c');
       const l = flipCanvas(c);
@@ -1462,7 +1470,7 @@ function drawHeroPreviewImpl(canvas, cls, t) {
   g.imageSmoothingEnabled = false;
   g.clearRect(0, 0, canvas.width, canvas.height);
   // crop to the drawn area (rows 0..31, cols 4..28) for a tighter fit
-  const sx = 2, sy = 0, sw = 28, sh = 32;
+  const sx = 2 + HERO_PAD, sy = HERO_PAD, sw = 28, sh = 32;
   const scale = Math.max(1, Math.floor(Math.min(canvas.width / sw, canvas.height / sh)));
   const dw = sw * scale, dh = sh * scale;
   const dx = Math.floor((canvas.width - dw) / 2), dy = Math.floor((canvas.height - dh) / 2);
@@ -3681,7 +3689,7 @@ function makeHero(cls, x, y) {
     inv: 0, hurtT: 0, atkT: 0, atkLen: 1, atkKind: '', atkCd: 0, spCd: 0, combo: 0, comboT: 0, punchLanded: false,
     blocking: false, dashT: 0, blinkT: 0, gliding: false, flipT: 0, flipLen: 18, flipDir: 1, hitIds: new Set(),
     evadeT: 0, duck: false, speedT: 0, whetT: 0, wardT: 0, movesHit: new Map(), backflip: 0, flipVx: 0, volleyAt: 0, flipGrace: 0, slipT: 0, chargeT: 0, chargeCd: 0, pogoT: 0, stagger: 0, shieldCd: 0, guard: guardMax({ cls }), guardWait: 0, guardRegen: 0, blockCool: 0, flashT: 0,
-    dropT: 0, slowT: 0, sinkT: 0, surface: null, pwrT: 0, pwrReady: false, readyT: 0, holdT: 0, relAtk: 0, turnLock: 0, recoilT: 0, recoilV: 0, throwCd: 0, takeoffT: 0, landT: 0,
+    dropT: 0, slowT: 0, sinkT: 0, surface: null, pwrT: 0, pwrReady: false, readyT: 0, holdT: 0, relAtk: 0, atkBuf: 0, heldPress: {}, turnLock: 0, recoilT: 0, recoilV: 0, throwCd: 0, takeoffT: 0, landT: 0,
     animT: 0, dead: 0, runDust: 0, safe: { x, y }, wasGround: false, fallPeak: 0,
   };
 }
@@ -3731,6 +3739,12 @@ function perfectRelease(h) { return h.cls === 'ranger' && h.pwrReady && h.readyT
 // holding on does nothing more until a fresh press. The monk's counter stance ends then too, in a plain palm.
 const CHARGE_MAX_HOLD = 120;
 const RELEASE_BUF = 20; // (frames a let-go-early attack waits for the last attack's recovery: h.relAtk, handleAttack)
+/* An attack press is kept until the hero can attack again and ATK_BUF frames more: pressed while the last attack is
+ * still recovering, however long that is, or during a hit's pause (hitstop, which runs no hero step), it comes out as
+ * soon as the hero can attack (one press, one attack: a second press only renews it) (user report 2026-12-22: "3rd
+ * keypress needs buffer. The window to read it is too small and misses inputs"; a press during the recovery was
+ * dropped, and one during the pause after the second hit, just when the third is pressed, was never read at all). */
+const ATK_BUF = 10;
 function updateCharge(h, inp, ctrl) {
   if (!CHARGE_MOVES[h.cls] || inp === NO_INPUT || inp.frozen || !ctrl || h.chargeT > 0 || h.dashT > 0 || h.backflip > 0 || h.blocking || inp.pressed.special) { cancelCharge(h); return; }
   if (inp.pressed.attack) { h.pwrT = 1; h.pwrReady = false; h.holdT = 1; return; }
@@ -3772,8 +3786,16 @@ function pitAhead(x, face, reach) {
   return null;
 } // (NO_INPUT, the empty input, is in 80-api.js)
 
+/* Presses made during a hit's pause (hitstop) are kept in h.heldPress and count on the hero's next step as if made then
+ * (ATK_BUF: the user report), so they start a charge, fill the attack buffer, or jump. */
+const HELD_PRESSES = ['attack', 'jump', 'special'];
 function updateHero(inp) {
   const h = G.hero;
+  if (HELD_PRESSES.some((a) => h.heldPress[a])) {
+    inp = { ...inp, pressed: { ...inp.pressed } };
+    for (const a of HELD_PRESSES) if (h.heldPress[a]) inp.pressed[a] = true;
+    h.heldPress = {};
+  }
   // the stand-still after a pit fall (PIT_FREEZE) blocks everything but jump: a held direction can't walk you back into
   // the hole, but a jump pressed during it counts at once (user report 2026-12-22: "after falling into a pit and
   // respawning, I cannot immediately jump, but I can move" - the press was thrown away, and holding didn't count)
@@ -4340,9 +4362,9 @@ function staffFx(p) {
     Sound.sfx('dummy');
   }
   // raised, the gem flares (a growing ring round it, up and behind the head); planted, it crackles, sparks rising
-  if (el < STAFF_SLAM && el % 2 === 0) G.particles.push({ ring: true, x: h.x + h.w / 2 - h.face * 5, y: h.y - 13, vx: 0, vy: 0, r: 1 + el * 0.6, vr: 0.5, life: 4, max: 4, c: el % 4 ? '#ffffff' : '#5af0f8' });
+  if (el < STAFF_SLAM && el % 2 === 0) G.particles.push({ ring: true, x: h.x + h.w / 2 + h.face * 4, y: h.y - 19, vx: 0, vy: 0, r: 1 + el * 0.6, vr: 0.5, life: 4, max: 4, c: el % 4 ? '#ffffff' : '#5af0f8' });
   if (p.t % 2 === 0) {
-    const gx = el >= STAFF_SLAM ? fx : h.x + h.w / 2 - h.face * 5, gyy = el >= STAFF_SLAM ? h.y - 2 : h.y - 13;
+    const gx = el >= STAFF_SLAM ? fx : h.x + h.w / 2 + h.face * 4, gyy = el >= STAFF_SLAM ? h.y - 2 : h.y - 19;
     G.particles.push({ x: gx + (Math.random() - 0.5) * 4, y: gyy + (Math.random() - 0.5) * 4, vx: 0, vy: -0.3, life: 6, max: 6, c: Math.random() < 0.5 ? '#ffffff' : '#b08aff', s: 1, g: 0 });
   }
 }
@@ -4382,12 +4404,32 @@ function zapHit(t, dmg, fromX, tier) {
   if (shat) {
     o.frozenUntil = 0;
     const fx = t.box.x + t.box.w / 2, fy = t.box.y + t.box.h / 2;
-    sparks(fx, fy, 18, ['#ffffff', '#bfe8ff', '#7ac8ff', '#4a8ad8'], 3.4);
-    for (let i = 0; i < 6; i++) { const a = Math.random() * Math.PI * 2, s = 1.2 + Math.random() * 1.6; G.particles.push({ x: fx, y: fy, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 1, life: 20, max: 20, c: i % 2 ? '#bfe8ff' : '#ffffff', s: 2, g: 0.12 }); }
+    sparks(fx, fy, 10, ['#ffffff', '#bfe8ff', '#7ac8ff'], 3.4);
+    iceShatter(t.box);
     Sound.sfx('shatter');
   }
   hitWeight(t, shat ? 'heavy' : tier);
   return true;
+}
+/* The ice block bursts (user, 2026-12-22, on the shatter: "the particles got lost under the flash"): a white flash
+ * the block's shape for 4 frames, then ICE_CHUNKS large shards from across it, flung out and up, tumbling (a quarter
+ * turn every few frames, kept to whole pixels), outlined dark so they read over the bolt's white and violet, bouncing
+ * once off the floor and outlasting the bolt (chunk particles: updateParticles, drawParticles). */
+const ICE_CHUNKS = 5;
+const ICE_SHARDS = [ // pixel masks: X ice, H highlight
+  ['..XX..', '.XHXX.', 'XHXXXX', 'XXXXX.', '.XXX..'],
+  ['XXX.', 'HXXX', 'XXXX', '.XX.'],
+  ['.XXX.', 'XHXXX', 'XXXX.', '.XX..', '..X..'],
+];
+function iceShatter(b) {
+  G.particles.push({ flashBox: true, x: b.x - 2, y: b.y - 2, w: b.w + 4, h: b.h + 4, vx: 0, vy: 0, life: 4, max: 4 });
+  const cx = b.x + b.w / 2;
+  for (let i = 0; i < ICE_CHUNKS; i++) {
+    const u = (i + 0.5) / ICE_CHUNKS, x = b.x + b.w * u, y = b.y + b.h * (0.3 + Math.random() * 0.5);
+    const out = (x - cx) / Math.max(1, b.w / 2); // -1 at the left edge, 1 at the right
+    G.particles.push({ chunk: ICE_SHARDS[i % ICE_SHARDS.length], x, y, vx: out * 2.2 + (Math.random() - 0.5) * 0.8, vy: -1.5 - Math.random() * 1.2,
+      g: 0.2, rot: i, spin: (out >= 0 ? 1 : -1) * (3 + (i % 3)), life: 44, max: 44, bounced: false });
+  }
 }
 function arcLine(ax, ay, bx, by) {
   const n = Math.max(3, Math.round(Math.hypot(bx - ax, by - ay) / 3));
@@ -4430,6 +4472,7 @@ function spellStateFx() {
  * popping, its damage gold, with a medium hit's weight. They fall out QUILL_LIFE frames after the last one landed.
  * Nothing on the bow or the arrow says which one will burst: it's the foe that shows how many it has. */
 const QUILL_MAX = 2, QUILL_LIFE = 150;
+const QUILL_PERFECT_MUL = 2;
 function quillHit(e, p, cx, cy) {
   if (e.dead) return;
   const vert = !p.vx && !!p.vy, dir = vert ? Math.sign(p.vy) : Math.sign(p.vx) || 1;
@@ -4440,19 +4483,29 @@ function quillHit(e, p, cx, cy) {
     e.quillT = G.t;
     return;
   }
-  for (const q of qs) { const qx = e.x + q.dx, qy = e.y + q.dy; puff(qx, qy, 5, '#ffffff', 1.6, 0.3); sparks(qx, qy, 8, ['#ffffff', '#ffe070', '#c8a060'], 2.2); }
+  // a perfect power shot landing as the third arrow sets the burst off bigger, at QUILL_PERFECT_MUL the damage (user
+  // request 2026-12-22: "Have ranger's perfectly charged power shot cause the 3 arrow burst to explode bigger with
+  // double damage", "boost the burst as the 3rd arrow only"); the power shot sticks like an arrow as the first or second
+  const boost = !!p.perfect, mul = boost ? QUILL_PERFECT_MUL : 1;
+  for (const q of qs) {
+    const qx = e.x + q.dx, qy = e.y + q.dy;
+    puff(qx, qy, boost ? 10 : 5, '#ffffff', boost ? 2.6 : 1.6, 0.3); sparks(qx, qy, boost ? 16 : 8, ['#ffffff', '#ffe070', '#c8a060'], boost ? 3.4 : 2.2);
+    if (boost) G.particles.push({ ring: true, x: qx, y: qy, vx: 0, vy: 0, r: 2, vr: 1.8, life: 9, max: 9, c: '#ffe070' });
+  }
+  if (boost) G.particles.push({ ring: true, x: e.x + e.w / 2, y: e.y + e.h / 2, vx: 0, vy: 0, r: 4, vr: 2.4, life: 11, max: 11, c: '#ffffff' });
   const n = qs.length; e.quills = [];
-  enemyHit(e, heroDmg(1) * n, vert ? 0 : dir, 0.5, false, { burst: true });
-  hitWeight({ enemy: e }, 'medium');
-  Sound.sfx('hit');
+  enemyHit(e, heroDmg(1) * n * mul, vert ? 0 : dir, boost ? 1.5 : 0.5, false, { burst: true, big: boost });
+  hitWeight({ enemy: e }, boost ? 'heavy' : 'medium');
+  Sound.sfx(boost ? 'boom' : 'hit');
 }
 function stringNext(h) { return h.comboT > 0 && h.combo < 3 ? h.combo + 1 : 1; }
 function handleAttack(h, inp) {
   const cx = h.x + h.w / 2;
   if (h.relAtk > 0) h.relAtk--;
-  const press = inp.pressed.attack || h.relAtk > 0;
+  if (inp.pressed.attack) h.atkBuf = h.atkCd + ATK_BUF; else if (h.atkBuf > 0) h.atkBuf--;
+  const press = h.atkBuf > 0 || h.relAtk > 0;
   if (press && h.atkCd === 0 && h.dashT === 0 && h.backflip === 0 && h.chargeT === 0) {
-    h.relAtk = 0;
+    h.relAtk = 0; h.atkBuf = 0;
     h.hitIds = new Set();
     const aim = inp.held.up ? 'up' : inp.held.down && !h.onGround ? 'down' : '';
     if (aim) aimedAttack(h, aim);
@@ -5303,7 +5356,7 @@ function updateProjectiles() {
         const res = t.hit(heroDmg(p.dmg) + weak, dir, kb, p.dmg >= 2, { fromAbove: above, under: patch, stun });
         if (res === false) continue;
         if (p.kind === 'frost' || p.kind === 'lance') frostHit(t, p.kind); // (the wizard's string: FROST_SPEED)
-        if (p.quill && t.enemy) quillHit(t.enemy, p, cx, cy);
+        if ((p.quill || p.stagger) && t.enemy) quillHit(t.enemy, p, cx, cy); // (the power shot counts too: QUILL_PERFECT_MUL)
         // the burst centres on what it hit, so an enemy right behind is caught too
         if (p.kind === 'fire') {
           sparks(cx, cy, 10, ['#ffa030', '#ff5a1a', '#fff0a0'], 2.5); fireBurst(t.box.x + t.box.w / 2, t.box.y + t.box.h / 2, t.ref, p.big);
@@ -5543,7 +5596,7 @@ function enemyHit(e, dmg, dir, kb, heavy, info) {
   if (info.melee) kb = Math.max(kb, MELEE_MIN_KB); // every melee hit pushes a little (user request 2026-12-18)
   e.hp -= dmg; e.flash = 8;
   if (G.training) trainingHit(dmg); // (the dev harness's training room counts it)
-  floatText(e.x + e.w / 2, e.y - 2, dmg, info.back ? '#ff4a4a' : info.burst ? '#ffe070' : info.zap ? '#d8b8ff' : '#ffffff'); // (a backstab's in red, the ranger's arrows bursting gold, the wizard's lightning through water violet)
+  floatText(e.x + e.w / 2, e.y - 2, dmg, info.back ? '#ff4a4a' : info.burst ? '#ffe070' : info.zap ? '#d8b8ff' : '#ffffff', info.big); // (a backstab's in red, the ranger's arrows bursting gold, the wizard's lightning through water violet)
   if (WALKERS.has(e.type)) { e.vx = dir * kb * 0.8; e.vy = e.type === 'mimic' ? 0 : -1.2; e.st = 10; }
   // fliers slide back over a few frames (about 3 x kb in all) instead of jumping there at once (user report 2026-12-18)
   else if (e.type !== 'spider' && e.type !== 'warlock') e.kvx = (e.kvx || 0) + dir * kb * FLIER_KB;
@@ -9589,7 +9642,7 @@ function drawMapHero(g, ox) {
   const spr = fr[Math.floor(G.t / 8) % 2][m.face > 0 ? 0 : 1];
   const x = Math.round(m.hx - ox - 15), y = Math.round(m.hy + 6);
   g.fillStyle = 'rgba(20,12,28,0.45)'; g.fillRect(x - 4, y - 1, 9, 2);
-  g.drawImage(spr, x - 16, y - 31);
+  g.drawImage(spr, x - 16 - HERO_PAD, y - 31 - HERO_PAD);
 }
 
 function drawMapCampfire(g, ox) {
@@ -9719,7 +9772,7 @@ function drawHeroPicker(g) {
     const set = buildHeroSprites(cls), flut = Math.floor(k.t / 8) % 2;
     const pose = sel ? 'run' + (Math.floor(k.t / 6) % 4) : 'idle' + (Math.floor((k.t + i * 9) / 16) % 4);
     const fr = set[pose] || set.idle0;
-    g.drawImage(fr[flut][0], x + Math.round(slotW / 2) - 16, y0 + 2);
+    g.drawImage(fr[flut][0], x + Math.round(slotW / 2) - 16 - HERO_PAD, y0 + 2 - HERO_PAD);
     drawText(g, CLASS_DEFS[cls].name.toUpperCase(), x + Math.round(slotW / 2), y0 + 36, sel ? '#ffffff' : '#b8b0d8', { align: 'center' });
     const n = CLASS_DEFS[cls].hearts, hx = x + Math.round(slotW / 2) - Math.round((n * 4 - 1) / 2);
     for (let j = 0; j < n; j++) { d.r(hx + j * 4, y0 + 45, 3, 3, '#e8384a'); d.p(hx + j * 4, y0 + 45, '#ff9aa8'); }
@@ -10784,8 +10837,8 @@ function drawHero(g, cx, cy) {
   const spr = h.hurtT > 14 || (h.flashT > 0 && h.flashT % 4 < 2) || (h.pwrReady && G.t % 24 < 3) ? HeroFlash[h.cls][pose][flut][dir] : fr[flut][dir];
   if (h.flipT > 0) {
     const turn = 1 - h.flipT / (h.flipLen || 18); // one full turn, forward or backward (flipDir)
-    g.save(); g.translate(x + 16, y + 18); g.rotate(h.face * h.flipDir * turn * Math.PI * 2); g.drawImage(spr, -16, -18); g.restore();
-  } else g.drawImage(spr, x, y);
+    g.save(); g.translate(x + 16, y + 18); g.rotate(h.face * h.flipDir * turn * Math.PI * 2); g.drawImage(spr, -16 - HERO_PAD, -18 - HERO_PAD); g.restore();
+  } else g.drawImage(spr, x - HERO_PAD, y - HERO_PAD); // (x, y: where the 32 x 32 drawing goes; HERO_PAD)
   g.globalAlpha = 1;
   // the rogue's dagger glints while a swing would backstab (backstabReady): a small four-point star on the blade's tip
   // (the ranger's payoff shows where its arrow lands instead: quillHit)
@@ -11029,10 +11082,24 @@ function drawParticles(g, cx, cy) {
       g.globalAlpha = a; g.strokeStyle = p.c; g.lineWidth = 1;
       g.beginPath(); g.arc(x + 0.5, y + 0.5, Math.max(1, p.r), 0, Math.PI * 2); g.stroke();
       g.globalAlpha = 1;
+    } else if (p.flashBox) { // (iceShatter's flash)
+      g.globalAlpha = a; g.fillStyle = '#ffffff'; g.fillRect(x, y, p.w, p.h); g.globalAlpha = 1;
+    } else if (p.chunk) { // an ice chunk (iceShatter): its mask turned a quarter turn per p.rot, outlined dark, fading at the end
+      const m = p.chunk, mh = m.length, mw = m[0].length, q = ((p.rot % 4) + 4) % 4, px = [];
+      for (let j = 0; j < mh; j++) for (let i = 0; i < mw; i++) {
+        const ch = m[j][i]; if (ch === '.') continue;
+        const u = i - (mw >> 1), v = j - (mh >> 1);
+        const [rx, ry] = q === 0 ? [u, v] : q === 1 ? [-v, u] : q === 2 ? [-u, -v] : [v, -u];
+        px.push([x + rx, y + ry, ch]);
+      }
+      g.globalAlpha = a < 0.25 ? a / 0.25 : 1;
+      g.fillStyle = '#1a3a6a'; for (const [qx, qy] of px) g.fillRect(qx - 1, qy - 1, 3, 3);
+      for (const [qx, qy, ch] of px) { g.fillStyle = ch === 'H' ? '#ffffff' : (qx + qy) % 3 ? '#bfe8ff' : '#7ac8ff'; g.fillRect(qx, qy, 1, 1); }
+      g.globalAlpha = 1;
     } else if (p.ghost) {
       const set = buildHeroSprites(p.ghost.cls);
       g.globalAlpha = a * 0.45;
-      g.drawImage(HeroFlash[p.ghost.cls][p.ghost.pose][0][p.ghost.face > 0 ? 0 : 1], Math.round(p.gx - 11 - cx), Math.round(p.gy - 13 - cy));
+      g.drawImage(HeroFlash[p.ghost.cls][p.ghost.pose][0][p.ghost.face > 0 ? 0 : 1], Math.round(p.gx - 11 - cx) - HERO_PAD, Math.round(p.gy - 13 - cy) - HERO_PAD);
       g.globalAlpha = 1;
       void set;
     } else {
@@ -11047,6 +11114,13 @@ function updateParticles() {
   for (const p of G.particles) {
     p.x += p.vx; p.y += p.vy; p.vy += p.g || 0; p.life--;
     if (p.vr) p.r += p.vr;
+    if (p.chunk) { // an ice chunk (iceShatter): tumbles in quarter turns, bounces once off the floor, then lies there
+      if (p.spin && p.life % Math.abs(p.spin) === 0) p.rot += Math.sign(p.spin);
+      if (p.vy > 0 && tileAtPx(p.x, p.y + 3) !== 0) { // (3: about half the largest shard)
+        p.y = Math.floor((p.y + 3) / TILE) * TILE - 3;
+        if (!p.bounced) { p.bounced = true; p.vy *= -0.35; p.vx *= 0.5; p.spin *= 2; } else { p.vy = 0; p.vx *= 0.6; p.g = 0; p.spin = 0; }
+      }
+    }
   }
   G.particles = G.particles.filter((p) => p.life > 0);
   if (G.particles.length > 500) G.particles.splice(0, G.particles.length - 500);
@@ -11498,7 +11572,7 @@ function renderTitle(g) {
   // hero running in place
   const cls = G.heroInfo.cls || 'knight';
   const set = buildHeroSprites(cls);
-  g.drawImage(set['run' + (Math.floor(G.t / 6) % 4)][Math.floor(G.t / 8) % 2][0], 144, 148 - 31);
+  g.drawImage(set['run' + (Math.floor(G.t / 6) % 4)][Math.floor(G.t / 8) % 2][0], 144 - HERO_PAD, 148 - 31 - HERO_PAD);
   // a slime chasing for fun
   g.drawImage(Spr.slime[[0, 1, 0, 2][Math.floor(G.t / 8) % 4]].r, 96 + Math.sin(G.t * 0.03) * 6, 148 - 16);
   // logo
@@ -11999,7 +12073,11 @@ function update() {
 function stepLevel(inp) {
   const entry = G.entry;
   if (!entry || !G.hero) return;
-  if (G.hitstop > 0) { G.hitstop--; return; }
+  if (G.hitstop > 0) { // (the pause after a hit: no step runs, but an attack or jump press is kept for the next: heldPress)
+    G.hitstop--;
+    if (G.state === 'play') for (const a of HELD_PRESSES) if (inp.pressed[a]) G.hero.heldPress[a] = true;
+    return;
+  }
   G.hitList = null;
   G.activeList = activeEntries();
   updateMovers(entry);
@@ -12335,7 +12413,7 @@ if (window.JQ_DEV) {
   window.JQGameDev = {
     G, Sound, verifyJumpPhysics, verifyLevelGeo, zoneLengthFor, parFor, planExtras, BIOMES, BOSS_INFO, HAZARD_INFO, ENEMY_INFO, BIOME_HAZARDS, BIOME_FOES, NEW_FOES,
     tileAt: (x, y) => tileAtPx(x, y),
-    // a hero frame (32x32, facing right) and the hero's hurtbox, for checking hitboxes against the art
+    // a hero frame (the 32x32 drawing alone, without the built sprite's HERO_PAD margin; facing right) and the hero's hurtbox, for checking hitboxes against the art
     heroFrame(cls, pose) { const c = makeCanvas(32, 32); drawHeroFrame(ctx2d(c), cls, pose, 0); return c; },
     hurtBox: () => (G.hero ? heroHurtBox(G.hero) : null),
     // economy and towns

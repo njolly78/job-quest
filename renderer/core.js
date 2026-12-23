@@ -18,7 +18,7 @@
     ranger: {
       name: 'Ranger', color: '#5fae5a', accent: '#c58b3c', hearts: 4, speed: 4, power: 2, range: 5,
       blurb: 'Fast and precise. Flips out of danger and clears the path from far away.',
-      attack: 'Arrow, long range, 1 damage. Arrows stick in what they hit; the third to land in the same enemy bursts the other two, 1 more damage each. Hold attack and let go for a stagger arrow: faster, 2 damage, it flies through foes and stuns each a moment, and knocks a shield aside. Let go right as it flashes ready (while the arrow glints) for a perfect shot: 3 damage, twice the stun', special: 'Flip volley: flip the way you hold (backward if you hold nothing), on the ground or in mid-air, out of harm\'s way and fire three arrows at the nearest foe ahead (short cooldown)', passive: 'None',
+      attack: 'Arrow, long range, 1 damage. Arrows stick in what they hit; the third to land in the same enemy bursts the other two, 1 more damage each. Hold attack and let go for a stagger arrow: faster, 2 damage, it flies through foes and stuns each a moment, and knocks a shield aside. Let go right as it flashes ready (while the arrow glints) for a perfect shot: 3 damage, twice the stun. A stagger arrow sticks like any arrow, and a perfect one landing as the third bursts the others bigger, at double damage', special: 'Flip volley: flip the way you hold (backward if you hold nothing), on the ground or in mid-air, out of harm\'s way and fire three arrows at the nearest foe ahead (short cooldown)', passive: 'None',
     },
     rogue: {
       name: 'Rogue', color: '#8a6fd1', accent: '#2a2a3a', hearts: 4, speed: 5, power: 2, range: 2,

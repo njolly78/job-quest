@@ -397,7 +397,7 @@ function drawMapHero(g, ox) {
   const spr = fr[Math.floor(G.t / 8) % 2][m.face > 0 ? 0 : 1];
   const x = Math.round(m.hx - ox - 15), y = Math.round(m.hy + 6);
   g.fillStyle = 'rgba(20,12,28,0.45)'; g.fillRect(x - 4, y - 1, 9, 2);
-  g.drawImage(spr, x - 16, y - 31);
+  g.drawImage(spr, x - 16 - HERO_PAD, y - 31 - HERO_PAD);
 }
 
 function drawMapCampfire(g, ox) {
@@ -527,7 +527,7 @@ function drawHeroPicker(g) {
     const set = buildHeroSprites(cls), flut = Math.floor(k.t / 8) % 2;
     const pose = sel ? 'run' + (Math.floor(k.t / 6) % 4) : 'idle' + (Math.floor((k.t + i * 9) / 16) % 4);
     const fr = set[pose] || set.idle0;
-    g.drawImage(fr[flut][0], x + Math.round(slotW / 2) - 16, y0 + 2);
+    g.drawImage(fr[flut][0], x + Math.round(slotW / 2) - 16 - HERO_PAD, y0 + 2 - HERO_PAD);
     drawText(g, CLASS_DEFS[cls].name.toUpperCase(), x + Math.round(slotW / 2), y0 + 36, sel ? '#ffffff' : '#b8b0d8', { align: 'center' });
     const n = CLASS_DEFS[cls].hearts, hx = x + Math.round(slotW / 2) - Math.round((n * 4 - 1) / 2);
     for (let j = 0; j < n; j++) { d.r(hx + j * 4, y0 + 45, 3, 3, '#e8384a'); d.p(hx + j * 4, y0 + 45, '#ff9aa8'); }

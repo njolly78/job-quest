@@ -1,7 +1,8 @@
 /* ==========================================================================
  * 20-heroes.js — the five hero classes, drawn in code as a pixel paper doll
  * (legs, torso, head, arms + class gear), then auto-outlined and mirrored.
- * Canvas 32x32, facing right, feet on row 30, body centred on x=16.
+ * Drawn in a 32x32 frame, facing right, feet on row 30, body centred on x=16; the built sprite is 48x48 with that frame
+ * in its middle, so poses may reach 8 px past it on every side (HERO_PAD).
  * ======================================================================== */
 
 const HERO_PAL = {
@@ -349,10 +350,10 @@ function drawHeroFrame(g, cls, poseName, tick) {
       d.r(hx + 6, hy + s * 6 - 1, 3, 3, P.gem); d.p(hx + 7, hy + s * 6 - 1, '#ffffff');
     } else if (pose.w === 'strike' || pose.w === 'special' || pose.w === 'special2') {
       d.r(hx - 4, hy, 10, 1, P.staff); d.r(hx + 6, hy - 1, 2, 3, P.gem); d.r(hx + 7, hy - 1, 1, 1, '#ffffff');
-    } else if (pose.w === 'hoist') { // swung up and back over the head, the gem high behind (the slam's wind-up)
-      for (let i = -4; i <= 10; i++) d.p(hx - Math.round(i * 0.6), hy - i, i < 0 ? P.staffD : P.staff);
-      const gx = hx - 6, gy = hy - 10;
-      d.r(gx - 1, gy - 2, 3, 3, P.gem); d.r(gx - 1, gy - 2, 1, 1, '#ffffff'); d.r(gx + 1, gy, 1, 1, P.gemD);
+    } else if (pose.w === 'hoist') { // held straight up high over the hat, the gem to the sky (the slam's wind-up; it
+      // reaches above the old 32 x 32 frame: HERO_PAD)
+      d.r(hx, hy - 13, 1, 19, P.staff); d.r(hx, hy + 1, 1, 5, P.staffD);
+      d.r(hx - 1, hy - 16, 3, 3, P.gem); d.r(hx - 1, hy - 16, 1, 1, '#ffffff'); d.r(hx + 1, hy - 14, 1, 1, P.gemD);
     } else if (pose.w === 'plant') { // planted upright, its foot in the ground, the gem at the top
       d.r(hx, hy - 9, 1, 32 - (hy - 9), P.staff); d.r(hx, hy + 2, 1, 30 - (hy + 2), P.staffD);
       d.r(hx - 1, hy - 12, 3, 3, P.gem); d.r(hx - 1, hy - 12, 1, 1, '#ffffff'); d.r(hx + 1, hy - 10, 1, 1, P.gemD);
@@ -552,6 +553,13 @@ function drawHeroFrame(g, cls, poseName, tick) {
 }
 
 const HERO_FRAME_NAMES = Object.keys(HERO_POSES);
+/* Hero frames are HERO_FRAME (48) px square: the 32 x 32 hero drawing sits in the middle with HERO_PAD (8) px of room
+ * on every side, so a pose can reach past the old edge (the wizard's staff raised over its hat, a wide swing) without
+ * being cut off; the body is the same size and in the same place (user choice 2026-12-22, "option 1": a bigger frame,
+ * the same body, after the 32 x 32 frame left no room to raise the staff). drawHeroFrame still draws in the 32 x 32
+ * frame's coordinates (they may now go from -8 to 39); everything that draws a hero sprite puts it HERO_PAD up and left
+ * of where the 32 x 32 frame went. */
+const HERO_PAD = 8, HERO_FRAME = 32 + HERO_PAD * 2;
 const HeroSprites = {}; // HeroSprites[cls][pose] = [right, left] (2 flutter variants each: index 0/1)
 // HeroTips[cls][pose][tick]: the rogue's dagger tip (and the ranger's bow or arrowhead, unused) in that frame, drawn facing right ([x, y] in the 32x32 frame, or null)
 const HeroTips = {};
@@ -564,9 +572,9 @@ function buildHeroSprites(cls) {
   for (const name of HERO_FRAME_NAMES) {
     set[name] = []; flash[name] = []; tips[name] = [];
     for (let tick = 0; tick < 2; tick++) {
-      const c = makeCanvas(32, 32);
+      const c = makeCanvas(HERO_FRAME, HERO_FRAME), cg = ctx2d(c);
       heroTip = null;
-      drawHeroFrame(ctx2d(c), cls, name, tick);
+      cg.translate(HERO_PAD, HERO_PAD); drawHeroFrame(cg, cls, name, tick); cg.setTransform(1, 0, 0, 1, 0, 0);
       tips[name].push(heroTip);
       outlineCanvas(c, '#140c1c');
       const l = flipCanvas(c);
@@ -593,7 +601,7 @@ function drawHeroPreviewImpl(canvas, cls, t) {
   g.imageSmoothingEnabled = false;
   g.clearRect(0, 0, canvas.width, canvas.height);
   // crop to the drawn area (rows 0..31, cols 4..28) for a tighter fit
-  const sx = 2, sy = 0, sw = 28, sh = 32;
+  const sx = 2 + HERO_PAD, sy = HERO_PAD, sw = 28, sh = 32;
   const scale = Math.max(1, Math.floor(Math.min(canvas.width / sw, canvas.height / sh)));
   const dw = sw * scale, dh = sh * scale;
   const dx = Math.floor((canvas.width - dw) / 2), dy = Math.floor((canvas.height - dh) / 2);

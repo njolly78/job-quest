@@ -358,8 +358,8 @@ function drawHero(g, cx, cy) {
   const spr = h.hurtT > 14 || (h.flashT > 0 && h.flashT % 4 < 2) || (h.pwrReady && G.t % 24 < 3) ? HeroFlash[h.cls][pose][flut][dir] : fr[flut][dir];
   if (h.flipT > 0) {
     const turn = 1 - h.flipT / (h.flipLen || 18); // one full turn, forward or backward (flipDir)
-    g.save(); g.translate(x + 16, y + 18); g.rotate(h.face * h.flipDir * turn * Math.PI * 2); g.drawImage(spr, -16, -18); g.restore();
-  } else g.drawImage(spr, x, y);
+    g.save(); g.translate(x + 16, y + 18); g.rotate(h.face * h.flipDir * turn * Math.PI * 2); g.drawImage(spr, -16 - HERO_PAD, -18 - HERO_PAD); g.restore();
+  } else g.drawImage(spr, x - HERO_PAD, y - HERO_PAD); // (x, y: where the 32 x 32 drawing goes; HERO_PAD)
   g.globalAlpha = 1;
   // the rogue's dagger glints while a swing would backstab (backstabReady): a small four-point star on the blade's tip
   // (the ranger's payoff shows where its arrow lands instead: quillHit)
@@ -603,10 +603,24 @@ function drawParticles(g, cx, cy) {
       g.globalAlpha = a; g.strokeStyle = p.c; g.lineWidth = 1;
       g.beginPath(); g.arc(x + 0.5, y + 0.5, Math.max(1, p.r), 0, Math.PI * 2); g.stroke();
       g.globalAlpha = 1;
+    } else if (p.flashBox) { // (iceShatter's flash)
+      g.globalAlpha = a; g.fillStyle = '#ffffff'; g.fillRect(x, y, p.w, p.h); g.globalAlpha = 1;
+    } else if (p.chunk) { // an ice chunk (iceShatter): its mask turned a quarter turn per p.rot, outlined dark, fading at the end
+      const m = p.chunk, mh = m.length, mw = m[0].length, q = ((p.rot % 4) + 4) % 4, px = [];
+      for (let j = 0; j < mh; j++) for (let i = 0; i < mw; i++) {
+        const ch = m[j][i]; if (ch === '.') continue;
+        const u = i - (mw >> 1), v = j - (mh >> 1);
+        const [rx, ry] = q === 0 ? [u, v] : q === 1 ? [-v, u] : q === 2 ? [-u, -v] : [v, -u];
+        px.push([x + rx, y + ry, ch]);
+      }
+      g.globalAlpha = a < 0.25 ? a / 0.25 : 1;
+      g.fillStyle = '#1a3a6a'; for (const [qx, qy] of px) g.fillRect(qx - 1, qy - 1, 3, 3);
+      for (const [qx, qy, ch] of px) { g.fillStyle = ch === 'H' ? '#ffffff' : (qx + qy) % 3 ? '#bfe8ff' : '#7ac8ff'; g.fillRect(qx, qy, 1, 1); }
+      g.globalAlpha = 1;
     } else if (p.ghost) {
       const set = buildHeroSprites(p.ghost.cls);
       g.globalAlpha = a * 0.45;
-      g.drawImage(HeroFlash[p.ghost.cls][p.ghost.pose][0][p.ghost.face > 0 ? 0 : 1], Math.round(p.gx - 11 - cx), Math.round(p.gy - 13 - cy));
+      g.drawImage(HeroFlash[p.ghost.cls][p.ghost.pose][0][p.ghost.face > 0 ? 0 : 1], Math.round(p.gx - 11 - cx) - HERO_PAD, Math.round(p.gy - 13 - cy) - HERO_PAD);
       g.globalAlpha = 1;
       void set;
     } else {
@@ -621,6 +635,13 @@ function updateParticles() {
   for (const p of G.particles) {
     p.x += p.vx; p.y += p.vy; p.vy += p.g || 0; p.life--;
     if (p.vr) p.r += p.vr;
+    if (p.chunk) { // an ice chunk (iceShatter): tumbles in quarter turns, bounces once off the floor, then lies there
+      if (p.spin && p.life % Math.abs(p.spin) === 0) p.rot += Math.sign(p.spin);
+      if (p.vy > 0 && tileAtPx(p.x, p.y + 3) !== 0) { // (3: about half the largest shard)
+        p.y = Math.floor((p.y + 3) / TILE) * TILE - 3;
+        if (!p.bounced) { p.bounced = true; p.vy *= -0.35; p.vx *= 0.5; p.spin *= 2; } else { p.vy = 0; p.vx *= 0.6; p.g = 0; p.spin = 0; }
+      }
+    }
   }
   G.particles = G.particles.filter((p) => p.life > 0);
   if (G.particles.length > 500) G.particles.splice(0, G.particles.length - 500);
@@ -1072,7 +1093,7 @@ function renderTitle(g) {
   // hero running in place
   const cls = G.heroInfo.cls || 'knight';
   const set = buildHeroSprites(cls);
-  g.drawImage(set['run' + (Math.floor(G.t / 6) % 4)][Math.floor(G.t / 8) % 2][0], 144, 148 - 31);
+  g.drawImage(set['run' + (Math.floor(G.t / 6) % 4)][Math.floor(G.t / 8) % 2][0], 144 - HERO_PAD, 148 - 31 - HERO_PAD);
   // a slime chasing for fun
   g.drawImage(Spr.slime[[0, 1, 0, 2][Math.floor(G.t / 8) % 4]].r, 96 + Math.sin(G.t * 0.03) * 6, 148 - 16);
   // logo

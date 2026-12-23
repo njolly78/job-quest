@@ -230,7 +230,11 @@ function update() {
 function stepLevel(inp) {
   const entry = G.entry;
   if (!entry || !G.hero) return;
-  if (G.hitstop > 0) { G.hitstop--; return; }
+  if (G.hitstop > 0) { // (the pause after a hit: no step runs, but an attack or jump press is kept for the next: heldPress)
+    G.hitstop--;
+    if (G.state === 'play') for (const a of HELD_PRESSES) if (inp.pressed[a]) G.hero.heldPress[a] = true;
+    return;
+  }
   G.hitList = null;
   G.activeList = activeEntries();
   updateMovers(entry);
@@ -566,7 +570,7 @@ if (window.JQ_DEV) {
   window.JQGameDev = {
     G, Sound, verifyJumpPhysics, verifyLevelGeo, zoneLengthFor, parFor, planExtras, BIOMES, BOSS_INFO, HAZARD_INFO, ENEMY_INFO, BIOME_HAZARDS, BIOME_FOES, NEW_FOES,
     tileAt: (x, y) => tileAtPx(x, y),
-    // a hero frame (32x32, facing right) and the hero's hurtbox, for checking hitboxes against the art
+    // a hero frame (the 32x32 drawing alone, without the built sprite's HERO_PAD margin; facing right) and the hero's hurtbox, for checking hitboxes against the art
     heroFrame(cls, pose) { const c = makeCanvas(32, 32); drawHeroFrame(ctx2d(c), cls, pose, 0); return c; },
     hurtBox: () => (G.hero ? heroHurtBox(G.hero) : null),
     // economy and towns
