@@ -1019,6 +1019,11 @@ const HERO_POSES = {
   wtwirl: { by: 0, lb: [-2, 0], lf: [2, 0], ab: 'out', af: 'low', w: 'dfwd' },
   wsweep: { by: -1, lb: [-3, 0], lf: [3, 1], ab: 'back', af: 'rise', w: 'ufwd' },
   wburst: { by: 1, lb: [-4, 0], lf: [4, 0], ab: 'out', af: 'out', w: 'strike' },
+  // calling the lightning: the staff hoisted high in both hands, stretched up tall (wraise), then driven down into the
+  // ground in front, the wizard crouched over it (wslam; user request 2026-12-22: "Have the wizard do a gandalf and stab his staff into the ground
+  // during that delay")
+  wraise: { by: -1, lb: [-3, 0], lf: [2, 0], ab: 'up', af: 'high', w: 'hoist' },
+  wslam: { by: 2, lb: [-3, 0], lf: [4, 0], ab: 'fwd', af: 'fwd', w: 'plant' },
   // the ranger between shots: reaching back over the shoulder to the quiver (rreach), then nocking (rcharge1)
   rreach: { by: 1, lb: [-3, 0], lf: [3, 0], ab: 'upback', af: 'fwd', w: 'rest' },
 };
@@ -1213,6 +1218,13 @@ function drawHeroFrame(g, cls, poseName, tick) {
       d.r(hx + 6, hy + s * 6 - 1, 3, 3, P.gem); d.p(hx + 7, hy + s * 6 - 1, '#ffffff');
     } else if (pose.w === 'strike' || pose.w === 'special' || pose.w === 'special2') {
       d.r(hx - 4, hy, 10, 1, P.staff); d.r(hx + 6, hy - 1, 2, 3, P.gem); d.r(hx + 7, hy - 1, 1, 1, '#ffffff');
+    } else if (pose.w === 'hoist') { // swung up and back over the head, the gem high behind (the slam's wind-up)
+      for (let i = -4; i <= 10; i++) d.p(hx - Math.round(i * 0.6), hy - i, i < 0 ? P.staffD : P.staff);
+      const gx = hx - 6, gy = hy - 10;
+      d.r(gx - 1, gy - 2, 3, 3, P.gem); d.r(gx - 1, gy - 2, 1, 1, '#ffffff'); d.r(gx + 1, gy, 1, 1, P.gemD);
+    } else if (pose.w === 'plant') { // planted upright, its foot in the ground, the gem at the top
+      d.r(hx, hy - 9, 1, 32 - (hy - 9), P.staff); d.r(hx, hy + 2, 1, 30 - (hy + 2), P.staffD);
+      d.r(hx - 1, hy - 12, 3, 3, P.gem); d.r(hx - 1, hy - 12, 1, 1, '#ffffff'); d.r(hx + 1, hy - 10, 1, 1, P.gemD);
     } else if (pose.w === 'windup') {
       d.r(hx, hy - 8, 1, 14, P.staff); d.r(hx - 1, hy - 10, 3, 3, P.gem); d.r(hx, hy - 10, 1, 1, '#ffffff');
     } else {
@@ -4255,6 +4267,9 @@ const STRING_GAP = 14;
  * On one foe a string does 1, 2, 4. Fire left the string: the great fireball (the held attack) is still fire. It went
  * through a fireball first and a flame wave third, fire to soak then lightning to conduct, and a horizontal beam. */
 const FROST_SPEED = 5, LANCE_SPEED = 4.2, CHILL_FRAMES = 90, FREEZE_FRAMES = 70;
+// the frost shard's recovery (user report 2026-12-22: "Wizard seems quite slow"; every cast was 32 frames, and a goblin
+// took 1.37 s, the slowest of the five; the ranger's arrow is 26)
+const FROST_CD = 20;
 const LIGHTNING_REACH = 200, BOLT_CALL = 10, BOLT_LIFE = 12, BOLT_MISS = 56;
 // (the shadow: 2 frames, then 3, "add 1 more frame to the lightning bolt shadow. I can't quite separate it from the
 // bolt"; then 4 and darker)
@@ -4310,7 +4325,29 @@ function callLightning(h, cx) {
   // (a marker that follows the target and calls the bolt down when it runs out: boltCallStep; spawnProj takes the middle)
   spawnProj({ friendly: true, kind: 'boltcall', x: tb.x + tb.w / 2, y: tb.y - 6, vx: 0, vy: 0, dmg: 0, life: BOLT_CALL, ghostly: true, light: true, face: h.face, ref: t ? t.ref : null, tb, seed: G.t });
 }
+/* While the lightning is called the wizard raises its staff, then at STAFF_SLAM frames drives it into the ground (a
+ * thud, dust and violet sparks at its foot, the gem crackling), and the bolt lands BOLT_CALL - STAFF_SLAM frames later
+ * (user request 2026-12-22: "wizard's lightning seems to come out slow/delayed compared to the attack speed of the other
+ * 2 attacks ... It's okay to be slower, but the player needs visual feedback that the spell is casting"). */
+const STAFF_SLAM = 5;
+function staffFx(p) {
+  const h = G.hero;
+  if (!h || h.cls !== 'wizard' || h.atkKind !== 'cast' || h.combo !== 3 || !(h.atkT > 0)) return;
+  const el = BOLT_CALL - p.life, fx = h.x + h.w / 2 + h.face * 7, gy = h.y + h.h;
+  if (el === STAFF_SLAM) {
+    puff(fx, gy - 1, 6, '#b8a890', 1.4, 0.8); sparks(fx, gy - 2, 8, ['#ffffff', '#b08aff', '#fff07a'], 1.8);
+    G.particles.push({ ring: true, x: fx, y: gy - 1, vx: 0, vy: 0, r: 2, vr: 1.6, life: 7, max: 7, c: '#b08aff' });
+    Sound.sfx('dummy');
+  }
+  // raised, the gem flares (a growing ring round it, up and behind the head); planted, it crackles, sparks rising
+  if (el < STAFF_SLAM && el % 2 === 0) G.particles.push({ ring: true, x: h.x + h.w / 2 - h.face * 5, y: h.y - 13, vx: 0, vy: 0, r: 1 + el * 0.6, vr: 0.5, life: 4, max: 4, c: el % 4 ? '#ffffff' : '#5af0f8' });
+  if (p.t % 2 === 0) {
+    const gx = el >= STAFF_SLAM ? fx : h.x + h.w / 2 - h.face * 5, gyy = el >= STAFF_SLAM ? h.y - 2 : h.y - 13;
+    G.particles.push({ x: gx + (Math.random() - 0.5) * 4, y: gyy + (Math.random() - 0.5) * 4, vx: 0, vy: -0.3, life: 6, max: 6, c: Math.random() < 0.5 ? '#ffffff' : '#b08aff', s: 1, g: 0 });
+  }
+}
 function boltCallStep(p) {
+  staffFx(p);
   const t = p.ref != null ? hittables().find((q) => q.ref === p.ref) : null;
   if (t) { p.tb = { x: t.box.x, y: t.box.y, w: t.box.w, h: t.box.h }; p.x = t.box.x + t.box.w / 2 - p.w / 2; p.y = t.box.y - 6 - p.h / 2; }
   if (p.t % 2 === 0) G.particles.push({ x: p.x + p.w / 2 + (Math.random() - 0.5) * 8, y: p.y + p.h / 2 + (Math.random() - 0.5) * 4, vx: 0, vy: 0, life: 4, max: 4, c: Math.random() < 0.5 ? '#ffffff' : '#b08aff', s: 1, g: 0 });
@@ -4435,7 +4472,8 @@ function handleAttack(h, inp) {
       case 'rogue': h.combo = stringNext(h); h.atkT = h.atkLen = 10; h.atkKind = 'stab'; h.atkCd = 11; h.comboT = 11 + STRING_GAP; Sound.sfx('dagger'); break;
       case 'wizard':
         // the string: frost shard, ice lance, lightning (FROST_SPEED: the notes there)
-        h.combo = stringNext(h); h.atkT = h.atkLen = 14; h.atkKind = 'cast'; h.atkCd = 32; h.comboT = 32 + STRING_GAP;
+        // (the frost shard, a quick weak opener, recovers in FROST_CD; the lance and the lightning in 32)
+        h.combo = stringNext(h); h.atkT = h.atkLen = 14; h.atkKind = 'cast'; h.atkCd = h.combo === 1 ? FROST_CD : 32; h.comboT = h.atkCd + STRING_GAP;
         if (h.combo === 1) { Sound.sfx('fwip'); spawnProj({ friendly: true, kind: 'frost', x: cx + h.face * 10, y: h.y + 7, vx: FROST_SPEED * h.face, vy: 0, dmg: 1, life: 40 }); }
         else if (h.combo === 2) { Sound.sfx('whoosh'); spawnProj({ friendly: true, kind: 'lance', x: cx + h.face * 12, y: h.y + 7, vx: LANCE_SPEED * h.face, vy: 0, dmg: 2, life: 48 }); }
         else { Sound.sfx('crackle'); callLightning(h, cx); }
@@ -4858,7 +4896,7 @@ function heroPose(h) {
       case 'stab': return h.combo === 2 ? (el < 2 ? 'rcut0' : 'rcut1') : h.combo === 3 ? (el < 2 ? 'atk0' : 'rlunge') : 'atk1';
       case 'cstab': return el < 4 ? 'atk0' : 'lunge';
       case 'throw': return el < 4 ? 'atk0' : 'sp1';
-      case 'cast': return h.combo === 2 ? (el < 5 ? 'wtwirl' : 'wsweep') : h.combo === 3 ? (el < 5 ? 'wcharge0' : 'wburst') : el < 5 ? 'atk0' : 'atk1';
+      case 'cast': return h.combo === 2 ? (el < 5 ? 'wtwirl' : 'wsweep') : h.combo === 3 ? (el < STAFF_SLAM ? 'wraise' : 'wslam') : el < 5 ? 'atk0' : 'atk1';
       case 'blink': return 'sp1';
       case 'punch1': return el < 2 ? 'mchamber' : 'mjab';
       case 'palm': case 'cpalm': return el < 2 ? 'atk0' : 'atk1';

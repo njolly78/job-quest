@@ -150,6 +150,11 @@ const HERO_POSES = {
   wtwirl: { by: 0, lb: [-2, 0], lf: [2, 0], ab: 'out', af: 'low', w: 'dfwd' },
   wsweep: { by: -1, lb: [-3, 0], lf: [3, 1], ab: 'back', af: 'rise', w: 'ufwd' },
   wburst: { by: 1, lb: [-4, 0], lf: [4, 0], ab: 'out', af: 'out', w: 'strike' },
+  // calling the lightning: the staff hoisted high in both hands, stretched up tall (wraise), then driven down into the
+  // ground in front, the wizard crouched over it (wslam; user request 2026-12-22: "Have the wizard do a gandalf and stab his staff into the ground
+  // during that delay")
+  wraise: { by: -1, lb: [-3, 0], lf: [2, 0], ab: 'up', af: 'high', w: 'hoist' },
+  wslam: { by: 2, lb: [-3, 0], lf: [4, 0], ab: 'fwd', af: 'fwd', w: 'plant' },
   // the ranger between shots: reaching back over the shoulder to the quiver (rreach), then nocking (rcharge1)
   rreach: { by: 1, lb: [-3, 0], lf: [3, 0], ab: 'upback', af: 'fwd', w: 'rest' },
 };
@@ -344,6 +349,13 @@ function drawHeroFrame(g, cls, poseName, tick) {
       d.r(hx + 6, hy + s * 6 - 1, 3, 3, P.gem); d.p(hx + 7, hy + s * 6 - 1, '#ffffff');
     } else if (pose.w === 'strike' || pose.w === 'special' || pose.w === 'special2') {
       d.r(hx - 4, hy, 10, 1, P.staff); d.r(hx + 6, hy - 1, 2, 3, P.gem); d.r(hx + 7, hy - 1, 1, 1, '#ffffff');
+    } else if (pose.w === 'hoist') { // swung up and back over the head, the gem high behind (the slam's wind-up)
+      for (let i = -4; i <= 10; i++) d.p(hx - Math.round(i * 0.6), hy - i, i < 0 ? P.staffD : P.staff);
+      const gx = hx - 6, gy = hy - 10;
+      d.r(gx - 1, gy - 2, 3, 3, P.gem); d.r(gx - 1, gy - 2, 1, 1, '#ffffff'); d.r(gx + 1, gy, 1, 1, P.gemD);
+    } else if (pose.w === 'plant') { // planted upright, its foot in the ground, the gem at the top
+      d.r(hx, hy - 9, 1, 32 - (hy - 9), P.staff); d.r(hx, hy + 2, 1, 30 - (hy + 2), P.staffD);
+      d.r(hx - 1, hy - 12, 3, 3, P.gem); d.r(hx - 1, hy - 12, 1, 1, '#ffffff'); d.r(hx + 1, hy - 10, 1, 1, P.gemD);
     } else if (pose.w === 'windup') {
       d.r(hx, hy - 8, 1, 14, P.staff); d.r(hx - 1, hy - 10, 3, 3, P.gem); d.r(hx, hy - 10, 1, 1, '#ffffff');
     } else {
