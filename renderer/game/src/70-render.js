@@ -350,7 +350,9 @@ function drawHero(g, cx, cy) {
   const pose = heroPose(h);
   const flut = Math.floor(G.t / 8) % 2;
   const fr = set[pose] || set.idle0;
-  const dir = h.face > 0 ? 0 : 1;
+  // (the rogue's third cut turns: its first frames are drawn facing away, the spin before the lunge)
+  const spin = h.atkT > 0 && h.atkKind === 'stab' && h.combo === 3 && h.atkLen - h.atkT < 2;
+  const dir = (h.face > 0) !== spin ? 0 : 1;
   const x = Math.round(h.x - 11 - cx), y = Math.round(h.y - 13 - cy);
   if (h.dead > 0) g.globalAlpha = clamp((h.dead - 1) / (DEATH_ANIM - 1), 0, 1);
   const spr = h.hurtT > 14 || (h.flashT > 0 && h.flashT % 4 < 2) || (h.pwrReady && G.t % 24 < 3) ? HeroFlash[h.cls][pose][flut][dir] : fr[flut][dir];
@@ -389,17 +391,41 @@ function drawHero(g, cx, cy) {
     // the overhead chop: a wide, heavy arc from behind the head down onto the front, with a flash where it lands
     const el = h.atkLen - h.atkT;
     if (el >= 6 && el <= 14) {
-      const k = Math.min(1, (el - 6) / 5), cxp = x + 16, cyp = y + 14;
-      for (let a = -2.4; a <= 1.0; a += 0.1) {
+      // (it ends on the ground in front, aEnd: the wider arc would otherwise sweep on under the floor)
+      const k = Math.min(1, (el - 6) / 5), cxp = x + 16, cyp = y + 14, aEnd = Math.asin(Math.min(1, 19 / CHOP_ARC_R));
+      for (let a = -2.4; a <= aEnd; a += 0.1) {
         if (a > -2.4 + k * 3.4 + 0.5) break;
-        const r = 23, aa = h.face > 0 ? a : Math.PI - a;
+        const r = CHOP_ARC_R, aa = h.face > 0 ? a : Math.PI - a; // (its reach is the hit area's: CHOP_REACH)
         d.r(cxp + Math.cos(aa) * r, cyp + Math.sin(aa) * r, 3, 2, k < 0.6 ? '#ffffff' : '#bfe8ff');
         d.r(cxp + Math.cos(aa) * (r - 3), cyp + Math.sin(aa) * (r - 3), 1, 1, '#7ac8ff');
       }
-      if (el >= 10 && el <= 12) { const fx = cxp + Math.cos(h.face > 0 ? 1.0 : Math.PI - 1.0) * 23; d.r(fx - 3, cyp + 20, 7, 1, '#ffffff'); d.r(fx, cyp + 17, 1, 7, '#fff0a0'); }
+      if (el >= 10 && el <= 12) { const fx = cxp + Math.cos(h.face > 0 ? aEnd : Math.PI - aEnd) * CHOP_ARC_R; d.r(fx - 3, cyp + 20, 7, 1, '#ffffff'); d.r(fx, cyp + 17, 1, 7, '#fff0a0'); }
     }
   }
-  if (h.atkT > 0 && h.atkKind === 'stab') {
+  // the rogue's string (heroPose): the second cut comes over the top and down in front, the third turns and lunges
+  // with a long flat cut; each through the same hit area (chest height down to the feet, 18 px out)
+  if (h.atkT > 0 && h.atkKind === 'stab' && h.combo === 2) {
+    const el = h.atkLen - h.atkT;
+    if (el >= 1 && el <= 7) {
+      const k = (el - 1) / 6, cxp = x + 16 + h.face * 2, cyp = y + 18;
+      for (let a = -1.4; a <= 0.9; a += 0.13) {
+        if (a > -1.4 + k * 2.3 + 0.4) break;
+        const r = 14, px = cxp + Math.cos(a) * r * h.face, py = cyp + Math.sin(a) * r;
+        d.r(px, py, 2, 2, k < 0.5 ? '#ffffff' : '#e0d0ff'); d.p(cxp + Math.cos(a) * (r - 2) * h.face, cyp + Math.sin(a) * (r - 2), '#a888e0');
+      }
+    }
+  } else if (h.atkT > 0 && h.atkKind === 'stab' && h.combo === 3) {
+    const el = h.atkLen - h.atkT;
+    if (el >= 2 && el <= 8) { // a flat ellipse of light round the turn, then the lunge's streak out to the reach
+      const k = Math.min(1, (el - 2) / 4), cxp = x + 16, cyp = y + 21;
+      for (let a = Math.PI; a <= Math.PI * 2.4; a += 0.2) {
+        if ((a - Math.PI) / (Math.PI * 1.4) > k + 0.2) break;
+        const aa = h.face > 0 ? a : Math.PI - a;
+        d.r(cxp + Math.cos(aa) * 16, cyp + Math.sin(aa) * 5, 2, 1, el < 6 ? '#ffffff' : '#e0d0ff');
+      }
+      if (el >= 3 && el <= 6) d.r(h.face > 0 ? x + 22 : x + 2, y + 21, 8, 1, '#ffffff');
+    }
+  } else if (h.atkT > 0 && h.atkKind === 'stab') {
     const el = h.atkLen - h.atkT;
     if (el >= 1 && el <= 7) {
       const k = (el - 1) / 6, cxp = x + 16 + h.face * 3, cyp = y + 17;
@@ -419,14 +445,30 @@ function drawHero(g, cx, cy) {
     if (el >= 4 && el <= 10) {
       const edge = h.face > 0 ? x + 21 : x + 10, tip = edge + h.face * KNIGHT_STAB_BLADE, from = h.face > 0 ? x + 31 : x;
       const xa = Math.min(from, tip), len = Math.abs(tip - from), y0 = y + 20;
-      d.r(xa, y0 - 1, len + 1, 4, '#140c1c'); d.r(xa, y0, len + 1, 1, '#e8eef8'); d.r(xa, y0 + 1, len + 1, 1, '#9aa4b8');
+      d.r(xa, y0 - 2, len + 1, 5, '#140c1c'); d.r(xa, y0 - 1, len + 1, 1, '#ffffff'); d.r(xa, y0, len + 1, 1, '#e8eef8'); d.r(xa, y0 + 1, len + 1, 1, '#9aa4b8'); // (3 px: the bolder sword)
       d.r(tip - (h.face > 0 ? 0 : 1), y0, 2, 1, '#ffffff');
       if (el <= 7) { d.p(tip + h.face * 2, y0, '#ffffff'); d.p(tip + h.face, y0 - 2, '#bfe8ff'); d.p(tip + h.face, y0 + 3, '#bfe8ff'); }
       if (el < 4 + KNIGHT_LUNGE_LEN) for (let i = 0; i < 3; i++) d.r((h.face > 0 ? x + 6 : x + 22) - h.face * i * 3, y + 16 + i * 4, 5, 1, '#bfe8ff');
     }
   }
+  if (h.atkT > 0 && h.atkKind === 'cast') {
+    // the wizard's string: the twirl leaves a ring of sparks round the staff; the third cast, both hands out, bursts
+    // from the gem in a widening ring (the fireball itself is the same)
+    const el = h.atkLen - h.atkT, gx = x + 16 + h.face * 15, gy = y + 18;
+    if (h.combo === 2 && el < 5) for (let i = 0; i < 4; i++) { const a = el * 0.9 + i * Math.PI / 2; d.p(x + 16 + h.face * 6 + Math.cos(a) * 8, y + 18 + Math.sin(a) * 8, i % 2 ? '#5af0f8' : '#ffffff'); }
+    if (h.combo === 3 && el >= 5 && el <= 10) {
+      const r = 2 + (el - 5) * 2;
+      for (let a = 0; a < Math.PI * 2; a += Math.PI / 6) d.p(gx + Math.cos(a) * r, gy + Math.sin(a) * r, el < 8 ? '#ffffff' : '#5af0f8');
+    }
+  }
   if (h.atkT > 0 && h.atkKind.startsWith('punch')) {
+    // speed lines behind each blow (the combo strings): flat streaks trailing the jab and the cross, rising ones
+    // under the uppercut's fist
     const el = h.atkLen - h.atkT;
+    if (el >= 2 && el <= 4) {
+      if (h.atkKind === 'punch3') for (let i = 0; i < 3; i++) d.r(x + 16 + h.face * (11 + i * 3), y + 8 + i * 2 + (el - 2) * 2, 1, 5, i === 1 ? '#ffffff' : '#fff0a0');
+      else for (let i = 0; i < 3; i++) d.r(h.face > 0 ? x + 18 - (el - 2) * 2 : x + 9 + (el - 2) * 2, y + 15 + i * 2, 5 - i, 1, i === 1 ? '#ffffff' : '#fff0a0');
+    }
     if (el >= 2 && el <= 5) {
       const px = x + 16 + h.face * 16, py = h.atkKind === 'punch3' ? y + 2 : y + 17;
       d.r(px - 2, py, 5, 1, '#fff0a0'); d.r(px, py - 2, 1, 5, '#fff0a0'); d.p(px, py, '#ffffff');
@@ -479,11 +521,24 @@ function drawHero(g, cx, cy) {
       if (hot) { d.r(px - 6, py + 2, 1, 4 + el % 3, '#ffd860'); d.r(px + 6, py + 2, 1, 4 + (el + 1) % 3, '#ffd860'); } // flames licking up the sides
     } else if (k === 'dslash' && !h.onGround) {
       // the knight's blade runs past the bottom of the 32 px frame: continue it from the same column, with the
-      // sprite's dark outline, and end it in a point (the frame's blade sits in columns 19-20, mirrored when facing left)
-      const bx = h.face > 0 ? x + 19 : x + 11;
-      d.r(bx - 1, y + 32, 4, 6, '#140c1c'); d.r(bx, y + 32, 2, 6, '#e8eef8'); d.r(h.face > 0 ? bx + 1 : bx, y + 32, 1, 6, '#9aa4b8');
-      d.r(bx, y + 38, 2, 1, '#140c1c'); d.p(bx, y + 38, '#e8eef8'); d.p(bx, y + 39, '#140c1c');
-      if (el >= 2 && G.t % 6 < 3) d.p(bx + (G.t % 2), y + 33 + (G.t % 5), '#ffffff'); // glint
+      // sprite's dark outline, and end it in a point (the frame's blade sits in columns 19-20, mirrored when facing left).
+      // 12 px long, the sword of every other swing (user report 2026-12-22: "the knight's downward attack has a longer
+      // hitbox than the sword he holds in standard animations"; it was 16 px, and the hit area reached 7 px past its tip)
+      // (3 px wide since the bolder sword: frame columns 18-20, the edge on 18, mirrored when facing left)
+      const bx = h.face > 0 ? x + 18 : x + 11;
+      d.r(bx - 1, y + 32, 5, 2, '#140c1c'); d.r(bx, y + 32, 3, 2, '#e8eef8'); d.r(h.face > 0 ? bx + 2 : bx, y + 32, 1, 2, '#9aa4b8'); d.r(h.face > 0 ? bx : bx + 2, y + 32, 1, 2, '#ffffff');
+      d.r(bx, y + 34, 3, 1, '#140c1c'); d.p(bx + 1, y + 34, '#e8eef8'); d.p(bx + 1, y + 35, '#140c1c');
+      // the reach is the slash, as with the forward swings' arcs: a crescent under the feet that fills the hit area
+      // (its box: 4 px past the body each side, down to 15 px below the feet), swept from behind to in front
+      if (el >= 3 && el <= 12) {
+        const k = Math.min(1, (el - 3) / 4), fcx = x + 16, fy = y + 31;
+        for (let a = 0.2; a <= Math.PI - 0.2; a += 0.1) {
+          const t = (a - 0.2) / (Math.PI - 0.4), aa = h.face > 0 ? Math.PI - a : a; // (sweeps back to front)
+          if (t > k + 0.15) break;
+          d.r(fcx + Math.cos(aa) * 10, fy + Math.sin(aa) * 14, 2, 2, el < 8 ? '#ffffff' : '#bfe8ff');
+          d.r(fcx + Math.cos(aa) * 8, fy + Math.sin(aa) * 11, 1, 1, '#7ac8ff');
+        }
+      }
     } else if (k === 'dive' && !h.onGround) {
       for (let i = 0; i < 3; i++) d.r(x + 12 + i * 4, y + 4 - ((G.t + i * 3) % 6), 1, 4, '#fff0a0');
       const fx = h.face > 0 ? x + 18 : x + 12; // the driving foot
@@ -495,14 +550,25 @@ function drawHero(g, cx, cy) {
   // fills; when ready, a turning ring of bigger lights, and the hero flashes white (the sprite above) until you let go
   if (heroCharging(h) && h.dead === 0) {
     const [g0, g1] = chargeTime(h), k = clamp((h.pwrT - g0) / Math.max(1, g1 - g0), 0, 1), hx = x + 16, hy = y + 18;
-    if (h.pwrReady) {
-      const r = 13 + (G.t % 16 < 8 ? 0 : 1);
-      for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) d.r(hx - 1 + Math.cos(a + G.t * 0.06) * r, hy - 1 + Math.sin(a + G.t * 0.06) * r, 2, 2, G.t % 8 < 4 ? '#ffffff' : '#ffe070');
-      // the ranger's perfect window: a white glint on the drawn arrow while letting go would be perfect
-      if (h.cls === 'ranger' && h.readyT < PERFECT_WINDOW) {
-        const gx = x + 16 + h.face * 14, gy = y + 24, s = h.readyT < 3 ? 3 : 2; // on the arrowhead (rcharge0)
-        d.r(gx - s, gy, s * 2 + 1, 1, '#ffffff'); d.r(gx, gy - s, 1, s * 2 + 1, '#ffffff'); d.p(gx, gy, '#bfe8ff');
-      }
+    // The ranger's perfect window (PERFECT_WINDOW, 8 frames, ~0.13 s) is shorter than a reaction (~0.2 s), so its cue
+    // comes ahead of it (user request 2026-12-22: "ranger needs a better indicator for charge attack perfect timing
+    // window"): over the last PERFECT_LEAD frames of the charge a ring closes in on the ranger, as a rhythm game's
+    // approach circle, landing on the ready ring's radius as the window opens; let go as it lands. In the window the
+    // ring is solid white, still, with a star on the arrowhead; after it, the usual ring turns a dim gold.
+    const ranger = h.cls === 'ranger', inWindow = ranger && h.pwrReady && h.readyT < PERFECT_WINDOW;
+    if (ranger && !h.pwrReady && g1 - h.pwrT <= PERFECT_LEAD) {
+      // (each light dark-outlined, as the sprites are, so it reads on a pale sky as well as in a cave)
+      const left = (g1 - h.pwrT) / PERFECT_LEAD, r = 13 + left * 22, c = left < 0.35 ? '#ffffff' : '#9ad8ff';
+      for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) d.p(Math.round(hx + Math.cos(a) * 13), Math.round(hy + Math.sin(a) * 13), '#140c1c'); // where it lands
+      for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) { const px = Math.round(hx + Math.cos(a) * r), py = Math.round(hy + Math.sin(a) * r); d.r(px - 1, py - 1, 4, 4, '#140c1c'); d.r(px, py, 2, 2, c); }
+    }
+    if (inWindow) {
+      for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) { const px = Math.round(hx + Math.cos(a) * 13), py = Math.round(hy + Math.sin(a) * 13); d.r(px - 2, py - 2, 5, 5, '#140c1c'); d.r(px - 1, py - 1, 3, 3, '#ffffff'); }
+      const gx = x + 16 + h.face * 14, gy = y + 24, s = 4; // the star on the arrowhead (rcharge0)
+      d.r(gx - s, gy, s * 2 + 1, 1, '#ffffff'); d.r(gx, gy - s, 1, s * 2 + 1, '#ffffff'); d.r(gx - 1, gy - 1, 3, 3, '#bfe8ff');
+    } else if (h.pwrReady) {
+      const r = 13 + (G.t % 16 < 8 ? 0 : 1), late = ranger; // (a ranger past its window: dim gold, no white)
+      for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) d.r(hx - 1 + Math.cos(a + G.t * 0.06) * r, hy - 1 + Math.sin(a + G.t * 0.06) * r, 2, 2, late ? '#b89040' : G.t % 8 < 4 ? '#ffffff' : '#ffe070');
     } else {
       const n = 2 + Math.floor(k * 5);
       for (let i = 0; i < n; i++) {

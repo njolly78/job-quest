@@ -275,6 +275,7 @@ function cancelCharge(h) { h.pwrT = 0; h.pwrReady = false; h.readyT = 0; }
 // the ranger's perfect release (user request 2026-12-22: "specific timing can increase damage"): letting go within
 // PERFECT_WINDOW frames of the ready flash (about 0.13 s) looses a perfect stagger arrow (staggerArrow, perfect)
 const PERFECT_WINDOW = 8;
+const PERFECT_LEAD = 30; // (the approach ring's frames before the window, 70-render.js: half a second to see it coming)
 function perfectRelease(h) { return h.cls === 'ranger' && h.pwrReady && h.readyT < PERFECT_WINDOW; }
 // the longest a charge can be held (user decision 2026-12-22: "charge attacks should have a max hold time. 2s to
 // start"): CHARGE_MAX_HOLD frames from the press, then the move goes off by itself if it was ready (else it lapses);
@@ -419,12 +420,15 @@ function updateHero(inp) {
     if (h.flipLen - h.flipT === h.volleyAt && h.volleyAt > 0) { fireVolley(h); h.volleyAt = 0; }
     if (h.onGround && h.backflip < h.flipLen - 4) h.backflip = 0;
   } else {
-    const planted = h.atkT > 0 && h.onGround && PLANTED_KINDS.has(h.atkKind); // (a heavy finisher: PLANTED_KINDS)
+    // a heavy finisher plants the feet (PLANTED_KINDS); any other knight or monk swing on the ground ignores the held
+    // direction toward where it faces, as in Dead Cells: only the swing's own step (swingStep) carries the hero in
+    const planted = h.atkT > 0 && h.onGround && (PLANTED_KINDS.has(h.atkKind) || (move === h.face && SHOVE[h.cls] && SHOVE_KINDS.has(h.atkKind)));
     const maxSp = def.speed * (1 + heroFx().speed) * (h.speedT > 0 ? 1.35 : 1) * (h.blocking ? 0.5 : 1) * (heroCharging(h) ? (h.cls === 'knight' ? 0 : 0.5) : 1) * (h.slowT > 0 ? 0.55 : 1) * (sand ? 0.4 : 1) * (planted ? 0 : 1);
     const acc = (h.onGround ? PHYS.accel : PHYS.airAccel) * (ice ? 0.3 : sand ? 0.6 : 1);
     if (h.turnLock > 0) h.turnLock--; // (the rogue's turn after its dash: rogueTurnBack)
     // a landed hit's recoil (startRecoil): only walking on toward the foe is held off; stepping back works as ever
-    if (h.recoilT > 0 && (!move || move === -Math.sign(h.recoilV))) { h.recoilT--; h.vx = (h.recoilV * (h.recoilT + 1)) / RECOIL_FRAMES; }
+    // (it runs on while nothing or forward is held, a swing's step forward too: holding back takes over)
+    if (h.recoilT > 0 && (!move || move === h.face)) { h.recoilT--; h.vx = (h.recoilV * (h.recoilT + 1)) / RECOIL_FRAMES; }
     else if (move && !h.duck) {
       if (h.recoilT > 0) h.recoilT = 0; // stepping back (or away): the hero's own move takes over
       const v = h.vx * move; // speed along the input direction
@@ -789,6 +793,10 @@ function shadowstep(h) {
   return true;
 }
 
+// the rogue's, wizard's and ranger's strings are only a look (heroPose): presses within STRING_GAP frames of the last
+// one's recovery go on to its next hit, 1, 2, 3, then over again; the damage is the same
+const STRING_GAP = 14;
+function stringNext(h) { return h.comboT > 0 && h.combo < 3 ? h.combo + 1 : 1; }
 function handleAttack(h, inp) {
   const cx = h.x + h.w / 2;
   if (inp.pressed.attack && h.atkCd === 0 && h.dashT === 0 && h.backflip === 0 && h.chargeT === 0) {
@@ -801,15 +809,16 @@ function handleAttack(h, inp) {
         h.combo = h.comboT > 0 && h.combo < 3 ? h.combo + 1 : 1;
         const s = KNIGHT_COMBO[h.combo - 1];
         h.atkT = h.atkLen = s.len; h.atkKind = s.kind; h.atkCd = s.cd; h.comboT = s.cd + KNIGHT_COMBO_GAP; Sound.sfx('sword');
+        swingStep(h); // (melee push: a step into the swing)
         break;
       }
       case 'ranger':
-        h.atkT = h.atkLen = 12; h.atkKind = 'shoot'; h.atkCd = 26; Sound.sfx('arrow'); // ~2.3 shots/s (was 16)
-        spawnProj({ friendly: true, kind: 'arrow', x: cx + h.face * 8, y: h.y + 9, vx: 6 * h.face, vy: 0, dmg: 1, life: 42 });
+        h.combo = stringNext(h); h.atkT = h.atkLen = 12; h.atkKind = 'shoot'; h.atkCd = 26; h.comboT = 26 + STRING_GAP; Sound.sfx('arrow'); // ~2.3 shots/s (was 16)
+        spawnProj({ friendly: true, kind: 'arrow', x: cx + h.face * 8, y: h.y + 9, vx: 6 * h.face, vy: 0, dmg: 1, life: 42, flair: h.combo === 3 }); // (flair: the third in a row trails a spiral)
         break;
-      case 'rogue': h.atkT = h.atkLen = 10; h.atkKind = 'stab'; h.atkCd = 11; Sound.sfx('dagger'); break;
+      case 'rogue': h.combo = stringNext(h); h.atkT = h.atkLen = 10; h.atkKind = 'stab'; h.atkCd = 11; h.comboT = 11 + STRING_GAP; Sound.sfx('dagger'); break;
       case 'wizard':
-        h.atkT = h.atkLen = 14; h.atkKind = 'cast'; h.atkCd = 32; Sound.sfx('fireball');
+        h.combo = stringNext(h); h.atkT = h.atkLen = 14; h.atkKind = 'cast'; h.atkCd = 32; h.comboT = 32 + STRING_GAP; Sound.sfx('fireball');
         spawnProj({ friendly: true, kind: 'fire', x: cx + h.face * 10, y: h.y + 7, vx: 2.8 * h.face, vy: 0, dmg: 2, life: 95, light: true });
         break;
       case 'monk':
@@ -823,6 +832,7 @@ function handleAttack(h, inp) {
         // Flurry (Signature sash): the finisher is three blows, a jab, a jab and the uppercut (1, 1, 2)
         if (h.combo === 3 && heroFx().flurry) { h.atkKind = 'flurry'; h.atkT = h.atkLen = 22; h.atkCd = 28; }
         if (h.combo === 3 && h.onGround && h.atkKind !== 'flurry') h.vy = -2; // (the flurry hops on its uppercut)
+        swingStep(h); // (melee push: a step into the punch)
         // in the air combo after the dragon palm, the third press is the axe kick (slamFoe)
         if (h.combo === 3 && h.juggle && !h.onGround) { h.atkKind = 'axe'; h.atkT = h.atkLen = AXE_LEN; h.atkCd = AXE_CD; h.juggle = false; Sound.sfx('dash'); }
         break;
@@ -881,9 +891,14 @@ function handleAttack(h, inp) {
       // (when it was lower, it missed a foe floating just above, and the knight's Lich fights ran ~15 s, not ~12.5)
       meleeHit({ x: h.face > 0 ? h.x + h.w / 2 : h.x - 22, y: h.y - 8, w: 22 + h.w / 2, h: 28 }, 1, 1.6, false);
     } else if (h.atkKind === 'chop' && el >= 8 && el <= 13) {
-      // the overhead chop: the sword comes down from over the head onto the front, heavy
-      meleeHit({ x: h.face > 0 ? h.x + h.w - 2 : h.x - 26, y: h.y - 14, w: 28, h: 34 }, 3, 4, true);
+      // the overhead chop: the sword comes down from over the head onto the front, heavy. Its hit area is the drawn arc's
+      // front half (user request 2026-12-22: "3rd knight attack should have a taller hitbox based on the slash"; it was
+      // 34 px tall and reached past the arc): from over the helmet (the arc's top) down
+      // to the flash on the ground in front, and out to the arc's far edge, CHOP_REACH px from the hero's middle
+      const cx = h.x + h.w / 2;
+      meleeHit({ x: h.face > 0 ? cx - 3 : cx - CHOP_REACH, y: h.y - CHOP_ARC_R - 1, w: CHOP_REACH + 3, h: h.h + CHOP_ARC_R + 4 }, 3, 4, true);
       if (el === 8) { h.vx = h.face * 1.0; shake(1); }
+      if (el === 10 && h.onGround) puff(cx + h.face * (CHOP_ARC_R - 6), h.y + h.h - 1, 6, '#d8ccb0', 1.8, 0.6); // (the blade meets the ground: dust)
     } else if (h.atkKind === 'cstab' && el >= 4 && el <= 9) {
       // the knight's charged stab: the lunge drives the knight forward; the hit area is the blade (KNIGHT_STAB_*)
       if (el < 4 + KNIGHT_LUNGE_LEN) h.vx = h.face * KNIGHT_LUNGE_V;
@@ -1035,7 +1050,33 @@ const MELEE_RECOIL = { knight: 2.2, monk: 1.8 }, MONK_JAB_RECOIL = 1.0;
 // the knight, monk and rogue lost a heart or two every 5 s against a slime, goblin or bot, and the knight's damage on a
 // slime fell from 13 to 2). About 10 px for the knight, 8 for the monk's finisher, 4.5 for its jabs. As in Hollow Knight.
 const RECOIL_FRAMES = 8;
+// (a negative speed is a step forward: swingStep)
 function startRecoil(h, speed) { h.recoilV = -h.face * speed; h.recoilT = RECOIL_FRAMES; h.vx = h.recoilV; }
+/* Melee push, beat 'em up style (user decisions 2026-12-22: "melee attacks should move the character forward and knock
+ * the enemy back", then "move more towards dead cells beat 'em up style" in place of a sweet-spot distance; it replaces
+ * the knight's recoil off close hits, and the hero's recoil off any foe that moves). For the knight and the monk on the
+ * ground, the hero and the foe travel forward together through a combo:
+ * - every swing steps the hero forward (SWING_STEP: ~4 px for the knight, ~3 for the monk over 8 frames), unless a foe
+ *   is already within STEP_CLEAR px in front, or a direction is held (the hero's own move takes over);
+ * - every hit slides the foe a fixed SHOVE px (e.shove, over ~10 frames; a wall stops it), a little more than the step,
+ *   and a finisher (FINISHERS) FINISH_SHOVE, out of reach, to end the string;
+ * - a foe that doesn't move (a Gatekeeper's shield took the hit) bounces the hero back instead (MELEE_RECOIL).
+ * The rogue keeps its slip through the foe (ROGUE_SLIP); bosses and the monk's air combo aren't pushed. */
+const SWING_STEP = { knight: 0.9, monk: 0.7 }, STEP_CLEAR = 6;
+const SHOVE = { knight: 8, monk: 6 }, FINISH_SHOVE = { knight: 24, monk: 20 }, SHOVE_RATE = 0.25;
+const SHOVE_KINDS = new Set(['slash', 'slash2', 'chop', 'punch1', 'punch2', 'punch3', 'flurry', 'palm', 'cpalm']);
+const FINISHERS = new Set(['chop', 'punch3', 'palm', 'cpalm']);
+/** The gap from the hero's front to a foe's near side (negative: the foe overlaps the hero, or is behind it). */
+function gapAhead(h, e) { return h.face > 0 ? e.x - (h.x + h.w) : h.x - (e.x + e.w); }
+function swingStep(h) {
+  if (!h.onGround || !SWING_STEP[h.cls] || !G.entry) return;
+  if (G.entry.rt.enemies.some((e) => !e.dead && gapAhead(h, e) < STEP_CLEAR && gapAhead(h, e) > -(e.w + h.w) && e.y < h.y + h.h && e.y + e.h > h.y)) return;
+  startRecoil(h, -SWING_STEP[h.cls]);
+}
+function shoveFoe(e, h) {
+  e.shove = h.face * (FINISHERS.has(h.atkKind) ? FINISH_SHOVE[h.cls] : SHOVE[h.cls]);
+  if (isFlier(e)) e.kvx = 0; else e.vx = 0; // (the shove replaces the hit's own knockback)
+}
 // the heavy finishers plant the hero's feet until the swing ends (the knight's chop, 26 frames, let the hero walk a
 // tile into the foe while it recovered; the monk's uppercut likewise), and so does the monk's missed jab ('whiff': a
 // jab thrown just out of reach missed, and its 13-frame recovery walked the monk into the foe, 5-9 hearts every 15 s)
@@ -1054,12 +1095,13 @@ const KNIGHT_COMBO = [
   { kind: 'chop', len: 26, cd: 30 },
 ];
 const KNIGHT_COMBO_GAP = 16;
+const CHOP_REACH = 31, CHOP_ARC_R = 27; // (the chop's arc, 70-render.js: radius CHOP_ARC_R from the hero's middle, 3 px thick, plus a pixel; a 23 px arc and a 27 px reach, the first try, slowed the knight's Lich fights: 5 of 8 over 17 s)
 // the monk's combo finisher (the uppercut) does 3 (was 2), so the combo that needs every punch to land stays ahead of
 // the knight's that doesn't: measured on a dummy, freeze frames included, the knight 4.8 a second, the monk 4.9 at 2
 const MONK_FINISHER_DMG = 3;
 function meleeHit(box, dmg, kb, heavy) {
   const h = G.hero;
-  let landed = false;
+  let landed = false, bounced = false; // (bounced: a foe hit didn't move, so the hero recoils: shoveFoe)
   if (G.debugBoxes) G.debugBoxes = G.debugBoxes.filter((b) => G.t - b.t <= 6), G.debugBoxes.push({ x: box.x, y: box.y, w: box.w, h: box.h, t: G.t, kind: h.atkKind || (h.dashT > 0 ? 'dash' : '') }); // (dev: the hit-area audit)
   // enemy shots (user request 2026-12-18): the rogue's blade breaks them, the monk's punches deflect them, the knight's
   // sword passes through. Touching one counts as a hit, so a down strike bounces off it.
@@ -1070,9 +1112,16 @@ function meleeHit(box, dmg, kb, heavy) {
     h.hitIds.add(t.ref);
     // backstab: the rogue's forward swing at an enemy that faces away does double damage
     const back = h.cls === 'rogue' && h.atkKind === 'stab' && t.face && t.face === Math.sign(t.box.x + t.box.w / 2 - (h.x + h.w / 2));
+    const hp0 = t.enemy ? t.enemy.hp : 0;
     const res = t.hit(heroDmg(dmg) * (back ? heroFx().backstabMul || BACKSTAB_MUL : 1), h.face, kb, heavy, { melee: true, fromAbove: h.y + h.h <= t.box.y + 6, stun: h.chargeT > 0 ? chargeStun(h) : punchStun(h, t) });
     if (res !== false) {
       any = true; if (t.enemy) landed = true; // (a boss gives no recoil: it pushed the knight off bosses it should stay on)
+      // melee push (shoveFoe): the foe slides back a step, or, if the hit didn't land on it (a shield), the
+      // hero bounces back
+      if (t.enemy && h.onGround && SHOVE[h.cls] && SHOVE_KINDS.has(h.atkKind) && t.enemy.jugVy === undefined) {
+        if (t.enemy.hp < hp0 && !t.enemy.dead) shoveFoe(t.enemy, h);
+        else if (t.enemy.hp >= hp0) bounced = true;
+      }
       // the monk's launcher and air combo (launchFoe, juggleHit, slamFoe)
       if (t.enemy && h.cls === 'monk') {
         if (h.atkKind === 'upalm') {
@@ -1089,7 +1138,7 @@ function meleeHit(box, dmg, kb, heavy) {
       if (heavy) hitstop(4); else hitstop(2);
     }
   }
-  if (landed && h.onGround && MELEE_RECOIL[h.cls]) {
+  if (bounced && h.onGround && MELEE_RECOIL[h.cls]) {
     if (RECOIL_KINDS.has(h.atkKind)) startRecoil(h, MELEE_RECOIL[h.cls]);
     else if (h.atkKind === 'punch1' || h.atkKind === 'punch2') startRecoil(h, MONK_JAB_RECOIL);
   }
@@ -1109,22 +1158,25 @@ function heroPose(h) {
   if (h.atkT > 0) {
     const el = h.atkLen - h.atkT;
     switch (h.atkKind) {
-      case 'slash': return el < 5 ? 'atk0' : 'atk1';
-      case 'slash2': return el < 2 ? 'atk0' : 'atk1'; // the backhand: drawn back a moment, then the sword out front while it hits
-      case 'chop': return el < 8 ? 'uatk' : 'atk1'; // sword raised overhead, then brought down
-      case 'shoot': return 'rloose'; // the arrow leaves on the first frame, from the grip, so the string is already empty
+      // the combo strings (20-heroes.js, HERO_POSES bhand0..rreach): each hit its own poses, each ending where the
+      // next starts. h.combo is the hit's place in the string (the rogue, wizard and ranger count it here for the look
+      // only: STRING_GAP)
+      case 'slash': return el < 5 ? 'atk0' : el <= 11 ? 'atk1' : 'bhand0'; // wound back, the cut, the follow-through low
+      case 'slash2': return el < 2 ? 'bhand0' : el <= 7 ? 'bhand1' : 'bhand2'; // the backhand: low, up through the front, over the shoulder
+      case 'chop': return el < 8 ? 'uatk' : el < 10 ? 'atk1' : 'chop1'; // overhead, brought down, the blade at the ground
+      case 'shoot': return el < 6 ? 'rloose' : h.combo % 2 ? 'rreach' : 'rcharge1'; // loosed, then a hand to the quiver, or nocking the next
       case 'volley': return el < 5 ? 'atk0' : 'sp1';
-      case 'stab': return 'atk1';
+      case 'stab': return h.combo === 2 ? (el < 2 ? 'rcut0' : 'rcut1') : h.combo === 3 ? (el < 2 ? 'atk0' : 'rlunge') : 'atk1';
       case 'cstab': return el < 4 ? 'atk0' : 'lunge';
       case 'throw': return el < 4 ? 'atk0' : 'sp1';
-      case 'cast': return el < 5 ? 'atk0' : 'atk1';
+      case 'cast': return h.combo === 2 ? (el < 5 ? 'wtwirl' : 'wsweep') : h.combo === 3 ? (el < 5 ? 'wcharge0' : 'wburst') : el < 5 ? 'atk0' : 'atk1';
       case 'blink': return 'sp1';
-      case 'punch1': return 'atk1';
+      case 'punch1': return el < 2 ? 'mchamber' : 'mjab';
       case 'palm': case 'cpalm': return el < 2 ? 'atk0' : 'atk1';
-      case 'whiff': return el < 6 ? 'atk1' : 'atk0'; // overextended, then pulling back
-      case 'punch2': return 'punch2';
-      case 'punch3': return 'upper';
-      case 'flurry': return el < 6 ? 'atk1' : el < 12 ? 'punch2' : 'upper'; // jab, jab, uppercut
+      case 'whiff': return el < 6 ? 'mjab' : 'mchamber'; // overextended, then pulling back
+      case 'punch2': return el < 2 ? 'mjab' : 'punch2'; // the lead hand still out, then the cross
+      case 'punch3': return el < 2 ? 'squat' : 'upper'; // a crouch, then up (it hits from frame 2)
+      case 'flurry': return el < 6 ? 'mjab' : el < 12 ? 'punch2' : el < 14 ? 'squat' : 'upper'; // jab, jab, uppercut
       case 'uslash': return el < 3 ? 'atk0' : 'uatk';
       case 'ustab': case 'ushoot': case 'ucast': case 'upalm': return 'uatk';
       case 'dslash': case 'dstab': case 'dshoot': case 'dcast': return 'thrust';
@@ -1407,6 +1459,8 @@ function updateProjectiles() {
       if (p.grav) p.vy += p.grav * gm * ts;
       if (p.kind === 'fire') { if (p.vert) p.vx = Math.sin(p.t * 0.25) * 0.5; else p.vy = Math.sin(p.t * 0.25) * 0.5; }
       // the stagger arrow leaves a short gold streak, so it reads apart from the plain arrow
+      // the third arrow of a string (flair: a look only) trails a spiral of sparks round its path
+      if (p.flair) for (const s of [1, -1]) G.particles.push({ x: p.x + p.w / 2 - p.vx * 0.5, y: p.y + p.h / 2 + s * Math.sin(p.t * 0.9) * 3, vx: 0, vy: 0, life: 10, max: 10, c: s > 0 ? '#ffe070' : '#ffffff', s: 1, g: 0 });
       if (p.stagger && (p.perfect || p.t % 2 === 0)) G.particles.push({ x: p.x + p.w / 2 - p.vx * 0.5, y: p.y + p.h / 2 - p.vy * 0.5, vx: 0, vy: 0, life: p.perfect ? 12 : 8, max: p.perfect ? 12 : 8, c: p.perfect ? (p.t % 3 ? '#ffffff' : '#bfe8ff') : p.t % 4 ? '#ffe070' : '#ffffff', s: 2, g: 0 });
       if (p.homing > 0 && h && h.dead === 0) {
         // weak homing (the Ghosting Ghost's read receipt)
@@ -1785,6 +1839,13 @@ function updateEnemyBody(e) {
   if (e.warn > 0) e.warn--;
   if (e.kvx) { e.x += e.kvx; e.kvx *= FLIER_KB_DECAY; if (Math.abs(e.kvx) < 0.05) e.kvx = 0; }
   if (e.kvy) { e.y += e.kvy; e.kvy *= FLIER_KB_DECAY; if (Math.abs(e.kvy) < 0.05) e.kvy = 0; } // a flier launched or slammed by the monk
+  if (e.shove) { // a melee hit slides it back (shoveFoe), a quarter of what's left each frame; a wall stops it
+    const s = Math.abs(e.shove) < 0.5 ? e.shove : e.shove * SHOVE_RATE;
+    // (a wall stopping it pushes the hero back instead, as a cornered fighter does: the knight ended up inside a slime)
+    if (isFlier(e)) e.x += s;
+    else if (moveX(e, s)) { const h = G.hero; if (h && h.onGround && h.recoilT === 0 && gapAhead(h, e) < STEP_CLEAR + 4 && Math.sign(e.shove) === h.face) startRecoil(h, MELEE_RECOIL[h.cls] || 1.8); e.shove = 0; }
+    if (e.shove) { e.shove -= s; if (Math.abs(e.shove) < 0.05) e.shove = 0; }
+  }
   if (e.stunT > 0) {
     // stunned by the knight's charge: frozen mid-attack (its timers wait), sliding to a stop under its knockback
     e.stunT--;

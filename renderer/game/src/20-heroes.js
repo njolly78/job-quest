@@ -117,6 +117,32 @@ const HERO_POSES = {
   rcharge0: { by: 2, lb: [-4, 0], lf: [4, 0], ab: 'out', af: 'aim', w: 'draw' },
   rcharge1: { by: 2, lb: [-2, 0], lf: [4, 1], ab: 'out', af: 'aim', w: 'draw' },
   rloose: { by: 2, lb: [-4, 0], lf: [4, 0], ab: 'back', af: 'aim', w: 'loose' },
+  /* The combo strings (user request 2026-12-22: "let's orchestrate combos across the board to improve fluidity. Even if
+   * they don't change a ton on the combat side, animations are crucial for visual complexity"). Each hit of a string
+   * has its own pose, and each ends where the next one starts (heroPose picks them):
+   * the knight: slash (atk0, atk1) follows through low (bhand0) = the backhand's start; the backhand sweeps up through
+   * the front (bhand1) and ends over the shoulder (bhand2), near the chop's overhead start (uatk); the chop ends with
+   * the blade at the ground in front (chop1). */
+  bhand0: { by: 1, lb: [-2, 0], lf: [3, 0], ab: 'back', af: 'low', w: 'dfwd' },
+  bhand1: { by: 0, lb: [-3, 0], lf: [3, 0], ab: 'back', af: 'rise', w: 'ufwd' },
+  bhand2: { by: -1, lb: [-2, 0], lf: [2, 1], ab: 'down', af: 'upback', w: 'overback' },
+  chop1: { by: 2, lb: [-4, 0], lf: [4, 0], ab: 'back', af: 'low', w: 'dfwd' },
+  // the rogue: thrust (atk1); an overhand cut, dagger raised (rcut0) then driven down and out (rcut1); a turning cut
+  // (spun: drawHero shows its first frames from behind), ending in a low lunge (rlunge)
+  rcut0: { by: -1, lb: [-2, 0], lf: [2, 1], ab: 'back', af: 'high', w: 'up' },
+  rcut1: { by: 1, lb: [-3, 0], lf: [4, 0], ab: 'back', af: 'low', w: 'dfwd' },
+  rlunge: { by: 2, lb: [-5, 0], lf: [4, 0], ab: 'up', af: 'out', w: 'strike' },
+  // the monk: the fist chambered at the hip (mchamber), the jab leaning in (mjab), the cross (punch2), a crouch
+  // (squat) and the uppercut (upper)
+  mchamber: { by: 1, lb: [-2, 0], lf: [2, 0], ab: 'out', af: 'back', w: 'windup' },
+  mjab: { by: 1, lb: [-4, 0], lf: [4, 0], ab: 'back', af: 'out', w: 'strike' },
+  // the wizard: a push off the staff (atk0, atk1); a twirl, the staff low (wtwirl), swept up and forward (wsweep);
+  // the staff overhead (wcharge0), then both hands thrust out for a burst (wburst)
+  wtwirl: { by: 0, lb: [-2, 0], lf: [2, 0], ab: 'out', af: 'low', w: 'dfwd' },
+  wsweep: { by: -1, lb: [-3, 0], lf: [3, 1], ab: 'back', af: 'rise', w: 'ufwd' },
+  wburst: { by: 1, lb: [-4, 0], lf: [4, 0], ab: 'out', af: 'out', w: 'strike' },
+  // the ranger between shots: reaching back over the shoulder to the quiver (rreach), then nocking (rcharge1)
+  rreach: { by: 1, lb: [-3, 0], lf: [3, 0], ab: 'upback', af: 'fwd', w: 'rest' },
 };
 
 function drawHeroFrame(g, cls, poseName, tick) {
@@ -139,6 +165,9 @@ function drawHeroFrame(g, cls, poseName, tick) {
       case 'up': d.r(sx, sy - 3, 2, 4, col); d.r(sx + 1, sy - 5, 2, 2, hand); return [sx + 2, sy - 5];
       case 'upback': d.r(sx - 1, sy - 3, 2, 4, col); d.r(sx - 2, sy - 5, 2, 2, hand); return [sx - 2, sy - 5];
       case 'high': d.r(sx + 1, sy - 2, 2, 3, col); d.r(sx + 2, sy - 5, 2, 3, col); d.r(sx + 2, sy - 7, 2, 2, hand); return [sx + 3, sy - 7];
+      // (the combo strings, 2026-12-22) reaching down and forward, and up and forward
+      case 'low': d.r(sx, sy, 2, 2, col); d.r(sx + 2, sy + 2, 2, 2, col); d.r(sx + 4, sy + 4, 2, 2, hand); return [sx + 5, sy + 5];
+      case 'rise': d.r(sx, sy - 1, 2, 2, col); d.r(sx + 2, sy - 3, 2, 2, col); d.r(sx + 4, sy - 5, 2, 2, hand); return [sx + 5, sy - 5];
       // the ranger's bow arm at full draw: straight out, a little down, so the bow sits where the arrow leaves
       case 'aim': d.r(sx, sy, 3, 2, col); d.r(sx + 3, sy + 1, 2, 2, col); d.r(sx + 5, sy + 2, 2, 2, col); d.r(sx + 6, sy + 3, 2, 2, hand); return [sx + 7, sy + 3];
       default: d.r(sx, sy, 2, 5, col); d.r(sx, sy + 5, 2, 1, hand); return [sx + 1, sy + 5];
@@ -187,23 +216,36 @@ function drawHeroFrame(g, cls, poseName, tick) {
     // plume
     d.r(12, hY - 2, 4, 2, P.accent); d.r(9 - wave, hY - 1, 4, 2, P.accent); d.r(7 - wave, hY + 1, 3, 2, P.accentD); d.r(13, hY - 2, 2, 1, '#ff7a6a');
   };
+  // the sword reads bolder (user decision 2026-12-22, over an axe for the knight): a 3 px blade with a bright edge, and
+  // a wider crossguard; the diagonal blades (dfwd, ufwd, overback) are the combo string's in-between angles
+  const diagBlade = (hx, hy, sx, sy, len, blade, bladeD, edge) => { // a blade from the hand along (sx, sy), 1 px a step
+    for (let i = 1; i <= len; i++) { d.r(hx + sx * i, hy + sy * i, 2, 2, blade); d.p(hx + sx * i + (sx > 0 ? 1 : 0), hy + sy * i + 1, bladeD); }
+    d.p(hx + sx * (len + 1), hy + sy * (len + 1), edge);
+    d.r(hx - 1, hy - 1, 3, 3, P.gold); d.p(hx - sx * 2, hy - sy * 2, '#6a4a2a'); // crossguard, pommel
+  };
   const knightSword = (hx, hy) => {
-    const blade = '#e8eef8', bladeD = '#9aa4b8';
+    const blade = '#e8eef8', bladeD = '#9aa4b8', edge = '#ffffff';
     if (pose.w === 'rest' || pose.w === 'run' || pose.w === 'drop' || pose.w === 'glide') {
-      d.r(hx, hy - 8, 2, 8, blade); d.r(hx + 1, hy - 8, 1, 8, bladeD); d.r(hx - 1, hy, 4, 1, P.gold); d.r(hx, hy + 1, 2, 2, '#6a4a2a');
+      d.r(hx - 1, hy - 8, 3, 8, blade); d.r(hx + 1, hy - 8, 1, 8, bladeD); d.r(hx - 1, hy - 8, 1, 7, edge); d.r(hx - 2, hy, 5, 1, P.gold); d.r(hx, hy + 1, 2, 2, '#6a4a2a');
     } else if (pose.w === 'windup') {
-      d.r(hx - 9, hy - 1, 9, 2, blade); d.r(hx - 9, hy, 9, 1, bladeD); d.r(hx, hy - 2, 1, 4, P.gold);
+      d.r(hx - 9, hy - 2, 9, 3, blade); d.r(hx - 9, hy, 9, 1, bladeD); d.r(hx - 8, hy - 2, 8, 1, edge); d.r(hx, hy - 3, 1, 5, P.gold);
+    } else if (pose.w === 'dfwd') { // down and forward: the slash's follow-through, the backhand's start, the chop's end
+      diagBlade(hx, hy, 1, 1, 9, blade, bladeD, edge);
+    } else if (pose.w === 'ufwd') { // up and forward: the backhand sweeping up through the front
+      diagBlade(hx, hy, 1, -1, 9, blade, bladeD, edge);
+    } else if (pose.w === 'overback') { // over the shoulder, point up and back: the backhand's end, the chop's start
+      diagBlade(hx, hy, -1, -1, 9, blade, bladeD, edge);
     } else if (pose.w === 'strike') {
-      d.r(hx + 1, hy, 11, 2, blade); d.r(hx + 1, hy + 1, 11, 1, bladeD); d.r(hx + 12, hy, 1, 1, blade); d.r(hx, hy - 1, 1, 4, P.gold);
+      d.r(hx + 1, hy - 1, 11, 3, blade); d.r(hx + 1, hy + 1, 11, 1, bladeD); d.r(hx + 2, hy - 1, 10, 1, edge); d.r(hx + 12, hy, 1, 1, blade); d.r(hx, hy - 2, 1, 5, P.gold);
     } else if (pose.w === 'up') {
       // sword raised straight up: pommel under the fist, crossguard above it, blade to the top of the frame
-      d.r(hx - 1, hy + 2, 2, 1, '#6a4a2a'); d.r(hx - 3, hy - 1, 5, 1, P.gold);
-      d.r(hx - 1, hy - 9, 2, 8, blade); d.r(hx, hy - 9, 1, 8, bladeD); d.r(hx - 1, hy - 10, 1, 1, blade);
+      d.r(hx - 1, hy + 2, 2, 1, '#6a4a2a'); d.r(hx - 3, hy - 1, 6, 1, P.gold);
+      d.r(hx - 2, hy - 9, 3, 8, blade); d.r(hx, hy - 9, 1, 8, bladeD); d.r(hx - 2, hy - 9, 1, 7, edge); d.r(hx - 1, hy - 10, 1, 1, blade);
     } else if (pose.w === 'down') {
       // reverse grip: pommel above the fist, crossguard below it, blade to the bottom of the frame
       d.r(hx - 1, hy - 3, 2, 3, '#6a4a2a'); d.r(hx - 1, hy - 4, 2, 1, P.gold);
-      d.r(hx - 2, hy + 1, 4, 1, P.gold);
-      d.r(hx - 1, hy + 2, 2, 31 - hy - 2 + 1, blade); d.r(hx, hy + 2, 1, 31 - hy - 2 + 1, bladeD);
+      d.r(hx - 3, hy + 1, 6, 1, P.gold);
+      d.r(hx - 2, hy + 2, 3, 31 - hy - 2 + 1, blade); d.r(hx, hy + 2, 1, 31 - hy - 2 + 1, bladeD); d.r(hx - 2, hy + 2, 1, 31 - hy - 2, edge);
     }
   };
   const knightFrontShield = () => { // big shield held in front
@@ -254,6 +296,8 @@ function drawHeroFrame(g, cls, poseName, tick) {
     else if (pose.w === 'special2' || pose.w === 'windup') { d.r(hx, hy - 4, 1, 4, P.metal); d.r(hx + 1, hy - 3, 1, 3, P.metalD); }
     else if (pose.w === 'up') { d.r(hx - 2, hy - 1, 3, 1, '#c8a040'); d.r(hx - 1, hy - 6, 1, 5, P.metal); d.r(hx, hy - 5, 1, 4, P.metalD); }
     else if (pose.w === 'down') { d.r(hx - 1, hy + 1, 3, 1, '#c8a040'); d.r(hx, hy + 2, 1, 6, P.metal); d.r(hx + 1, hy + 2, 1, 5, P.metalD); }
+    else if (pose.w === 'dfwd') { for (let i = 1; i <= 5; i++) { d.p(hx + i, hy + i, P.metal); d.p(hx + i, hy + i + 1, P.metalD); } d.r(hx - 1, hy, 2, 1, '#c8a040'); d.p(hx + 6, hy + 6, '#ffffff'); } // the overhand cut, driven down and out
+    else if (pose.w === 'ufwd') { for (let i = 1; i <= 5; i++) { d.p(hx + i, hy - i, P.metal); d.p(hx + i, hy - i + 1, P.metalD); } d.r(hx - 1, hy, 2, 1, '#c8a040'); }
     else if (pose.w !== 'special') { d.r(hx, hy + 1, 1, 4, P.metal); d.r(hx + 1, hy + 1, 1, 3, P.metalD); }
   };
   const wizardHat = () => { // brim + cone bending back
@@ -267,6 +311,10 @@ function drawHeroFrame(g, cls, poseName, tick) {
       d.r(hx - 1, hy - 6, 1, 13, P.staff); d.r(hx - 2, hy - 9, 3, 3, P.gem); d.r(hx - 2, hy - 9, 1, 1, '#ffffff'); d.r(hx, hy - 7, 1, 1, P.gemD);
     } else if (pose.w === 'down') { // pointed at the ground, gem at the bottom
       d.r(hx - 1, hy - 5, 1, 12, P.staff); d.r(hx - 2, hy + 7, 3, 3, P.gem); d.r(hx - 2, hy + 7, 1, 1, '#ffffff'); d.r(hx, hy + 9, 1, 1, P.gemD);
+    } else if (pose.w === 'dfwd' || pose.w === 'ufwd') { // mid-twirl: the staff slanted through the hand, the gem leading
+      const s = pose.w === 'dfwd' ? 1 : -1;
+      for (let i = -4; i <= 6; i++) d.p(hx + i, hy + s * i, i < 0 ? P.staffD : P.staff);
+      d.r(hx + 6, hy + s * 6 - 1, 3, 3, P.gem); d.p(hx + 7, hy + s * 6 - 1, '#ffffff');
     } else if (pose.w === 'strike' || pose.w === 'special' || pose.w === 'special2') {
       d.r(hx - 4, hy, 10, 1, P.staff); d.r(hx + 6, hy - 1, 2, 3, P.gem); d.r(hx + 7, hy - 1, 1, 1, '#ffffff');
     } else if (pose.w === 'windup') {
