@@ -3574,7 +3574,7 @@ function makeHero(cls, x, y) {
     inv: 0, hurtT: 0, atkT: 0, atkLen: 1, atkKind: '', atkCd: 0, spCd: 0, combo: 0, comboT: 0, punchLanded: false,
     blocking: false, dashT: 0, blinkT: 0, gliding: false, flipT: 0, flipLen: 18, flipDir: 1, hitIds: new Set(),
     evadeT: 0, duck: false, speedT: 0, whetT: 0, wardT: 0, movesHit: new Map(), backflip: 0, flipVx: 0, volleyAt: 0, flipGrace: 0, slipT: 0, chargeT: 0, chargeCd: 0, pogoT: 0, stagger: 0, shieldCd: 0, guard: guardMax({ cls }), guardWait: 0, guardRegen: 0, blockCool: 0, flashT: 0,
-    dropT: 0, slowT: 0, sinkT: 0, surface: null, pwrT: 0, pwrReady: false, readyT: 0, holdT: 0, turnLock: 0, throwCd: 0, takeoffT: 0, landT: 0,
+    dropT: 0, slowT: 0, sinkT: 0, surface: null, pwrT: 0, pwrReady: false, readyT: 0, holdT: 0, turnLock: 0, recoilT: 0, recoilV: 0, throwCd: 0, takeoffT: 0, landT: 0,
     animT: 0, dead: 0, runDust: 0, safe: { x, y }, wasGround: false, fallPeak: 0,
   };
 }
@@ -3761,10 +3761,14 @@ function updateHero(inp) {
     if (h.flipLen - h.flipT === h.volleyAt && h.volleyAt > 0) { fireVolley(h); h.volleyAt = 0; }
     if (h.onGround && h.backflip < h.flipLen - 4) h.backflip = 0;
   } else {
-    const maxSp = def.speed * (1 + heroFx().speed) * (h.speedT > 0 ? 1.35 : 1) * (h.blocking ? 0.5 : 1) * (heroCharging(h) ? (h.cls === 'knight' ? 0 : 0.5) : 1) * (h.slowT > 0 ? 0.55 : 1) * (sand ? 0.4 : 1);
+    const planted = h.atkT > 0 && h.onGround && PLANTED_KINDS.has(h.atkKind); // (a heavy finisher: PLANTED_KINDS)
+    const maxSp = def.speed * (1 + heroFx().speed) * (h.speedT > 0 ? 1.35 : 1) * (h.blocking ? 0.5 : 1) * (heroCharging(h) ? (h.cls === 'knight' ? 0 : 0.5) : 1) * (h.slowT > 0 ? 0.55 : 1) * (sand ? 0.4 : 1) * (planted ? 0 : 1);
     const acc = (h.onGround ? PHYS.accel : PHYS.airAccel) * (ice ? 0.3 : sand ? 0.6 : 1);
     if (h.turnLock > 0) h.turnLock--; // (the rogue's turn after its dash: rogueTurnBack)
-    if (move && !h.duck) {
+    // a landed hit's recoil (startRecoil): only walking on toward the foe is held off; stepping back works as ever
+    if (h.recoilT > 0 && (!move || move === -Math.sign(h.recoilV))) { h.recoilT--; h.vx = (h.recoilV * (h.recoilT + 1)) / RECOIL_FRAMES; }
+    else if (move && !h.duck) {
+      if (h.recoilT > 0) h.recoilT = 0; // stepping back (or away): the hero's own move takes over
       const v = h.vx * move; // speed along the input direction
       if (v < maxSp) h.vx = move * Math.min(maxSp, v + acc);
       else h.vx = move * Math.max(maxSp, v - (ice ? 0.04 : 0.3)); // bleed off extra speed (after a dash/knockback)
@@ -4052,9 +4056,16 @@ const LAUNCH_VY = 4.6, JUGGLE_STUN = 45, JUGGLE_HOP = 1.6, JUGGLE_FOE_VY = 1.8, 
 const AXE_LEN = 18, AXE_CD = 22, AXE_DMG = 2, AXE_SLAM_VY = 5, AXE_STUN = 30;
 const LIFTABLE = new Set(['slime', 'bot', 'goblin', 'intern']); // walkers light enough to throw (not the keeper or the mimic)
 function isFlier(e) { return !WALKERS.has(e.type) && e.type !== 'spider' && e.type !== 'warlock'; }
+// once launched, a foe can't be launched again until it has been back on its feet, unstunned, for RELAUNCH_FREE frames
+// (user report 2026-12-22: "what prevents monk players from spamming uppercut to extend the stun"; nothing did: up +
+// attack over and over kept a slime, goblin or bot stunned 100% of 10 s, never free for more than a frame). The dragon
+// palm still hits it meanwhile (2 damage and a shove), so the full launch, jab, jab, axe kick stays and the loop ends.
+const RELAUNCH_FREE = 60;
 /** The dragon palm lifts a foe: true if it went up (and the air combo is on). */
 function launchFoe(e, h) {
   if (e.dead || e.elite) return false;
+  if (e.launched && !(e.freeT >= RELAUNCH_FREE)) return false;
+  e.launched = true;
   if (LIFTABLE.has(e.type)) { e.vy = -LAUNCH_VY; e.vx = h.face * 0.3; e.st = 0; }
   else if (isFlier(e)) { e.kvx = 0; e.kvy = 0; e.jugVy = -LAUNCH_VY; e.jugFloor = e.y; }
   else return false;
@@ -4361,6 +4372,16 @@ function punchStun(h, t) {
  * for the knight). The rogue has none: its hit lets it slip through the foe instead (ROGUE_SLIP), so it can backstab. */
 // (the monk's jabs push it back less, MONK_JAB_RECOIL: the full recoil pushed it out of reach, so the next jab whiffed)
 const MELEE_RECOIL = { knight: 2.2, monk: 1.8 }, MONK_JAB_RECOIL = 1.0;
+// The recoil holds for RECOIL_FRAMES frames, easing off, whatever is held (user report 2026-12-22: holding toward a foe
+// while attacking walked the hero into it: the one-frame push was undone by the held direction within 2-3 frames, so
+// the knight, monk and rogue lost a heart or two every 5 s against a slime, goblin or bot, and the knight's damage on a
+// slime fell from 13 to 2). About 10 px for the knight, 8 for the monk's finisher, 4.5 for its jabs. As in Hollow Knight.
+const RECOIL_FRAMES = 8;
+function startRecoil(h, speed) { h.recoilV = -h.face * speed; h.recoilT = RECOIL_FRAMES; h.vx = h.recoilV; }
+// the heavy finishers plant the hero's feet until the swing ends (the knight's chop, 26 frames, let the hero walk a
+// tile into the foe while it recovered; the monk's uppercut likewise), and so does the monk's missed jab ('whiff': a
+// jab thrown just out of reach missed, and its 13-frame recovery walked the monk into the foe, 5-9 hearts every 15 s)
+const PLANTED_KINDS = new Set(['chop', 'punch3', 'whiff']);
 // the monk's jab reaches MONK_JAB_REACH px past its body (was 15; the rogue's swing 18, the knight's 24)
 const MONK_JAB_REACH = 18; // (its box, and the rogue's swing, start mid-body, so they hit a foe the hero overlaps)
 const RECOIL_KINDS = new Set(['slash', 'slash2', 'chop', 'punch3', 'flurry', 'palm', 'cpalm']);
@@ -4411,8 +4432,8 @@ function meleeHit(box, dmg, kb, heavy) {
     }
   }
   if (landed && h.onGround && MELEE_RECOIL[h.cls]) {
-    if (RECOIL_KINDS.has(h.atkKind)) h.vx = -h.face * MELEE_RECOIL[h.cls];
-    else if (h.atkKind === 'punch1' || h.atkKind === 'punch2') h.vx = -h.face * MONK_JAB_RECOIL;
+    if (RECOIL_KINDS.has(h.atkKind)) startRecoil(h, MELEE_RECOIL[h.cls]);
+    else if (h.atkKind === 'punch1' || h.atkKind === 'punch2') startRecoil(h, MONK_JAB_RECOIL);
   }
   return any;
 }
@@ -4550,7 +4571,7 @@ function hurtHero(dmg, fromX, opts) {
   h.dashT = 0; h.backflip = 0; h.chargeT = 0; cancelCharge(h);
   // a hit interrupts: the swing in progress is cancelled and the monk's combo starts over (user report 2026-12-18:
   // the monk's near-constant punches carried on through hits, so they hardly showed)
-  h.atkT = 0; h.combo = 0; h.comboT = 0;
+  h.atkT = 0; h.combo = 0; h.comboT = 0; h.recoilT = 0; // (the knockback, not the recoil, moves the hero now)
   Sound.sfx('hurt'); shake(3); hitstop(5);
   sparks(cx, h.y + 8, 6, ['#ff6a6a', '#ffffff']);
   if (h.hearts <= 0 && !lastStand(h)) heroDown(); // (the Rejection Amulet: 57-gear.js)
@@ -5094,6 +5115,7 @@ function warlockBlink(e) {
 
 function updateEnemy(e) {
   if (e.still) trainingStill(e); else updateEnemyBody(e); // (still: a training-room dummy, 63-training.js)
+  e.freeT = e.stunT > 0 ? 0 : (e.freeT || 0) + 1; // frames since its last stun ended (launchFoe: RELAUNCH_FREE)
   // a foe the rogue's dash passed keeps looking the way the rogue came from a moment (rogueTurnBack), so the backstab
   // works on foes that turn quickly too (goblins turned within 4 frames)
   if (e.faceLock > 0) { e.faceLock--; e.face = e.lockFace; }
