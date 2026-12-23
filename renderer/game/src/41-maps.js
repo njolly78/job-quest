@@ -101,7 +101,7 @@ function mapGeo(map) {
   const walls = [];
   map.chunks.forEach((ch, i) => {
     const c0 = M.starts[i];
-    for (const r of ch.rooms || []) walls.push({ type: 'room', x: (c0 + r.x) * TILE, y: surfY(r.from), w: r.w * TILE, h: (r.to - r.from) * TILE, look: r.look || 'office', label: r.label, v: 0, back: true });
+    for (const r of ch.rooms || []) walls.push({ type: 'room', x: (c0 + r.x) * TILE, y: surfY(r.from), w: r.w * TILE, h: (r.to - r.from) * TILE, look: r.look || 'office', label: r.label, lx: r.lx, v: 0, back: true });
     for (const [k, s] of Object.entries(ch.deco || {})) [...s].forEach((t, x) => {
       if (t === ' ') return;
       const type = MAP_DECO[t], c = c0 + x;
@@ -126,7 +126,22 @@ function mapGeo(map) {
 function checkedMap(map) {
   const was = ROWS;
   setWorldRows(readMap(map).rows);
-  try { const geo = mapGeo(map); geo.problems = geo.problems.concat(checkMapGeo(geo)); return geo; } finally { setWorldRows(was); }
+  try { const geo = mapGeo(map); geo.problems = geo.problems.concat(checkMapGeo(geo), checkMapWalls(geo)); return geo; } finally { setWorldRows(was); }
+}
+
+/** In a map with rooms, open tiles with no wall behind them: the area's background shows through (user 2026-12-23: it
+ *  "breaks the flow between rooms"). A bottomless pit is left open. */
+function checkMapWalls(geo) {
+  const back = geo.decos.filter((d) => d.type === 'room').map((d) => ({ x0: d.x, x1: d.x + d.w, y0: d.y - d.h, y1: d.y }))
+    .concat(geo.decos.filter((d) => d.type === 'shaft').map((d) => ({ x0: d.x - 20, x1: d.x + 20, y0: d.y - d.h, y1: d.y })));
+  const out = [];
+  if (!back.some((b) => b.x1 - b.x0 > 40)) return out;
+  for (let c = 0; c < geo.len; c++) for (let r = 0, open = []; r < ROWS; r++) {
+    if (r < ROWS - geo.heights[c] && geo.plat[r * geo.len + c] !== 3) { if (!back.some((b) => c * TILE >= b.x0 && (c + 1) * TILE <= b.x1 && r * TILE >= b.y0 && (r + 1) * TILE <= b.y1)) open.push(r); continue; }
+    for (const q of open) out.push('no wall behind col ' + c + ', height ' + (ROWS - q));
+    open = [];
+  }
+  return out;
 }
 
 /**

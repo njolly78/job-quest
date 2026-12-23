@@ -347,7 +347,7 @@ function render() {
     if (G.state === 'results') {
       renderResults(g);
       if (!G.results || G.results.delay <= 0) drawParticles(g, Math.round(G.cam.x), Math.round(G.cam.y));
-    } else { renderHUD(g); if (G.training) drawTraining(g); drawShop(g); drawDeath(g); }
+    } else { renderHUD(g); drawMoveCard(g); if (G.training) drawTraining(g); drawShop(g); drawDeath(g); }
   } else { g.fillStyle = '#07050d'; g.fillRect(0, 0, W, H); }
   if (G.gearPick && (G.state === 'map' || G.state === 'play')) drawGearPick(g);
   if ((G.paused || G.autoPaused) && !G.settings) renderPause(g);

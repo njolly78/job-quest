@@ -45,6 +45,11 @@ const ROGUE_DASH_LEN = 10, ROGUE_DASH_SPEED = 4.8, ROGUE_DASH_EVADE = 16, ROGUE_
 // ROGUE_TURN_LOCK frames (1/3 s) holding the dash's direction doesn't turn it away again, so the next swing is the
 // backstab (the foe still faces where the rogue came from). Pressing toward the foe, or letting go, changes nothing.
 const ROGUE_TURN_RANGE = 48, ROGUE_TURN_LOCK = 20;
+// The shadow flip (the rogue's mid-air jump) is untouchable for FLIP_SAFE frames, at most once in FLIP_SAFE_CD, counted
+// from the flip (user 2026-12-23, "Yes, add it": it came back at every landing, so jumping and flipping without pause
+// left the rogue untouchable 78-99% of the time). In between it still jumps as high, but as a plain flip: no smoke, no
+// afterimages. A wisp of smoke at the feet shows it's ready again.
+const FLIP_SAFE = 21, FLIP_SAFE_CD = 60;
 function rogueTurnBack(h) {
   const hc = h.x + h.w / 2;
   let best = null, bd = ROGUE_TURN_RANGE;
@@ -251,7 +256,7 @@ function makeHero(cls, x, y) {
     inv: 0, hurtT: 0, atkT: 0, atkLen: 1, atkKind: '', atkCd: 0, spCd: 0, combo: 0, comboT: 0, punchLanded: false,
     blocking: false, dashT: 0, blinkT: 0, gliding: false, flipT: 0, flipLen: 18, flipDir: 1, hitIds: new Set(),
     evadeT: 0, duck: false, speedT: 0, whetT: 0, wardT: 0, movesHit: new Map(), backflip: 0, flipVx: 0, volleyAt: 0, flipGrace: 0, slipT: 0, chargeT: 0, chargeCd: 0, pogoT: 0, stagger: 0, shieldCd: 0, guard: guardMax({ cls }), guardWait: 0, guardRegen: 0, blockCool: 0, flashT: 0,
-    dropT: 0, slowT: 0, sinkT: 0, surface: null, pwrT: 0, pwrReady: false, readyT: 0, holdT: 0, relAtk: 0, atkBuf: 0, heldPress: {}, aimHeld: '', counterHit: false, turnLock: 0, recoilT: 0, recoilV: 0, throwCd: 0, takeoffT: 0, landT: 0,
+    dropT: 0, slowT: 0, sinkT: 0, surface: null, pwrT: 0, pwrReady: false, readyT: 0, holdT: 0, relAtk: 0, atkBuf: 0, heldPress: {}, aimHeld: '', counterHit: false, turnLock: 0, recoilT: 0, recoilV: 0, throwCd: 0, flipCd: 0, dived: false, takeoffT: 0, landT: 0,
     animT: 0, stride: 0, dead: 0, runDust: 0, safe: { x, y }, wasGround: false, fallPeak: 0,
   };
 }
@@ -292,8 +297,10 @@ function chargeTime(h) { return CHARGE_TIME[h.cls] || CHARGE_TIME.knight; }
 function heroCharging(h) { return h.pwrT >= chargeTime(h)[0]; }
 function cancelCharge(h) { h.pwrT = 0; h.pwrReady = false; h.readyT = 0; }
 // the ranger's perfect release (user request 2026-12-22: "specific timing can increase damage"): letting go within
-// PERFECT_WINDOW frames of the ready flash (about 0.13 s) looses a perfect stagger arrow (staggerArrow, perfect)
-const PERFECT_WINDOW = 8;
+// PERFECT_WINDOW frames of the ready flash (0.2 s; 8 frames until 2026-12-23, "give the perfect charge a slightly bigger
+// window") looses a perfect stagger arrow (staggerArrow, perfect)
+const PERFECT_WINDOW = 12;
+const PERFECT_GOLD = '#ffc830';
 const PERFECT_LEAD = 30; // (the approach ring's frames before the window, 70-render.js: half a second to see it coming)
 function perfectRelease(h) { return h.cls === 'ranger' && h.pwrReady && h.readyT < PERFECT_WINDOW; }
 // the longest a charge can be held (user decision 2026-12-22: "charge attacks should have a max hold time. 2s to
@@ -374,6 +381,7 @@ function updateHero(inp) {
   // (the rogue's slip holds while it's still inside a foe, ROGUE_SLIP_MORE frames at most)
   if (h.slipT === 1 && h.slipMore > 0 && G.entry && G.entry.rt.enemies.some((e) => enemyHarmful(e) && rectsOverlap(e, heroHurtBox(h)))) { h.slipMore--; h.slipT = 2; }
   for (const k of ['inv', 'hurtT', 'atkCd', 'spCd', 'comboT', 'coyote', 'jumpBuf', 'flipT', 'blinkT', 'evadeT', 'flashT', 'dropT', 'slowT', 'blockCool', 'pogoT', 'flipGrace', 'slipT', 'chargeCd', 'throwCd', 'takeoffT', 'landT']) if (h[k] > 0) h[k]--;
+  if (h.flipCd > 0 && --h.flipCd === 0 && h.dead === 0) for (const s of [-1.3, -1, 1, 1.3]) G.particles.push({ x: h.x + h.w / 2 + s * 8, y: h.y + h.h - (s % 1 ? 2 : 5), vx: s * 0.15, vy: -0.4, life: 22, max: 22, c: s % 1 ? '#6a6484' : '#b8b0d4', s: 2, g: 0 }); // (the shadow flip is ready)
   if (h.atkT > 0) h.atkT--;
   if (h.stagger > 0) h.stagger--;
   if (h.shieldCd > 0) h.shieldCd--;
@@ -489,11 +497,13 @@ function updateHero(inp) {
     Sound.sfx('jump');
     puff(h.x + h.w / 2, h.y + h.h, 4, sand ? '#e8c880' : '#e8e0d0', 1.2, 0.4);
   } else if (!dropped && jumpPressed && h.cls === 'rogue' && h.airJumps > 0 && !h.onGround && h.coyote === 0) {
-    // shadow flip: the rogue's mid-air second jump, 0.35 s of invulnerability (SPEC 7.6)
+    // shadow flip: the rogue's mid-air second jump, 0.35 s of invulnerability (SPEC 7.6) once a second (FLIP_SAFE_CD)
     h.vy = -PHYS.dblJumpV; h.airJumps--; h.flipT = h.flipLen = 21; h.flipDir = 1; h.jumpBuf = 0;
-    h.evadeT = Math.max(h.evadeT, 21);
-    Sound.sfx('shadowflip');
-    for (let i = 0; i < 10; i++) G.particles.push({ x: h.x + h.w / 2 + (Math.random() - 0.5) * 12, y: h.y + 4 + Math.random() * 14, vx: (Math.random() - 0.5) * 1.2, vy: (Math.random() - 0.5) * 0.8, life: 22 + Math.random() * 10, max: 32, c: i % 3 ? '#4a4458' : '#8a84a0', s: 2 + (i % 2), g: -0.01 });
+    const safe = h.flipCd === 0;
+    if (safe) { h.evadeT = Math.max(h.evadeT, FLIP_SAFE); h.flipCd = FLIP_SAFE_CD; }
+    Sound.sfx(safe ? 'shadowflip' : 'jump');
+    if (!safe) puff(h.x + h.w / 2, h.y + h.h, 4, '#e8e0d0', 1.2, 0.3);
+    else for (let i = 0; i < 10; i++) G.particles.push({ x: h.x + h.w / 2 + (Math.random() - 0.5) * 12, y: h.y + 4 + Math.random() * 14, vx: (Math.random() - 0.5) * 1.2, vy: (Math.random() - 0.5) * 0.8, life: 22 + Math.random() * 10, max: 32, c: i % 3 ? '#4a4458' : '#8a84a0', s: 2 + (i % 2), g: -0.01 });
   } else if (!dropped && jumpPressed && h.airJumps > 0 && !h.onGround && h.coyote === 0) {
     // an extra jump in the air (Swift gear, back slot: 57-gear.js)
     h.vy = -PHYS.dblJumpV; h.airJumps--; h.jumpBuf = 0;
@@ -544,7 +554,7 @@ function updateHero(inp) {
     if (h.fallPeak > 2.5) { puff(h.x + h.w / 2, h.y + h.h, 6, '#e8e0d0', 2.2, 0.5); Sound.sfx('land'); }
     // a landing squat, longer after a big fall (only drawn: nothing waits on it)
     if (h.fallPeak > 1) h.landT = h.fallPeak > 3.5 ? LAND_SQUAT_BIG : LAND_SQUAT;
-    h.fallPeak = 0; h.airPalm = false; h.juggle = false;
+    h.fallPeak = 0; h.airPalm = false; h.dived = false; h.juggle = false;
     if (h.backflip > 0 && h.backflip < h.flipLen - 4) h.backflip = 0;
     // landing from the ranger's flip: a moment of grace, so rolling into an enemy doesn't hurt at once
     if (h.flipGrace > 0 && h.backflip === 0) { h.evadeT = Math.max(h.evadeT, FLIP_LAND_GRACE); h.flipGrace = 0; }
@@ -712,13 +722,13 @@ function greatFireball(h, aim) {
  * its shield takes no damage but has the shield knocked aside for STAGGER_KEEPER frames ("OPEN!"), like the knight's
  * charge: the ranger's own answer to it. Aimed up or down like the arrow. Elites shrug off the stun (stunEnemy). */
 const STAGGER_ARROW_SPEED = 8, STAGGER_ARROW_DMG = 2, STAGGER_STUN = 20, STAGGER_KEEPER = 54, STAGGER_KB = 4;
-// a perfect release (PERFECT_WINDOW): 3 damage and twice the stun, with a white streak and "PERFECT!"
+// a perfect release (PERFECT_WINDOW): 3 damage and twice the stun, with a white streak and a gold "PERFECT!"
 const PERFECT_ARROW_DMG = 3, PERFECT_STUN = 40;
 function staggerArrow(h, aim, perfect) {
   const cx = h.x + h.w / 2;
   h.combo = 3; h.comboT = 0; // (it looks like the string's heavy shot, and the next press starts a new string)
   h.atkT = h.atkLen = 14; h.atkCd = 26; Sound.sfx('arrow'); Sound.sfx('fwip');
-  if (perfect) { Sound.sfx('chargeReady'); floatText(cx, h.y - 12, 'PERFECT!', '#ffffff', true); sparks(cx + h.face * 8, h.y + 9, 8, ['#ffffff', '#fff0a0'], 1.8); }
+  if (perfect) { Sound.sfx('chargeReady'); floatText(cx, h.y - 12, 'PERFECT!', PERFECT_GOLD, true); sparks(cx + h.face * 8, h.y + 9, 8, [PERFECT_GOLD, '#fff0a0'], 1.8); }
   const base = { friendly: true, kind: 'arrow', stagger: true, perfect: !!perfect, pierce: true, dmg: perfect ? PERFECT_ARROW_DMG : STAGGER_ARROW_DMG, life: 50 };
   if (aim === 'up' || aim === 'down') {
     const up = aim === 'up';
@@ -1123,6 +1133,10 @@ function cutString(h) { h.atkT = 0; h.atkKind = ''; h.combo = 0; h.comboT = 0; h
  * without being able to do anything about it"; it was 2 frames). */
 const KICK_LEN = 14, KICK_SAFE = 14;
 function stringNext(h) { return h.comboT > 0 && h.combo < 3 ? h.combo + 1 : 1; }
+// The monk has one dive kick a jump (h.dived: set as it bounces him off something, cleared as he lands; user 2026-12-23:
+// "monk down attack in the air looks to be spammable", then "down spam for the monk is still happening" once it only
+// waited 20 frames between bounces). It snapped him straight back down, so mashing hit every 15 frames for as long as he
+// liked: 7.6 damage a second to the ground combo's 4.8, from safely overhead. After the bounce, down + attack is a punch.
 function handleAttack(h, inp) {
   const cx = h.x + h.w / 2;
   if (h.relAtk > 0) h.relAtk--;
@@ -1131,7 +1145,7 @@ function handleAttack(h, inp) {
   if (press && h.atkCd === 0 && h.dashT === 0 && h.backflip === 0 && h.chargeT === 0) {
     h.relAtk = 0; h.atkBuf = 0;
     h.hitIds = new Set();
-    const aim = inp.held.up ? 'up' : inp.held.down && !h.onGround ? 'down' : '';
+    const aim = inp.held.up ? 'up' : inp.held.down && !h.onGround && !h.dived ? 'down' : '';
     if (aim) aimedAttack(h, aim);
     else switch (h.cls) {
       case 'knight': {
@@ -1352,6 +1366,7 @@ function pogo(h) {
   if (h.cls === 'knight' && h.atkKind === 'dslash' && heroFx().shieldDrop) shieldDrop(h); // a Shield Drop onto a foe shakes the rest too
   h.vy = -4.8; h.pogoT = 14; h.coyote = 0; h.onGround = false;
   if (h.cls === 'rogue') h.airJumps = Math.max(h.airJumps, 1); // the shadow flip comes back
+  if (h.cls === 'monk') h.dived = true;
   h.atkT = 0; h.atkCd = Math.min(h.atkCd, 6); // chain bounces
   Sound.sfx('land');
   puff(h.x + h.w / 2, h.y + h.h + 2, 5, '#ffffff', 1.4, 0.2);
@@ -1755,7 +1770,7 @@ function respawnAtCheckpoint() {
   const h = G.hero, cp = G.checkpoint || { x: 2 * TILE + 8, y: surfY(3) };
   h.x = cp.x - h.w / 2 + 12; h.y = cp.y - h.h; h.vx = 0; h.vy = 0; h.dead = 0;
   h.hearts = h.maxHearts; h.inv = 90; h.hurtT = 0; h.onMover = null; h.dashT = 0; h.backflip = 0; h.chargeT = 0; cancelCharge(h);
-  h.stagger = 0; h.shieldCd = 0; h.guard = guardMax(h); h.guardWait = 0; h.guardRegen = 0; h.evadeT = 0; h.flipGrace = 0; h.slipT = 0; h.slowT = 0; h.sinkT = 0; h.dropT = 0;
+  h.stagger = 0; h.shieldCd = 0; h.guard = guardMax(h); h.guardWait = 0; h.guardRegen = 0; h.evadeT = 0; h.flipGrace = 0; h.flipCd = 0; h.dived = false; h.slipT = 0; h.slowT = 0; h.sinkT = 0; h.dropT = 0;
   h.safe = { x: cp.x + 12, y: cp.y };
   const wasFight = !!G.fight;
   endFight(false, true);
@@ -2180,6 +2195,11 @@ function drawProjectile(g, p, ox, oy) {
  * sharpening adds a quarter of it, and the bosses are tuned to it). A first-level slime takes the knight's whole string
  * (2 + 1 + 3: it dies on the chop), the monk's (on the uppercut), two fireballs or four arrows. Bosses are not changed. */
 const FOE_HP_MUL = 2;
+// The first levels' foes have EASY_HP less (by level: weakest hits), and never under 2 (user 2026-12-23: "Enemies are a
+// little too strong for level 1 & 2. Decrease by ~2 hits", then "Yes, ease Level 3", by 1, so the step up is gentler). Not a boss's helpers (their fights are tuned
+// apart), nor the training room.
+const EASY_HP = [2, 2, 1];
+function easyHp(hp, seq) { return EASY_HP[seq] && !G.fight && !G.training ? Math.max(Math.min(hp, 2), hp - EASY_HP[seq]) : hp; }
 // one-hit foes die to any hero hit, from every class, every time (user rule 2026-12-22: "1 shot enemies MUST be 1 shot
 // by all classes every time", then "it doesn't mean that they have 1 hp, it just means that the weakest attack should
 // do damage equal or greater than their health"): their health grows with the level as every foe's does, but never
@@ -2232,7 +2252,7 @@ function makeEnemy(def, ox) {
   const ramp = 1.15 - 0.3 * clamp(seq / 12, 0, 1); // fire a little faster in later levels
   // health grows with the level, up to 3x (hpScale in 58-economy.js), rounded; FOE_HP_MUL on top
   const scaled = Math.round((D.hp + (elite ? (def.type === 'warlock' ? 1 : 1 + (seq >= 14 ? 1 : 0)) : 0)) * FOE_HP_MUL * hpScale(seq));
-  const hp = ONE_HIT.has(def.type) && !elite ? Math.min(scaled, weakestHit()) : scaled; // (ONE_HIT)
+  const hp = ONE_HIT.has(def.type) && !elite ? Math.min(scaled, weakestHit()) : easyHp(scaled, seq); // (ONE_HIT)
   return {
     type: def.type, w, h: hh, x, y, vx: 0, vy: 0, face: -1, hp, maxHp: hp, elite, seq, cdMul: ((elite ? 0.75 : 1) * ramp) / FOE_SLOW, // cdMul stretches the gaps between attacks (FOE_SLOW)
     t: Math.floor(Math.random() * 200), state: 'idle', st: 0, st2: 0, flash: 0, dead: false,
@@ -2252,6 +2272,7 @@ function enemyHarmful(e) {
 
 function enemyHit(e, dmg, dir, kb, heavy, info) {
   if (e.dead) return false;
+  if (e.dummy) return dummyHit(e.dummy, dmg, dir, info || {}); // (a practice dummy)
   if (e.type === 'ghost' && e.alpha <= 0.6) return false;
   if (e.type === 'warlock' && e.state === 'blink') return false;
   info = info || {};

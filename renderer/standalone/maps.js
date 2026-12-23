@@ -54,7 +54,7 @@
             '#######################',
           ],
           deco: { 3: '   O   C    f  d    p', 13: '         f    d   w  C', 23: '        d   p     C' },
-          rooms: [{ x: 1, w: 18, from: 3, to: 11, look: 'office' }, { x: 0, w: 23, from: 13, to: 21, look: 'office' }, { x: 0, w: 23, from: 23, to: 33, look: 'top' }, { x: 19, w: 4, from: 3, to: 11, look: 'lost', label: 'LOST & FOUND' }],
+          rooms: [{ x: 1, w: 18, from: 3, to: 11, look: 'office' }, { x: 0, w: 23, from: 13, to: 21, look: 'office' }, { x: 0, w: 23, from: 23, to: 33, look: 'top' }, { x: 19, w: 4, from: 3, to: 11, look: 'lost' }, { x: 21, w: 2, from: 21, to: 23, look: 'gap' }],
           lift: { x: 4, from: 13, to: 23 },
           signs: {
             1: 'Walk with the arrow keys. Z jumps: hold it to jump higher. There is only one door out.',
@@ -99,7 +99,7 @@
             '#######################',
           ],
           deco: { 3: '             f     p', 13: '      C    D         f', 14: '               p', 23: '   D     C      w   c' },
-          rooms: [{ x: 0, w: 21, from: 3, to: 11, look: 'lost' }, { x: 22, w: 1, from: 3, to: 11, look: 'office' }, { x: 0, w: 23, from: 13, to: 21, look: 'office' }, { x: 0, w: 23, from: 23, to: 33, look: 'top' }] },
+          rooms: [{ x: 0, w: 22, from: 3, to: 11, look: 'lost', label: 'LOST & FOUND', lx: 60 }, { x: 22, w: 1, from: 3, to: 11, look: 'office' }, { x: 0, w: 23, from: 13, to: 21, look: 'office' }, { x: 0, w: 23, from: 23, to: 33, look: 'top' }, { x: 12, w: 2, from: 22, to: 23, look: 'gap' }] },
         // up: the hole in the floor and the first bot; up: a bot and crumbling tiles
         { name: 'smash, step up, first slime',
           rows: [
@@ -138,10 +138,10 @@
             '#######################',
           ],
           deco: { 3: 'd        f      C   c', 13: '   d     p C    C     f', 23: '            C   f   d', 25: '     p' },
-          rooms: [{ x: 0, w: 23, from: 3, to: 11, look: 'office' }, { x: 0, w: 23, from: 13, to: 21, look: 'office' }, { x: 0, w: 23, from: 23, to: 33, look: 'top' }],
+          rooms: [{ x: 0, w: 23, from: 3, to: 11, look: 'office' }, { x: 0, w: 23, from: 13, to: 21, look: 'office' }, { x: 0, w: 23, from: 23, to: 33, look: 'top' }, { x: 5, w: 2, from: 11, to: 13, look: 'gap' }, { x: 19, w: 2, from: 12, to: 13, look: 'gap' }],
           signs: {
             2: 'X attacks. Smash the boxes for what\'s inside.',
-            5: 'Auto-Reject Bot. It only says NO. Jump over its stamp, then hit back.',
+            5: 'Auto-Reject Bot. It only says NO. Jump over its stamp, block it or deflect it, then hit back.',
           } },
         // up: the water cooler and first lava; up: the last climb and the exit
         { name: 'the only pit, then the stairwell',

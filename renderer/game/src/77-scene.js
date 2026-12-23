@@ -21,14 +21,6 @@ const SCENE_WAKE = [
 ];
 const SCENE_DARK = 130;                            // frames before the first line, while the lights come on
 const LIGHT_ON = [[34, 38], [58, 66], [92, 1e9]];  // when they are lit, in those frames
-// what each stand says when you take its weapon (two short lines; the full list is on the pause screen)
-const RACK_LINES = {
-  knight: 'KNIGHT. X three times: slash, sweep, chop. Hold C: shield. Tough, and happiest up close.',
-  ranger: 'RANGER. X: arrows from afar, and the third bursts. C: flip away, firing. Keep your distance.',
-  rogue: 'ROGUE. X: quick cuts, double from behind. C: dash through foes. Jumps twice.',
-  wizard: 'WIZARD. X three times: frost, ice, lightning. C: blink. Hold jump to float.',
-  monk: 'MONK. X three times: a fast combo. C: dash kick. Up + X launches a foe.',
-};
 
 function startIntro(seg, intro) {
   const h = G.hero;
@@ -89,13 +81,13 @@ function drawScene(g) {
 
 /* ---------------- the Lost & Found ---------------- */
 function takeRack(cls) {
-  if (!G.hero.bare && G.hero.cls === cls) { showMessage(RACK_LINES[cls], 420); return; }
+  if (!G.hero.bare && G.hero.cls === cls) return; // (its moves are on the card: drawMoveCard)
   if (G.hero.cls !== cls) setHero({ cls });
   const h = G.hero;
   h.bare = false; h.vx = 0;
   Sound.sfx('unlock');
   sparks(h.x + h.w / 2, h.y + 4, 14, ['#ffffff', '#fff0a0', '#7af8ff'], 2);
-  showMessage(RACK_LINES[cls], 420);
+  G.message = null; // (the card shows its moves: drawMoveCard)
   G.gateAsked = null;
   emit({ type: 'heroChanged', cls });
 }
@@ -112,14 +104,146 @@ function tryGate() {
   emit({ type: 'classPicked', cls: h.cls });
 }
 
+/* The gear on the stands, drawn near the hero's own height (user 2026-12-23: "sprites for the lost and found weapons should
+ * be bigger and display them with more detail. Right now they are tiny and bland", then, of 42 x 40 px, "Decrease the size
+ * of the weapons by 30%"; they were the HUD's 8 px class icons). Each is what that hero then wears and holds, in the same
+ * colours (HERO_PAL). RACK_W x RACK_H, standing on its bottom row; each piece is outlined by itself, so one reads in front
+ * of the other. */
+const RACK_W = 30, RACK_H = 28;
+let rackArt = null;
+function buildRackArt() {
+  const art = {};
+  const make = (cls, ...pieces) => {
+    const c = makeCanvas(RACK_W, RACK_H), g = ctx2d(c), P = HERO_PAL[cls];
+    for (const f of pieces) { const l = makeCanvas(RACK_W, RACK_H); f(painter(ctx2d(l)), P); outlineCanvas(l, '#140c1c'); g.drawImage(l, 0, 0); }
+    art[cls] = c;
+  };
+
+  make('knight', (d, P) => { // the shield: a gold rim, two reds, the cross
+    const cx = 9, top = 6, half = (q) => (q < 9 ? 7 : Math.round(7 * Math.sqrt(Math.max(0, 1 - ((q - 8) / 11.5) ** 2))));
+    for (let q = 0; q < 20; q++) {
+      const w = half(q), y = top + q, i = w - 1; if (w < 1) continue;
+      d.r(cx - w, y, w * 2 + 1, 1, P.gold); d.p(cx - w, y, P.goldL); d.p(cx + w, y, P.goldD);
+      if (q < 1) { d.r(cx - w, y, w * 2, 1, P.goldL); continue; }
+      if (i < 1 || half(q + 1) < 2) continue;
+      d.r(cx - i, y, i * 2 + 1, 1, P.accent); d.r(cx + 3, y, Math.max(0, i - 2), 1, P.accentD); if (q < 11) d.p(cx - i, y, P.accentL);
+    }
+    d.r(cx - 1, top + 3, 2, 13, P.gold); d.r(cx - 1, top + 3, 1, 13, P.goldL); d.r(cx - 4, top + 6, 8, 2, P.gold); d.r(cx - 4, top + 6, 8, 1, P.goldL); d.r(cx - 1, top + 6, 2, 2, '#ffffff');
+  }, (d, P) => { // the sword, point up: a lit edge, the groove, a dark edge, a wrapped grip and a red stone
+    const x = 23;
+    d.p(x, 1, P.metalL); d.r(x - 1, 2, 3, 1, P.metalM); d.r(x - 1, 3, 4, 15, P.metal); d.r(x - 1, 3, 1, 15, P.metalL); d.r(x + 2, 3, 1, 15, P.metalD); d.r(x + 1, 5, 1, 11, P.metalD); d.p(x + 2, 9, P.metalL);
+    d.r(x - 4, 18, 10, 2, P.gold); d.r(x - 4, 18, 10, 1, P.goldL); d.p(x - 4, 17, P.goldL); d.p(x + 5, 17, P.gold); d.r(x, 18, 2, 2, P.accent); d.p(x, 18, P.accentL);
+    for (let q = 0; q < 4; q++) { d.r(x, 20 + q, 2, 1, q % 2 ? '#5e3a1a' : '#9a6a34'); }
+    d.r(x - 1, 24, 4, 2, P.gold); d.r(x - 1, 24, 3, 1, P.goldL);
+  });
+
+  make('ranger', (d, P) => { // the quiver: tooled leather and three arrows
+    for (const [x, y, c, cd] of [[18, 4, '#e04040', '#a02828'], [21, 2, '#f4ecd8', '#c8bca0'], [24, 5, '#e04040', '#a02828']]) { d.r(x, y, 1, 9, '#c89a5a'); d.r(x - 1, y + 1, 1, 4, c); d.r(x + 1, y + 1, 1, 4, cd); d.p(x, y, '#fff8e0'); }
+    for (let q = 0; q < 16; q++) { const i = q > 14 ? 1 : 0; d.r(17 + i, 11 + q, 9 - i * 2, 1, P.leather); d.p(17 + i, 11 + q, P.leatherL); d.r(24 - i, 11 + q, 2, 1, P.leatherD); }
+    d.r(16, 11, 11, 2, P.leatherL); d.r(16, 12, 11, 1, P.leatherD); d.r(17, 22, 9, 1, P.leatherD);
+    d.r(20, 15, 3, 4, P.main); d.r(20, 15, 1, 3, P.mainL); d.p(21, 14, P.mainL); d.r(21, 15, 1, 6, P.mainD); // a leaf, stamped on
+    for (let q = 14; q < 22; q += 2) d.p(18, q, '#d8a868'); // stitches
+  }, (d, P) => { // the bow: a deep curve, horn tips, the grip bound in green, the string
+    const X = (q) => Math.round(12 - 9 * Math.sqrt(Math.max(0, 1 - ((q - 12) / 12.6) ** 2)));
+    d.r(12, 2, 1, 23, P.string);
+    for (let q = 0; q <= 24; q++) { const x = X(q), n = X(Math.min(24, q + 1)), a = Math.min(x, n), w = Math.max(2, Math.abs(n - x) + 1); d.r(a, q + 1, w, 1, P.bow); d.p(a, q + 1, '#dca45e'); if (w > 2) d.p(a + w - 1, q + 1, P.bowD); }
+    d.r(11, 1, 3, 1, P.accent); d.r(11, 25, 3, 1, P.accent);
+    d.r(2, 10, 4, 6, P.main); d.r(2, 10, 1, 6, P.mainL); d.r(5, 10, 1, 6, P.mainD); d.r(3, 12, 2, 1, P.mainD); d.r(3, 14, 2, 1, P.mainD);
+  });
+
+  // a dagger on the slant, point up: its pommel at the foot, going up to the right (s 1) or the left (s -1)
+  const dagger = (s) => (d, P) => {
+    const px = s > 0 ? 4 : 25, py = 25, at = (i, j, w, c) => d.r(s > 0 ? px + i + j : px - i - j - w + 1, py - i, w, 1, c);
+    for (let i = 0; i < 2; i++) at(i, -1, 3, i ? '#c8a04a' : '#8a6a2a');
+    for (let i = 2; i < 7; i++) { at(i, -1, 3, i % 2 ? '#443a5c' : '#2a2238'); at(i, -1, 1, '#5c5078'); }
+    for (let i = 9; i < 22; i++) { const n = i > 19 ? 22 - i : 3; at(i, -1, n + 1, P.metal); at(i, -1, 1, '#ffffff'); if (n > 2) at(i, 2, 1, P.metalD); }
+    for (let k = -4; k <= 4; k++) { const x = px + s * (8 + k), y = py - 8 + k; d.r(x, y - 1, 2, 2, '#c8a04a'); d.p(x, y - 1, '#ffe08a'); }
+    d.r(px + s * 8 - (s > 0 ? 0 : 1), py - 9, 2, 2, '#d83a4a');
+  };
+  make('rogue', (d, P) => { // the hood behind them, empty, and still looking out; the red scarf
+    d.r(9, 6, 12, 14, P.main); d.r(10, 4, 10, 2, P.main); d.r(12, 3, 6, 1, P.mainL); d.r(9, 6, 1, 13, P.mainL); d.r(10, 4, 4, 1, P.mainL); d.r(19, 6, 2, 14, P.mainD);
+    d.r(8, 20, 14, 4, P.mainD); d.r(8, 20, 14, 1, P.mainM); d.r(10, 23, 2, 2, P.mainDD); d.r(14, 23, 2, 2, P.mainDD); d.r(18, 23, 2, 2, P.mainDD);
+    d.r(11, 8, 8, 7, '#140e20'); d.r(12, 10, 2, 1, P.eye); d.r(16, 10, 2, 1, P.eye);
+    d.r(8, 17, 14, 2, P.scarf); d.r(8, 17, 14, 1, P.scarfL);
+  }, dagger(1), dagger(-1));
+
+  make('wizard', (d, P) => { // the hat: a bent point, the gold band, a star
+    d.r(10, 24, 18, 2, P.main); d.r(11, 23, 16, 1, P.mainL); d.r(10, 25, 18, 1, P.mainD);
+    [[20, 4], [19, 6], [18, 7], [18, 6], [17, 7], [16, 8], [16, 9], [15, 10], [15, 10], [14, 11], [14, 12], [13, 13]].forEach(([x, w], q) => { const y = 12 + q; d.r(x, y, w, 1, P.main); d.p(x, y, P.mainL); d.r(x + w - Math.ceil(w / 4), y, Math.ceil(w / 4), 1, P.mainD); });
+    d.r(23, 12, 3, 2, P.mainM); d.r(25, 13, 2, 2, P.mainD); d.r(17, 16, 4, 1, P.mainDD); // (the point flopped over, a crease)
+    d.r(13, 21, 13, 2, P.gold); d.r(13, 21, 13, 1, P.goldL); d.r(18, 20, 3, 4, P.goldL); d.r(19, 21, 1, 2, P.mainDD);
+    d.r(17, 18, 3, 1, P.goldL); d.r(18, 17, 1, 3, P.goldL);
+  }, (d, P) => { // the staff: a knotted shaft, roots closed round the gem
+    const x = 5;
+    d.r(x, 9, 2, 18, P.staff); d.r(x, 9, 1, 18, P.staffL); for (const y of [13, 20]) { d.r(x - 1, y, 4, 1, P.staff); d.p(x + 2, y, P.staffD); }
+    d.r(x, 16, 2, 2, P.gold); d.p(x, 16, P.goldL);
+    d.r(x - 1, 8, 4, 2, P.staff); d.r(x - 4, 3, 1, 5, P.staffL); d.r(x - 3, 7, 2, 2, P.staff); d.r(x + 5, 3, 1, 5, P.staffD); d.r(x + 3, 7, 2, 2, P.staffD); d.p(x - 3, 2, P.staffL); d.p(x + 4, 2, P.staff);
+    d.r(x - 1, 1, 4, 7, P.gem); d.r(x - 2, 2, 6, 5, P.gem); d.r(x + 2, 4, 2, 3, P.gemD); d.r(x, 7, 3, 1, P.gemD); d.r(x - 1, 2, 2, 2, '#ffffff'); d.p(x + 1, 5, '#b8fcff');
+  });
+
+  // a wrapped fist, knuckles up; x its left edge, s which way the thumb lies
+  const fist = (x, y, s) => (d, P) => {
+    const R = (a, b, w, h, c) => d.r(s > 0 ? x + a : x + 10 - a - w, y + b, w, h, c);
+    R(1, 9, 8, 9, P.wrap); R(1, 9, 1, 9, '#fffdf4'); R(8, 9, 1, 9, P.wrapD); for (let q = 11; q < 18; q += 2) R(2, q, 6, 1, q % 4 === 1 ? P.wrapDD : P.wrapD); // the wrist
+    R(0, 2, 10, 8, P.wrap); R(9, 3, 1, 7, P.wrapD); R(0, 9, 10, 1, P.wrapDD);
+    for (let k = 0; k < 4; k++) { R(1 + k * 2, 0, 2, 3, P.skin); R(1 + k * 2, 0, 1, 1, P.skinL); R(2 + k * 2, 1, 1, 2, P.skinD); } // four knuckles
+    R(0, 3, 10, 1, P.wrapDD); R(1, 5, 6, 3, P.skin); R(1, 5, 6, 1, P.skinL); R(1, 7, 6, 1, P.skinD); // the thumb across
+  };
+  make('monk', (d, P) => { // the headband: tied, its tails hanging down either side
+    d.r(3, 2, 24, 3, P.band); d.r(3, 2, 24, 1, '#ff8a7a'); d.r(3, 4, 24, 1, P.bandD); d.r(12, 1, 6, 5, '#f0c040'); d.r(12, 1, 6, 1, '#fff0a0'); d.r(14, 3, 2, 2, P.bandD); // a brass plate
+    for (const [x, n] of [[2, 18], [26, 15]]) for (let q = 0; q < n; q++) { const o = Math.round(Math.sin(q * 0.6)); d.r(x + o, 3 + q, 2, 1, P.band); if (q % 5 < 2) d.p(x + o, 3 + q, '#ff8a7a'); }
+  }, fist(15, 9, -1), fist(5, 9, 1));
+  return art;
+}
+
+// each stand's cloth, in the class's colours: [light, middle, dark]
+const RACK_CLOTH = { knight: ['#ff7a6a', '#c83434', '#8a2020'], ranger: ['#7ac85a', '#3f8c34', '#27591f'], rogue: ['#8f6ac8', '#5a3a8a', '#3a2460'], wizard: ['#6a7af0', '#3a4ac8', '#262e88'], monk: ['#ff9a4c', '#d85c1a', '#983a10'] };
 function drawRack(g, p, x, y) {
-  const d = painter(g), mine = !G.hero.bare && G.hero.cls === p.cls, ic = Spr.classIcon[p.cls];
-  d.r(x - 9, y - 9, 18, 2, '#b08a60'); d.r(x - 9, y - 7, 18, 1, '#6a4c30'); d.r(x - 7, y - 6, 14, 6, '#5a4430'); d.r(x - 6, y - 5, 12, 4, '#7a5c40'); d.r(x - 3, y - 4, 6, 1, '#d8c8a0'); // a crate with a tag
-  if (!ic) return;
-  if (mine) { g.globalAlpha = 0.25; g.drawImage(ic.r, x - 6, y - 22); g.globalAlpha = 1; return; } // (in your hands)
-  const bob = Math.round(Math.sin(G.t * 0.06 + x * 0.1));
-  g.globalAlpha = 0.16; d.disk(x, y - 16 + bob, 9, '#fff0a0'); g.globalAlpha = 1;
-  g.drawImage(ic.r, x - 6, y - 22 + bob);
+  if (!rackArt) rackArt = buildRackArt();
+  const d = painter(g), mine = !G.hero.bare && G.hero.cls === p.cls, T = G.interactTarget, near = !!T && T.type === 'rack' && T.cls === p.cls, art = rackArt[p.cls], C = RACK_CLOTH[p.cls];
+  // walking up to it lifts it clear of the hero's head and the prompt, so the whole of it still shows
+  p.lift = lerp(p.lift || 0, near && !mine ? 1 : 0, 0.16);
+  const bob = mine ? 0 : Math.round(Math.sin(G.t * 0.06 + x * 0.1)), ty = y - 10 - RACK_H + bob - Math.round(p.lift * 35), ax = x - RACK_W / 2;
+  if (!mine) {
+    const cy = ty + 14;
+    g.globalAlpha = 0.1 + p.lift * 0.06; d.disk(x, cy, 19, C[0]); g.globalAlpha = 0.12 + p.lift * 0.08; d.disk(x, cy, 14, '#fff0a0'); g.globalAlpha = 1;
+  }
+  // the stand: a crate under a cloth, with a lost-property tag
+  d.r(x - 11, y - 9, 22, 9, '#140c1c'); d.r(x - 10, y - 8, 20, 8, '#7a5c40'); d.r(x - 10, y - 4, 20, 1, '#4a3624'); d.r(x - 10, y - 1, 20, 1, '#4a3624'); d.r(x - 10, y - 8, 2, 8, '#9a7650'); d.r(x + 8, y - 8, 2, 8, '#5a4430');
+  d.r(x - 12, y - 10, 24, 3, '#140c1c'); d.r(x - 11, y - 9, 22, 2, C[1]); d.r(x - 11, y - 9, 22, 1, C[0]);
+  for (let q = 0; q < 3; q++) { const cx = x - 6 + q * 4, n = q === 1 ? 4 : 2; d.r(cx, y - 7, 4, n, C[1]); d.r(cx + 3, y - 7, 1, n, C[2]); d.r(cx, y - 8 + n, 4, 1, '#f0c040'); }
+  if (mine) { g.globalAlpha = 0.2; g.drawImage(art, ax, ty); g.globalAlpha = 1; return; } // (in your hands)
+  g.drawImage(art, ax, ty);
+  // a glint now and then, on the part that would shine
+  const [sx, sy] = { knight: [22, 5], ranger: [4, 8], rogue: [26, 5], wizard: [5, 3], monk: [13, 2] }[p.cls], k = (G.t + p.x) % 150;
+  if (k < 14) { const r = k < 4 || k > 9 ? 1 : 2; d.r(ax + sx - r, ty + sy, r * 2 + 1, 1, '#ffffff'); d.r(ax + sx, ty + sy - r, 1, r * 2 + 1, '#ffffff'); }
+}
+
+/* Every move of a class, in the room under the floor (user 2026-12-23: "lost and found weapons need to indicate that the
+ * knight can shield bash and charge attack. Indicate all the moves for all the classes"): at a stand, that class's; by the
+ * dummies, your own, to try them out. Read down the left column, then the right. Keep it to what the moves really do. */
+const RACK_MOVES = {
+  knight: [['X X X', 'Slash, sweep, chop'], ['HOLD X', 'Let go: charged stab'], ['HOLD C', 'Shield: blocks the front'], ['C + X', 'Shield bash: stuns'], ['↑ + X', 'Slash overhead'], ['↓ + X', 'In the air: down strike']],
+  ranger: [['X X X', 'Arrows: every 3rd bursts'], ['HOLD X', 'Let go on gold: power shot'], ['C', 'Flip away, 3 arrows'], ['↑ + X', 'Shoot up'], ['↓ + X', 'In the air: shoot down'], ['HOLD ↑X', 'Power shot, straight up']],
+  rogue: [['X X X', 'Cuts: double from behind'], ['HOLD X', 'Let go: throw it (↑: up)'], ['C', 'Dash through foes'], ['Z, Z', 'Double jump: dodges'], ['↑ + X', 'Stab up'], ['↓ + X', 'In the air: drop stab']],
+  wizard: [['X X X', 'Frost, ice, lightning'], ['HOLD X', 'Let go: big fire (↑: up)'], ['C', 'Blink ahead, past harm'], ['HOLD Z', 'Glide as you fall'], ['↑ + X', 'Lightning up'], ['↓ + X', 'In the air: ice down']],
+  monk: [['X X X', 'Jab, jab, uppercut'], ['HOLD X', 'Counter the next hit'], ['C', 'Dash kick: untouchable'], ['↑ + X', 'Launch a foe, then X X X'], ['↓ + X', 'In the air: dive kick'], ['HOLD ↑X', 'Counter with an uppercut']],
+};
+function drawMoveCard(g) {
+  const h = G.hero, rt = G.entry && G.entry.rt, T = G.interactTarget;
+  if (!rt || !rt.gateShut || !h || h.dead > 0 || G.message || G.scene) return;
+  const at = T && T.type === 'rack' ? T.cls : null, cls = at || (!h.bare && rt.dummies.some((q) => Math.abs(q.x - h.x) < 80 && Math.abs(q.y - h.y) < 60) ? h.cls : null);
+  if (!cls) return;
+  const d = painter(g), C = RACK_CLOTH[cls], y0 = H - 42, rows = RACK_MOVES[cls], mine = !h.bare && h.cls === cls, name = CLASS_DEFS[cls].name.toUpperCase();
+  panel(g, 4, y0, W - 8, 40, '#1a1428', C[0]);
+  const tw = textWidth(name) + 10; d.r(10, y0 - 5, tw, 10, '#140c1c'); d.r(11, y0 - 4, tw - 2, 8, C[1]); drawText(g, name, 15, y0 - 2, '#ffffff');
+  const note = mine ? (at ? 'IN YOUR HANDS' : 'TRY THEM ON THE DUMMIES') : '↑ TAKE IT', nw = textWidth(note) + 8;
+  d.r(W - 10 - nw, y0 - 5, nw, 10, '#140c1c'); drawText(g, note, W - 6 - nw, y0 - 2, mine ? '#b8b0d4' : '#fff0a0');
+  rows.forEach(([key, what], i) => {
+    const x = i < 3 ? 10 : 164, y = y0 + 8 + (i % 3) * 10, kw = 32;
+    d.r(x, y - 1, kw, 9, '#fff8e0'); d.r(x, y + 7, kw, 1, '#b8ac88'); drawText(g, key, x + kw / 2, y + 1, '#3a2a1a', { align: 'center' });
+    drawText(g, what, x + kw + 5, y + 1, '#ffffff');
+  });
 }
 function drawExitGate(g, p, x, y, shut) {
   const d = painter(g);

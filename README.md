@@ -96,7 +96,7 @@ Each scout also runs up to 6 web searches at $10 per 1,000 searches (about $0.01
 
 Click the game picture to give it the keyboard. Typing in the side panels never moves your hero.
 
-Every class has a way to dodge damage: the knight raises a shield (it breaks after 3 blocks in 3 seconds), the ranger backflips while firing a volley, the rogue's double jump is a shadow flip, the wizard blinks, and the monk's dash kick can't be hit.
+Every class has a way to dodge damage: the knight raises a shield (it breaks after 3 blocks in 3 seconds), the ranger backflips while firing a volley, the rogue's double jump is a shadow flip (it dodges once a second), the wizard blinks, and the monk's dash kick can't be hit.
 
 ## 6. Saves and backups
 

@@ -148,6 +148,7 @@ function deadTree(v) {
 const ROOM_LOOKS = {
   office: { wall: '#2a2236', alt: '#30283e', trim: '#463c56', base: '#1c1626' },
   lost: { wall: '#33291f', alt: '#3b3026', trim: '#6a5438', base: '#201810' },
+  gap: { wall: '#1a1524', alt: '#1a1524' }, // (through a floor: a hole, behind lava)
   top: { wall: '#262a40', alt: '#2c314a', trim: '#465078', base: '#191c2c' },
 };
 function drawRoomWall(g, dc, x, y) {
@@ -155,12 +156,18 @@ function drawRoomWall(g, dc, x, y) {
   if (x1 <= x0 || y < 0 || top > H) return;
   d.r(x0, top, x1 - x0, dc.h, L.wall);
   for (let q = Math.floor((x0 - x) / 32) * 32; x + q < x1; q += 32) { const a = Math.max(x0, x + q), b = Math.min(x1, x + q + 16); if (b > a) d.r(a, top, b - a, dc.h, L.alt); }
+  if (!L.trim) return;
   d.r(x0, top + 5, x1 - x0, 1, L.trim); d.r(x0, y - 30, x1 - x0, 1, L.trim); d.r(x0, y - 4, x1 - x0, 4, L.base);
   if (dc.look === 'top' && dc.h > 120) for (let q = 40; q < dc.w - 30; q += 112) { // windows onto the next climb: a little daylight, far up
     const wx = x + q; if (wx > W || wx < -40) continue;
     d.r(wx - 1, y - 72, 34, 34, L.trim); d.r(wx, y - 71, 32, 32, '#4a5a8a'); d.r(wx, y - 71, 32, 9, '#7a90c0'); d.r(wx, y - 48, 32, 9, '#38406a'); d.r(wx + 15, y - 71, 2, 32, L.trim); d.r(wx, y - 56, 32, 1, L.trim);
   }
-  if (dc.label) { const w = textWidth(dc.label) + 10; d.r(x + 6, y - 62, w, 11, '#140c1c'); d.r(x + 7, y - 61, w - 2, 9, '#c8a04a'); drawText(g, dc.label, x + 11, y - 59, '#2a1c0c'); }
+  if (dc.label) { // a sign hung from the ceiling, dc.lx px in
+    const w = textWidth(dc.label) + 14, sx = x + (dc.lx || 6), sy = y - 104; // (over the stands' gear, lifted: drawRack)
+    for (const q of [6, w - 7]) for (let k = top + 6; k < sy; k += 2) d.p(sx + q, k, '#6a5438');
+    d.r(sx, sy, w, 15, '#140c1c'); d.r(sx + 1, sy + 1, w - 2, 13, '#c8a04a'); d.r(sx + 1, sy + 1, w - 2, 1, '#f0d080'); d.r(sx + 1, sy + 13, w - 2, 1, '#8a6a2a');
+    drawText(g, dc.label, sx + 7, sy + 5, '#2a1c0c');
+  }
 }
 
 function drawDeco(g, dc, x, y) {
@@ -398,7 +405,8 @@ function drawProps(g, entry, cx, cy, front) {
         if (front) break;
         const dm = rt.dummies.find((q) => q.x === p.x);
         const wob = dm ? dm.wob : 0;
-        g.drawImage((Math.abs(wob) > 2 && G.t % 4 < 2 ? Spr.dummy[1] : Spr.dummy[0])[wob < 0 ? 'l' : 'r'], x - 9 + Math.round(wob / 6), y - 28);
+        g.drawImage(Spr.dummy[Math.abs(wob) > 2 && G.t % 4 < 2 ? (wob < 0 ? 0 : 2) : 1].r, x - 13 + Math.round(wob / 6), y - 30);
+        if (dm) { drawSpellState(g, dm.foe, cx, cy); drawQuills(g, dm.foe, cx, cy); drawStunStars(g, dm.foe, cx, cy); }
         break;
       }
       case 'rack': if (!front) drawRack(g, p, x, y); break;
@@ -467,7 +475,7 @@ function drawHero(g, cx, cy) {
   const kickEl = h.atkT > 0 && ((h.cls === 'ranger' && h.atkKind === 'shoot') || h.atkKind === 'gcast') ? h.atkLen - h.atkT : 99, kick = kickEl < 3 ? (h.atkKind === 'gcast' ? kickEl + 1 : h.combo === 3 ? 3 : 2) : kickEl < 6 ? (h.atkKind === 'gcast' ? 3 : 1) : 0;
   const x = Math.round(h.x - 11 - cx) - h.face * kick, y = Math.round(h.y - 13 - cy);
   if (h.dead > 0) g.globalAlpha = clamp((h.dead - 1) / (DEATH_ANIM - 1), 0, 1);
-  const spr = h.hurtT > 14 || (h.flashT > 0 && h.flashT % 4 < 2) || (h.pwrReady && G.t % 24 < 3) ? HeroFlash[who][pose][flut][dir] : fr[flut][dir];
+  const spr = h.hurtT > 14 || (h.flashT > 0 && h.flashT % 4 < 2) || (h.pwrReady && h.cls !== 'ranger' && G.t % 24 < 3) ? HeroFlash[who][pose][flut][dir] : fr[flut][dir];
   if (h.flipT > 0) {
     const turn = 1 - h.flipT / (h.flipLen || 18); // one full turn, forward or backward (flipDir)
     g.save(); g.translate(x + 16, y + 18); g.rotate(h.face * h.flipDir * turn * Math.PI * 2); g.drawImage(spr, -16 - HERO_PAD, -18 - HERO_PAD); g.restore();
@@ -685,25 +693,26 @@ function drawHero(g, cx, cy) {
   // fills; when ready, a turning ring of bigger lights, and the hero flashes white (the sprite above) until you let go
   if (heroCharging(h) && h.dead === 0) {
     const [g0, g1] = chargeTime(h), k = clamp((h.pwrT - g0) / Math.max(1, g1 - g0), 0, 1), hx = x + 16, hy = y + 18;
-    // The ranger's perfect window (PERFECT_WINDOW, 8 frames, ~0.13 s) is shorter than a reaction (~0.2 s), so its cue
+    // The ranger's perfect window (PERFECT_WINDOW, 12 frames, 0.2 s) is no longer than a reaction, so its cue
     // comes ahead of it (user request 2026-12-22: "ranger needs a better indicator for charge attack perfect timing
     // window"): over the last PERFECT_LEAD frames of the charge a ring closes in on the ranger, as a rhythm game's
     // approach circle, landing on the ready ring's radius as the window opens; let go as it lands. In the window the
-    // ring is solid white, still, with a star on the arrowhead; after it, the usual ring turns a dim gold.
+    // ring flashes gold, bigger, with a gold star on the arrowhead (user 2026-12-23: "flash gold at the right time instead
+    // of white"); gold shows at no other time: the ring closes in blue, and after the window it turns a dim grey.
     const ranger = h.cls === 'ranger', inWindow = ranger && h.pwrReady && h.readyT < PERFECT_WINDOW;
     if (ranger && !h.pwrReady && g1 - h.pwrT <= PERFECT_LEAD) {
       // (each light dark-outlined, as the sprites are, so it reads on a pale sky as well as in a cave)
-      const left = (g1 - h.pwrT) / PERFECT_LEAD, r = 13 + left * 22, c = left < 0.35 ? '#ffffff' : '#9ad8ff';
+      const left = (g1 - h.pwrT) / PERFECT_LEAD, r = 13 + left * 22, c = left < 0.35 ? '#c8ecff' : '#7ac0f0';
       for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) d.p(Math.round(hx + Math.cos(a) * 13), Math.round(hy + Math.sin(a) * 13), '#140c1c'); // where it lands
       for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) { const px = Math.round(hx + Math.cos(a) * r), py = Math.round(hy + Math.sin(a) * r); d.r(px - 1, py - 1, 4, 4, '#140c1c'); d.r(px, py, 2, 2, c); }
     }
     if (inWindow) {
-      for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) { const px = Math.round(hx + Math.cos(a) * 13), py = Math.round(hy + Math.sin(a) * 13); d.r(px - 2, py - 2, 5, 5, '#140c1c'); d.r(px - 1, py - 1, 3, 3, '#ffffff'); }
+      for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) { const px = Math.round(hx + Math.cos(a) * 13), py = Math.round(hy + Math.sin(a) * 13); d.r(px - 2, py - 2, 5, 5, '#140c1c'); d.r(px - 1, py - 1, 3, 3, h.readyT % 4 < 2 ? '#ffe880' : PERFECT_GOLD); }
       const gx = x + 16 + h.face * 14, gy = y + 24, s = 4; // the star on the arrowhead (rcharge0)
-      d.r(gx - s, gy, s * 2 + 1, 1, '#ffffff'); d.r(gx, gy - s, 1, s * 2 + 1, '#ffffff'); d.r(gx - 1, gy - 1, 3, 3, '#bfe8ff');
+      d.r(gx - s, gy, s * 2 + 1, 1, PERFECT_GOLD); d.r(gx, gy - s, 1, s * 2 + 1, PERFECT_GOLD); d.r(gx - 1, gy - 1, 3, 3, '#fff0a0');
     } else if (h.pwrReady) {
-      const r = 13 + (G.t % 16 < 8 ? 0 : 1), late = ranger; // (a ranger past its window: dim gold, no white)
-      for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) d.r(hx - 1 + Math.cos(a + G.t * 0.06) * r, hy - 1 + Math.sin(a + G.t * 0.06) * r, 2, 2, late ? '#b89040' : G.t % 8 < 4 ? '#ffffff' : '#ffe070');
+      const r = 13 + (G.t % 16 < 8 ? 0 : 1), late = ranger; // (a ranger past its window)
+      for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) d.r(hx - 1 + Math.cos(a + G.t * 0.06) * r, hy - 1 + Math.sin(a + G.t * 0.06) * r, 2, 2, late ? '#8a8ea4' : G.t % 8 < 4 ? '#ffffff' : '#ffe070');
     } else {
       const n = 2 + Math.floor(k * 5);
       for (let i = 0; i < n; i++) {
@@ -827,6 +836,7 @@ function drawNight(g, cx, cy, amount) {
   for (const e of G.activeList || []) {
     for (const t of e.rt.torches) light(t.x - cx, t.y - 22 - cy, 44);
     for (const p of e.rt.props) if (p.type === 'startPost' || p.type === 'forge' || p.type === 'pedestal' || (p.type === 'flag' && p.on)) light(p.x - cx, p.y - 20 - cy, p.type === 'forge' ? 50 : 30);
+    for (const p of e.rt.props) if (p.type === 'rack') light(p.x - cx, p.y - 24 - (p.lift || 0) * 35 - cy, 28); // (the Lost & Found's stands)
     for (const z of e.rt.hazards || []) if (z.type === 'lava' || z.type === 'ember' || z.type === 'flamejet') light((z.x0 != null ? (z.x0 + z.x1) / 2 : z.x) - cx, z.y - 8 - cy, 30);
   }
   for (const p of G.projectiles) if (p.kind === 'fire' || p.kind === 'dfire' || p.kind === 'firepatch') light(p.x + (p.big || p.kind === 'firepatch' ? p.w / 2 - 4 : 0) - cx, p.y - cy, p.big ? 40 : 28);
@@ -957,7 +967,7 @@ function renderWorld(g) {
   if (G.interactTarget && G.hero && G.hero.dead === 0 && G.state === 'play') {
     const t = G.interactTarget, x = Math.round(t.x - cx), y = Math.round(G.hero.y - cy - 16 + Math.sin(G.t * 0.15) * 1.5);
     const label = { sign: 'READ', anvil: 'FORGE', smith: 'SHARPEN', merchant: 'TRADE' }[t.type] || t.label || 'USE';
-    const tw = textWidth(label, 'small') + 12;
+    const tw = textWidth('↑ ' + label, 'small') + 7; // (4 px before the text, 3 after)
     const px = clamp(Math.round(G.hero.x + G.hero.w / 2 - cx) - tw / 2, 2, W - tw - 2);
     const d = painter(g);
     d.r(px, y - 2, tw, 9, '#140c1c'); d.r(px + 1, y - 1, tw - 2, 7, '#fff8e0');

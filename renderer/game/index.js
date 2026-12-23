@@ -2189,14 +2189,19 @@ function buildPropSprites() {
     d.r(4, 5, 12, 1, '#5a3a1a'); d.r(4, 7, 9, 1, '#5a3a1a');
   }, '#1a0c08');
 
-  Spr.dummy = [0, 1].map((f) => makeSprite(18, 28, (d) => {
-    const lean = f ? 1 : 0;
-    d.r(8, 14, 2, 14, '#7a4a2a'); d.r(4, 25, 10, 3, '#6a4422');
-    d.r(3 + lean, 12, 12, 3, '#c8a060'); // arms
-    d.r(5 + lean, 9, 8, 11, '#d8b870'); d.r(5 + lean, 9, 2, 11, '#b8984a');
-    d.disk(9 + lean, 14, 3, '#e8e0c0'); d.disk(9 + lean, 14, 2, '#e03a3a'); d.r(9 + lean, 14, 1, 1, '#ffffff');
-    d.disk(9 + lean, 5, 4, '#e0c880'); d.r(6 + lean, 4, 2, 1, '#6a4422'); d.r(11 + lean, 4, 2, 1, '#6a4422'); d.r(8 + lean, 7, 3, 1, '#8a6a3a');
-    d.r(7 + lean, 19, 4, 1, '#8a6a3a');
+  // the practice dummy, looking left (its back takes a backstab: makeDummy): a sack head with a peg nose, a straw body in a
+  // strapped jacket, a wooden arm out in front, the target on its back; leaning left, upright, leaning right
+  Spr.dummy = [-1, 0, 1].map((n) => makeSprite(26, 30, (d) => {
+    const a = n, b = n * 2;
+    d.r(12, 19, 3, 10, '#8a5a32'); d.r(12, 19, 1, 10, '#b07a42'); d.r(7, 27, 13, 2, '#6a4422'); d.r(7, 27, 13, 1, '#8a5a32'); // the post and foot
+    d.r(2 + a, 14, 9, 2, '#b07a42'); d.r(2 + a, 15, 9, 1, '#7a4a2a'); d.r(1 + a, 12, 2, 6, '#8a5a32'); d.r(1 + a, 12, 1, 6, '#b07a42'); // the arm, and its paddle
+    d.r(8 + a, 11, 11, 11, '#c8a45c'); d.r(8 + a, 11, 2, 11, '#e4c67e'); d.r(17 + a, 11, 2, 11, '#a07c3e'); d.r(8 + a, 21, 11, 1, '#8a6a3a');
+    d.r(8 + a, 17, 6, 1, '#6a4422'); d.r(11 + a, 11, 1, 11, '#6a4422'); d.p(11 + a, 17, '#f0c040'); // straps and a buckle
+    for (const x of [9, 13, 16]) d.r(x + a, 22, 1, 2, '#e4c67e'); // straw
+    d.disk(18 + a, 16, 4, '#f0e8d0'); d.disk(18 + a, 16, 3, '#e03a3a'); d.disk(18 + a, 16, 1, '#ffffff'); // the target
+    d.disk(12 + b, 6, 5, '#e0c880'); d.r(8 + b, 3, 2, 5, '#f4e2a8'); d.r(15 + b, 4, 2, 6, '#b8984a'); d.r(9 + b, 11, 7, 1, '#6a4422');
+    d.r(8 + b, 5, 2, 2, '#3a2414'); d.r(12 + b, 5, 2, 2, '#3a2414'); d.r(5 + b, 7, 3, 1, '#b07a42'); d.r(8 + b, 9, 5, 1, '#8a6a3a'); // button eyes, the nose, a stitched mouth
+    d.r(16 + b, 2, 1, 3, '#8a6a3a'); d.r(17 + b, 3, 2, 1, '#8a6a3a'); // the sack's knot behind
   }, '#1a0c08'));
 
   Spr.anvil = makeSprite(28, 16, (d) => {
@@ -3915,7 +3920,7 @@ function mapGeo(map) {
   const walls = [];
   map.chunks.forEach((ch, i) => {
     const c0 = M.starts[i];
-    for (const r of ch.rooms || []) walls.push({ type: 'room', x: (c0 + r.x) * TILE, y: surfY(r.from), w: r.w * TILE, h: (r.to - r.from) * TILE, look: r.look || 'office', label: r.label, v: 0, back: true });
+    for (const r of ch.rooms || []) walls.push({ type: 'room', x: (c0 + r.x) * TILE, y: surfY(r.from), w: r.w * TILE, h: (r.to - r.from) * TILE, look: r.look || 'office', label: r.label, lx: r.lx, v: 0, back: true });
     for (const [k, s] of Object.entries(ch.deco || {})) [...s].forEach((t, x) => {
       if (t === ' ') return;
       const type = MAP_DECO[t], c = c0 + x;
@@ -3940,7 +3945,22 @@ function mapGeo(map) {
 function checkedMap(map) {
   const was = ROWS;
   setWorldRows(readMap(map).rows);
-  try { const geo = mapGeo(map); geo.problems = geo.problems.concat(checkMapGeo(geo)); return geo; } finally { setWorldRows(was); }
+  try { const geo = mapGeo(map); geo.problems = geo.problems.concat(checkMapGeo(geo), checkMapWalls(geo)); return geo; } finally { setWorldRows(was); }
+}
+
+/** In a map with rooms, open tiles with no wall behind them: the area's background shows through (user 2026-12-23: it
+ *  "breaks the flow between rooms"). A bottomless pit is left open. */
+function checkMapWalls(geo) {
+  const back = geo.decos.filter((d) => d.type === 'room').map((d) => ({ x0: d.x, x1: d.x + d.w, y0: d.y - d.h, y1: d.y }))
+    .concat(geo.decos.filter((d) => d.type === 'shaft').map((d) => ({ x0: d.x - 20, x1: d.x + 20, y0: d.y - d.h, y1: d.y })));
+  const out = [];
+  if (!back.some((b) => b.x1 - b.x0 > 40)) return out;
+  for (let c = 0; c < geo.len; c++) for (let r = 0, open = []; r < ROWS; r++) {
+    if (r < ROWS - geo.heights[c] && geo.plat[r * geo.len + c] !== 3) { if (!back.some((b) => c * TILE >= b.x0 && (c + 1) * TILE <= b.x1 && r * TILE >= b.y0 && (r + 1) * TILE <= b.y1)) open.push(r); continue; }
+    for (const q of open) out.push('no wall behind col ' + c + ', height ' + (ROWS - q));
+    open = [];
+  }
+  return out;
 }
 
 /**
@@ -4072,6 +4092,11 @@ const ROGUE_DASH_LEN = 10, ROGUE_DASH_SPEED = 4.8, ROGUE_DASH_EVADE = 16, ROGUE_
 // ROGUE_TURN_LOCK frames (1/3 s) holding the dash's direction doesn't turn it away again, so the next swing is the
 // backstab (the foe still faces where the rogue came from). Pressing toward the foe, or letting go, changes nothing.
 const ROGUE_TURN_RANGE = 48, ROGUE_TURN_LOCK = 20;
+// The shadow flip (the rogue's mid-air jump) is untouchable for FLIP_SAFE frames, at most once in FLIP_SAFE_CD, counted
+// from the flip (user 2026-12-23, "Yes, add it": it came back at every landing, so jumping and flipping without pause
+// left the rogue untouchable 78-99% of the time). In between it still jumps as high, but as a plain flip: no smoke, no
+// afterimages. A wisp of smoke at the feet shows it's ready again.
+const FLIP_SAFE = 21, FLIP_SAFE_CD = 60;
 function rogueTurnBack(h) {
   const hc = h.x + h.w / 2;
   let best = null, bd = ROGUE_TURN_RANGE;
@@ -4278,7 +4303,7 @@ function makeHero(cls, x, y) {
     inv: 0, hurtT: 0, atkT: 0, atkLen: 1, atkKind: '', atkCd: 0, spCd: 0, combo: 0, comboT: 0, punchLanded: false,
     blocking: false, dashT: 0, blinkT: 0, gliding: false, flipT: 0, flipLen: 18, flipDir: 1, hitIds: new Set(),
     evadeT: 0, duck: false, speedT: 0, whetT: 0, wardT: 0, movesHit: new Map(), backflip: 0, flipVx: 0, volleyAt: 0, flipGrace: 0, slipT: 0, chargeT: 0, chargeCd: 0, pogoT: 0, stagger: 0, shieldCd: 0, guard: guardMax({ cls }), guardWait: 0, guardRegen: 0, blockCool: 0, flashT: 0,
-    dropT: 0, slowT: 0, sinkT: 0, surface: null, pwrT: 0, pwrReady: false, readyT: 0, holdT: 0, relAtk: 0, atkBuf: 0, heldPress: {}, aimHeld: '', counterHit: false, turnLock: 0, recoilT: 0, recoilV: 0, throwCd: 0, takeoffT: 0, landT: 0,
+    dropT: 0, slowT: 0, sinkT: 0, surface: null, pwrT: 0, pwrReady: false, readyT: 0, holdT: 0, relAtk: 0, atkBuf: 0, heldPress: {}, aimHeld: '', counterHit: false, turnLock: 0, recoilT: 0, recoilV: 0, throwCd: 0, flipCd: 0, dived: false, takeoffT: 0, landT: 0,
     animT: 0, stride: 0, dead: 0, runDust: 0, safe: { x, y }, wasGround: false, fallPeak: 0,
   };
 }
@@ -4319,8 +4344,10 @@ function chargeTime(h) { return CHARGE_TIME[h.cls] || CHARGE_TIME.knight; }
 function heroCharging(h) { return h.pwrT >= chargeTime(h)[0]; }
 function cancelCharge(h) { h.pwrT = 0; h.pwrReady = false; h.readyT = 0; }
 // the ranger's perfect release (user request 2026-12-22: "specific timing can increase damage"): letting go within
-// PERFECT_WINDOW frames of the ready flash (about 0.13 s) looses a perfect stagger arrow (staggerArrow, perfect)
-const PERFECT_WINDOW = 8;
+// PERFECT_WINDOW frames of the ready flash (0.2 s; 8 frames until 2026-12-23, "give the perfect charge a slightly bigger
+// window") looses a perfect stagger arrow (staggerArrow, perfect)
+const PERFECT_WINDOW = 12;
+const PERFECT_GOLD = '#ffc830';
 const PERFECT_LEAD = 30; // (the approach ring's frames before the window, 70-render.js: half a second to see it coming)
 function perfectRelease(h) { return h.cls === 'ranger' && h.pwrReady && h.readyT < PERFECT_WINDOW; }
 // the longest a charge can be held (user decision 2026-12-22: "charge attacks should have a max hold time. 2s to
@@ -4401,6 +4428,7 @@ function updateHero(inp) {
   // (the rogue's slip holds while it's still inside a foe, ROGUE_SLIP_MORE frames at most)
   if (h.slipT === 1 && h.slipMore > 0 && G.entry && G.entry.rt.enemies.some((e) => enemyHarmful(e) && rectsOverlap(e, heroHurtBox(h)))) { h.slipMore--; h.slipT = 2; }
   for (const k of ['inv', 'hurtT', 'atkCd', 'spCd', 'comboT', 'coyote', 'jumpBuf', 'flipT', 'blinkT', 'evadeT', 'flashT', 'dropT', 'slowT', 'blockCool', 'pogoT', 'flipGrace', 'slipT', 'chargeCd', 'throwCd', 'takeoffT', 'landT']) if (h[k] > 0) h[k]--;
+  if (h.flipCd > 0 && --h.flipCd === 0 && h.dead === 0) for (const s of [-1.3, -1, 1, 1.3]) G.particles.push({ x: h.x + h.w / 2 + s * 8, y: h.y + h.h - (s % 1 ? 2 : 5), vx: s * 0.15, vy: -0.4, life: 22, max: 22, c: s % 1 ? '#6a6484' : '#b8b0d4', s: 2, g: 0 }); // (the shadow flip is ready)
   if (h.atkT > 0) h.atkT--;
   if (h.stagger > 0) h.stagger--;
   if (h.shieldCd > 0) h.shieldCd--;
@@ -4516,11 +4544,13 @@ function updateHero(inp) {
     Sound.sfx('jump');
     puff(h.x + h.w / 2, h.y + h.h, 4, sand ? '#e8c880' : '#e8e0d0', 1.2, 0.4);
   } else if (!dropped && jumpPressed && h.cls === 'rogue' && h.airJumps > 0 && !h.onGround && h.coyote === 0) {
-    // shadow flip: the rogue's mid-air second jump, 0.35 s of invulnerability (SPEC 7.6)
+    // shadow flip: the rogue's mid-air second jump, 0.35 s of invulnerability (SPEC 7.6) once a second (FLIP_SAFE_CD)
     h.vy = -PHYS.dblJumpV; h.airJumps--; h.flipT = h.flipLen = 21; h.flipDir = 1; h.jumpBuf = 0;
-    h.evadeT = Math.max(h.evadeT, 21);
-    Sound.sfx('shadowflip');
-    for (let i = 0; i < 10; i++) G.particles.push({ x: h.x + h.w / 2 + (Math.random() - 0.5) * 12, y: h.y + 4 + Math.random() * 14, vx: (Math.random() - 0.5) * 1.2, vy: (Math.random() - 0.5) * 0.8, life: 22 + Math.random() * 10, max: 32, c: i % 3 ? '#4a4458' : '#8a84a0', s: 2 + (i % 2), g: -0.01 });
+    const safe = h.flipCd === 0;
+    if (safe) { h.evadeT = Math.max(h.evadeT, FLIP_SAFE); h.flipCd = FLIP_SAFE_CD; }
+    Sound.sfx(safe ? 'shadowflip' : 'jump');
+    if (!safe) puff(h.x + h.w / 2, h.y + h.h, 4, '#e8e0d0', 1.2, 0.3);
+    else for (let i = 0; i < 10; i++) G.particles.push({ x: h.x + h.w / 2 + (Math.random() - 0.5) * 12, y: h.y + 4 + Math.random() * 14, vx: (Math.random() - 0.5) * 1.2, vy: (Math.random() - 0.5) * 0.8, life: 22 + Math.random() * 10, max: 32, c: i % 3 ? '#4a4458' : '#8a84a0', s: 2 + (i % 2), g: -0.01 });
   } else if (!dropped && jumpPressed && h.airJumps > 0 && !h.onGround && h.coyote === 0) {
     // an extra jump in the air (Swift gear, back slot: 57-gear.js)
     h.vy = -PHYS.dblJumpV; h.airJumps--; h.jumpBuf = 0;
@@ -4571,7 +4601,7 @@ function updateHero(inp) {
     if (h.fallPeak > 2.5) { puff(h.x + h.w / 2, h.y + h.h, 6, '#e8e0d0', 2.2, 0.5); Sound.sfx('land'); }
     // a landing squat, longer after a big fall (only drawn: nothing waits on it)
     if (h.fallPeak > 1) h.landT = h.fallPeak > 3.5 ? LAND_SQUAT_BIG : LAND_SQUAT;
-    h.fallPeak = 0; h.airPalm = false; h.juggle = false;
+    h.fallPeak = 0; h.airPalm = false; h.dived = false; h.juggle = false;
     if (h.backflip > 0 && h.backflip < h.flipLen - 4) h.backflip = 0;
     // landing from the ranger's flip: a moment of grace, so rolling into an enemy doesn't hurt at once
     if (h.flipGrace > 0 && h.backflip === 0) { h.evadeT = Math.max(h.evadeT, FLIP_LAND_GRACE); h.flipGrace = 0; }
@@ -4739,13 +4769,13 @@ function greatFireball(h, aim) {
  * its shield takes no damage but has the shield knocked aside for STAGGER_KEEPER frames ("OPEN!"), like the knight's
  * charge: the ranger's own answer to it. Aimed up or down like the arrow. Elites shrug off the stun (stunEnemy). */
 const STAGGER_ARROW_SPEED = 8, STAGGER_ARROW_DMG = 2, STAGGER_STUN = 20, STAGGER_KEEPER = 54, STAGGER_KB = 4;
-// a perfect release (PERFECT_WINDOW): 3 damage and twice the stun, with a white streak and "PERFECT!"
+// a perfect release (PERFECT_WINDOW): 3 damage and twice the stun, with a white streak and a gold "PERFECT!"
 const PERFECT_ARROW_DMG = 3, PERFECT_STUN = 40;
 function staggerArrow(h, aim, perfect) {
   const cx = h.x + h.w / 2;
   h.combo = 3; h.comboT = 0; // (it looks like the string's heavy shot, and the next press starts a new string)
   h.atkT = h.atkLen = 14; h.atkCd = 26; Sound.sfx('arrow'); Sound.sfx('fwip');
-  if (perfect) { Sound.sfx('chargeReady'); floatText(cx, h.y - 12, 'PERFECT!', '#ffffff', true); sparks(cx + h.face * 8, h.y + 9, 8, ['#ffffff', '#fff0a0'], 1.8); }
+  if (perfect) { Sound.sfx('chargeReady'); floatText(cx, h.y - 12, 'PERFECT!', PERFECT_GOLD, true); sparks(cx + h.face * 8, h.y + 9, 8, [PERFECT_GOLD, '#fff0a0'], 1.8); }
   const base = { friendly: true, kind: 'arrow', stagger: true, perfect: !!perfect, pierce: true, dmg: perfect ? PERFECT_ARROW_DMG : STAGGER_ARROW_DMG, life: 50 };
   if (aim === 'up' || aim === 'down') {
     const up = aim === 'up';
@@ -5150,6 +5180,10 @@ function cutString(h) { h.atkT = 0; h.atkKind = ''; h.combo = 0; h.comboT = 0; h
  * without being able to do anything about it"; it was 2 frames). */
 const KICK_LEN = 14, KICK_SAFE = 14;
 function stringNext(h) { return h.comboT > 0 && h.combo < 3 ? h.combo + 1 : 1; }
+// The monk has one dive kick a jump (h.dived: set as it bounces him off something, cleared as he lands; user 2026-12-23:
+// "monk down attack in the air looks to be spammable", then "down spam for the monk is still happening" once it only
+// waited 20 frames between bounces). It snapped him straight back down, so mashing hit every 15 frames for as long as he
+// liked: 7.6 damage a second to the ground combo's 4.8, from safely overhead. After the bounce, down + attack is a punch.
 function handleAttack(h, inp) {
   const cx = h.x + h.w / 2;
   if (h.relAtk > 0) h.relAtk--;
@@ -5158,7 +5192,7 @@ function handleAttack(h, inp) {
   if (press && h.atkCd === 0 && h.dashT === 0 && h.backflip === 0 && h.chargeT === 0) {
     h.relAtk = 0; h.atkBuf = 0;
     h.hitIds = new Set();
-    const aim = inp.held.up ? 'up' : inp.held.down && !h.onGround ? 'down' : '';
+    const aim = inp.held.up ? 'up' : inp.held.down && !h.onGround && !h.dived ? 'down' : '';
     if (aim) aimedAttack(h, aim);
     else switch (h.cls) {
       case 'knight': {
@@ -5379,6 +5413,7 @@ function pogo(h) {
   if (h.cls === 'knight' && h.atkKind === 'dslash' && heroFx().shieldDrop) shieldDrop(h); // a Shield Drop onto a foe shakes the rest too
   h.vy = -4.8; h.pogoT = 14; h.coyote = 0; h.onGround = false;
   if (h.cls === 'rogue') h.airJumps = Math.max(h.airJumps, 1); // the shadow flip comes back
+  if (h.cls === 'monk') h.dived = true;
   h.atkT = 0; h.atkCd = Math.min(h.atkCd, 6); // chain bounces
   Sound.sfx('land');
   puff(h.x + h.w / 2, h.y + h.h + 2, 5, '#ffffff', 1.4, 0.2);
@@ -5782,7 +5817,7 @@ function respawnAtCheckpoint() {
   const h = G.hero, cp = G.checkpoint || { x: 2 * TILE + 8, y: surfY(3) };
   h.x = cp.x - h.w / 2 + 12; h.y = cp.y - h.h; h.vx = 0; h.vy = 0; h.dead = 0;
   h.hearts = h.maxHearts; h.inv = 90; h.hurtT = 0; h.onMover = null; h.dashT = 0; h.backflip = 0; h.chargeT = 0; cancelCharge(h);
-  h.stagger = 0; h.shieldCd = 0; h.guard = guardMax(h); h.guardWait = 0; h.guardRegen = 0; h.evadeT = 0; h.flipGrace = 0; h.slipT = 0; h.slowT = 0; h.sinkT = 0; h.dropT = 0;
+  h.stagger = 0; h.shieldCd = 0; h.guard = guardMax(h); h.guardWait = 0; h.guardRegen = 0; h.evadeT = 0; h.flipGrace = 0; h.flipCd = 0; h.dived = false; h.slipT = 0; h.slowT = 0; h.sinkT = 0; h.dropT = 0;
   h.safe = { x: cp.x + 12, y: cp.y };
   const wasFight = !!G.fight;
   endFight(false, true);
@@ -6207,6 +6242,11 @@ function drawProjectile(g, p, ox, oy) {
  * sharpening adds a quarter of it, and the bosses are tuned to it). A first-level slime takes the knight's whole string
  * (2 + 1 + 3: it dies on the chop), the monk's (on the uppercut), two fireballs or four arrows. Bosses are not changed. */
 const FOE_HP_MUL = 2;
+// The first levels' foes have EASY_HP less (by level: weakest hits), and never under 2 (user 2026-12-23: "Enemies are a
+// little too strong for level 1 & 2. Decrease by ~2 hits", then "Yes, ease Level 3", by 1, so the step up is gentler). Not a boss's helpers (their fights are tuned
+// apart), nor the training room.
+const EASY_HP = [2, 2, 1];
+function easyHp(hp, seq) { return EASY_HP[seq] && !G.fight && !G.training ? Math.max(Math.min(hp, 2), hp - EASY_HP[seq]) : hp; }
 // one-hit foes die to any hero hit, from every class, every time (user rule 2026-12-22: "1 shot enemies MUST be 1 shot
 // by all classes every time", then "it doesn't mean that they have 1 hp, it just means that the weakest attack should
 // do damage equal or greater than their health"): their health grows with the level as every foe's does, but never
@@ -6259,7 +6299,7 @@ function makeEnemy(def, ox) {
   const ramp = 1.15 - 0.3 * clamp(seq / 12, 0, 1); // fire a little faster in later levels
   // health grows with the level, up to 3x (hpScale in 58-economy.js), rounded; FOE_HP_MUL on top
   const scaled = Math.round((D.hp + (elite ? (def.type === 'warlock' ? 1 : 1 + (seq >= 14 ? 1 : 0)) : 0)) * FOE_HP_MUL * hpScale(seq));
-  const hp = ONE_HIT.has(def.type) && !elite ? Math.min(scaled, weakestHit()) : scaled; // (ONE_HIT)
+  const hp = ONE_HIT.has(def.type) && !elite ? Math.min(scaled, weakestHit()) : easyHp(scaled, seq); // (ONE_HIT)
   return {
     type: def.type, w, h: hh, x, y, vx: 0, vy: 0, face: -1, hp, maxHp: hp, elite, seq, cdMul: ((elite ? 0.75 : 1) * ramp) / FOE_SLOW, // cdMul stretches the gaps between attacks (FOE_SLOW)
     t: Math.floor(Math.random() * 200), state: 'idle', st: 0, st2: 0, flash: 0, dead: false,
@@ -6279,6 +6319,7 @@ function enemyHarmful(e) {
 
 function enemyHit(e, dmg, dir, kb, heavy, info) {
   if (e.dead) return false;
+  if (e.dummy) return dummyHit(e.dummy, dmg, dir, info || {}); // (a practice dummy)
   if (e.type === 'ghost' && e.alpha <= 0.6) return false;
   if (e.type === 'warlock' && e.state === 'blink') return false;
   info = info || {};
@@ -9126,7 +9167,7 @@ function makeRuntime(seg, geo) {
   };
   rt.zoneId = seg.zone && seg.zone.id;
   rt.breakables = makeBreakables(geo, rt.zoneId); rt.drops = []; rt.npcs = makeTownNpcs(geo);
-  rt.dummies = rt.props.filter((p) => p.type === 'dummy').map((p) => ({ x: p.x, y: p.y, wob: 0, hits: 0, ref: {} }));
+  rt.dummies = rt.props.filter((p) => p.type === 'dummy').map((p) => makeDummy(p.x, p.y));
   makeHazards(geo, rt, 0);
   for (const z of geo.hazards || []) if (z.type === 'crumble') for (let c = z.c0; c < z.c0 + z.n; c++) rt.crumbleIdx.add(z.row * geo.len + c);
   if (geo.arena) {
@@ -9207,6 +9248,30 @@ function activeEntries() { return G.entry ? [G.entry] : []; }
 
 function activeMovers() { return G.entry ? G.entry.rt.movers : []; }
 
+/* A practice dummy takes a hit as a foe does (user 2026-12-23: "training dummies don't show back stabs or arrow bursts"):
+ * dm.foe is what the hero's moves see, so the ranger's arrows stick and burst, the wizard's frost freezes and shatters,
+ * stuns circle, and the rogue's stab in its back shows red. It never moves, dies, or turns: it looks left, the way the
+ * hero comes from, so the rogue has to get past it (its dash, a jump) for the back, which has the target on it. */
+function makeDummy(x, y) {
+  const dm = { x, y, wob: 0, hits: 0, ref: {} };
+  dm.foe = { type: 'dummy', dummy: dm, x: x - 6, y: y - 24, w: 12, h: 24, vx: 0, vy: 0, face: -1, hp: 1e9, maxHp: 1e9, elite: false, dead: false, stunT: 0, t: 0, flash: 0 };
+  return dm;
+}
+function dummyHit(dm, dmg, dir, info) {
+  const e = dm.foe;
+  dm.wob = 16 * (dir || 1); dm.hits++; e.hp -= dmg; e.flash = 8;
+  if (info.stun) stunEnemy(e, info.stun);
+  floatText(dm.x, dm.y - 30, dmg, info.back ? '#ff4a4a' : info.burst ? '#ffe070' : info.zap ? '#d8b8ff' : '#fff0a0', info.big);
+  Sound.sfx('dummy'); puff(dm.x, dm.y - 14, 3, '#e0c880', 1.5, 1);
+  return true;
+}
+function dummyStep(dm) {
+  const e = dm.foe;
+  dm.wob *= 0.88; e.t++;
+  if (e.stunT > 0) e.stunT--;
+  if (e.quills && e.quills.length && G.t - e.quillT > QUILL_LIFE) e.quills = [];
+}
+
 function hittables() {
   if (G.hitList) return G.hitList;
   const out = [];
@@ -9219,10 +9284,8 @@ function hittables() {
       out.push({ ref: e.ref, box: e, enemy: e, face: e.face || 0, hit: (d, dir, kb, heavy, info) => enemyHit(e, d, dir, kb, heavy, info) });
     }
     for (const dm of entry.rt.dummies) {
-      out.push({
-        ref: dm.ref, box: { x: dm.x - 6, y: dm.y - 24, w: 12, h: 24 },
-        hit: (d, dir) => { dm.wob = 16 * dir; dm.hits++; floatText(dm.x, dm.y - 30, d, '#fff0a0'); Sound.sfx('dummy'); puff(dm.x, dm.y - 14, 3, '#e0c880', 1.5, 1); return true; },
-      });
+      const e = dm.foe;
+      out.push({ ref: dm.ref, box: e, enemy: e, face: e.face, hit: (d, dir, kb, heavy, info) => enemyHit(e, d, dir, kb, heavy, info) });
     }
     out.push(...hazardHittables(entry.rt));
     out.push(...breakableHittables(entry.rt));
@@ -9474,7 +9537,7 @@ function updateEntry(entry) {
   for (const e of rt.enemies) if (!e.dead && e.x + e.w > camL && e.x < camR && !offFloor(e)) { G.cause = foeCause(e); updateEnemy(e); }
   G.cause = null;
   if (G.training) trainingTick(); // (the dev harness's training room, 63-training.js)
-  for (const dm of rt.dummies) dm.wob *= 0.88;
+  for (const dm of rt.dummies) dummyStep(dm);
   updateHazards(entry);
   G.cause = null;
   updateCoins(rt, seg);
@@ -11388,6 +11451,7 @@ function deadTree(v) {
 const ROOM_LOOKS = {
   office: { wall: '#2a2236', alt: '#30283e', trim: '#463c56', base: '#1c1626' },
   lost: { wall: '#33291f', alt: '#3b3026', trim: '#6a5438', base: '#201810' },
+  gap: { wall: '#1a1524', alt: '#1a1524' }, // (through a floor: a hole, behind lava)
   top: { wall: '#262a40', alt: '#2c314a', trim: '#465078', base: '#191c2c' },
 };
 function drawRoomWall(g, dc, x, y) {
@@ -11395,12 +11459,18 @@ function drawRoomWall(g, dc, x, y) {
   if (x1 <= x0 || y < 0 || top > H) return;
   d.r(x0, top, x1 - x0, dc.h, L.wall);
   for (let q = Math.floor((x0 - x) / 32) * 32; x + q < x1; q += 32) { const a = Math.max(x0, x + q), b = Math.min(x1, x + q + 16); if (b > a) d.r(a, top, b - a, dc.h, L.alt); }
+  if (!L.trim) return;
   d.r(x0, top + 5, x1 - x0, 1, L.trim); d.r(x0, y - 30, x1 - x0, 1, L.trim); d.r(x0, y - 4, x1 - x0, 4, L.base);
   if (dc.look === 'top' && dc.h > 120) for (let q = 40; q < dc.w - 30; q += 112) { // windows onto the next climb: a little daylight, far up
     const wx = x + q; if (wx > W || wx < -40) continue;
     d.r(wx - 1, y - 72, 34, 34, L.trim); d.r(wx, y - 71, 32, 32, '#4a5a8a'); d.r(wx, y - 71, 32, 9, '#7a90c0'); d.r(wx, y - 48, 32, 9, '#38406a'); d.r(wx + 15, y - 71, 2, 32, L.trim); d.r(wx, y - 56, 32, 1, L.trim);
   }
-  if (dc.label) { const w = textWidth(dc.label) + 10; d.r(x + 6, y - 62, w, 11, '#140c1c'); d.r(x + 7, y - 61, w - 2, 9, '#c8a04a'); drawText(g, dc.label, x + 11, y - 59, '#2a1c0c'); }
+  if (dc.label) { // a sign hung from the ceiling, dc.lx px in
+    const w = textWidth(dc.label) + 14, sx = x + (dc.lx || 6), sy = y - 104; // (over the stands' gear, lifted: drawRack)
+    for (const q of [6, w - 7]) for (let k = top + 6; k < sy; k += 2) d.p(sx + q, k, '#6a5438');
+    d.r(sx, sy, w, 15, '#140c1c'); d.r(sx + 1, sy + 1, w - 2, 13, '#c8a04a'); d.r(sx + 1, sy + 1, w - 2, 1, '#f0d080'); d.r(sx + 1, sy + 13, w - 2, 1, '#8a6a2a');
+    drawText(g, dc.label, sx + 7, sy + 5, '#2a1c0c');
+  }
 }
 
 function drawDeco(g, dc, x, y) {
@@ -11638,7 +11708,8 @@ function drawProps(g, entry, cx, cy, front) {
         if (front) break;
         const dm = rt.dummies.find((q) => q.x === p.x);
         const wob = dm ? dm.wob : 0;
-        g.drawImage((Math.abs(wob) > 2 && G.t % 4 < 2 ? Spr.dummy[1] : Spr.dummy[0])[wob < 0 ? 'l' : 'r'], x - 9 + Math.round(wob / 6), y - 28);
+        g.drawImage(Spr.dummy[Math.abs(wob) > 2 && G.t % 4 < 2 ? (wob < 0 ? 0 : 2) : 1].r, x - 13 + Math.round(wob / 6), y - 30);
+        if (dm) { drawSpellState(g, dm.foe, cx, cy); drawQuills(g, dm.foe, cx, cy); drawStunStars(g, dm.foe, cx, cy); }
         break;
       }
       case 'rack': if (!front) drawRack(g, p, x, y); break;
@@ -11707,7 +11778,7 @@ function drawHero(g, cx, cy) {
   const kickEl = h.atkT > 0 && ((h.cls === 'ranger' && h.atkKind === 'shoot') || h.atkKind === 'gcast') ? h.atkLen - h.atkT : 99, kick = kickEl < 3 ? (h.atkKind === 'gcast' ? kickEl + 1 : h.combo === 3 ? 3 : 2) : kickEl < 6 ? (h.atkKind === 'gcast' ? 3 : 1) : 0;
   const x = Math.round(h.x - 11 - cx) - h.face * kick, y = Math.round(h.y - 13 - cy);
   if (h.dead > 0) g.globalAlpha = clamp((h.dead - 1) / (DEATH_ANIM - 1), 0, 1);
-  const spr = h.hurtT > 14 || (h.flashT > 0 && h.flashT % 4 < 2) || (h.pwrReady && G.t % 24 < 3) ? HeroFlash[who][pose][flut][dir] : fr[flut][dir];
+  const spr = h.hurtT > 14 || (h.flashT > 0 && h.flashT % 4 < 2) || (h.pwrReady && h.cls !== 'ranger' && G.t % 24 < 3) ? HeroFlash[who][pose][flut][dir] : fr[flut][dir];
   if (h.flipT > 0) {
     const turn = 1 - h.flipT / (h.flipLen || 18); // one full turn, forward or backward (flipDir)
     g.save(); g.translate(x + 16, y + 18); g.rotate(h.face * h.flipDir * turn * Math.PI * 2); g.drawImage(spr, -16 - HERO_PAD, -18 - HERO_PAD); g.restore();
@@ -11925,25 +11996,26 @@ function drawHero(g, cx, cy) {
   // fills; when ready, a turning ring of bigger lights, and the hero flashes white (the sprite above) until you let go
   if (heroCharging(h) && h.dead === 0) {
     const [g0, g1] = chargeTime(h), k = clamp((h.pwrT - g0) / Math.max(1, g1 - g0), 0, 1), hx = x + 16, hy = y + 18;
-    // The ranger's perfect window (PERFECT_WINDOW, 8 frames, ~0.13 s) is shorter than a reaction (~0.2 s), so its cue
+    // The ranger's perfect window (PERFECT_WINDOW, 12 frames, 0.2 s) is no longer than a reaction, so its cue
     // comes ahead of it (user request 2026-12-22: "ranger needs a better indicator for charge attack perfect timing
     // window"): over the last PERFECT_LEAD frames of the charge a ring closes in on the ranger, as a rhythm game's
     // approach circle, landing on the ready ring's radius as the window opens; let go as it lands. In the window the
-    // ring is solid white, still, with a star on the arrowhead; after it, the usual ring turns a dim gold.
+    // ring flashes gold, bigger, with a gold star on the arrowhead (user 2026-12-23: "flash gold at the right time instead
+    // of white"); gold shows at no other time: the ring closes in blue, and after the window it turns a dim grey.
     const ranger = h.cls === 'ranger', inWindow = ranger && h.pwrReady && h.readyT < PERFECT_WINDOW;
     if (ranger && !h.pwrReady && g1 - h.pwrT <= PERFECT_LEAD) {
       // (each light dark-outlined, as the sprites are, so it reads on a pale sky as well as in a cave)
-      const left = (g1 - h.pwrT) / PERFECT_LEAD, r = 13 + left * 22, c = left < 0.35 ? '#ffffff' : '#9ad8ff';
+      const left = (g1 - h.pwrT) / PERFECT_LEAD, r = 13 + left * 22, c = left < 0.35 ? '#c8ecff' : '#7ac0f0';
       for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) d.p(Math.round(hx + Math.cos(a) * 13), Math.round(hy + Math.sin(a) * 13), '#140c1c'); // where it lands
       for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) { const px = Math.round(hx + Math.cos(a) * r), py = Math.round(hy + Math.sin(a) * r); d.r(px - 1, py - 1, 4, 4, '#140c1c'); d.r(px, py, 2, 2, c); }
     }
     if (inWindow) {
-      for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) { const px = Math.round(hx + Math.cos(a) * 13), py = Math.round(hy + Math.sin(a) * 13); d.r(px - 2, py - 2, 5, 5, '#140c1c'); d.r(px - 1, py - 1, 3, 3, '#ffffff'); }
+      for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) { const px = Math.round(hx + Math.cos(a) * 13), py = Math.round(hy + Math.sin(a) * 13); d.r(px - 2, py - 2, 5, 5, '#140c1c'); d.r(px - 1, py - 1, 3, 3, h.readyT % 4 < 2 ? '#ffe880' : PERFECT_GOLD); }
       const gx = x + 16 + h.face * 14, gy = y + 24, s = 4; // the star on the arrowhead (rcharge0)
-      d.r(gx - s, gy, s * 2 + 1, 1, '#ffffff'); d.r(gx, gy - s, 1, s * 2 + 1, '#ffffff'); d.r(gx - 1, gy - 1, 3, 3, '#bfe8ff');
+      d.r(gx - s, gy, s * 2 + 1, 1, PERFECT_GOLD); d.r(gx, gy - s, 1, s * 2 + 1, PERFECT_GOLD); d.r(gx - 1, gy - 1, 3, 3, '#fff0a0');
     } else if (h.pwrReady) {
-      const r = 13 + (G.t % 16 < 8 ? 0 : 1), late = ranger; // (a ranger past its window: dim gold, no white)
-      for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) d.r(hx - 1 + Math.cos(a + G.t * 0.06) * r, hy - 1 + Math.sin(a + G.t * 0.06) * r, 2, 2, late ? '#b89040' : G.t % 8 < 4 ? '#ffffff' : '#ffe070');
+      const r = 13 + (G.t % 16 < 8 ? 0 : 1), late = ranger; // (a ranger past its window)
+      for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) d.r(hx - 1 + Math.cos(a + G.t * 0.06) * r, hy - 1 + Math.sin(a + G.t * 0.06) * r, 2, 2, late ? '#8a8ea4' : G.t % 8 < 4 ? '#ffffff' : '#ffe070');
     } else {
       const n = 2 + Math.floor(k * 5);
       for (let i = 0; i < n; i++) {
@@ -12067,6 +12139,7 @@ function drawNight(g, cx, cy, amount) {
   for (const e of G.activeList || []) {
     for (const t of e.rt.torches) light(t.x - cx, t.y - 22 - cy, 44);
     for (const p of e.rt.props) if (p.type === 'startPost' || p.type === 'forge' || p.type === 'pedestal' || (p.type === 'flag' && p.on)) light(p.x - cx, p.y - 20 - cy, p.type === 'forge' ? 50 : 30);
+    for (const p of e.rt.props) if (p.type === 'rack') light(p.x - cx, p.y - 24 - (p.lift || 0) * 35 - cy, 28); // (the Lost & Found's stands)
     for (const z of e.rt.hazards || []) if (z.type === 'lava' || z.type === 'ember' || z.type === 'flamejet') light((z.x0 != null ? (z.x0 + z.x1) / 2 : z.x) - cx, z.y - 8 - cy, 30);
   }
   for (const p of G.projectiles) if (p.kind === 'fire' || p.kind === 'dfire' || p.kind === 'firepatch') light(p.x + (p.big || p.kind === 'firepatch' ? p.w / 2 - 4 : 0) - cx, p.y - cy, p.big ? 40 : 28);
@@ -12197,7 +12270,7 @@ function renderWorld(g) {
   if (G.interactTarget && G.hero && G.hero.dead === 0 && G.state === 'play') {
     const t = G.interactTarget, x = Math.round(t.x - cx), y = Math.round(G.hero.y - cy - 16 + Math.sin(G.t * 0.15) * 1.5);
     const label = { sign: 'READ', anvil: 'FORGE', smith: 'SHARPEN', merchant: 'TRADE' }[t.type] || t.label || 'USE';
-    const tw = textWidth(label, 'small') + 12;
+    const tw = textWidth('\u2191 ' + label, 'small') + 7; // (4 px before the text, 3 after)
     const px = clamp(Math.round(G.hero.x + G.hero.w / 2 - cx) - tw / 2, 2, W - tw - 2);
     const d = painter(g);
     d.r(px, y - 2, tw, 9, '#140c1c'); d.r(px + 1, y - 1, tw - 2, 7, '#fff8e0');
@@ -12873,14 +12946,6 @@ const SCENE_WAKE = [
 ];
 const SCENE_DARK = 130;                            // frames before the first line, while the lights come on
 const LIGHT_ON = [[34, 38], [58, 66], [92, 1e9]];  // when they are lit, in those frames
-// what each stand says when you take its weapon (two short lines; the full list is on the pause screen)
-const RACK_LINES = {
-  knight: 'KNIGHT. X three times: slash, sweep, chop. Hold C: shield. Tough, and happiest up close.',
-  ranger: 'RANGER. X: arrows from afar, and the third bursts. C: flip away, firing. Keep your distance.',
-  rogue: 'ROGUE. X: quick cuts, double from behind. C: dash through foes. Jumps twice.',
-  wizard: 'WIZARD. X three times: frost, ice, lightning. C: blink. Hold jump to float.',
-  monk: 'MONK. X three times: a fast combo. C: dash kick. Up + X launches a foe.',
-};
 
 function startIntro(seg, intro) {
   const h = G.hero;
@@ -12941,13 +13006,13 @@ function drawScene(g) {
 
 /* ---------------- the Lost & Found ---------------- */
 function takeRack(cls) {
-  if (!G.hero.bare && G.hero.cls === cls) { showMessage(RACK_LINES[cls], 420); return; }
+  if (!G.hero.bare && G.hero.cls === cls) return; // (its moves are on the card: drawMoveCard)
   if (G.hero.cls !== cls) setHero({ cls });
   const h = G.hero;
   h.bare = false; h.vx = 0;
   Sound.sfx('unlock');
   sparks(h.x + h.w / 2, h.y + 4, 14, ['#ffffff', '#fff0a0', '#7af8ff'], 2);
-  showMessage(RACK_LINES[cls], 420);
+  G.message = null; // (the card shows its moves: drawMoveCard)
   G.gateAsked = null;
   emit({ type: 'heroChanged', cls });
 }
@@ -12964,14 +13029,146 @@ function tryGate() {
   emit({ type: 'classPicked', cls: h.cls });
 }
 
+/* The gear on the stands, drawn near the hero's own height (user 2026-12-23: "sprites for the lost and found weapons should
+ * be bigger and display them with more detail. Right now they are tiny and bland", then, of 42 x 40 px, "Decrease the size
+ * of the weapons by 30%"; they were the HUD's 8 px class icons). Each is what that hero then wears and holds, in the same
+ * colours (HERO_PAL). RACK_W x RACK_H, standing on its bottom row; each piece is outlined by itself, so one reads in front
+ * of the other. */
+const RACK_W = 30, RACK_H = 28;
+let rackArt = null;
+function buildRackArt() {
+  const art = {};
+  const make = (cls, ...pieces) => {
+    const c = makeCanvas(RACK_W, RACK_H), g = ctx2d(c), P = HERO_PAL[cls];
+    for (const f of pieces) { const l = makeCanvas(RACK_W, RACK_H); f(painter(ctx2d(l)), P); outlineCanvas(l, '#140c1c'); g.drawImage(l, 0, 0); }
+    art[cls] = c;
+  };
+
+  make('knight', (d, P) => { // the shield: a gold rim, two reds, the cross
+    const cx = 9, top = 6, half = (q) => (q < 9 ? 7 : Math.round(7 * Math.sqrt(Math.max(0, 1 - ((q - 8) / 11.5) ** 2))));
+    for (let q = 0; q < 20; q++) {
+      const w = half(q), y = top + q, i = w - 1; if (w < 1) continue;
+      d.r(cx - w, y, w * 2 + 1, 1, P.gold); d.p(cx - w, y, P.goldL); d.p(cx + w, y, P.goldD);
+      if (q < 1) { d.r(cx - w, y, w * 2, 1, P.goldL); continue; }
+      if (i < 1 || half(q + 1) < 2) continue;
+      d.r(cx - i, y, i * 2 + 1, 1, P.accent); d.r(cx + 3, y, Math.max(0, i - 2), 1, P.accentD); if (q < 11) d.p(cx - i, y, P.accentL);
+    }
+    d.r(cx - 1, top + 3, 2, 13, P.gold); d.r(cx - 1, top + 3, 1, 13, P.goldL); d.r(cx - 4, top + 6, 8, 2, P.gold); d.r(cx - 4, top + 6, 8, 1, P.goldL); d.r(cx - 1, top + 6, 2, 2, '#ffffff');
+  }, (d, P) => { // the sword, point up: a lit edge, the groove, a dark edge, a wrapped grip and a red stone
+    const x = 23;
+    d.p(x, 1, P.metalL); d.r(x - 1, 2, 3, 1, P.metalM); d.r(x - 1, 3, 4, 15, P.metal); d.r(x - 1, 3, 1, 15, P.metalL); d.r(x + 2, 3, 1, 15, P.metalD); d.r(x + 1, 5, 1, 11, P.metalD); d.p(x + 2, 9, P.metalL);
+    d.r(x - 4, 18, 10, 2, P.gold); d.r(x - 4, 18, 10, 1, P.goldL); d.p(x - 4, 17, P.goldL); d.p(x + 5, 17, P.gold); d.r(x, 18, 2, 2, P.accent); d.p(x, 18, P.accentL);
+    for (let q = 0; q < 4; q++) { d.r(x, 20 + q, 2, 1, q % 2 ? '#5e3a1a' : '#9a6a34'); }
+    d.r(x - 1, 24, 4, 2, P.gold); d.r(x - 1, 24, 3, 1, P.goldL);
+  });
+
+  make('ranger', (d, P) => { // the quiver: tooled leather and three arrows
+    for (const [x, y, c, cd] of [[18, 4, '#e04040', '#a02828'], [21, 2, '#f4ecd8', '#c8bca0'], [24, 5, '#e04040', '#a02828']]) { d.r(x, y, 1, 9, '#c89a5a'); d.r(x - 1, y + 1, 1, 4, c); d.r(x + 1, y + 1, 1, 4, cd); d.p(x, y, '#fff8e0'); }
+    for (let q = 0; q < 16; q++) { const i = q > 14 ? 1 : 0; d.r(17 + i, 11 + q, 9 - i * 2, 1, P.leather); d.p(17 + i, 11 + q, P.leatherL); d.r(24 - i, 11 + q, 2, 1, P.leatherD); }
+    d.r(16, 11, 11, 2, P.leatherL); d.r(16, 12, 11, 1, P.leatherD); d.r(17, 22, 9, 1, P.leatherD);
+    d.r(20, 15, 3, 4, P.main); d.r(20, 15, 1, 3, P.mainL); d.p(21, 14, P.mainL); d.r(21, 15, 1, 6, P.mainD); // a leaf, stamped on
+    for (let q = 14; q < 22; q += 2) d.p(18, q, '#d8a868'); // stitches
+  }, (d, P) => { // the bow: a deep curve, horn tips, the grip bound in green, the string
+    const X = (q) => Math.round(12 - 9 * Math.sqrt(Math.max(0, 1 - ((q - 12) / 12.6) ** 2)));
+    d.r(12, 2, 1, 23, P.string);
+    for (let q = 0; q <= 24; q++) { const x = X(q), n = X(Math.min(24, q + 1)), a = Math.min(x, n), w = Math.max(2, Math.abs(n - x) + 1); d.r(a, q + 1, w, 1, P.bow); d.p(a, q + 1, '#dca45e'); if (w > 2) d.p(a + w - 1, q + 1, P.bowD); }
+    d.r(11, 1, 3, 1, P.accent); d.r(11, 25, 3, 1, P.accent);
+    d.r(2, 10, 4, 6, P.main); d.r(2, 10, 1, 6, P.mainL); d.r(5, 10, 1, 6, P.mainD); d.r(3, 12, 2, 1, P.mainD); d.r(3, 14, 2, 1, P.mainD);
+  });
+
+  // a dagger on the slant, point up: its pommel at the foot, going up to the right (s 1) or the left (s -1)
+  const dagger = (s) => (d, P) => {
+    const px = s > 0 ? 4 : 25, py = 25, at = (i, j, w, c) => d.r(s > 0 ? px + i + j : px - i - j - w + 1, py - i, w, 1, c);
+    for (let i = 0; i < 2; i++) at(i, -1, 3, i ? '#c8a04a' : '#8a6a2a');
+    for (let i = 2; i < 7; i++) { at(i, -1, 3, i % 2 ? '#443a5c' : '#2a2238'); at(i, -1, 1, '#5c5078'); }
+    for (let i = 9; i < 22; i++) { const n = i > 19 ? 22 - i : 3; at(i, -1, n + 1, P.metal); at(i, -1, 1, '#ffffff'); if (n > 2) at(i, 2, 1, P.metalD); }
+    for (let k = -4; k <= 4; k++) { const x = px + s * (8 + k), y = py - 8 + k; d.r(x, y - 1, 2, 2, '#c8a04a'); d.p(x, y - 1, '#ffe08a'); }
+    d.r(px + s * 8 - (s > 0 ? 0 : 1), py - 9, 2, 2, '#d83a4a');
+  };
+  make('rogue', (d, P) => { // the hood behind them, empty, and still looking out; the red scarf
+    d.r(9, 6, 12, 14, P.main); d.r(10, 4, 10, 2, P.main); d.r(12, 3, 6, 1, P.mainL); d.r(9, 6, 1, 13, P.mainL); d.r(10, 4, 4, 1, P.mainL); d.r(19, 6, 2, 14, P.mainD);
+    d.r(8, 20, 14, 4, P.mainD); d.r(8, 20, 14, 1, P.mainM); d.r(10, 23, 2, 2, P.mainDD); d.r(14, 23, 2, 2, P.mainDD); d.r(18, 23, 2, 2, P.mainDD);
+    d.r(11, 8, 8, 7, '#140e20'); d.r(12, 10, 2, 1, P.eye); d.r(16, 10, 2, 1, P.eye);
+    d.r(8, 17, 14, 2, P.scarf); d.r(8, 17, 14, 1, P.scarfL);
+  }, dagger(1), dagger(-1));
+
+  make('wizard', (d, P) => { // the hat: a bent point, the gold band, a star
+    d.r(10, 24, 18, 2, P.main); d.r(11, 23, 16, 1, P.mainL); d.r(10, 25, 18, 1, P.mainD);
+    [[20, 4], [19, 6], [18, 7], [18, 6], [17, 7], [16, 8], [16, 9], [15, 10], [15, 10], [14, 11], [14, 12], [13, 13]].forEach(([x, w], q) => { const y = 12 + q; d.r(x, y, w, 1, P.main); d.p(x, y, P.mainL); d.r(x + w - Math.ceil(w / 4), y, Math.ceil(w / 4), 1, P.mainD); });
+    d.r(23, 12, 3, 2, P.mainM); d.r(25, 13, 2, 2, P.mainD); d.r(17, 16, 4, 1, P.mainDD); // (the point flopped over, a crease)
+    d.r(13, 21, 13, 2, P.gold); d.r(13, 21, 13, 1, P.goldL); d.r(18, 20, 3, 4, P.goldL); d.r(19, 21, 1, 2, P.mainDD);
+    d.r(17, 18, 3, 1, P.goldL); d.r(18, 17, 1, 3, P.goldL);
+  }, (d, P) => { // the staff: a knotted shaft, roots closed round the gem
+    const x = 5;
+    d.r(x, 9, 2, 18, P.staff); d.r(x, 9, 1, 18, P.staffL); for (const y of [13, 20]) { d.r(x - 1, y, 4, 1, P.staff); d.p(x + 2, y, P.staffD); }
+    d.r(x, 16, 2, 2, P.gold); d.p(x, 16, P.goldL);
+    d.r(x - 1, 8, 4, 2, P.staff); d.r(x - 4, 3, 1, 5, P.staffL); d.r(x - 3, 7, 2, 2, P.staff); d.r(x + 5, 3, 1, 5, P.staffD); d.r(x + 3, 7, 2, 2, P.staffD); d.p(x - 3, 2, P.staffL); d.p(x + 4, 2, P.staff);
+    d.r(x - 1, 1, 4, 7, P.gem); d.r(x - 2, 2, 6, 5, P.gem); d.r(x + 2, 4, 2, 3, P.gemD); d.r(x, 7, 3, 1, P.gemD); d.r(x - 1, 2, 2, 2, '#ffffff'); d.p(x + 1, 5, '#b8fcff');
+  });
+
+  // a wrapped fist, knuckles up; x its left edge, s which way the thumb lies
+  const fist = (x, y, s) => (d, P) => {
+    const R = (a, b, w, h, c) => d.r(s > 0 ? x + a : x + 10 - a - w, y + b, w, h, c);
+    R(1, 9, 8, 9, P.wrap); R(1, 9, 1, 9, '#fffdf4'); R(8, 9, 1, 9, P.wrapD); for (let q = 11; q < 18; q += 2) R(2, q, 6, 1, q % 4 === 1 ? P.wrapDD : P.wrapD); // the wrist
+    R(0, 2, 10, 8, P.wrap); R(9, 3, 1, 7, P.wrapD); R(0, 9, 10, 1, P.wrapDD);
+    for (let k = 0; k < 4; k++) { R(1 + k * 2, 0, 2, 3, P.skin); R(1 + k * 2, 0, 1, 1, P.skinL); R(2 + k * 2, 1, 1, 2, P.skinD); } // four knuckles
+    R(0, 3, 10, 1, P.wrapDD); R(1, 5, 6, 3, P.skin); R(1, 5, 6, 1, P.skinL); R(1, 7, 6, 1, P.skinD); // the thumb across
+  };
+  make('monk', (d, P) => { // the headband: tied, its tails hanging down either side
+    d.r(3, 2, 24, 3, P.band); d.r(3, 2, 24, 1, '#ff8a7a'); d.r(3, 4, 24, 1, P.bandD); d.r(12, 1, 6, 5, '#f0c040'); d.r(12, 1, 6, 1, '#fff0a0'); d.r(14, 3, 2, 2, P.bandD); // a brass plate
+    for (const [x, n] of [[2, 18], [26, 15]]) for (let q = 0; q < n; q++) { const o = Math.round(Math.sin(q * 0.6)); d.r(x + o, 3 + q, 2, 1, P.band); if (q % 5 < 2) d.p(x + o, 3 + q, '#ff8a7a'); }
+  }, fist(15, 9, -1), fist(5, 9, 1));
+  return art;
+}
+
+// each stand's cloth, in the class's colours: [light, middle, dark]
+const RACK_CLOTH = { knight: ['#ff7a6a', '#c83434', '#8a2020'], ranger: ['#7ac85a', '#3f8c34', '#27591f'], rogue: ['#8f6ac8', '#5a3a8a', '#3a2460'], wizard: ['#6a7af0', '#3a4ac8', '#262e88'], monk: ['#ff9a4c', '#d85c1a', '#983a10'] };
 function drawRack(g, p, x, y) {
-  const d = painter(g), mine = !G.hero.bare && G.hero.cls === p.cls, ic = Spr.classIcon[p.cls];
-  d.r(x - 9, y - 9, 18, 2, '#b08a60'); d.r(x - 9, y - 7, 18, 1, '#6a4c30'); d.r(x - 7, y - 6, 14, 6, '#5a4430'); d.r(x - 6, y - 5, 12, 4, '#7a5c40'); d.r(x - 3, y - 4, 6, 1, '#d8c8a0'); // a crate with a tag
-  if (!ic) return;
-  if (mine) { g.globalAlpha = 0.25; g.drawImage(ic.r, x - 6, y - 22); g.globalAlpha = 1; return; } // (in your hands)
-  const bob = Math.round(Math.sin(G.t * 0.06 + x * 0.1));
-  g.globalAlpha = 0.16; d.disk(x, y - 16 + bob, 9, '#fff0a0'); g.globalAlpha = 1;
-  g.drawImage(ic.r, x - 6, y - 22 + bob);
+  if (!rackArt) rackArt = buildRackArt();
+  const d = painter(g), mine = !G.hero.bare && G.hero.cls === p.cls, T = G.interactTarget, near = !!T && T.type === 'rack' && T.cls === p.cls, art = rackArt[p.cls], C = RACK_CLOTH[p.cls];
+  // walking up to it lifts it clear of the hero's head and the prompt, so the whole of it still shows
+  p.lift = lerp(p.lift || 0, near && !mine ? 1 : 0, 0.16);
+  const bob = mine ? 0 : Math.round(Math.sin(G.t * 0.06 + x * 0.1)), ty = y - 10 - RACK_H + bob - Math.round(p.lift * 35), ax = x - RACK_W / 2;
+  if (!mine) {
+    const cy = ty + 14;
+    g.globalAlpha = 0.1 + p.lift * 0.06; d.disk(x, cy, 19, C[0]); g.globalAlpha = 0.12 + p.lift * 0.08; d.disk(x, cy, 14, '#fff0a0'); g.globalAlpha = 1;
+  }
+  // the stand: a crate under a cloth, with a lost-property tag
+  d.r(x - 11, y - 9, 22, 9, '#140c1c'); d.r(x - 10, y - 8, 20, 8, '#7a5c40'); d.r(x - 10, y - 4, 20, 1, '#4a3624'); d.r(x - 10, y - 1, 20, 1, '#4a3624'); d.r(x - 10, y - 8, 2, 8, '#9a7650'); d.r(x + 8, y - 8, 2, 8, '#5a4430');
+  d.r(x - 12, y - 10, 24, 3, '#140c1c'); d.r(x - 11, y - 9, 22, 2, C[1]); d.r(x - 11, y - 9, 22, 1, C[0]);
+  for (let q = 0; q < 3; q++) { const cx = x - 6 + q * 4, n = q === 1 ? 4 : 2; d.r(cx, y - 7, 4, n, C[1]); d.r(cx + 3, y - 7, 1, n, C[2]); d.r(cx, y - 8 + n, 4, 1, '#f0c040'); }
+  if (mine) { g.globalAlpha = 0.2; g.drawImage(art, ax, ty); g.globalAlpha = 1; return; } // (in your hands)
+  g.drawImage(art, ax, ty);
+  // a glint now and then, on the part that would shine
+  const [sx, sy] = { knight: [22, 5], ranger: [4, 8], rogue: [26, 5], wizard: [5, 3], monk: [13, 2] }[p.cls], k = (G.t + p.x) % 150;
+  if (k < 14) { const r = k < 4 || k > 9 ? 1 : 2; d.r(ax + sx - r, ty + sy, r * 2 + 1, 1, '#ffffff'); d.r(ax + sx, ty + sy - r, 1, r * 2 + 1, '#ffffff'); }
+}
+
+/* Every move of a class, in the room under the floor (user 2026-12-23: "lost and found weapons need to indicate that the
+ * knight can shield bash and charge attack. Indicate all the moves for all the classes"): at a stand, that class's; by the
+ * dummies, your own, to try them out. Read down the left column, then the right. Keep it to what the moves really do. */
+const RACK_MOVES = {
+  knight: [['X X X', 'Slash, sweep, chop'], ['HOLD X', 'Let go: charged stab'], ['HOLD C', 'Shield: blocks the front'], ['C + X', 'Shield bash: stuns'], ['\u2191 + X', 'Slash overhead'], ['\u2193 + X', 'In the air: down strike']],
+  ranger: [['X X X', 'Arrows: every 3rd bursts'], ['HOLD X', 'Let go on gold: power shot'], ['C', 'Flip away, 3 arrows'], ['\u2191 + X', 'Shoot up'], ['\u2193 + X', 'In the air: shoot down'], ['HOLD \u2191X', 'Power shot, straight up']],
+  rogue: [['X X X', 'Cuts: double from behind'], ['HOLD X', 'Let go: throw it (\u2191: up)'], ['C', 'Dash through foes'], ['Z, Z', 'Double jump: dodges'], ['\u2191 + X', 'Stab up'], ['\u2193 + X', 'In the air: drop stab']],
+  wizard: [['X X X', 'Frost, ice, lightning'], ['HOLD X', 'Let go: big fire (\u2191: up)'], ['C', 'Blink ahead, past harm'], ['HOLD Z', 'Glide as you fall'], ['\u2191 + X', 'Lightning up'], ['\u2193 + X', 'In the air: ice down']],
+  monk: [['X X X', 'Jab, jab, uppercut'], ['HOLD X', 'Counter the next hit'], ['C', 'Dash kick: untouchable'], ['\u2191 + X', 'Launch a foe, then X X X'], ['\u2193 + X', 'In the air: dive kick'], ['HOLD \u2191X', 'Counter with an uppercut']],
+};
+function drawMoveCard(g) {
+  const h = G.hero, rt = G.entry && G.entry.rt, T = G.interactTarget;
+  if (!rt || !rt.gateShut || !h || h.dead > 0 || G.message || G.scene) return;
+  const at = T && T.type === 'rack' ? T.cls : null, cls = at || (!h.bare && rt.dummies.some((q) => Math.abs(q.x - h.x) < 80 && Math.abs(q.y - h.y) < 60) ? h.cls : null);
+  if (!cls) return;
+  const d = painter(g), C = RACK_CLOTH[cls], y0 = H - 42, rows = RACK_MOVES[cls], mine = !h.bare && h.cls === cls, name = CLASS_DEFS[cls].name.toUpperCase();
+  panel(g, 4, y0, W - 8, 40, '#1a1428', C[0]);
+  const tw = textWidth(name) + 10; d.r(10, y0 - 5, tw, 10, '#140c1c'); d.r(11, y0 - 4, tw - 2, 8, C[1]); drawText(g, name, 15, y0 - 2, '#ffffff');
+  const note = mine ? (at ? 'IN YOUR HANDS' : 'TRY THEM ON THE DUMMIES') : '\u2191 TAKE IT', nw = textWidth(note) + 8;
+  d.r(W - 10 - nw, y0 - 5, nw, 10, '#140c1c'); drawText(g, note, W - 6 - nw, y0 - 2, mine ? '#b8b0d4' : '#fff0a0');
+  rows.forEach(([key, what], i) => {
+    const x = i < 3 ? 10 : 164, y = y0 + 8 + (i % 3) * 10, kw = 32;
+    d.r(x, y - 1, kw, 9, '#fff8e0'); d.r(x, y + 7, kw, 1, '#b8ac88'); drawText(g, key, x + kw / 2, y + 1, '#3a2a1a', { align: 'center' });
+    drawText(g, what, x + kw + 5, y + 1, '#ffffff');
+  });
 }
 function drawExitGate(g, p, x, y, shut) {
   const d = painter(g);
@@ -13357,7 +13554,7 @@ function render() {
     if (G.state === 'results') {
       renderResults(g);
       if (!G.results || G.results.delay <= 0) drawParticles(g, Math.round(G.cam.x), Math.round(G.cam.y));
-    } else { renderHUD(g); if (G.training) drawTraining(g); drawShop(g); drawDeath(g); }
+    } else { renderHUD(g); drawMoveCard(g); if (G.training) drawTraining(g); drawShop(g); drawDeath(g); }
   } else { g.fillStyle = '#07050d'; g.fillRect(0, 0, W, H); }
   if (G.gearPick && (G.state === 'map' || G.state === 'play')) drawGearPick(g);
   if ((G.paused || G.autoPaused) && !G.settings) renderPause(g);

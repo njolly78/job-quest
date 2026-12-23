@@ -21,7 +21,7 @@ CONTROLS (keyboard)
                      air for jab, jab, axe kick)
   Special ......... C or K   (each class has its own; the rogue dashes through foes)
   Charged attack .. hold X until you glow gold, then let go (at 2 s it goes off anyway)
-                    (knight: a long stab; ranger: a stagger arrow, perfect if you let go while it glints;
+                    (knight: a long stab; ranger: a stagger arrow, perfect if you let go on the gold flash;
                      rogue: throw the dagger;
                      wizard: a great fireball. Hold Up too to shoot, throw or cast it up.
                      monk: a counter stance - while you glow, the next hit does no damage

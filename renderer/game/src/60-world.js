@@ -107,7 +107,7 @@ function makeRuntime(seg, geo) {
   };
   rt.zoneId = seg.zone && seg.zone.id;
   rt.breakables = makeBreakables(geo, rt.zoneId); rt.drops = []; rt.npcs = makeTownNpcs(geo);
-  rt.dummies = rt.props.filter((p) => p.type === 'dummy').map((p) => ({ x: p.x, y: p.y, wob: 0, hits: 0, ref: {} }));
+  rt.dummies = rt.props.filter((p) => p.type === 'dummy').map((p) => makeDummy(p.x, p.y));
   makeHazards(geo, rt, 0);
   for (const z of geo.hazards || []) if (z.type === 'crumble') for (let c = z.c0; c < z.c0 + z.n; c++) rt.crumbleIdx.add(z.row * geo.len + c);
   if (geo.arena) {
@@ -188,6 +188,30 @@ function activeEntries() { return G.entry ? [G.entry] : []; }
 
 function activeMovers() { return G.entry ? G.entry.rt.movers : []; }
 
+/* A practice dummy takes a hit as a foe does (user 2026-12-23: "training dummies don't show back stabs or arrow bursts"):
+ * dm.foe is what the hero's moves see, so the ranger's arrows stick and burst, the wizard's frost freezes and shatters,
+ * stuns circle, and the rogue's stab in its back shows red. It never moves, dies, or turns: it looks left, the way the
+ * hero comes from, so the rogue has to get past it (its dash, a jump) for the back, which has the target on it. */
+function makeDummy(x, y) {
+  const dm = { x, y, wob: 0, hits: 0, ref: {} };
+  dm.foe = { type: 'dummy', dummy: dm, x: x - 6, y: y - 24, w: 12, h: 24, vx: 0, vy: 0, face: -1, hp: 1e9, maxHp: 1e9, elite: false, dead: false, stunT: 0, t: 0, flash: 0 };
+  return dm;
+}
+function dummyHit(dm, dmg, dir, info) {
+  const e = dm.foe;
+  dm.wob = 16 * (dir || 1); dm.hits++; e.hp -= dmg; e.flash = 8;
+  if (info.stun) stunEnemy(e, info.stun);
+  floatText(dm.x, dm.y - 30, dmg, info.back ? '#ff4a4a' : info.burst ? '#ffe070' : info.zap ? '#d8b8ff' : '#fff0a0', info.big);
+  Sound.sfx('dummy'); puff(dm.x, dm.y - 14, 3, '#e0c880', 1.5, 1);
+  return true;
+}
+function dummyStep(dm) {
+  const e = dm.foe;
+  dm.wob *= 0.88; e.t++;
+  if (e.stunT > 0) e.stunT--;
+  if (e.quills && e.quills.length && G.t - e.quillT > QUILL_LIFE) e.quills = [];
+}
+
 function hittables() {
   if (G.hitList) return G.hitList;
   const out = [];
@@ -200,10 +224,8 @@ function hittables() {
       out.push({ ref: e.ref, box: e, enemy: e, face: e.face || 0, hit: (d, dir, kb, heavy, info) => enemyHit(e, d, dir, kb, heavy, info) });
     }
     for (const dm of entry.rt.dummies) {
-      out.push({
-        ref: dm.ref, box: { x: dm.x - 6, y: dm.y - 24, w: 12, h: 24 },
-        hit: (d, dir) => { dm.wob = 16 * dir; dm.hits++; floatText(dm.x, dm.y - 30, d, '#fff0a0'); Sound.sfx('dummy'); puff(dm.x, dm.y - 14, 3, '#e0c880', 1.5, 1); return true; },
-      });
+      const e = dm.foe;
+      out.push({ ref: dm.ref, box: e, enemy: e, face: e.face, hit: (d, dir, kb, heavy, info) => enemyHit(e, d, dir, kb, heavy, info) });
     }
     out.push(...hazardHittables(entry.rt));
     out.push(...breakableHittables(entry.rt));
@@ -455,7 +477,7 @@ function updateEntry(entry) {
   for (const e of rt.enemies) if (!e.dead && e.x + e.w > camL && e.x < camR && !offFloor(e)) { G.cause = foeCause(e); updateEnemy(e); }
   G.cause = null;
   if (G.training) trainingTick(); // (the dev harness's training room, 63-training.js)
-  for (const dm of rt.dummies) dm.wob *= 0.88;
+  for (const dm of rt.dummies) dummyStep(dm);
   updateHazards(entry);
   G.cause = null;
   updateCoins(rt, seg);

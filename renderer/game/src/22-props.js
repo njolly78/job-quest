@@ -83,14 +83,19 @@ function buildPropSprites() {
     d.r(4, 5, 12, 1, '#5a3a1a'); d.r(4, 7, 9, 1, '#5a3a1a');
   }, '#1a0c08');
 
-  Spr.dummy = [0, 1].map((f) => makeSprite(18, 28, (d) => {
-    const lean = f ? 1 : 0;
-    d.r(8, 14, 2, 14, '#7a4a2a'); d.r(4, 25, 10, 3, '#6a4422');
-    d.r(3 + lean, 12, 12, 3, '#c8a060'); // arms
-    d.r(5 + lean, 9, 8, 11, '#d8b870'); d.r(5 + lean, 9, 2, 11, '#b8984a');
-    d.disk(9 + lean, 14, 3, '#e8e0c0'); d.disk(9 + lean, 14, 2, '#e03a3a'); d.r(9 + lean, 14, 1, 1, '#ffffff');
-    d.disk(9 + lean, 5, 4, '#e0c880'); d.r(6 + lean, 4, 2, 1, '#6a4422'); d.r(11 + lean, 4, 2, 1, '#6a4422'); d.r(8 + lean, 7, 3, 1, '#8a6a3a');
-    d.r(7 + lean, 19, 4, 1, '#8a6a3a');
+  // the practice dummy, looking left (its back takes a backstab: makeDummy): a sack head with a peg nose, a straw body in a
+  // strapped jacket, a wooden arm out in front, the target on its back; leaning left, upright, leaning right
+  Spr.dummy = [-1, 0, 1].map((n) => makeSprite(26, 30, (d) => {
+    const a = n, b = n * 2;
+    d.r(12, 19, 3, 10, '#8a5a32'); d.r(12, 19, 1, 10, '#b07a42'); d.r(7, 27, 13, 2, '#6a4422'); d.r(7, 27, 13, 1, '#8a5a32'); // the post and foot
+    d.r(2 + a, 14, 9, 2, '#b07a42'); d.r(2 + a, 15, 9, 1, '#7a4a2a'); d.r(1 + a, 12, 2, 6, '#8a5a32'); d.r(1 + a, 12, 1, 6, '#b07a42'); // the arm, and its paddle
+    d.r(8 + a, 11, 11, 11, '#c8a45c'); d.r(8 + a, 11, 2, 11, '#e4c67e'); d.r(17 + a, 11, 2, 11, '#a07c3e'); d.r(8 + a, 21, 11, 1, '#8a6a3a');
+    d.r(8 + a, 17, 6, 1, '#6a4422'); d.r(11 + a, 11, 1, 11, '#6a4422'); d.p(11 + a, 17, '#f0c040'); // straps and a buckle
+    for (const x of [9, 13, 16]) d.r(x + a, 22, 1, 2, '#e4c67e'); // straw
+    d.disk(18 + a, 16, 4, '#f0e8d0'); d.disk(18 + a, 16, 3, '#e03a3a'); d.disk(18 + a, 16, 1, '#ffffff'); // the target
+    d.disk(12 + b, 6, 5, '#e0c880'); d.r(8 + b, 3, 2, 5, '#f4e2a8'); d.r(15 + b, 4, 2, 6, '#b8984a'); d.r(9 + b, 11, 7, 1, '#6a4422');
+    d.r(8 + b, 5, 2, 2, '#3a2414'); d.r(12 + b, 5, 2, 2, '#3a2414'); d.r(5 + b, 7, 3, 1, '#b07a42'); d.r(8 + b, 9, 5, 1, '#8a6a3a'); // button eyes, the nose, a stitched mouth
+    d.r(16 + b, 2, 1, 3, '#8a6a3a'); d.r(17 + b, 3, 2, 1, '#8a6a3a'); // the sack's knot behind
   }, '#1a0c08'));
 
   Spr.anvil = makeSprite(28, 16, (d) => {
