@@ -392,7 +392,7 @@ function drawMapHero(g, ox) {
   const m = G.map;
   const set = buildHeroSprites(G.heroInfo.cls || 'knight');
   const walking = !!m.walk;
-  const pose = walking ? 'run' + (Math.floor(G.t / 6) % 4) : 'idle' + (Math.floor(G.t / 16) % 4);
+  const pose = walking ? 'run' + (Math.floor(G.t / 3) % RUN_FRAMES) : 'idle' + (Math.floor(G.t / 16) % 4);
   const fr = set[pose] || set.idle0;
   const spr = fr[Math.floor(G.t / 8) % 2][m.face > 0 ? 0 : 1];
   const x = Math.round(m.hx - ox - 15), y = Math.round(m.hy + 6);
@@ -406,9 +406,29 @@ function drawMapCampfire(g, ox) {
   if (x < -20 || x > W + 20) return;
   g.drawImage(Spr.logs.r, x - 9, y - 8);
   drawFlame(g, x, y - 4, G.t, 1);
-  if (G.t % 10 === 0) mapSmoke(x + ox, y - 14);
+  drawMapSmoke(g, x, y - 13, 0, 0.7);
 }
-function mapSmoke(x, y) { G.map.fx.push({ x, y, vx: 0.1, vy: -0.45, life: 40, c: '#8a8090', smoke: true }); }
+/* Smoke from a chimney or a fire on the map (user report 2026-12-23: "smoke comes out of this house on the map more like
+ * drops of water falling than smoke rings or billowing": it was 2 px squares in m.fx, whose gravity, meant for sparks,
+ * turned them round and dropped them). Now a plume: each puff leaves small and quick, slows and swells as it rises,
+ * curls from side to side, leans with the wind and thins out. Worked out from G.t alone, so nothing is stored; seed sets
+ * where a plume is in its cycle, size its scale. */
+const SMOKE_LIFE = 120, SMOKE_PUFFS = 7;
+function drawMapSmoke(g, x, y, seed, size) {
+  const d = painter(g), puffs = [];
+  for (let k = 0; k < SMOKE_PUFFS; k++) puffs.push(((G.t + seed + (k * SMOKE_LIFE) / SMOKE_PUFFS) % SMOKE_LIFE) / SMOKE_LIFE);
+  puffs.sort((a, b) => b - a); // the oldest behind
+  for (const [dark, dy, c] of [[true, 1, '#8c88a0'], [false, 0, '#dcdae6']]) for (const a of puffs) { // a shaded underside, then the lit tops
+    const up = (1 - Math.pow(1 - a, 1.7)) * 26 * size, lean = Math.pow(a, 1.5) * 10 * size, curl = Math.sin(a * 9 + seed) * 1.6 * a;
+    const r = Math.round((0.8 + 3.4 * Math.sqrt(a)) * size * (a > 0.8 ? 1 - (a - 0.8) * 1.5 : 1));
+    g.globalAlpha = a < 0.45 ? 0.95 : 0.95 * (1 - (a - 0.45) / 0.55);
+    const px = Math.round(x + lean + curl), py = Math.round(y - up);
+    if (r <= 1) d.r(px - 1, py - 1 + dy, dark ? 3 : 2, 2, c); // (a disk this small is a plus sign)
+    else if (!dark && r === 2) d.r(px - 1, py - 1, 3, 2, c);
+    else d.disk(px, py + dy, dark ? r : r - 1, c);
+  }
+  g.globalAlpha = 1;
+}
 
 function renderMap(g) {
   const m = G.map;
@@ -431,7 +451,7 @@ function renderMap(g) {
   drawMapHero(g, ox);
   for (const p of m.fx) {
     g.globalAlpha = clamp(p.life / 20, 0, 1);
-    g.fillStyle = p.c; g.fillRect(Math.round(p.x - ox), Math.round(p.y), p.smoke ? 2 : 1, p.smoke ? 2 : 1);
+    g.fillStyle = p.c; g.fillRect(Math.round(p.x - ox), Math.round(p.y), 1, 1);
   }
   g.globalAlpha = 1;
   // scroll hints
@@ -525,7 +545,7 @@ function drawHeroPicker(g) {
     const x = x0 + i * slotW, sel = i === k.sel, cur = cls === G.heroInfo.cls;
     d.r(x + 2, y0, slotW - 4, slotH, sel ? '#fff0a0' : '#140c1c'); d.r(x + 3, y0 + 1, slotW - 6, slotH - 2, sel ? '#3a3050' : '#2a2440');
     const set = buildHeroSprites(cls), flut = Math.floor(k.t / 8) % 2;
-    const pose = sel ? 'run' + (Math.floor(k.t / 6) % 4) : 'idle' + (Math.floor((k.t + i * 9) / 16) % 4);
+    const pose = sel ? 'run' + (Math.floor(k.t / 3) % RUN_FRAMES) : 'idle' + (Math.floor((k.t + i * 9) / 16) % 4);
     const fr = set[pose] || set.idle0;
     g.drawImage(fr[flut][0], x + Math.round(slotW / 2) - 16 - HERO_PAD, y0 + 2 - HERO_PAD);
     drawText(g, CLASS_DEFS[cls].name.toUpperCase(), x + Math.round(slotW / 2), y0 + 36, sel ? '#ffffff' : '#b8b0d8', { align: 'center' });

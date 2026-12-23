@@ -247,8 +247,8 @@ function makeHero(cls, x, y) {
     inv: 0, hurtT: 0, atkT: 0, atkLen: 1, atkKind: '', atkCd: 0, spCd: 0, combo: 0, comboT: 0, punchLanded: false,
     blocking: false, dashT: 0, blinkT: 0, gliding: false, flipT: 0, flipLen: 18, flipDir: 1, hitIds: new Set(),
     evadeT: 0, duck: false, speedT: 0, whetT: 0, wardT: 0, movesHit: new Map(), backflip: 0, flipVx: 0, volleyAt: 0, flipGrace: 0, slipT: 0, chargeT: 0, chargeCd: 0, pogoT: 0, stagger: 0, shieldCd: 0, guard: guardMax({ cls }), guardWait: 0, guardRegen: 0, blockCool: 0, flashT: 0,
-    dropT: 0, slowT: 0, sinkT: 0, surface: null, pwrT: 0, pwrReady: false, readyT: 0, holdT: 0, relAtk: 0, atkBuf: 0, heldPress: {}, turnLock: 0, recoilT: 0, recoilV: 0, throwCd: 0, takeoffT: 0, landT: 0,
-    animT: 0, dead: 0, runDust: 0, safe: { x, y }, wasGround: false, fallPeak: 0,
+    dropT: 0, slowT: 0, sinkT: 0, surface: null, pwrT: 0, pwrReady: false, readyT: 0, holdT: 0, relAtk: 0, atkBuf: 0, heldPress: {}, aimHeld: '', counterHit: false, turnLock: 0, recoilT: 0, recoilV: 0, throwCd: 0, takeoffT: 0, landT: 0,
+    animT: 0, stride: 0, dead: 0, runDust: 0, safe: { x, y }, wasGround: false, fallPeak: 0,
   };
 }
 
@@ -357,6 +357,7 @@ function updateHero(inp) {
   // the stand-still after a pit fall (PIT_FREEZE) blocks everything but jump: a held direction can't walk you back into
   // the hole, but a jump pressed during it counts at once (user report 2026-12-22: "after falling into a pit and
   // respawning, I cannot immediately jump, but I can move" - the press was thrown away, and holding didn't count)
+  h.aimHeld = inp.held.up ? 'up' : inp.held.down && !h.onGround ? 'down' : ''; // (monkCounter: a hit lands outside the hero's step)
   if (h.freezeT > 0) { h.freezeT--; inp = { held: { jump: inp.held.jump }, pressed: { jump: inp.pressed.jump }, frozen: true }; }
   if (h.dead > 0) {
     // the hero fades out, then the death screen opens (62-death.js); h.dead stays at 1 until an option is picked
@@ -379,6 +380,7 @@ function updateHero(inp) {
     else if (++h.guardRegen >= GUARD_REGEN_STEP) { h.guard++; h.guardRegen = 0; }
   } else h.guardRegen = 0;
   h.animT++;
+  h.stride = h.onGround && Math.abs(h.vx) > 0.3 ? h.stride + Math.abs(h.vx) : 0; // the walk's step, by the ground covered (RUN_LEG)
   const ctrl = h.hurtT <= 8 && h.stagger === 0;
   const move = ctrl ? (inp.held.right ? 1 : 0) - (inp.held.left ? 1 : 0) : 0;
   // Space / W jump. The up arrow doesn't: it aims attacks upward and uses signs and the anvil (user request 2026-12-18).
@@ -782,14 +784,20 @@ function slamFoe(e, h) {
   stunEnemy(e, AXE_STUN);
 }
 
-/** A hit lands on the armed monk: no damage, the counter-palm toward it. */
+/** A hit lands on the armed monk: no damage, and it strikes back the way the player holds (h.aimHeld; user request
+ *  2026-12-23: "give the monk the ability to choose direction of attack coming out of holding x. If I hold the up arrow
+ *  key, I want him to upper cut out of that state"; the counter used to be the palm whatever was held): up, the rising
+ *  uppercut, which launches as it always does; down in the air, the dive kick; else the counter-palm. Each does
+ *  COUNTER_DMG and turns to whoever struck, so holding left or right to walk can't make it miss them. */
 function monkCounter(h, fromX) {
   const cx = h.x + h.w / 2;
   h.face = fromX < cx ? -1 : 1;
   cancelCharge(h);
   // untouchable for a moment, by evadeT (as a dodge), not inv: inv blinks the sprite as if hurt and hid the palm
   h.evadeT = Math.max(h.evadeT, COUNTER_INV); h.flashT = 8;
-  h.hitIds = new Set(); h.combo = 0; h.atkT = h.atkLen = 16; h.atkKind = 'cpalm'; h.atkCd = 18;
+  h.hitIds = new Set();
+  if (h.aimHeld) { aimedAttack(h, h.aimHeld); h.counterHit = true; }
+  else { h.combo = 0; h.atkT = h.atkLen = 16; h.atkKind = 'cpalm'; h.atkCd = 18; }
   Sound.sfx('block'); Sound.sfx('punch'); hitstop(5); shake(2);
   sparks(cx + h.face * 10, h.y + 10, 12, ['#ffffff', '#fff0a0', '#ffb060'], 2.4);
   floatText(cx, h.y - 12, 'COUNTER!', '#ffd060', true);
@@ -848,8 +856,11 @@ const STRING_GAP = 14;
  * through a fireball first and a flame wave third, fire to soak then lightning to conduct, and a horizontal beam. */
 const FROST_SPEED = 5, LANCE_SPEED = 4.2, CHILL_FRAMES = 90, FREEZE_FRAMES = 70;
 // the frost shard's recovery (user report 2026-12-22: "Wizard seems quite slow"; every cast was 32 frames, and a goblin
-// took 1.37 s, the slowest of the five; the ranger's arrow is 26)
+// took 1.37 s, the slowest of the five)
 const FROST_CD = 20;
+// the ranger's arrow (user 2026-12-23: "we can decrease the ranger's attack speed slightly to increase weight of attacks";
+// it was 26): the extra frames hold the follow-through and the next arrow on the string
+const ARROW_CD = 30;
 const LIGHTNING_REACH = 200, BOLT_CALL = 10, BOLT_LIFE = 12, BOLT_MISS = 56;
 // (the shadow: 2 frames, then 3, "add 1 more frame to the lightning bolt shadow. I can't quite separate it from the
 // bolt"; then 4 and darker)
@@ -1077,7 +1088,7 @@ function handleAttack(h, inp) {
         break;
       }
       case 'ranger':
-        h.combo = stringNext(h); h.atkT = h.atkLen = 12; h.atkKind = 'shoot'; h.atkCd = 26; h.comboT = 26 + STRING_GAP; Sound.sfx('arrow'); // ~2.3 shots/s (was 16)
+        h.combo = stringNext(h); h.atkT = h.atkLen = 15; h.atkKind = 'shoot'; h.atkCd = ARROW_CD; h.comboT = ARROW_CD + STRING_GAP; Sound.sfx('arrow'); // 2 shots/s (ARROW_CD)
         spawnProj({ friendly: true, kind: 'arrow', x: cx + h.face * 8, y: h.y + 9, vx: 6 * h.face, vy: 0, dmg: 1, life: 42, quill: true }); // (quill: it sticks in what it hits: quillHit)
         break;
       case 'rogue': h.combo = stringNext(h); h.atkT = h.atkLen = 10; h.atkKind = 'stab'; h.atkCd = 11; h.comboT = 11 + STRING_GAP; Sound.sfx('dagger'); break;
@@ -1215,14 +1226,14 @@ function handleAttack(h, inp) {
     } else if (h.atkKind === 'upalm' && el >= 1 && el <= DRAGON_HIT_END) {
       // the dragon palm hits all the way up, wider than the body (each foe once)
       // (from over the head down to the feet: a launcher has to catch a slime or a bat beside the monk as it springs)
-      meleeHit({ x: h.x - DRAGON_SIDE + h.face * 2, y: h.y - 24, w: h.w + DRAGON_SIDE * 2, h: h.h + 26 }, 2, 3.5, true);
+      meleeHit({ x: h.x - DRAGON_SIDE + h.face * 2, y: h.y - 24, w: h.w + DRAGON_SIDE * 2, h: h.h + 26 }, h.counterHit ? COUNTER_DMG : 2, 3.5, true);
       if (el % 2 === 0) G.particles.push({ x: h.x + h.w / 2 + (Math.random() - 0.5) * 8, y: h.y + h.h - 2, vx: 0, vy: 0.3, life: 12, max: 12, c: el % 4 ? '#ffd060' : '#fff0a0', s: 2, g: 0 });
     } else if (h.atkKind === 'dslash' && el >= 3 && !h.onGround) {
       if (meleeHit({ x: h.x - 4, y: h.y + h.h - 4, w: h.w + 8, h: 19 }, 2, 1.5, true)) pogo(h);
     } else if (h.atkKind === 'dstab' && el >= 2 && !h.onGround) {
       if (meleeHit({ x: h.x - 2, y: h.y + h.h - 4, w: h.w + 4, h: 18 }, 1, 1.2, false)) pogo(h);
     } else if (h.atkKind === 'dive' && el >= 1 && !h.onGround) {
-      if (meleeHit({ x: h.x - 3, y: h.y + h.h - 6, w: h.w + 6, h: 14 }, 2, 2, true)) pogo(h);
+      if (meleeHit({ x: h.x - 3, y: h.y + h.h - 6, w: h.w + 6, h: 14 }, h.counterHit ? COUNTER_DMG : 2, 2, true)) pogo(h);
     }
   }
 }
@@ -1234,6 +1245,7 @@ function handleAttack(h, inp) {
  */
 function aimedAttack(h, aim) {
   const cx = h.x + h.w / 2, up = aim === 'up';
+  h.counterHit = false; // (monkCounter sets it: the counter's damage and stun)
   switch (h.cls) {
     case 'knight': h.combo = 0; h.atkT = h.atkLen = up ? 18 : 24; h.atkKind = up ? 'uslash' : 'dslash'; h.atkCd = up ? 24 : 20; Sound.sfx('sword'); break;
     case 'rogue': h.atkT = h.atkLen = up ? 10 : 18; h.atkKind = up ? 'ustab' : 'dstab'; h.atkCd = 11; Sound.sfx('dagger'); break;
@@ -1247,7 +1259,7 @@ function aimedAttack(h, aim) {
       else { h.atkT = h.atkLen = 30; h.atkKind = 'dive'; h.atkCd = 18; h.vy = Math.max(h.vy, 4.2); h.vx = h.face * 1.2; Sound.sfx('dash'); }
       break;
     case 'ranger':
-      h.atkT = h.atkLen = 12; h.atkKind = up ? 'ushoot' : 'dshoot'; h.atkCd = 26; Sound.sfx('arrow');
+      h.atkT = h.atkLen = 12; h.atkKind = up ? 'ushoot' : 'dshoot'; h.atkCd = ARROW_CD; Sound.sfx('arrow');
       // from where the sprite holds the arrow (a little in front of centre)
       spawnProj({ friendly: true, kind: 'arrow', x: cx + h.face * (up ? 5 : 3), y: up ? h.y - 4 : h.y + h.h + 4, w: 4, h: 10, vx: 0, vy: up ? -6 : 6, dmg: 1, life: 42, quill: true });
       if (!up) recoil(h);
@@ -1302,7 +1314,7 @@ function blink(h) {
  *  can't pin it: DESIGN-RULES 2.3). */
 function punchStun(h, t) {
   const n = heroFx().punchStun, e = t.enemy;
-  if (h.cls === 'monk' && h.atkKind === 'cpalm' && e) return COUNTER_STUN;
+  if (h.cls === 'monk' && (h.atkKind === 'cpalm' || (h.counterHit && (h.atkKind === 'upalm' || h.atkKind === 'dive'))) && e) return COUNTER_STUN;
   if (!n || h.cls !== 'monk' || !e || !(h.atkKind.startsWith('punch') || h.atkKind === 'flurry')) return 0;
   if (e.punchStunAt != null && e.t - e.punchStunAt < 60) return 0;
   e.punchStunAt = e.t;
@@ -1404,7 +1416,8 @@ function meleeTier(h, heavy) {
     case 'slash2': return 'quick'; // the knight's sweep
     case 'slash': case 'uslash': case 'dslash': case 'punch1': case 'punch2': case 'ustab': case 'dstab': return 'light';
     case 'stab': return h.combo === 3 ? 'medium' : 'light'; // the rogue's third cut, the lunge
-    case 'palm': case 'upalm': case 'dive': return 'medium';
+    case 'upalm': case 'dive': return h.counterHit ? 'heavy' : 'medium';
+    case 'palm': return 'medium';
     case 'chop': case 'cstab': case 'punch3': case 'cpalm': case 'axe': return 'heavy';
     case 'flurry': return h.atkLen - h.atkT >= 14 ? 'heavy' : 'light'; // its jabs, then its uppercut
     default: return heavy ? 'medium' : 'light';
@@ -1482,7 +1495,13 @@ function meleeHit(box, dmg, kb, heavy) {
 /** Which charging stance a class holds (20-heroes.js HERO_POSES charge*). */
 function chargePose(cls) { return cls === 'wizard' || cls === 'rogue' ? 'wcharge' : cls === 'ranger' ? 'rcharge' : 'charge'; }
 
+/** The pose to draw: heroPoseBase's, or while the ranger or wizard shoots on the move, the same on the walk's legs. */
 function heroPose(h) {
+  const p = heroPoseBase(h);
+  if (!h.onGround || Math.abs(h.vx) <= 0.3 || !MOVING_SHOTS[h.cls] || !MOVING_SHOTS[h.cls].includes(p)) return p;
+  return p + '_r' + (Math.floor(h.stride / RUN_STEP_PX) % RUN_FRAMES);
+}
+function heroPoseBase(h) {
   if (h.dead > 0) return 'hurt';
   if (h.hurtT > 8 || h.stagger > 0) return 'hurt';
   if (h.dashT > 0) return h.cls === 'rogue' ? 'atk1' : 'kick';
@@ -1502,12 +1521,14 @@ function heroPose(h) {
       // moment, then over the shoulder for the chop
       case 'slash2': return el < 2 ? 'hsweep0' : el <= 5 ? 'hsweep1' : el <= 7 ? 'hsweep1h' : 'bhand2';
       case 'chop': return el < 7 ? 'uatk' : el === 7 ? 'ksmear2' : el < 10 ? 'atk1' : 'chop1'; // overhead, a smear down the front, brought down, the blade at the ground
-      case 'shoot': return el < 6 ? 'rloose' : h.combo % 2 ? 'rreach' : 'rcharge1'; // loosed, then a hand to the quiver, or nocking the next
+      case 'shoot': return el < 3 ? 'rsnap' : el < 9 ? 'rloose' : 'rreach'; // the string snaps, follow-through, a hand to the quiver (then rnock, below: RANGER_SHOT)
       case 'volley': return el < 5 ? 'atk0' : 'sp1';
-      case 'stab': return h.combo === 2 ? (el < 2 ? 'rcut0' : 'rcut1') : h.combo === 3 ? (el < 2 ? 'atk0' : 'rlunge') : 'atk1';
+      case 'stab': return h.combo === 2 ? (el < 2 ? 'rcut0' : 'rcut1') : h.combo === 3 ? (el < 2 ? 'atk0' : 'rlunge') : el < 1 ? 'rwind' : 'atk1';
       case 'cstab': return el < 4 ? 'atk0' : 'lunge';
       case 'throw': return el < 4 ? 'atk0' : 'sp1';
-      case 'cast': return h.combo === 2 ? (el < 5 ? 'wtwirl' : 'wsweep') : h.combo === 3 ? (el < STAFF_SLAM ? 'wraise' : 'wslam') : el < 5 ? 'atk0' : 'atk1';
+      // (the wizard's: the staff thrusts as the shard leaves it, then drops low; whips up as the lance leaves; is raised and
+      // driven down. The shots leave on frame 0, and the staff used to thrust at frame 5, after they had gone)
+      case 'cast': return h.combo === 2 ? (el < 2 ? 'atk1' : 'wsweep') : h.combo === 3 ? (el < STAFF_SLAM ? 'wraise' : 'wslam') : el < 9 ? 'atk1' : 'wtwirl';
       case 'blink': return 'sp1';
       case 'punch1': return el < 2 ? 'mchamber' : 'mjab';
       case 'palm': case 'cpalm': return el < 2 ? 'atk0' : 'atk1';
@@ -1516,7 +1537,8 @@ function heroPose(h) {
       case 'punch3': return el < 2 ? 'squat' : 'upper'; // a crouch, then up (it hits from frame 2)
       case 'flurry': return el < 6 ? 'mjab' : el < 12 ? 'punch2' : el < 14 ? 'squat' : 'upper'; // jab, jab, uppercut
       case 'uslash': return el < 3 ? 'atk0' : 'uatk';
-      case 'ustab': case 'ushoot': case 'ucast': case 'upalm': return 'uatk';
+      case 'ustab': case 'ushoot': case 'ucast': return 'uatk';
+      case 'upalm': return el < 1 ? 'squat' : 'upper'; // the string's uppercut, rising (a flat raised palm didn't read as one)
       case 'dslash': case 'dstab': case 'dshoot': case 'dcast': return 'thrust';
       case 'dive': return 'stomp';
       case 'axe': return el < 4 ? 'upper' : 'stomp'; // the leg goes up, then the heel comes down
@@ -1530,7 +1552,8 @@ function heroPose(h) {
   // the take-off and landing squat (TAKEOFF_SQUAT, LAND_SQUAT)
   if ((!h.onGround && h.takeoffT > 0 && h.vy < 0) || (h.onGround && h.landT > 0)) return 'squat';
   if (!h.onGround) { if (h.gliding) return 'glide'; return h.vy < 0 ? 'jump' : 'fall'; }
-  if (Math.abs(h.vx) > 0.3) return 'run' + (Math.floor(h.animT / 6) % 4);
+  if (h.cls === 'ranger' && (h.atkCd > 0 || h.comboT > 0) && h.atkKind === 'shoot') return 'rnock'; // the next arrow on the string until it can be shot, and a moment more
+  if (Math.abs(h.vx) > 0.3) return 'run' + (Math.floor(h.stride / RUN_STEP_PX) % RUN_FRAMES);
   return 'idle' + (Math.floor(h.animT / 16) % 4);
 }
 

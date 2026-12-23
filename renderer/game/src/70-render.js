@@ -342,6 +342,9 @@ function drawProps(g, entry, cx, cy, front) {
   }
 }
 
+// swing trails' colours: [body, edge as it fades, inner edge] (drawHero's swingTrail)
+const TRAIL_STEEL = ['#e4f4ff', '#bfe8ff', '#7ac8ff'], TRAIL_ROGUE = ['#f0e4ff', '#d8c0ff', '#9a70d8'], TRAIL_MONK = ['#fff4c0', '#ffe070', '#ff9a3a'], TRAIL_ICE = ['#d8f8ff', '#9af0ff', '#4ab8e8'], TRAIL_BOW = ['#fff6d0', '#ffe9a0', '#d8b060'], TRAIL_STORM = ['#f0e0ff', '#c8a8ff', '#8a5ae8'];
+
 function drawHero(g, cx, cy) {
   const h = G.hero;
   if (!h) return;
@@ -353,7 +356,9 @@ function drawHero(g, cx, cy) {
   // (the rogue's third cut turns: its first frames are drawn facing away, the spin before the lunge)
   const spin = h.atkT > 0 && h.atkKind === 'stab' && h.combo === 3 && h.atkLen - h.atkT < 2;
   const dir = (h.face > 0) !== spin ? 0 : 1;
-  const x = Math.round(h.x - 11 - cx), y = Math.round(h.y - 13 - cy);
+  // (the bow kicks the ranger back a pixel or two as the string goes: looks only)
+  const kickEl = h.cls === 'ranger' && h.atkT > 0 && h.atkKind === 'shoot' ? h.atkLen - h.atkT : 99, kick = kickEl < 3 ? 2 : kickEl < 6 ? 1 : 0;
+  const x = Math.round(h.x - 11 - cx) - h.face * kick, y = Math.round(h.y - 13 - cy);
   if (h.dead > 0) g.globalAlpha = clamp((h.dead - 1) / (DEATH_ANIM - 1), 0, 1);
   const spr = h.hurtT > 14 || (h.flashT > 0 && h.flashT % 4 < 2) || (h.pwrReady && G.t % 24 < 3) ? HeroFlash[h.cls][pose][flut][dir] : fr[flut][dir];
   if (h.flipT > 0) {
@@ -379,13 +384,13 @@ function drawHero(g, cx, cy) {
    * strike's climax, one clean crescent thick at its leading edge and thin at its tail, bright for 1-2 frames, then
    * fading; dotted trails drawn bit by bit read as stray pixels). swingTrail draws one along an arc from a0 to the
    * head a1 (x = cx + cos a * rx * dir, y = cy + sin a * ry; rx may depend on a), thick at the head. */
-  const swingTrail = (cx0, cy0, rx, ry, a0, a1, dir, thick, fading) => {
+  const swingTrail = (cx0, cy0, rx, ry, a0, a1, dir, thick, fading, pal = TRAIL_STEEL) => {
     const span = a1 - a0, rmax = typeof rx === 'function' ? Math.max(rx(a0), rx(a1), rx((a0 + a1) / 2)) : rx, stepA = 0.8 / Math.max(rmax, Math.abs(ry)) * Math.sign(span);
     for (let a = a0; Math.sign(span) * (a1 - a) >= 0; a += stepA) {
       const u = (a - a0) / span, w = Math.max(1, Math.round((fading ? thick / 2 : thick) * u)), R = typeof rx === 'function' ? rx(a) : rx;
       for (let j = 0; j < w; j++) {
         const f = 1 - j / Math.max(R, 1);
-        d.p(Math.round(cx0 + Math.cos(a) * R * f * dir), Math.round(cy0 + Math.sin(a) * ry * f), fading ? (j === 0 ? '#bfe8ff' : '#7ac8ff') : j < 2 ? '#ffffff' : j < w - 1 ? '#e4f4ff' : '#7ac8ff');
+        d.p(Math.round(cx0 + Math.cos(a) * R * f * dir), Math.round(cy0 + Math.sin(a) * ry * f), fading ? pal[j === 0 ? 1 : 2] : j < 2 ? '#ffffff' : pal[j < w - 1 ? 0 : 2]);
       }
     }
   };
@@ -412,40 +417,22 @@ function drawHero(g, cx, cy) {
       if (el >= 10 && el <= 12) { const fx = cxp + Math.cos(h.face > 0 ? aEnd : Math.PI - aEnd) * CHOP_ARC_R; d.r(fx - 3, cyp + 20, 7, 1, '#ffffff'); d.r(fx, cyp + 17, 1, 7, '#fff0a0'); }
     }
   }
-  // the rogue's string (heroPose): the second cut comes over the top and down in front, the third turns and lunges
-  // with a long flat cut; each through the same hit area (chest height down to the feet, 18 px out)
-  if (h.atkT > 0 && h.atkKind === 'stab' && h.combo === 2) {
-    const el = h.atkLen - h.atkT;
-    if (el >= 1 && el <= 7) {
-      const k = (el - 1) / 6, cxp = x + 16 + h.face * 2, cyp = y + 18;
-      for (let a = -1.4; a <= 0.9; a += 0.13) {
-        if (a > -1.4 + k * 2.3 + 0.4) break;
-        const r = 14, px = cxp + Math.cos(a) * r * h.face, py = cyp + Math.sin(a) * r;
-        d.r(px, py, 2, 2, k < 0.5 ? '#ffffff' : '#e0d0ff'); d.p(cxp + Math.cos(a) * (r - 2) * h.face, cyp + Math.sin(a) * (r - 2), '#a888e0');
-      }
-    }
-  } else if (h.atkT > 0 && h.atkKind === 'stab' && h.combo === 3) {
-    const el = h.atkLen - h.atkT;
-    if (el >= 2 && el <= 8) { // a flat ellipse of light round the turn, then the lunge's streak out to the reach
-      const k = Math.min(1, (el - 2) / 4), cxp = x + 16, cyp = y + 21;
-      for (let a = Math.PI; a <= Math.PI * 2.4; a += 0.2) {
-        if ((a - Math.PI) / (Math.PI * 1.4) > k + 0.2) break;
-        const aa = h.face > 0 ? a : Math.PI - a;
-        d.r(cxp + Math.cos(aa) * 16, cyp + Math.sin(aa) * 5, 2, 1, el < 6 ? '#ffffff' : '#e0d0ff');
-      }
-      if (el >= 3 && el <= 6) d.r(h.face > 0 ? x + 22 : x + 2, y + 21, 8, 1, '#ffffff');
-    }
-  } else if (h.atkT > 0 && h.atkKind === 'stab') {
-    const el = h.atkLen - h.atkT;
-    if (el >= 1 && el <= 7) {
-      const k = (el - 1) / 6, cxp = x + 16 + h.face * 3, cyp = y + 17;
-      for (let a = -0.5; a <= 1.25; a += 0.14) {
-        if (a > -0.5 + k * 1.75 + 0.4) break;
-        const r = 15, px = cxp + Math.cos(a) * r * h.face, py = cyp + Math.sin(a) * r;
-        d.r(px, py, 2, 2, k < 0.5 ? '#ffffff' : '#e0d0ff');
-        d.p(cxp + Math.cos(a) * (r - 2) * h.face, cyp + Math.sin(a) * (r - 2), '#a888e0');
-      }
-    }
+  // the rogue's string (heroPose): a cut down across the front, one over the top and down, then a turn into a long flat
+  // cut; each a solid crescent like the knight's (they were thin dotted lines), bright for 3 frames, then fading
+  if (h.atkT > 0 && h.atkKind === 'stab') {
+    const el = h.atkLen - h.atkT, c1 = x + 16 + h.face * 4;
+    if (h.combo === 2) { if (el >= 2 && el <= 6) swingTrail(c1, y + 17, 18, 17, -1.9, 0.95, h.face, 6, el > 4, TRAIL_ROGUE); }
+    else if (h.combo === 3) {
+      if (el >= 2 && el <= 6) swingTrail(x + 16, y + 20, 22, 7, 2.9, -0.35, h.face, 5, el > 4, TRAIL_ROGUE); // round behind, through the front
+      if (el >= 3 && el <= 5) for (let i = 0; i < 3; i++) d.r((h.face > 0 ? x + 3 : x + 22) - h.face * i * 2, y + 14 + i * 4, 7, 1, '#d8c0ff');
+    } else if (el >= 1 && el <= 5) swingTrail(c1, y + 17, 17, 14, -1.15, 0.9, h.face, 5, el > 3, TRAIL_ROGUE);
+  }
+  if (h.atkT > 0 && h.atkKind === 'shoot') {
+    // the ranger's shot: the bow's twang as a small crescent ahead of it, and the arrow's streak from the bow for its first
+    // frames (it flies 6 px a frame)
+    const el = h.atkLen - h.atkT, bow = x + 16 + h.face * 13, ay = y + 22;
+    if (el <= 4) swingTrail(x + 16 + h.face * 7, y + 21, 8 + el, 9, -1.15, 1.15, h.face, 3, el > 1, TRAIL_BOW);
+    if (el <= 3) { const len = 6 + el * 5, xa = h.face > 0 ? bow : bow - len; d.r(xa, ay - 1, len, 3, '#ffe9a0'); d.r(xa, ay, len, 1, '#ffffff'); }
   }
   if (h.atkT > 0 && h.atkKind === 'cstab') {
     // the knight's charged stab: the lunge frame's blade runs past the 32 px frame, so the rest of it is drawn here, from
@@ -462,26 +449,28 @@ function drawHero(g, cx, cy) {
     }
   }
   if (h.atkT > 0 && h.atkKind === 'cast') {
-    // the wizard's string: the twirl leaves a ring of sparks round the staff; the third cast, both hands out, bursts
-    // from the gem in a widening ring (the fireball itself is the same)
-    const el = h.atkLen - h.atkT, gx = x + 16 + h.face * 15, gy = y + 18;
-    if (h.combo === 2 && el < 5) for (let i = 0; i < 4; i++) { const a = el * 0.9 + i * Math.PI / 2; d.p(x + 16 + h.face * 6 + Math.cos(a) * 8, y + 18 + Math.sin(a) * 8, i % 2 ? '#5af0f8' : '#ffffff'); }
-    if (h.combo === 3 && el >= 5 && el <= 10) {
-      const r = 2 + (el - 5) * 2;
-      for (let a = 0; a < Math.PI * 2; a += Math.PI / 6) d.p(gx + Math.cos(a) * r, gy + Math.sin(a) * r, el < 8 ? '#ffffff' : '#5af0f8');
+    // the wizard's string: a flash at the gem as the shard leaves, an icy arc as the staff whips up for the lance, and a
+    // violet one as it is driven into the ground for the lightning
+    const el = h.atkLen - h.atkT, gx = x + 16 + h.face * 18, gy = y + 18;
+    if (h.combo < 3 && el <= 3) {
+      const r = 5 - el; d.disk(gx, gy, Math.max(1, r - 1), el < 2 ? '#ffffff' : '#9af0ff');
+      d.r(gx - r - 2, gy, r * 2 + 5, 1, '#9af0ff'); d.r(gx, gy - r - 2, 1, r * 2 + 5, '#9af0ff');
     }
+    if (h.combo === 2 && el >= 1 && el <= 5) swingTrail(x + 16 + h.face * 4, y + 17, 17, 16, 1.1, -0.75, h.face, 5, el > 3, TRAIL_ICE);
+    if (h.combo === 3 && el >= STAFF_SLAM && el <= STAFF_SLAM + 3) swingTrail(x + 14, y + 17, 17, 20, -1.9, 0.6, h.face, 6, el > STAFF_SLAM + 1, TRAIL_STORM);
   }
   if (h.atkT > 0 && h.atkKind.startsWith('punch')) {
-    // speed lines behind each blow (the combo strings): flat streaks trailing the jab and the cross, rising ones
-    // under the uppercut's fist
+    // each blow bursts at the fist: a star with a bright core for the jab and a bigger one for the cross, streaks behind the
+    // arm; the uppercut a solid rising crescent under the fist (the attack weight pass; they were a few loose pixels)
     const el = h.atkLen - h.atkT;
-    if (el >= 2 && el <= 4) {
-      if (h.atkKind === 'punch3') for (let i = 0; i < 3; i++) d.r(x + 16 + h.face * (11 + i * 3), y + 8 + i * 2 + (el - 2) * 2, 1, 5, i === 1 ? '#ffffff' : '#fff0a0');
-      else for (let i = 0; i < 3; i++) d.r(h.face > 0 ? x + 18 - (el - 2) * 2 : x + 9 + (el - 2) * 2, y + 15 + i * 2, 5 - i, 1, i === 1 ? '#ffffff' : '#fff0a0');
-    }
-    if (el >= 2 && el <= 5) {
-      const px = x + 16 + h.face * 16, py = h.atkKind === 'punch3' ? y + 2 : y + 17;
-      d.r(px - 2, py, 5, 1, '#fff0a0'); d.r(px, py - 2, 1, 5, '#fff0a0'); d.p(px, py, '#ffffff');
+    if (h.atkKind === 'punch3') {
+      if (el >= 2 && el <= 6) swingTrail(x + 16, y + 15, 14, 18, 1.35, -1.0, h.face, 6, el > 4, TRAIL_MONK); // (inside its reach, 11 px past the body)
+    } else if (el >= 2 && el <= 5) {
+      const big = h.atkKind === 'punch2', r = (big ? 6 : 4) - (el > 3 ? 2 : 0), px = x + 16 + h.face * (big ? 18 : 15), py = y + 18;
+      d.r(px - r, py, r * 2 + 1, 1, '#ffe070'); d.r(px, py - r, 1, r * 2 + 1, '#ffe070');
+      for (let i = 1; i < r - 1; i++) for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) d.p(px + sx * i, py + sy * i, '#ff9a3a');
+      d.r(px - 1, py - 1, 3, 3, '#ffffff');
+      if (el < 5) for (let i = 0; i < 3; i++) d.r(h.face > 0 ? x + 1 - i : x + 24 + i, y + 14 + i * 3, 7 - el, 1, '#ffe070');
     }
   }
   if (h.atkT > 0 && (h.atkKind === 'palm' || h.atkKind === 'cpalm')) {
@@ -517,8 +506,10 @@ function drawHero(g, cx, cy) {
       d.r(ax, y + 4, 2, len, el <= 7 ? '#fff0a0' : '#ffd060'); d.r(ax - h.face, y + 4, 1, len, '#ffb060');
       if (el >= 7) { d.r(ax - 3, y + 4 + len, 8, 1, '#ffffff'); d.p(ax - 4, y + 3 + len, '#fff0a0'); d.p(ax + 5, y + 3 + len, '#fff0a0'); }
     } else if (k === 'upalm' && el >= 1 && el <= DRAGON_HIT_END) {
-      // the dragon palm: a chi burst on the open palm over the head, riding up with the monk, flaring out then fading
-      const px = h.face > 0 ? x + 20 : x + 11, py = y + 3, r = el < 5 ? 2 + el : el < 10 ? 6 : 6 - (el - 9);
+      // the rising uppercut: the string's golden arc as it goes, and a chi burst on the fist, riding up with the monk,
+      // flaring out then fading
+      if (el <= 6) swingTrail(x + 16, y + 15, 14, 18, 1.35, -1.0, h.face, 6, el > 4, TRAIL_MONK);
+      const px = h.face > 0 ? x + 24 : x + 7, py = y + 5, r = el < 5 ? 2 + el : el < 10 ? 6 : 6 - (el - 9);
       const hot = el < 10;
       d.r(px - r, py, r * 2 + 1, 1, hot ? '#fff0a0' : '#ffd860'); d.r(px, py - r, 1, r * 2 + 1, hot ? '#fff0a0' : '#ffd860');
       d.r(px - 1, py - 1, 3, 3, '#ffffff');
@@ -1047,7 +1038,7 @@ const CLASS_TIPS = {
   ranger: 'RANGER: arrows hit from afar; they stick in a foe, and the third in it bursts the rest. Hold X and let go for a stagger arrow that knocks shields aside. C: flip volley - flip the way you hold, invulnerable, firing three arrows.',
   rogue: 'ROGUE: quick dagger swings; a hit lets you slip past. Backstab from behind (x2). C dashes through foes. Hold X and let go to throw a dagger (hold Up: throw it up).',
   wizard: 'WIZARD: X three times: frost chills, an ice lance freezes it solid, lightning from the sky shatters it and chains on. Hold X and let go for a great fireball that leaves fire on the ground. C blinks forward (invulnerable). Hold jump while falling to glide.',
-  monk: 'MONK: press X three times for a combo. Hold X until you glow: the next hit is countered. C is a dash kick: invulnerable while dashing.',
+  monk: 'MONK: press X three times for a combo. Hold X until you glow: the next hit is countered, with an uppercut if you hold up. C is a dash kick: invulnerable while dashing.',
 };
 
 /** Pause screen. In a level it offers Resume and Return to map (Q / Backspace or click). */
@@ -1093,7 +1084,7 @@ function renderTitle(g) {
   // hero running in place
   const cls = G.heroInfo.cls || 'knight';
   const set = buildHeroSprites(cls);
-  g.drawImage(set['run' + (Math.floor(G.t / 6) % 4)][Math.floor(G.t / 8) % 2][0], 144 - HERO_PAD, 148 - 31 - HERO_PAD);
+  g.drawImage(set['run' + (Math.floor(G.t / 3) % RUN_FRAMES)][Math.floor(G.t / 8) % 2][0], 144 - HERO_PAD, 148 - 31 - HERO_PAD);
   // a slime chasing for fun
   g.drawImage(Spr.slime[[0, 1, 0, 2][Math.floor(G.t / 8) % 4]].r, 96 + Math.sin(G.t * 0.03) * 6, 148 - 16);
   // logo

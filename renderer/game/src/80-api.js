@@ -571,6 +571,9 @@ if (window.JQ_DEV) {
     G, Sound, verifyJumpPhysics, verifyLevelGeo, zoneLengthFor, parFor, planExtras, BIOMES, BOSS_INFO, HAZARD_INFO, ENEMY_INFO, BIOME_HAZARDS, BIOME_FOES, NEW_FOES,
     tileAt: (x, y) => tileAtPx(x, y),
     // a hero frame (the 32x32 drawing alone, without the built sprite's HERO_PAD margin; facing right) and the hero's hurtbox, for checking hitboxes against the art
+    // the built sprite (48x48, outlined) and the list of poses, for judging the art
+    heroSprite: (cls, pose, tick) => (buildHeroSprites(cls)[pose] || buildHeroSprites(cls).idle0)[tick || 0][0],
+    heroPoses: () => HERO_FRAME_NAMES.slice(),
     heroFrame(cls, pose) { const c = makeCanvas(32, 32); drawHeroFrame(ctx2d(c), cls, pose, 0); return c; },
     hurtBox: () => (G.hero ? heroHurtBox(G.hero) : null),
     // economy and towns

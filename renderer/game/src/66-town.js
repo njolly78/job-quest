@@ -553,9 +553,13 @@ function drawMapTownIcon(g, kind, x, y) {
     case 'inn': d.r(x - 8, y - 10, 16, 10, OL); d.r(x - 7, y - 9, 14, 9, '#e8d0a8'); for (let i = 0; i < 6; i++) d.r(x - 9 + i, y - 11 - i, 18 - i * 2, 1, '#8a4a3a'); d.r(x - 2, y - 5, 4, 5, '#7a4a2a'); d.r(x + 8, y - 8, 4, 4, '#c8a060'); break;
     case 'farm': d.r(x - 8, y - 10, 16, 10, OL); d.r(x - 7, y - 9, 14, 9, '#a83a2a'); for (let i = 0; i < 5; i++) d.r(x - 9 + i, y - 11 - i, 18 - i * 2, 1, '#6a2a24'); d.r(x - 3, y - 7, 6, 7, '#f0e8e0'); d.r(x - 2, y - 6, 4, 6, '#8a2a20'); break;
     case 'camp': for (let i = 0; i < 12; i++) { const w = 2 + i; d.r(x - Math.floor(w / 2) - 1, y - 12 + i, w + 2, 1, OL); d.r(x - Math.floor(w / 2), y - 12 + i, w, 1, i % 4 < 2 ? '#c84a3a' : '#f0e8d8'); } d.r(x + 6, y - 3, 4, 3, G.t % 10 < 5 ? '#ff8a2a' : '#ffd060'); break;
-    default: d.r(x - 7, y - 9, 14, 9, OL); d.r(x - 6, y - 8, 12, 8, '#e8d8b8'); for (let i = 0; i < 6; i++) d.r(x - 8 + i, y - 10 - i, 16 - i * 2, 1, '#b04a3a'); d.r(x - 1, y - 5, 3, 5, '#6a4422'); d.r(x + 3, y - 14, 2, 4, '#7a6a6a');
+    default: d.r(x - 7, y - 9, 14, 9, OL); d.r(x - 6, y - 8, 12, 8, '#e8d8b8'); for (let i = 0; i < 6; i++) d.r(x - 8 + i, y - 10 - i, 16 - i * 2, 1, '#b04a3a'); d.r(x - 1, y - 5, 3, 5, '#6a4422');
   }
-  if (kind !== 'camp' && G.t % 30 === 0 && G.map) G.map.fx.push({ x: G.map.camX + x + 4, y: y - 14, vx: 0.1, vy: -0.4, life: 34, c: '#8a8090', smoke: true });
+  // a chimney on the houses that smoke (a barn doesn't, and a camp has no roof): drawMapSmoke
+  if (kind !== 'camp' && kind !== 'farm') {
+    d.r(x + 2, y - 18, 5, 7, OL); d.r(x + 3, y - 16, 3, 5, '#8a7470'); d.r(x + 3, y - 16, 1, 5, '#a8928c'); d.r(x + 2, y - 17, 5, 1, '#b8a49c');
+    drawMapSmoke(g, x + 4, y - 19, ((x + Math.round(G.map ? G.map.camX : 0)) * 7) % 50, 1); // (seeded by its place on the map, not the screen: scrolling must not jump it)
+  }
 }
 
 /**

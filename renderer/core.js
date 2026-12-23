@@ -33,7 +33,7 @@
     monk: {
       name: 'Monk', color: '#e08a3a', accent: '#7a3b1a', hearts: 5, speed: 4, power: 3, range: 1,
       blurb: 'Quick fists and an untouchable dash kick.',
-      attack: '3-hit punch combo that only builds while every punch lands (the uppercut finisher does 3). Hold attack until you glow gold to take a counter stance: the next hit does no damage and you strike back with a counter-palm (3 damage, a stun). Let go unhit for a plain palm. Up + attack: the dragon palm launches a foe up with you; attack again in the air for jab, jab, axe kick', special: 'Dash kick: invulnerable while dashing, and it hurts enemies', passive: 'None',
+      attack: '3-hit punch combo that only builds while every punch lands (the uppercut finisher does 3). Hold attack until you glow gold to take a counter stance: the next hit does no damage and you strike back with a counter-palm (3 damage, a stun), or hold up for a rising uppercut that launches the attacker. Let go unhit for a plain palm, or the uppercut with up held. Up + attack: the dragon palm launches a foe up with you; attack again in the air for jab, jab, axe kick', special: 'Dash kick: invulnerable while dashing, and it hurts enemies', passive: 'None',
     },
   };
 
