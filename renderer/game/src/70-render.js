@@ -760,7 +760,12 @@ function renderWorld(g) {
   for (const e of list) drawDrops(g, e.rt, cx, cy);
   for (const e of list) drawTownNpcs(g, e.rt, cx, cy);
   for (const e of list) for (const en of e.rt.enemies) { drawEnemy(g, en, cx, cy); drawSpellState(g, en, cx, cy); drawQuills(g, en, cx, cy); drawEnemyHp(g, en, cx, cy); drawStunStars(g, en, cx, cy); }
-  for (const e of list) if (e.rt.boss) drawBoss(g, e.rt.boss, cx, cy);
+  for (const e of list) if (e.rt.boss) {
+    const b = e.rt.boss;
+    drawBoss(g, b, cx, cy);
+    // (the wizard's frost on a boss; not while it's faded out of reach, so the mark doesn't give it away)
+    if (!b.dead && !b.dying && b.state !== 'hidden' && (b.alpha ?? 1) >= 0.5) drawFrostMark(g, b, b.x + b.w / 2, b.y - 12, cx, cy);
+  }
   drawEnemyTags(g, list.flatMap((e) => e.rt.enemies), cx, cy);
   drawHero(g, cx, cy);
   if (G.debugBoxes) drawDebugBoxes(g, cx, cy);

@@ -2654,7 +2654,10 @@ function drawSpellState(g, e, ox, oy) {
   if (!fr && !ch) return;
   if ((fr ? e.frozenUntil : e.chillUntil) - G.t < 30 && G.t % 6 < 3) return;
   const x = Math.round(e.x - ox), y = Math.round(e.y - oy), b = y + e.h;
-  if (ch) {
+  // an elite can't be held still (stunEnemy), so frozen it keeps the crust and carries the mark, as a boss does
+  const held = !(e.elite && e.type !== 'keeper');
+  if (fr && !held) { drawFrostMark(g, e, e.x + e.w + 5, e.y + 2, ox, oy); }
+  if (ch || !held) {
     g.fillStyle = '#9ad8ff'; g.fillRect(x - 1, b - 4, e.w + 2, 4);
     g.fillStyle = '#e8f6ff'; for (let i = 0; i < e.w + 2; i += 3) g.fillRect(x - 1 + i, b - 4 - (i % 2), 1, 2);
     g.fillStyle = '#bfe8ff'; g.fillRect(x + 1, y - 1, e.w - 2, 1); g.fillStyle = '#ffffff'; g.fillRect(x + 2, y - 2, 1, 1); g.fillRect(x + e.w - 3, y - 2, 1, 1);
@@ -2664,6 +2667,24 @@ function drawSpellState(g, e, ox, oy) {
   g.globalAlpha = 0.45; g.fillStyle = '#9ad8ff'; g.fillRect(bx, by, bw, bh); g.globalAlpha = 1;
   g.fillStyle = '#4a8ad8'; g.fillRect(bx, by, bw, 1); g.fillRect(bx, by + bh - 1, bw, 1); g.fillRect(bx, by, 1, bh); g.fillRect(bx + bw - 1, by, 1, bh);
   g.fillStyle = '#ffffff'; g.fillRect(bx + 2, by + 2, 1, 4); g.fillRect(bx + 3, by + 2, 2, 1); g.fillRect(bx + bw - 4, by + bh - 5, 1, 3);
+}
+/** The frost mark (user request 2026-12-22, of bosses: "make sure the mark appears visually too"): a snowflake, small and
+ *  pale while chilled, bigger, white and pulsing in a blue glow once frozen (what the lightning shatters), centred on
+ *  (wx, wy) in the world; a boss carries it over its head, a frozen elite beside its head. It blinks in its last half
+ *  second, as the crust and block do. */
+function drawFrostMark(g, o, wx, wy, ox, oy) {
+  const fr = frozenSolid(o);
+  if (!fr && !chilled(o)) return;
+  if ((fr ? o.frozenUntil : o.chillUntil) - G.t < 30 && G.t % 6 < 3) return;
+  const cx = Math.round(wx - ox), cy = Math.round(wy - oy), r = fr ? 4 : 2;
+  const flake = (dx, dy, col) => {
+    g.fillStyle = col; g.fillRect(cx - r + dx, cy + dy, 2 * r + 1, 1); g.fillRect(cx + dx, cy - r + dy, 1, 2 * r + 1);
+    for (let i = 1; i < r; i++) for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.fillRect(cx + sx * i + dx, cy + sy * i + dy, 1, 1);
+  };
+  if (fr) { g.globalAlpha = 0.3 + 0.2 * Math.sin(G.t * 0.3); g.fillStyle = '#7ac8ff'; for (let i = -r - 2; i <= r + 2; i++) { const w = r + 2 - Math.abs(i); g.fillRect(cx - w, cy + i, 2 * w + 1, 1); } g.globalAlpha = 1; }
+  flake(1, 1, '#1a3a6a'); // (a dark shadow, so it reads on any sky)
+  flake(0, 0, fr ? '#ffffff' : '#bfe8ff');
+  if (fr) { g.fillStyle = '#7ac8ff'; for (const [dx, dy] of [[-r, -1], [-r, 1], [r, -1], [r, 1], [-1, -r], [1, -r], [-1, r], [1, r]]) g.fillRect(cx + dx, cy + dy, 1, 1); }
 }
 /** The ranger's arrows stuck in a foe (quillHit): a shaft out of the side it came from, red fletching at the end. */
 function drawQuills(g, e, ox, oy) {
