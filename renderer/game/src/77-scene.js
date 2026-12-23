@@ -203,7 +203,7 @@ function drawRack(g, p, x, y) {
   const d = painter(g), mine = !G.hero.bare && G.hero.cls === p.cls, T = G.interactTarget, near = !!T && T.type === 'rack' && T.cls === p.cls, art = rackArt[p.cls], C = RACK_CLOTH[p.cls];
   // walking up to it lifts it clear of the hero's head and the prompt, so the whole of it still shows
   p.lift = lerp(p.lift || 0, near && !mine ? 1 : 0, 0.16);
-  const bob = mine ? 0 : Math.round(Math.sin(G.t * 0.06 + x * 0.1)), ty = y - 10 - RACK_H + bob - Math.round(p.lift * 35), ax = x - RACK_W / 2;
+  const bob = mine ? 0 : Math.round(Math.sin(G.t * 0.06 + x * 0.1)), ty = y - 10 - RACK_H + bob - Math.round(p.lift * (19 + promptLift(G.hero))), ax = x - RACK_W / 2;
   if (!mine) {
     const cy = ty + 14;
     g.globalAlpha = 0.1 + p.lift * 0.06; d.disk(x, cy, 19, C[0]); g.globalAlpha = 0.12 + p.lift * 0.08; d.disk(x, cy, 14, '#fff0a0'); g.globalAlpha = 1;
@@ -234,16 +234,18 @@ function drawMoveCard(g) {
   if (!rt || !rt.gateShut || !h || h.dead > 0 || G.message || G.scene) return;
   const at = T && T.type === 'rack' ? T.cls : null, cls = at || (!h.bare && rt.dummies.some((q) => Math.abs(q.x - h.x) < 80 && Math.abs(q.y - h.y) < 60) ? h.cls : null);
   if (!cls) return;
-  const d = painter(g), C = RACK_CLOTH[cls], y0 = H - 42, rows = RACK_MOVES[cls], mine = !h.bare && h.cls === cls, name = CLASS_DEFS[cls].name.toUpperCase();
-  panel(g, 4, y0, W - 8, 40, '#1a1428', C[0]);
-  const tw = textWidth(name) + 10; d.r(10, y0 - 5, tw, 10, '#140c1c'); d.r(11, y0 - 4, tw - 2, 8, C[1]); drawText(g, name, 15, y0 - 2, '#ffffff');
+  const d = painter(g), C = RACK_CLOTH[cls], at2 = windowSpot(moveCardWin, W - 8, 41, [[4, H - 41], [4, 38]], heroRect()), y0 = at2.y + 3, rows = RACK_MOVES[cls], mine = !h.bare && h.cls === cls, name = CLASS_DEFS[cls].name.toUpperCase();
+  g.globalAlpha = at2.a;
+  panel(g, 4, y0, W - 8, 38, '#1a1428', C[0]);
+  const tw = textWidth(name) + 10; d.r(10, y0 - 3, tw, 9, '#140c1c'); d.r(11, y0 - 2, tw - 2, 7, C[1]); drawText(g, name, 15, y0 - 1, '#ffffff');
   const note = mine ? (at ? 'IN YOUR HANDS' : 'TRY THEM ON THE DUMMIES') : '↑ TAKE IT', nw = textWidth(note) + 8;
-  d.r(W - 10 - nw, y0 - 5, nw, 10, '#140c1c'); drawText(g, note, W - 6 - nw, y0 - 2, mine ? '#b8b0d4' : '#fff0a0');
+  d.r(W - 10 - nw, y0 - 3, nw, 9, '#140c1c'); drawText(g, note, W - 6 - nw, y0 - 1, mine ? '#b8b0d4' : '#fff0a0');
   rows.forEach(([key, what], i) => {
-    const x = i < 3 ? 10 : 164, y = y0 + 8 + (i % 3) * 10, kw = 32;
+    const x = i < 3 ? 10 : 164, y = y0 + 9 + (i % 3) * 10, kw = 32;
     d.r(x, y - 1, kw, 9, '#fff8e0'); d.r(x, y + 7, kw, 1, '#b8ac88'); drawText(g, key, x + kw / 2, y + 1, '#3a2a1a', { align: 'center' });
     drawText(g, what, x + kw + 5, y + 1, '#ffffff');
   });
+  g.globalAlpha = 1;
 }
 function drawExitGate(g, p, x, y, shut) {
   const d = painter(g);

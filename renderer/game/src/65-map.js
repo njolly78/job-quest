@@ -396,6 +396,7 @@ function drawMapHero(g, ox) {
   const fr = set[pose] || set.idle0;
   const spr = fr[Math.floor(G.t / 8) % 2][m.face > 0 ? 0 : 1];
   const x = Math.round(m.hx - ox - 15), y = Math.round(m.hy + 6);
+  m.heroAt = [x - 9, y - 32, x + 9, y]; // (the banner and the messages keep off it: windowSpot)
   g.fillStyle = 'rgba(20,12,28,0.45)'; g.fillRect(x - 4, y - 1, 9, 2);
   g.drawImage(spr, x - 16 - HERO_PAD, y - 31 - HERO_PAD);
 }
@@ -471,16 +472,17 @@ function renderMap(g) {
   drawText(g, fitText(mid, right - left, 'small'), Math.round((left + right) / 2), 3, '#e0d8f8', { align: 'center', outline: '#140c1c' });
   drawText(g, hint, W - 5, 3, '#b8b0d8', { align: 'right', outline: '#140c1c' });
   drawMapCard(g, sel);
+  windowRects = [];
   if (m.banner) {
-    const b = m.banner, k = clamp(Math.min(b.t / 10, (b.len - b.t) / 14), 0, 1);
-    const y = Math.round(18 + (1 - k) * -30);
-    g.globalAlpha = k;
+    const b = m.banner, at = windowSpot(b, W - 80, 24, [[40, 18], [40, MAP_BOT - 28]], m.heroAt), k = clamp(Math.min(b.t / 10, (b.len - b.t) / 14), 0, 1);
+    const y = Math.round(at.y + (1 - k) * (at.y > 40 ? 30 : -30));
+    g.globalAlpha = k * at.a;
     panel(g, 40, y, W - 80, 24, '#1e1830', '#fff0a0');
     drawText(g, b.title, W / 2, y + 4, '#fff0a0', { align: 'center', font: 'big', outline: '#3a2008' });
     drawText(g, fitText(b.sub, W - 96, 'small'), W / 2, y + 15, '#ffffff', { align: 'center' });
     g.globalAlpha = 1;
   }
-  drawMessageBox(g, MAP_BOT - 4);
+  drawMessageBox(g, MAP_BOT - 4, [[(W - 256) / 2, MAP_TOP + 3]], m.heroAt);
   drawHeroPicker(g);
 }
 

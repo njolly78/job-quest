@@ -340,13 +340,16 @@ function drawTownBubbles(g, rt, cx, cy) {
     const tw = Math.max(...lines.map((l) => textWidth(l, 'small'))) + 8, th = lines.length * 7 + 5;
     // above the head, and above the hero's "↑ SHARPEN / TRADE / READ" prompt when it shows
     const nx = Math.round(n.x - cx), top = Math.round(surfY(3) - cy) - 38 - (G.interactTarget ? 11 : 0);
-    const bx = clamp(nx - Math.round(tw / 2), 2, W - tw - 2), by = top - th - 4;
-    g.globalAlpha = a;
+    // (off the hero, jumping beside or over them: out to either side of the speaker, or under the ground. windowSpot)
+    const fit = (v) => clamp(v, 2, W - tw - 2), up = top - th - 4, under = Math.round(surfY(3) - cy) + 7;
+    const at = windowSpot(b, tw, th + 2, [[fit(nx - Math.round(tw / 2)), up], [fit(nx - tw + 7), up], [fit(nx - 7), up], [fit(nx - Math.round(tw / 2)), under]], heroRect()), bx = at.x, by = at.y;
+    g.globalAlpha = a * at.a;
     const d = painter(g);
     d.r(bx, by, tw, th, '#140c1c'); d.r(bx + 1, by + 1, tw - 2, th - 2, '#f8f0e0');
     const tx = clamp(nx, bx + 4, bx + tw - 5);
-    d.r(tx - 2, by + th - 1, 5, 1, '#f8f0e0'); d.r(tx - 1, by + th, 3, 1, '#f8f0e0'); d.p(tx, by + th + 1, '#f8f0e0');
-    d.p(tx - 3, by + th - 1, '#140c1c'); d.p(tx + 3, by + th - 1, '#140c1c'); d.p(tx - 2, by + th, '#140c1c'); d.p(tx + 2, by + th, '#140c1c'); d.p(tx - 1, by + th + 1, '#140c1c'); d.p(tx + 1, by + th + 1, '#140c1c'); d.p(tx, by + th + 2, '#140c1c');
+    const tail = (o, i, w, c) => d.r(tx + o, by === under ? by - i : by + th - 1 + i, w, 1, c); // (under the ground it points up)
+    [5, 3, 1].forEach((w, i) => { tail(-(w >> 1) - 1, i, w + 2, '#140c1c'); tail(-(w >> 1), i, w, '#f8f0e0'); });
+    tail(0, 3, 1, '#140c1c');
     lines.forEach((l, i) => drawText(g, l, bx + 4, by + 3 + i * 7, '#2a2030'));
     g.globalAlpha = 1;
   }

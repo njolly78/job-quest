@@ -895,6 +895,7 @@ function drawDebugBoxes(g, cx, cy) {
 
 /* ---------------- whole world ---------------- */
 function renderWorld(g) {
+  windowRects = []; // (windowSpot: the villagers' bubbles, then the HUD's windows)
   const sx = G.cam.shake ? (Math.random() - 0.5) * G.cam.shake * 2 : 0;
   const sy = G.cam.shake ? (Math.random() - 0.5) * G.cam.shake * 2 : 0;
   const cx = Math.round(G.cam.x + sx), cy = Math.round(G.cam.y + sy);
@@ -965,7 +966,7 @@ function renderWorld(g) {
   if (G.lightning > 0) { g.fillStyle = 'rgba(255,255,255,' + ((G.lightning / 16) * (SCREEN.flash === 'soft' ? 0.25 : 1)).toFixed(2) + ')'; g.fillRect(0, 0, W, H); }
   // interact prompt
   if (G.interactTarget && G.hero && G.hero.dead === 0 && G.state === 'play') {
-    const t = G.interactTarget, x = Math.round(t.x - cx), y = Math.round(G.hero.y - cy - 16 + Math.sin(G.t * 0.15) * 1.5);
+    const t = G.interactTarget, x = Math.round(t.x - cx), top = G.hero.y - cy - promptLift(G.hero), y = Math.round((top < 4 ? G.hero.y - cy + G.hero.h + 5 : top) + Math.sin(G.t * 0.15) * 1.5); // (under the feet if there's no room over the head)
     const label = { sign: 'READ', anvil: 'FORGE', smith: 'SHARPEN', merchant: 'TRADE' }[t.type] || t.label || 'USE';
     const tw = textWidth('↑ ' + label, 'small') + 7; // (4 px before the text, 3 after)
     const px = clamp(Math.round(G.hero.x + G.hero.w / 2 - cx) - tw / 2, 2, W - tw - 2);
@@ -1023,12 +1024,44 @@ function drawRing(g, x, y, r, frac, color) {
   g.restore();
 }
 
-function drawMessageBox(g, bottom) {
+/* Windows keep off the hero (user 2026-12-23: "ensure windows with information do not cover the hero. Move them somewhere
+ * else"). The view follows a drawn level's floors, so on its lowest ones the hero stands where the messages open. Every
+ * window drawn while you play asks windowSpot for its place: it gives the first of its spots that covers neither the hero
+ * (hat and prompt included) nor a window already up (windowRects, this frame's). It stays there until the hero comes under it,
+ * then fades in at the other. The full-screen menus (pause, the shop, results) stop play and aren't part of this. */
+let windowRects = [];
+const moveCardWin = {};
+/** How far the hero's hat or hair rises above its box, px. */
+function headroom(h) { return h.bare ? 5 : { wizard: 14, knight: 8, ranger: 8 }[h.cls] || 6; }
+/** How far above the hero's box the prompt's text sits, clear of the hat. */
+function promptLift(h) { return Math.max(16, headroom(h) + 10); }
+/** The hero on the screen, its prompt with it: [left, top, right, bottom], or null. */
+function heroRect() {
+  const h = G.hero;
+  if (!h || h.dead > 0) return null;
+  const x = Math.round(h.x + h.w / 2 - G.cam.x), y = Math.round(h.y - G.cam.y);
+  return [x - 9, y - (G.interactTarget ? promptLift(h) + 4 : headroom(h)), x + 9, y + h.h];
+}
+/** Where window `win` (it keeps its place in win.spot) goes, w x h, of `spots` ([x, y], the first liked best): { x, y, a }. */
+function windowSpot(win, w, h, spots, hero) {
+  const over = (r, [x, y]) => Math.max(0, Math.min(x + w, r[2]) - Math.max(x, r[0])) * Math.max(0, Math.min(y + h, r[3]) - Math.max(y, r[1]));
+  const cost = (s) => (hero ? over(hero, s) * 50 : 0) + windowRects.reduce((n, r) => n + over(r, s), 0);
+  const costs = spots.map(cost), best = costs.indexOf(Math.min(...costs));
+  if (win.spot == null) { win.spot = best; win.hop = 8; }
+  else if (costs[best] < costs[win.spot]) { win.spot = best; win.hop = 0; }
+  win.hop = Math.min(8, win.hop + 1);
+  const [x, y] = spots[win.spot];
+  windowRects.push([x, y, x + w, y + h]);
+  return { x, y, a: win.hop / 8 };
+}
+
+/** The message box: its bottom edge at `bottom`, or at the first free of `tops` ([x, y]) when the hero is there. */
+function drawMessageBox(g, bottom, tops, hero) {
   if (!G.message) return;
   const m = G.message;
   const lines = wrapText(m.text, 240, 'small').slice(0, 3);
-  const bh = lines.length * 8 + 8, bw = 256, bx = (W - bw) / 2, by = bottom - bh;
-  const a = Math.min(1, m.t / 8, (m.len - m.t) / 12);
+  const bh = lines.length * 8 + 8, bw = 256, at = windowSpot(m, bw, bh, [[(W - bw) / 2, bottom - bh], ...tops], hero), bx = at.x, by = at.y;
+  const a = Math.min(at.a, m.t / 8, (m.len - m.t) / 12);
   // see-through, so the level shows behind it while you play; the text stays solid with an outline (user request 2026-12-19)
   g.globalAlpha = clamp(a, 0, 1) * 0.45;
   panel(g, bx, by, bw, bh, '#1e1830', '#f0e0b0');
@@ -1048,6 +1081,7 @@ function panel(g, x, y, w, h, fill, border) {
 function renderHUD(g) {
   const h = G.hero;
   if (!h || G.scene) return;
+  const heroAt = heroRect();
   // hearts
   const full = Math.floor(h.hearts);
   for (let i = 0; i < h.maxHearts; i++) g.drawImage(Spr.heart[i < full ? 0 : 2].r, 5 + i * 10, 5);
@@ -1122,7 +1156,9 @@ function renderHUD(g) {
   // boss bar (and the refill after a death in the fight, SPEC 7.10)
   const b = G.fight && G.fight.boss;
   const I = G.fight && G.fight.intro;
-  const bw = 200, bx = (W - bw) / 2, by = H - 16;
+  const bw = 200, bx = (W - bw) / 2;
+  let by = H - 16; // (its name over it)
+  if (G.fight || G.bossRefill) by = windowSpot((G.fight || G.bossRefill).barWin || ((G.fight || G.bossRefill).barWin = {}), bw + 2, 16, [[bx - 1, H - 25], [bx - 1, 31]], heroAt).y + 9;
   const fill = I ? clamp((I.t - I.cardAt) / Math.max(1, I.roarAt + 24 - I.cardAt), 0, 1) : 1; // the bar fills up during the intro
   if (b && !b.dead && b.state !== 'hidden' && !(I && I.t < I.cardAt)) {
     const info = BOSS_INFO[b.id] || {};
@@ -1146,22 +1182,23 @@ function renderHUD(g) {
   // purse (coins, scrap) and the 1-4 hotbar (58-economy.js)
   // the shop menu shows its own purse and hotbar
   if (!G.shop && !h.bare) { drawPurse(g); drawHotbar(g); }
-  // message box (above the hotbar)
-  drawMessageBox(g, b || G.bossRefill ? H - 32 : H - 22);
-
   // level name card
   if (G.card) {
     const c = G.card;
     const slide = Math.min(1, c.t / 14, (c.len - c.t) / 14);
-    const cy = Math.round(-46 + 66 * clamp(slide, 0, 1));
-    const cw = 236, cx = (W - cw) / 2;
-    panel(g, cx, cy, cw, c.sub ? 44 : 30, '#1e1830', c.color || '#f0e0b0');
-    g.fillStyle = c.color || '#c8a060'; g.fillRect(cx + 1, cy + 1, 4, (c.sub ? 44 : 30) - 2);
+    const cw = 236, cx = (W - cw) / 2, ch = c.sub ? 42 : 30, at = windowSpot(c, cw, ch, [[cx, 20], [cx, H - ch]], heroAt);
+    const cy = Math.round(at.y + (at.y > H / 2 ? 66 : -66) * (1 - clamp(slide, 0, 1))); // (in from the nearer edge)
+    g.globalAlpha = at.a;
+    panel(g, cx, cy, cw, ch, '#1e1830', c.color || '#f0e0b0');
+    g.fillStyle = c.color || '#c8a060'; g.fillRect(cx + 1, cy + 1, 4, ch - 2);
     drawText(g, fitText(c.top || '', cw - 20, 'small'), cx + 10, cy + 4, shade(c.color || '#f0e0b0', 0.45));
     drawText(g, fitText(c.title || '', cw - 20, 'big'), cx + 10, cy + 12, '#ffffff', { font: 'big' });
     if (c.sub) drawText(g, fitText(c.sub + (c.cleared ? '  (cleared)' : ''), cw - 20, 'small'), cx + 10, cy + 23, '#fff0a0');
     if (c.goal || c.mods) drawText(g, fitText([c.goal, c.mods].filter(Boolean).join('  ·  '), cw - 20, 'small'), cx + 10, cy + 32, '#b8b0d8');
+    g.globalAlpha = 1;
   }
+  // message box (above the hotbar, or at the top beside the hearts)
+  drawMessageBox(g, b || G.bossRefill ? H - 32 : H - 22, [[W - 260, 34], [W - 260, 65]], heroAt); // (the second under the level card)
 
   // FIGHT! when the intro hands control back
   if (G.fightBanner) {
@@ -1177,7 +1214,7 @@ function renderHUD(g) {
   if (G.bossCard) {
     const c = G.bossCard;
     const k = Math.min(1, c.t / 12, (c.len - c.t) / 12);
-    const y0 = 60;
+    const y0 = windowSpot(c, W, 40, [[0, 60], [0, 18], [0, H - 58]], heroAt).y;
     g.fillStyle = 'rgba(10,6,20,' + (0.75 * clamp(k, 0, 1)).toFixed(2) + ')';
     g.fillRect(0, y0, W, 40);
     const off = Math.round((1 - clamp(k, 0, 1)) * 200);

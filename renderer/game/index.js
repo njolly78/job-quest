@@ -1189,10 +1189,44 @@ for (const cls of Object.keys(READY)) for (let i = 0; i < 4; i++) {
   HERO_CLASS_POSES[cls]['idle' + i] = Object.assign({ lb: [r.far[1] + 1, 0], lf: [r.near[1] - 2, 0] }, r, { by: r.by + (i === 1 ? 1 : 0), blink: i === 3 });
 }
 
+/* The wizard's legs without a robe over them (user 2026-12-23: "wizard's legs are weird again. He doesn't receive his robe
+ * immediately, so skipping the fix is showing"). His poses were fixed for the robed look, which draws only his feet; in
+ * office clothes the same poses showed the old straight legs, standing apart from the hips, and the walk's full stride
+ * under a body that doesn't lean. pose.legs are for that look only (leg, below); the robed look reads near, lb and lf as
+ * before. The walk and the wide
+ * stances step WIZARD_STEP as far, close to what the robe allows. */
+const WIZARD_STEP = 0.7;
+const WIZARD_LEGS = {
+  idle0: [[1, 2, 0, 0], [-1, -3, 0, 0]], idle1: [[1, 2, 0, 0], [-1, -3, 0, 0]], idle2: [[1, 2, 0, 0], [-1, -3, 0, 0]], idle3: [[1, 2, 0, 0], [-1, -3, 0, 0]],
+  jump: [[3, 2, 3, 0], [-1, -3, 1, -1]], fall: [[2, 3, 1, 0], [-1, -3, 3, -1]], glide: [[2, 1, 2, 0], [-1, -4, 4, -1]], hurt: [[2, 4, 0, 1], [-1, -2, 0, 0]], flip0: [[3, 2, 4, 0], [1, -1, 4, 0]],
+  atk0: [[1, 2, 0, 0], [-2, -4, 0, 0]], atk1: [[3, 4, 0, 0], [-2, -5, 0, -1]], wtwirl: [[2, 3, 0, 0], [-2, -4, 0, 0]], wsweep: [[3, 4, 0, 0], [-2, -5, 0, -1]],
+  wburst: [[3, 4, 0, 0], [-3, -5, 0, 0]], wraise: [[1, 2, 0, 0], [-1, -3, 0, 0]], wslam: [[4, 5, 0, 0], [-3, -5, 0, -1]],
+  wcharge0: [[2, 3, 0, 0], [-2, -4, 0, 0]], wcharge1: [[2, 3, 1, 0], [-1, -3, 0, 0]], sp0: [[2, 3, 0, 0], [-2, -4, 0, 0]], sp1: [[2, 4, 0, 0], [-2, -4, 0, -1]], uatk: [[2, 3, 0, 0], [-1, -3, 0, 0]],
+};
+for (const n of Object.keys(WIZARD_LEGS)) HERO_CLASS_POSES.wizard[n] = Object.assign({}, HERO_CLASS_POSES.wizard[n] || HERO_POSES[n], { legs: { near: WIZARD_LEGS[n][0], far: WIZARD_LEGS[n][1] } });
+for (const n of Object.keys(HERO_CLASS_POSES.wizard)) {
+  const p = HERO_CLASS_POSES.wizard[n], short = ([k, f, up, tilt]) => [Math.round(k * WIZARD_STEP), Math.round(f * WIZARD_STEP), up, tilt];
+  if (p.near) HERO_CLASS_POSES.wizard[n] = Object.assign({}, p, { legs: { near: short(p.near), far: short(p.far) } });
+}
+
+/** The office look's legs for a pose that has none from the hip yet (user 2026-12-23, after the wizard's: "Yes, fix them
+ *  too"): the poses give only where the feet go (lb, lf), and straight legs stood there apart from the hips, like a
+ *  table's. The feet stay where they were, each now on a leg from the hip with a knee. Null: draw the pose as it is (its
+ *  own near and far legs, a kick, the dive, a crouch). */
+const AIR_LEGS = { jump: WIZARD_LEGS.jump, fall: WIZARD_LEGS.fall, flip0: WIZARD_LEGS.flip0, glide: WIZARD_LEGS.glide };
+function officeLegs(poseName, pose) {
+  if (pose.legs) return pose.legs;
+  if (pose.near || pose.kick || pose.stomp || pose.duck) return null;
+  if (AIR_LEGS[poseName]) return { near: AIR_LEGS[poseName][0], far: AIR_LEGS[poseName][1] };
+  const far = pose.lb[0] - 1, near = pose.lf[0] + 2; // (from the hips at 14 and 15, not 13 and 17)
+  return { near: [Math.round(near * 0.7), near, pose.lf[1], 0], far: [Math.round(far * 0.6), far, pose.lb[1], far <= -5 || pose.lb[1] > 1 ? -1 : 0] };
+}
+
 function drawHeroFrame(g, cls, poseName, tick) {
   let P = HERO_PAL[cls] || HERO_PAL.monk; // (the class's item gear recolours it below)
   const pose = (HERO_CLASS_POSES[cls] && HERO_CLASS_POSES[cls][poseName]) || HERO_POSES[poseName] || HERO_POSES.idle0;
   const d = painter(g);
+  const jointed = heroLook === 'office' ? officeLegs(poseName, pose) : null;
   const by = pose.by;
   const legTop = 25 + by;
   const tY = 17 + by;          // torso top
@@ -1232,9 +1266,9 @@ function drawHeroFrame(g, cls, poseName, tick) {
   };
   let legs = 0; // (every class draws the far leg first, then the near)
   const leg = (x, lift, col, colD, boot, bootD, kick, bootL) => { // (bootL: a lit toe and a cuff on the boot)
-    const step = pose.near ? (legs++ ? pose.near : pose.far) : null;
+    const L = jointed || pose, step = L.near ? (legs++ ? L.near : L.far) : null;
     if (step) { // the walk: thigh from the hip to the knee, shin down to the foot (RUN_LEG)
-      const [k, f, up, tilt] = step, hip = step === pose.far ? 14 : 15, bot = 30 - up, n = Math.max(1, bot - 2 - legTop);
+      const [k, f, up, tilt] = step, hip = step === L.far ? 14 : 15, bot = 30 - up, n = Math.max(1, bot - 2 - legTop);
       for (let i = 0; i < n; i++) {
         const u = n > 1 ? i / (n - 1) : 1, off = Math.round(u < 0.5 ? k * u * 2 : k + (f - k) * (u * 2 - 1));
         d.r(hip + off, legTop + i, 4, 1, col); d.r(hip + off, legTop + i, 1, 1, colD);
@@ -1562,8 +1596,10 @@ function drawHeroFrame(g, cls, poseName, tick) {
     const shoe = gLegs ? gLegs.m : O.shoe, shoeD = gLegs ? gLegs.d : O.shoeD;
     leg(13 + pose.lb[0], pose.lb[1], O.slacksD, O.slacksDD, shoe, shoeD);
     leg(17 + pose.lf[0], pose.lf[1], O.slacks, O.slacksD, shoe, shoeD, pose.kick);
+    if (jointed) { d.r(12, legTop, 7, 1, O.slacksD); d.r(14, legTop, 5, 1, O.slacks); } // the seat, joining the legs to the belt
     if (gLegs && !pose.kick && !pose.duck) { // greaves: plates up the shins
-      for (const [lx, lift] of [[13 + pose.lb[0], pose.lb[1]], [17 + pose.lf[0], pose.lf[1]]]) { const b = 30 - lift; d.r(lx, b - 4, 3, 3, gLegs.m); d.r(lx + 2, b - 4, 1, 3, gLegs.l); }
+      const L = jointed;
+      for (const [lx, lift] of L ? [[14 + L.far[1], L.far[2]], [15 + L.near[1], L.near[2]]] : [[13 + pose.lb[0], pose.lb[1]], [17 + pose.lf[0], pose.lf[1]]]) { const b = 30 - lift; d.r(lx, b - 4, 3, 3, gLegs.m); d.r(lx + 2, b - 4, 1, 3, gLegs.l); }
     }
     // white shirt, black tie, belt
     d.r(12, tY, 8, 8, O.shirt); d.r(12, tY, 2, 8, O.shirtD); d.r(18, tY + 1, 1, 4, '#ffffff');
@@ -10441,6 +10477,7 @@ function drawMapHero(g, ox) {
   const fr = set[pose] || set.idle0;
   const spr = fr[Math.floor(G.t / 8) % 2][m.face > 0 ? 0 : 1];
   const x = Math.round(m.hx - ox - 15), y = Math.round(m.hy + 6);
+  m.heroAt = [x - 9, y - 32, x + 9, y]; // (the banner and the messages keep off it: windowSpot)
   g.fillStyle = 'rgba(20,12,28,0.45)'; g.fillRect(x - 4, y - 1, 9, 2);
   g.drawImage(spr, x - 16 - HERO_PAD, y - 31 - HERO_PAD);
 }
@@ -10516,16 +10553,17 @@ function renderMap(g) {
   drawText(g, fitText(mid, right - left, 'small'), Math.round((left + right) / 2), 3, '#e0d8f8', { align: 'center', outline: '#140c1c' });
   drawText(g, hint, W - 5, 3, '#b8b0d8', { align: 'right', outline: '#140c1c' });
   drawMapCard(g, sel);
+  windowRects = [];
   if (m.banner) {
-    const b = m.banner, k = clamp(Math.min(b.t / 10, (b.len - b.t) / 14), 0, 1);
-    const y = Math.round(18 + (1 - k) * -30);
-    g.globalAlpha = k;
+    const b = m.banner, at = windowSpot(b, W - 80, 24, [[40, 18], [40, MAP_BOT - 28]], m.heroAt), k = clamp(Math.min(b.t / 10, (b.len - b.t) / 14), 0, 1);
+    const y = Math.round(at.y + (1 - k) * (at.y > 40 ? 30 : -30));
+    g.globalAlpha = k * at.a;
     panel(g, 40, y, W - 80, 24, '#1e1830', '#fff0a0');
     drawText(g, b.title, W / 2, y + 4, '#fff0a0', { align: 'center', font: 'big', outline: '#3a2008' });
     drawText(g, fitText(b.sub, W - 96, 'small'), W / 2, y + 15, '#ffffff', { align: 'center' });
     g.globalAlpha = 1;
   }
-  drawMessageBox(g, MAP_BOT - 4);
+  drawMessageBox(g, MAP_BOT - 4, [[(W - 256) / 2, MAP_TOP + 3]], m.heroAt);
   drawHeroPicker(g);
 }
 
@@ -11027,13 +11065,16 @@ function drawTownBubbles(g, rt, cx, cy) {
     const tw = Math.max(...lines.map((l) => textWidth(l, 'small'))) + 8, th = lines.length * 7 + 5;
     // above the head, and above the hero's "\u2191 SHARPEN / TRADE / READ" prompt when it shows
     const nx = Math.round(n.x - cx), top = Math.round(surfY(3) - cy) - 38 - (G.interactTarget ? 11 : 0);
-    const bx = clamp(nx - Math.round(tw / 2), 2, W - tw - 2), by = top - th - 4;
-    g.globalAlpha = a;
+    // (off the hero, jumping beside or over them: out to either side of the speaker, or under the ground. windowSpot)
+    const fit = (v) => clamp(v, 2, W - tw - 2), up = top - th - 4, under = Math.round(surfY(3) - cy) + 7;
+    const at = windowSpot(b, tw, th + 2, [[fit(nx - Math.round(tw / 2)), up], [fit(nx - tw + 7), up], [fit(nx - 7), up], [fit(nx - Math.round(tw / 2)), under]], heroRect()), bx = at.x, by = at.y;
+    g.globalAlpha = a * at.a;
     const d = painter(g);
     d.r(bx, by, tw, th, '#140c1c'); d.r(bx + 1, by + 1, tw - 2, th - 2, '#f8f0e0');
     const tx = clamp(nx, bx + 4, bx + tw - 5);
-    d.r(tx - 2, by + th - 1, 5, 1, '#f8f0e0'); d.r(tx - 1, by + th, 3, 1, '#f8f0e0'); d.p(tx, by + th + 1, '#f8f0e0');
-    d.p(tx - 3, by + th - 1, '#140c1c'); d.p(tx + 3, by + th - 1, '#140c1c'); d.p(tx - 2, by + th, '#140c1c'); d.p(tx + 2, by + th, '#140c1c'); d.p(tx - 1, by + th + 1, '#140c1c'); d.p(tx + 1, by + th + 1, '#140c1c'); d.p(tx, by + th + 2, '#140c1c');
+    const tail = (o, i, w, c) => d.r(tx + o, by === under ? by - i : by + th - 1 + i, w, 1, c); // (under the ground it points up)
+    [5, 3, 1].forEach((w, i) => { tail(-(w >> 1) - 1, i, w + 2, '#140c1c'); tail(-(w >> 1), i, w, '#f8f0e0'); });
+    tail(0, 3, 1, '#140c1c');
     lines.forEach((l, i) => drawText(g, l, bx + 4, by + 3 + i * 7, '#2a2030'));
     g.globalAlpha = 1;
   }
@@ -12198,6 +12239,7 @@ function drawDebugBoxes(g, cx, cy) {
 
 /* ---------------- whole world ---------------- */
 function renderWorld(g) {
+  windowRects = []; // (windowSpot: the villagers' bubbles, then the HUD's windows)
   const sx = G.cam.shake ? (Math.random() - 0.5) * G.cam.shake * 2 : 0;
   const sy = G.cam.shake ? (Math.random() - 0.5) * G.cam.shake * 2 : 0;
   const cx = Math.round(G.cam.x + sx), cy = Math.round(G.cam.y + sy);
@@ -12268,7 +12310,7 @@ function renderWorld(g) {
   if (G.lightning > 0) { g.fillStyle = 'rgba(255,255,255,' + ((G.lightning / 16) * (SCREEN.flash === 'soft' ? 0.25 : 1)).toFixed(2) + ')'; g.fillRect(0, 0, W, H); }
   // interact prompt
   if (G.interactTarget && G.hero && G.hero.dead === 0 && G.state === 'play') {
-    const t = G.interactTarget, x = Math.round(t.x - cx), y = Math.round(G.hero.y - cy - 16 + Math.sin(G.t * 0.15) * 1.5);
+    const t = G.interactTarget, x = Math.round(t.x - cx), top = G.hero.y - cy - promptLift(G.hero), y = Math.round((top < 4 ? G.hero.y - cy + G.hero.h + 5 : top) + Math.sin(G.t * 0.15) * 1.5); // (under the feet if there's no room over the head)
     const label = { sign: 'READ', anvil: 'FORGE', smith: 'SHARPEN', merchant: 'TRADE' }[t.type] || t.label || 'USE';
     const tw = textWidth('\u2191 ' + label, 'small') + 7; // (4 px before the text, 3 after)
     const px = clamp(Math.round(G.hero.x + G.hero.w / 2 - cx) - tw / 2, 2, W - tw - 2);
@@ -12326,12 +12368,44 @@ function drawRing(g, x, y, r, frac, color) {
   g.restore();
 }
 
-function drawMessageBox(g, bottom) {
+/* Windows keep off the hero (user 2026-12-23: "ensure windows with information do not cover the hero. Move them somewhere
+ * else"). The view follows a drawn level's floors, so on its lowest ones the hero stands where the messages open. Every
+ * window drawn while you play asks windowSpot for its place: it gives the first of its spots that covers neither the hero
+ * (hat and prompt included) nor a window already up (windowRects, this frame's). It stays there until the hero comes under it,
+ * then fades in at the other. The full-screen menus (pause, the shop, results) stop play and aren't part of this. */
+let windowRects = [];
+const moveCardWin = {};
+/** How far the hero's hat or hair rises above its box, px. */
+function headroom(h) { return h.bare ? 5 : { wizard: 14, knight: 8, ranger: 8 }[h.cls] || 6; }
+/** How far above the hero's box the prompt's text sits, clear of the hat. */
+function promptLift(h) { return Math.max(16, headroom(h) + 10); }
+/** The hero on the screen, its prompt with it: [left, top, right, bottom], or null. */
+function heroRect() {
+  const h = G.hero;
+  if (!h || h.dead > 0) return null;
+  const x = Math.round(h.x + h.w / 2 - G.cam.x), y = Math.round(h.y - G.cam.y);
+  return [x - 9, y - (G.interactTarget ? promptLift(h) + 4 : headroom(h)), x + 9, y + h.h];
+}
+/** Where window `win` (it keeps its place in win.spot) goes, w x h, of `spots` ([x, y], the first liked best): { x, y, a }. */
+function windowSpot(win, w, h, spots, hero) {
+  const over = (r, [x, y]) => Math.max(0, Math.min(x + w, r[2]) - Math.max(x, r[0])) * Math.max(0, Math.min(y + h, r[3]) - Math.max(y, r[1]));
+  const cost = (s) => (hero ? over(hero, s) * 50 : 0) + windowRects.reduce((n, r) => n + over(r, s), 0);
+  const costs = spots.map(cost), best = costs.indexOf(Math.min(...costs));
+  if (win.spot == null) { win.spot = best; win.hop = 8; }
+  else if (costs[best] < costs[win.spot]) { win.spot = best; win.hop = 0; }
+  win.hop = Math.min(8, win.hop + 1);
+  const [x, y] = spots[win.spot];
+  windowRects.push([x, y, x + w, y + h]);
+  return { x, y, a: win.hop / 8 };
+}
+
+/** The message box: its bottom edge at `bottom`, or at the first free of `tops` ([x, y]) when the hero is there. */
+function drawMessageBox(g, bottom, tops, hero) {
   if (!G.message) return;
   const m = G.message;
   const lines = wrapText(m.text, 240, 'small').slice(0, 3);
-  const bh = lines.length * 8 + 8, bw = 256, bx = (W - bw) / 2, by = bottom - bh;
-  const a = Math.min(1, m.t / 8, (m.len - m.t) / 12);
+  const bh = lines.length * 8 + 8, bw = 256, at = windowSpot(m, bw, bh, [[(W - bw) / 2, bottom - bh], ...tops], hero), bx = at.x, by = at.y;
+  const a = Math.min(at.a, m.t / 8, (m.len - m.t) / 12);
   // see-through, so the level shows behind it while you play; the text stays solid with an outline (user request 2026-12-19)
   g.globalAlpha = clamp(a, 0, 1) * 0.45;
   panel(g, bx, by, bw, bh, '#1e1830', '#f0e0b0');
@@ -12351,6 +12425,7 @@ function panel(g, x, y, w, h, fill, border) {
 function renderHUD(g) {
   const h = G.hero;
   if (!h || G.scene) return;
+  const heroAt = heroRect();
   // hearts
   const full = Math.floor(h.hearts);
   for (let i = 0; i < h.maxHearts; i++) g.drawImage(Spr.heart[i < full ? 0 : 2].r, 5 + i * 10, 5);
@@ -12425,7 +12500,9 @@ function renderHUD(g) {
   // boss bar (and the refill after a death in the fight, SPEC 7.10)
   const b = G.fight && G.fight.boss;
   const I = G.fight && G.fight.intro;
-  const bw = 200, bx = (W - bw) / 2, by = H - 16;
+  const bw = 200, bx = (W - bw) / 2;
+  let by = H - 16; // (its name over it)
+  if (G.fight || G.bossRefill) by = windowSpot((G.fight || G.bossRefill).barWin || ((G.fight || G.bossRefill).barWin = {}), bw + 2, 16, [[bx - 1, H - 25], [bx - 1, 31]], heroAt).y + 9;
   const fill = I ? clamp((I.t - I.cardAt) / Math.max(1, I.roarAt + 24 - I.cardAt), 0, 1) : 1; // the bar fills up during the intro
   if (b && !b.dead && b.state !== 'hidden' && !(I && I.t < I.cardAt)) {
     const info = BOSS_INFO[b.id] || {};
@@ -12449,22 +12526,23 @@ function renderHUD(g) {
   // purse (coins, scrap) and the 1-4 hotbar (58-economy.js)
   // the shop menu shows its own purse and hotbar
   if (!G.shop && !h.bare) { drawPurse(g); drawHotbar(g); }
-  // message box (above the hotbar)
-  drawMessageBox(g, b || G.bossRefill ? H - 32 : H - 22);
-
   // level name card
   if (G.card) {
     const c = G.card;
     const slide = Math.min(1, c.t / 14, (c.len - c.t) / 14);
-    const cy = Math.round(-46 + 66 * clamp(slide, 0, 1));
-    const cw = 236, cx = (W - cw) / 2;
-    panel(g, cx, cy, cw, c.sub ? 44 : 30, '#1e1830', c.color || '#f0e0b0');
-    g.fillStyle = c.color || '#c8a060'; g.fillRect(cx + 1, cy + 1, 4, (c.sub ? 44 : 30) - 2);
+    const cw = 236, cx = (W - cw) / 2, ch = c.sub ? 42 : 30, at = windowSpot(c, cw, ch, [[cx, 20], [cx, H - ch]], heroAt);
+    const cy = Math.round(at.y + (at.y > H / 2 ? 66 : -66) * (1 - clamp(slide, 0, 1))); // (in from the nearer edge)
+    g.globalAlpha = at.a;
+    panel(g, cx, cy, cw, ch, '#1e1830', c.color || '#f0e0b0');
+    g.fillStyle = c.color || '#c8a060'; g.fillRect(cx + 1, cy + 1, 4, ch - 2);
     drawText(g, fitText(c.top || '', cw - 20, 'small'), cx + 10, cy + 4, shade(c.color || '#f0e0b0', 0.45));
     drawText(g, fitText(c.title || '', cw - 20, 'big'), cx + 10, cy + 12, '#ffffff', { font: 'big' });
     if (c.sub) drawText(g, fitText(c.sub + (c.cleared ? '  (cleared)' : ''), cw - 20, 'small'), cx + 10, cy + 23, '#fff0a0');
     if (c.goal || c.mods) drawText(g, fitText([c.goal, c.mods].filter(Boolean).join('  \u00b7  '), cw - 20, 'small'), cx + 10, cy + 32, '#b8b0d8');
+    g.globalAlpha = 1;
   }
+  // message box (above the hotbar, or at the top beside the hearts)
+  drawMessageBox(g, b || G.bossRefill ? H - 32 : H - 22, [[W - 260, 34], [W - 260, 65]], heroAt); // (the second under the level card)
 
   // FIGHT! when the intro hands control back
   if (G.fightBanner) {
@@ -12480,7 +12558,7 @@ function renderHUD(g) {
   if (G.bossCard) {
     const c = G.bossCard;
     const k = Math.min(1, c.t / 12, (c.len - c.t) / 12);
-    const y0 = 60;
+    const y0 = windowSpot(c, W, 40, [[0, 60], [0, 18], [0, H - 58]], heroAt).y;
     g.fillStyle = 'rgba(10,6,20,' + (0.75 * clamp(k, 0, 1)).toFixed(2) + ')';
     g.fillRect(0, y0, W, 40);
     const off = Math.round((1 - clamp(k, 0, 1)) * 200);
@@ -13128,7 +13206,7 @@ function drawRack(g, p, x, y) {
   const d = painter(g), mine = !G.hero.bare && G.hero.cls === p.cls, T = G.interactTarget, near = !!T && T.type === 'rack' && T.cls === p.cls, art = rackArt[p.cls], C = RACK_CLOTH[p.cls];
   // walking up to it lifts it clear of the hero's head and the prompt, so the whole of it still shows
   p.lift = lerp(p.lift || 0, near && !mine ? 1 : 0, 0.16);
-  const bob = mine ? 0 : Math.round(Math.sin(G.t * 0.06 + x * 0.1)), ty = y - 10 - RACK_H + bob - Math.round(p.lift * 35), ax = x - RACK_W / 2;
+  const bob = mine ? 0 : Math.round(Math.sin(G.t * 0.06 + x * 0.1)), ty = y - 10 - RACK_H + bob - Math.round(p.lift * (19 + promptLift(G.hero))), ax = x - RACK_W / 2;
   if (!mine) {
     const cy = ty + 14;
     g.globalAlpha = 0.1 + p.lift * 0.06; d.disk(x, cy, 19, C[0]); g.globalAlpha = 0.12 + p.lift * 0.08; d.disk(x, cy, 14, '#fff0a0'); g.globalAlpha = 1;
@@ -13159,16 +13237,18 @@ function drawMoveCard(g) {
   if (!rt || !rt.gateShut || !h || h.dead > 0 || G.message || G.scene) return;
   const at = T && T.type === 'rack' ? T.cls : null, cls = at || (!h.bare && rt.dummies.some((q) => Math.abs(q.x - h.x) < 80 && Math.abs(q.y - h.y) < 60) ? h.cls : null);
   if (!cls) return;
-  const d = painter(g), C = RACK_CLOTH[cls], y0 = H - 42, rows = RACK_MOVES[cls], mine = !h.bare && h.cls === cls, name = CLASS_DEFS[cls].name.toUpperCase();
-  panel(g, 4, y0, W - 8, 40, '#1a1428', C[0]);
-  const tw = textWidth(name) + 10; d.r(10, y0 - 5, tw, 10, '#140c1c'); d.r(11, y0 - 4, tw - 2, 8, C[1]); drawText(g, name, 15, y0 - 2, '#ffffff');
+  const d = painter(g), C = RACK_CLOTH[cls], at2 = windowSpot(moveCardWin, W - 8, 41, [[4, H - 41], [4, 38]], heroRect()), y0 = at2.y + 3, rows = RACK_MOVES[cls], mine = !h.bare && h.cls === cls, name = CLASS_DEFS[cls].name.toUpperCase();
+  g.globalAlpha = at2.a;
+  panel(g, 4, y0, W - 8, 38, '#1a1428', C[0]);
+  const tw = textWidth(name) + 10; d.r(10, y0 - 3, tw, 9, '#140c1c'); d.r(11, y0 - 2, tw - 2, 7, C[1]); drawText(g, name, 15, y0 - 1, '#ffffff');
   const note = mine ? (at ? 'IN YOUR HANDS' : 'TRY THEM ON THE DUMMIES') : '\u2191 TAKE IT', nw = textWidth(note) + 8;
-  d.r(W - 10 - nw, y0 - 5, nw, 10, '#140c1c'); drawText(g, note, W - 6 - nw, y0 - 2, mine ? '#b8b0d4' : '#fff0a0');
+  d.r(W - 10 - nw, y0 - 3, nw, 9, '#140c1c'); drawText(g, note, W - 6 - nw, y0 - 1, mine ? '#b8b0d4' : '#fff0a0');
   rows.forEach(([key, what], i) => {
-    const x = i < 3 ? 10 : 164, y = y0 + 8 + (i % 3) * 10, kw = 32;
+    const x = i < 3 ? 10 : 164, y = y0 + 9 + (i % 3) * 10, kw = 32;
     d.r(x, y - 1, kw, 9, '#fff8e0'); d.r(x, y + 7, kw, 1, '#b8ac88'); drawText(g, key, x + kw / 2, y + 1, '#3a2a1a', { align: 'center' });
     drawText(g, what, x + kw + 5, y + 1, '#ffffff');
   });
+  g.globalAlpha = 1;
 }
 function drawExitGate(g, p, x, y, shut) {
   const d = painter(g);

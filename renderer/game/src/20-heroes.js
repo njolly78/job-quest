@@ -316,10 +316,44 @@ for (const cls of Object.keys(READY)) for (let i = 0; i < 4; i++) {
   HERO_CLASS_POSES[cls]['idle' + i] = Object.assign({ lb: [r.far[1] + 1, 0], lf: [r.near[1] - 2, 0] }, r, { by: r.by + (i === 1 ? 1 : 0), blink: i === 3 });
 }
 
+/* The wizard's legs without a robe over them (user 2026-12-23: "wizard's legs are weird again. He doesn't receive his robe
+ * immediately, so skipping the fix is showing"). His poses were fixed for the robed look, which draws only his feet; in
+ * office clothes the same poses showed the old straight legs, standing apart from the hips, and the walk's full stride
+ * under a body that doesn't lean. pose.legs are for that look only (leg, below); the robed look reads near, lb and lf as
+ * before. The walk and the wide
+ * stances step WIZARD_STEP as far, close to what the robe allows. */
+const WIZARD_STEP = 0.7;
+const WIZARD_LEGS = {
+  idle0: [[1, 2, 0, 0], [-1, -3, 0, 0]], idle1: [[1, 2, 0, 0], [-1, -3, 0, 0]], idle2: [[1, 2, 0, 0], [-1, -3, 0, 0]], idle3: [[1, 2, 0, 0], [-1, -3, 0, 0]],
+  jump: [[3, 2, 3, 0], [-1, -3, 1, -1]], fall: [[2, 3, 1, 0], [-1, -3, 3, -1]], glide: [[2, 1, 2, 0], [-1, -4, 4, -1]], hurt: [[2, 4, 0, 1], [-1, -2, 0, 0]], flip0: [[3, 2, 4, 0], [1, -1, 4, 0]],
+  atk0: [[1, 2, 0, 0], [-2, -4, 0, 0]], atk1: [[3, 4, 0, 0], [-2, -5, 0, -1]], wtwirl: [[2, 3, 0, 0], [-2, -4, 0, 0]], wsweep: [[3, 4, 0, 0], [-2, -5, 0, -1]],
+  wburst: [[3, 4, 0, 0], [-3, -5, 0, 0]], wraise: [[1, 2, 0, 0], [-1, -3, 0, 0]], wslam: [[4, 5, 0, 0], [-3, -5, 0, -1]],
+  wcharge0: [[2, 3, 0, 0], [-2, -4, 0, 0]], wcharge1: [[2, 3, 1, 0], [-1, -3, 0, 0]], sp0: [[2, 3, 0, 0], [-2, -4, 0, 0]], sp1: [[2, 4, 0, 0], [-2, -4, 0, -1]], uatk: [[2, 3, 0, 0], [-1, -3, 0, 0]],
+};
+for (const n of Object.keys(WIZARD_LEGS)) HERO_CLASS_POSES.wizard[n] = Object.assign({}, HERO_CLASS_POSES.wizard[n] || HERO_POSES[n], { legs: { near: WIZARD_LEGS[n][0], far: WIZARD_LEGS[n][1] } });
+for (const n of Object.keys(HERO_CLASS_POSES.wizard)) {
+  const p = HERO_CLASS_POSES.wizard[n], short = ([k, f, up, tilt]) => [Math.round(k * WIZARD_STEP), Math.round(f * WIZARD_STEP), up, tilt];
+  if (p.near) HERO_CLASS_POSES.wizard[n] = Object.assign({}, p, { legs: { near: short(p.near), far: short(p.far) } });
+}
+
+/** The office look's legs for a pose that has none from the hip yet (user 2026-12-23, after the wizard's: "Yes, fix them
+ *  too"): the poses give only where the feet go (lb, lf), and straight legs stood there apart from the hips, like a
+ *  table's. The feet stay where they were, each now on a leg from the hip with a knee. Null: draw the pose as it is (its
+ *  own near and far legs, a kick, the dive, a crouch). */
+const AIR_LEGS = { jump: WIZARD_LEGS.jump, fall: WIZARD_LEGS.fall, flip0: WIZARD_LEGS.flip0, glide: WIZARD_LEGS.glide };
+function officeLegs(poseName, pose) {
+  if (pose.legs) return pose.legs;
+  if (pose.near || pose.kick || pose.stomp || pose.duck) return null;
+  if (AIR_LEGS[poseName]) return { near: AIR_LEGS[poseName][0], far: AIR_LEGS[poseName][1] };
+  const far = pose.lb[0] - 1, near = pose.lf[0] + 2; // (from the hips at 14 and 15, not 13 and 17)
+  return { near: [Math.round(near * 0.7), near, pose.lf[1], 0], far: [Math.round(far * 0.6), far, pose.lb[1], far <= -5 || pose.lb[1] > 1 ? -1 : 0] };
+}
+
 function drawHeroFrame(g, cls, poseName, tick) {
   let P = HERO_PAL[cls] || HERO_PAL.monk; // (the class's item gear recolours it below)
   const pose = (HERO_CLASS_POSES[cls] && HERO_CLASS_POSES[cls][poseName]) || HERO_POSES[poseName] || HERO_POSES.idle0;
   const d = painter(g);
+  const jointed = heroLook === 'office' ? officeLegs(poseName, pose) : null;
   const by = pose.by;
   const legTop = 25 + by;
   const tY = 17 + by;          // torso top
@@ -359,9 +393,9 @@ function drawHeroFrame(g, cls, poseName, tick) {
   };
   let legs = 0; // (every class draws the far leg first, then the near)
   const leg = (x, lift, col, colD, boot, bootD, kick, bootL) => { // (bootL: a lit toe and a cuff on the boot)
-    const step = pose.near ? (legs++ ? pose.near : pose.far) : null;
+    const L = jointed || pose, step = L.near ? (legs++ ? L.near : L.far) : null;
     if (step) { // the walk: thigh from the hip to the knee, shin down to the foot (RUN_LEG)
-      const [k, f, up, tilt] = step, hip = step === pose.far ? 14 : 15, bot = 30 - up, n = Math.max(1, bot - 2 - legTop);
+      const [k, f, up, tilt] = step, hip = step === L.far ? 14 : 15, bot = 30 - up, n = Math.max(1, bot - 2 - legTop);
       for (let i = 0; i < n; i++) {
         const u = n > 1 ? i / (n - 1) : 1, off = Math.round(u < 0.5 ? k * u * 2 : k + (f - k) * (u * 2 - 1));
         d.r(hip + off, legTop + i, 4, 1, col); d.r(hip + off, legTop + i, 1, 1, colD);
@@ -689,8 +723,10 @@ function drawHeroFrame(g, cls, poseName, tick) {
     const shoe = gLegs ? gLegs.m : O.shoe, shoeD = gLegs ? gLegs.d : O.shoeD;
     leg(13 + pose.lb[0], pose.lb[1], O.slacksD, O.slacksDD, shoe, shoeD);
     leg(17 + pose.lf[0], pose.lf[1], O.slacks, O.slacksD, shoe, shoeD, pose.kick);
+    if (jointed) { d.r(12, legTop, 7, 1, O.slacksD); d.r(14, legTop, 5, 1, O.slacks); } // the seat, joining the legs to the belt
     if (gLegs && !pose.kick && !pose.duck) { // greaves: plates up the shins
-      for (const [lx, lift] of [[13 + pose.lb[0], pose.lb[1]], [17 + pose.lf[0], pose.lf[1]]]) { const b = 30 - lift; d.r(lx, b - 4, 3, 3, gLegs.m); d.r(lx + 2, b - 4, 1, 3, gLegs.l); }
+      const L = jointed;
+      for (const [lx, lift] of L ? [[14 + L.far[1], L.far[2]], [15 + L.near[1], L.near[2]]] : [[13 + pose.lb[0], pose.lb[1]], [17 + pose.lf[0], pose.lf[1]]]) { const b = 30 - lift; d.r(lx, b - 4, 3, 3, gLegs.m); d.r(lx + 2, b - 4, 1, 3, gLegs.l); }
     }
     // white shirt, black tie, belt
     d.r(12, tY, 8, 8, O.shirt); d.r(12, tY, 2, 8, O.shirtD); d.r(18, tY + 1, 1, 4, '#ffffff');
