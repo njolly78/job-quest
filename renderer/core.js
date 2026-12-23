@@ -28,7 +28,7 @@
     wizard: {
       name: 'Wizard', color: '#4c7fe0', accent: '#f2c230', hearts: 4, speed: 3, power: 4, range: 4,
       blurb: 'Big fireballs, blinks through danger, glides over gaps.',
-      attack: 'Three spells in a row: a frost shard chills the enemy (1 damage, it slows), an ice lance freezes a chilled one solid (2 damage; it's held still a moment, and a boss gets a frost mark instead), then lightning strikes from the sky on the enemy your frost hit (2 damage where it lands, it stuns) and chains to enemies nearby (1 each). Lightning shatters a frozen enemy for 4. Hold attack and let go for a great fireball: bigger, faster, 3 damage, a wider burst, and it leaves fire on the ground that burns past a shield', special: 'Blink: teleport about 3.5 tiles forward, dodging damage as you go', passive: 'Glide: hold jump while falling',
+      attack: 'Three spells in a row: a frost shard chills the enemy (1 damage, it slows), an ice lance freezes a chilled one solid (2 damage; it\'s held still a moment, and a boss gets a frost mark instead), then lightning strikes from the sky on the enemy your frost hit (2 damage where it lands, it stuns) and chains to enemies nearby (1 each). Lightning shatters a frozen enemy for 4. Hold attack and let go for a great fireball: bigger, faster, 3 damage, a wider burst, and it leaves fire on the ground that burns past a shield', special: 'Blink: teleport about 3.5 tiles forward, dodging damage as you go', passive: 'Glide: hold jump while falling',
     },
     monk: {
       name: 'Monk', color: '#e08a3a', accent: '#7a3b1a', hearts: 5, speed: 4, power: 3, range: 1,

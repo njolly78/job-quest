@@ -9,7 +9,7 @@
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
-    "test": "node scripts/test-saves.js && node scripts/test-files.js && node scripts/test-campaign.js",
+    "test": "node scripts/test-syntax.js && node scripts/test-saves.js && node scripts/test-files.js && node scripts/test-campaign.js",
     "build-web": "node scripts/build-web.js",
     "playtest-zip": "node renderer/game/build.js && node scripts/build-web.js --zip",
     "icon": "node build/make-icon.js",
