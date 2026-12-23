@@ -44,16 +44,17 @@
     name: i < 4 ? 'Unemployment Hell, Basement ' + (4 - i) : '',
   }));
 
-  /** Story cards: the opening, one for each new stretch of the climb (shown when its first level opens), the end. */
+  /** Story cards: the opening, one for each new stretch of the climb (shown when its first level opens), the end. The game
+   *  draws them as scenes in that stretch's land (JQGame.showStory); ring: a phone rings; castle: the Golden Castle behind. */
   const CHAPTERS = [
     { from: 1, title: 'UNEMPLOYMENT HELL', text: 'You wake up under a flickering fluorescent light, still in your office clothes. Your badge doesn\'t open anything anymore. Somewhere far above, someone is hiring. The only way is up.' },
     { from: 5, title: 'FIRST DAYLIGHT', text: 'You smell fresh air. The swamp is damp, but at least it\'s above ground. Something out here read your message and never replied.' },
-    { from: 7, title: 'THE FOREST OF FIRST CALLS', text: 'Phones ring somewhere in the trees. One of them is for you. Please hold.' },
+    { from: 7, title: 'THE FOREST OF FIRST CALLS', text: 'Phones ring somewhere in the trees. One of them is for you. Please hold.', ring: true },
     { from: 10, title: 'THE DRY SPELL', text: 'Weeks without a word. The desert is full of opportunities that turn out to be mirages.' },
     { from: 13, title: 'THE FOOTHILLS', text: 'Ruins of companies that were once "like a family". The path starts to climb in earnest.' },
     { from: 16, title: 'THE COLD PEAKS', text: 'Up here they want you to solve problems on a whiteboard. In the snow. Without a marker.' },
     { from: 19, title: 'ABOVE THE CLOUDS', text: 'You can see the Golden Castle from here. So can everyone else in the final round.' },
-    { from: 22, title: 'THE GOLDEN CASTLE', text: 'The gates are open. Inside, someone is holding a pen and an offer letter with your name on it.' },
+    { from: 22, title: 'THE GOLDEN CASTLE', text: 'The gates are open. Inside, someone is holding a pen and an offer letter with your name on it.', castle: true },
   ];
   const ENDING = { title: 'JOB QUEST COMPLETE', text: 'You signed. Unemployment hell is a long way down now, and the hero who woke up there would hardly recognise you.' };
 

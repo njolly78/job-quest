@@ -526,8 +526,10 @@ function generateGeo(seg) {
     geo.props.push({ type: 'arch', x: geo.exitX, y: surfY(3) });
   } else {
     setFlat(Math.max(0, len - c));
-    geo.exitX = (len - 4) * TILE + 8;
-    geo.props.push({ type: 'arch', x: geo.exitX, y: surfY(H[len - 4] || 3) });
+    // (Unemployment Hell is climbed out of: a stairwell up to the next floor instead of the arch. 77-scene.js)
+    const up = seg.biome === 'hell', ec = up ? len - 6 : len - 4;
+    geo.exitX = ec * TILE + 8;
+    geo.props.push({ type: up ? 'stairsUp' : 'arch', x: geo.exitX, y: surfY(H[ec] || 3) });
   }
   for (let i = 0; i < len; i++) if (H[i] > 6 && i < len) H[i] = Math.min(H[i], 7);
 

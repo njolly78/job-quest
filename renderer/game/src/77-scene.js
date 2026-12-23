@@ -229,13 +229,18 @@ const RACK_MOVES = {
   wizard: [['X X X', 'Frost, ice, lightning'], ['HOLD X', 'Let go: big fire (↑: up)'], ['C', 'Blink ahead, past harm'], ['HOLD Z', 'Glide as you fall'], ['↑ + X', 'Lightning up'], ['↓ + X', 'In the air: ice down']],
   monk: [['X X X', 'Jab, jab, uppercut'], ['HOLD X', 'Counter the next hit'], ['C', 'Dash kick: untouchable'], ['↑ + X', 'Launch a foe, then X X X'], ['↓ + X', 'In the air: dive kick'], ['HOLD ↑X', 'Counter with an uppercut']],
 };
-function drawMoveCard(g) {
+/** The class whose moves the card shows, { cls, at: standing at its stand }, or null. */
+function moveCardFor() {
   const h = G.hero, rt = G.entry && G.entry.rt, T = G.interactTarget;
-  if (!rt || !rt.gateShut || !h || h.dead > 0 || G.message || G.scene) return;
+  if (!rt || !rt.gateShut || !h || h.dead > 0 || G.message || G.card || G.scene) return null;
   const at = T && T.type === 'rack' ? T.cls : null, cls = at || (!h.bare && rt.dummies.some((q) => Math.abs(q.x - h.x) < 80 && Math.abs(q.y - h.y) < 60) ? h.cls : null);
-  if (!cls) return;
-  const d = painter(g), C = RACK_CLOTH[cls], at2 = windowSpot(moveCardWin, W - 8, 41, [[4, H - 41], [4, 38]], heroRect()), y0 = at2.y + 3, rows = RACK_MOVES[cls], mine = !h.bare && h.cls === cls, name = CLASS_DEFS[cls].name.toUpperCase();
-  g.globalAlpha = at2.a;
+  return cls ? { cls, at } : null;
+}
+function drawMoveCard(g) {
+  const h = G.hero, M = moveCardFor();
+  if (!M) return;
+  const { cls, at } = M;
+  const d = painter(g), C = RACK_CLOTH[cls], y0 = 19, rows = RACK_MOVES[cls], mine = !h.bare && h.cls === cls, name = CLASS_DEFS[cls].name.toUpperCase();
   panel(g, 4, y0, W - 8, 38, '#1a1428', C[0]);
   const tw = textWidth(name) + 10; d.r(10, y0 - 3, tw, 9, '#140c1c'); d.r(11, y0 - 2, tw - 2, 7, C[1]); drawText(g, name, 15, y0 - 1, '#ffffff');
   const note = mine ? (at ? 'IN YOUR HANDS' : 'TRY THEM ON THE DUMMIES') : '↑ TAKE IT', nw = textWidth(note) + 8;
@@ -245,7 +250,6 @@ function drawMoveCard(g) {
     d.r(x, y - 1, kw, 9, '#fff8e0'); d.r(x, y + 7, kw, 1, '#b8ac88'); drawText(g, key, x + kw / 2, y + 1, '#3a2a1a', { align: 'center' });
     drawText(g, what, x + kw + 5, y + 1, '#ffffff');
   });
-  g.globalAlpha = 1;
 }
 function drawExitGate(g, p, x, y, shut) {
   const d = painter(g);
@@ -279,4 +283,101 @@ function drawSleeper(g, x, y) {
   const z = (G.t % 90) / 90; // zzz
   for (let i = 0; i < 2; i++) { const k = (z + i * 0.5) % 1; g.globalAlpha = 1 - k; drawText(g, 'Z', x + 16 + Math.round(k * 8), y - 26 - Math.round(k * 14), '#c8d8ff', {}); }
   g.globalAlpha = 1;
+}
+
+/* ---------------- the stairwells up (user 2026-12-23: Unemployment Hell "should have staircases at the end of each stage
+ * instead of gates to better illustrate the climb out", then "stairs can be a little smaller too. It can be a darkened
+ * stairwell instead of physical stairs") ----------------
+ * Each basement ends in a dark stairwell. At it the hero is on their own (the clock stops, nothing can hurt them): in, up
+ * the steps and into the dark, then the results. The sign over it says where it goes: B3, B2, B1, and out of the last one
+ * EXIT, with a little daylight coming down. */
+// the opening: from the prop's middle (the exit line) to its left edge, its width and height; the wall round it
+const WELL = { x: 14, w: 38, h: 42, side: 8, over: 28 };
+const STEP_N = 6, STEP_W = 6, STEP_H = 5, STEP_X = 4; // its steps, the first STEP_X px in
+const CLIMB_SPEED = 1;
+function startClimb(p) {
+  const h = G.hero;
+  cancelCharge(h);
+  h.atkT = h.chargeT = h.dashT = h.flipT = h.backflip = h.hurtT = h.stagger = h.landT = h.takeoffT = h.inv = 0;
+  h.blocking = h.duck = h.gliding = false; h.face = 1;
+  G.lockHero = true; G.interactTarget = null;
+  G.run.climb = { t: 0, a: 1, in: false, frames: G.run.frames, x0: p.x + WELL.x, y: p.y };
+}
+function updateClimb() {
+  const K = G.run.climb, h = G.hero;
+  if (K.done) return;
+  K.t++; h.animT++;
+  h.vx = CLIMB_SPEED; h.x += h.vx; h.stride += h.vx * 1.3;
+  const u = h.x + h.w / 2 - K.x0 - STEP_X; // how far up the steps
+  // (jumped at the stairwell: down onto its floor or steps first)
+  const feet = K.y - clamp(u + STEP_W / 2, 0, STEP_N * STEP_W) * (STEP_H / STEP_W);
+  h.vy = Math.min(h.vy + PHYS.g, 5); h.y += h.vy;
+  h.onGround = h.y + h.h >= feet;
+  if (h.onGround) { h.y = feet - h.h; h.vy = 0; if (K.t % 10 === 0) Sound.sfx('mapStep'); }
+  K.in = u > -2;
+  K.a = clamp(1 - (u - 6) / 24, 0, 1);
+  if (K.a <= 0) { K.done = true; G.run.frames = K.frames; clearZone(G.level, 'exit'); }
+}
+/** The hero on the steps: hidden above the opening's lintel and past its far side, fading into the dark. */
+function drawClimber(g, spr, x, y, cx, cy) {
+  const K = G.run.climb, right = Math.round(K.x0 - cx) + WELL.w, top = Math.round(K.y - cy) - WELL.h;
+  g.save();
+  g.beginPath(); g.rect(-60, top, right + 60, H); g.clip();
+  g.globalAlpha = K.a;
+  g.drawImage(spr, x, y);
+  g.restore();
+}
+/** Where the stairs lead: the next basement up, or out. */
+function stairsTo(seg) {
+  const m = /Basement (\d)/.exec(seg.zone.title || seg.zone.name || '');
+  return !m ? 'UP' : +m[1] > 1 ? 'B' + (m[1] - 1) : 'EXIT';
+}
+/** A US emergency exit sign (user 2026-12-23, with a photo of one: "Make the exit sign a typical US Emergency Exit"): a
+ *  white box and tall red letters, on the wall over the door ("US exit signs are not on posts but above the exit doors or
+ *  on the ceiling"), so it needs no arrow. Lit, with a faint red glow. */
+const EXIT_ART = [
+  '######.##...##.##.######',
+  '######.##...##.##.######',
+  '##......##.##..##...##..',
+  '##......##.##..##...##..',
+  '#####....###...##...##..',
+  '#####....###...##...##..',
+  '##......##.##..##...##..',
+  '##......##.##..##...##..',
+  '######.##...##.##...##..',
+  '######.##...##.##...##..',
+];
+const EXIT_W = EXIT_ART[0].length + 8, EXIT_H = EXIT_ART.length + 8;
+function drawExitSign(g, x, y) {
+  const d = painter(g);
+  g.fillStyle = 'rgba(255,60,40,0.10)'; g.fillRect(x - 4, y - 3, EXIT_W + 8, EXIT_H + 6); g.fillRect(x - 2, y - 5, EXIT_W + 4, EXIT_H + 10);
+  d.r(x, y, EXIT_W, EXIT_H, '#140c1c'); d.r(x + 1, y + 1, EXIT_W - 2, EXIT_H - 2, '#f4f0ec');
+  d.r(x + 1, y + 1, EXIT_W - 2, 1, '#ffffff'); d.r(x + 1, y + EXIT_H - 2, EXIT_W - 2, 1, '#b8b0b4'); d.r(x + 1, y + 1, 1, EXIT_H - 2, '#cfc8cc'); // (its plastic edges)
+  EXIT_ART.forEach((r, j) => [...r].forEach((c, i) => { if (c === '#') d.p(x + 4 + i, y + 4 + j, '#e81818'); }));
+}
+function drawStairsUp(g, seg, p, x, y) {
+  const ox = x + WELL.x, oy = y - WELL.h, wx = ox - WELL.side, ww = WELL.w + WELL.side * 2, wh = WELL.h + WELL.over;
+  if (wx > W || wx + ww < 0) return;
+  const d = painter(g), to = stairsTo(seg), day = to === 'EXIT';
+  // the concrete wall it is in
+  d.r(wx - 1, y - wh - 1, ww + 2, wh + 1, '#140c1c'); d.r(wx, y - wh, ww, wh, '#4a4458'); d.r(wx, y - wh, ww, 2, '#7a7488'); d.r(wx, y - wh, 1, wh, '#625c72'); d.r(wx + ww - 1, y - wh, 1, wh, '#342f40');
+  d.r(wx, y - 4, ww, 4, '#3a3448');
+  // the opening, and its steps going up into the dark
+  d.r(ox - 2, oy - 2, WELL.w + 4, WELL.h + 2, '#6e687c'); d.r(ox - 2, oy - 2, WELL.w + 4, 1, '#8e88a0');
+  d.r(ox, oy, WELL.w, WELL.h, '#0b0812');
+  if (day) for (let i = 0; i < 5; i++) { // a little daylight, from the top of the steps
+    g.fillStyle = 'rgba(150,205,255,0.09)'; g.beginPath(); g.moveTo(ox + WELL.w, oy); g.lineTo(ox + WELL.w - 10 - i * 5, oy); g.lineTo(ox + WELL.w, oy + 10 + i * 5); g.fill();
+  }
+  const tone = [['#4c465a', '#8e88a0'], ['#403a4e', '#746e86'], ['#332e40', '#5c566c'], ['#272332', '#454055'], ['#1c1926', '#322e40'], ['#13101a', '#231f2e']];
+  for (let i = 0; i < STEP_N; i++) {
+    const sx = ox + STEP_X + i * STEP_W, sy = y - (i + 1) * STEP_H, w = i === STEP_N - 1 ? ox + WELL.w - sx : STEP_W;
+    d.r(sx, sy, w, y - sy, tone[i][0]); d.r(sx, sy, w, 1, day && i > 2 ? ['#5a7088', '#5f7f9c', '#6a92b4'][i - 3] : tone[i][1]);
+    if (i < 3) d.r(sx, sy, 2, 1, ['#e8c040', '#b09034', '#786228'][i]); // (a yellow safety edge)
+  }
+  for (let i = 0; i < 26; i++) d.p(ox + STEP_X + 2 + i, y - 17 - Math.round((i * STEP_H) / STEP_W), ['#b0563e', '#8a4432', '#5e3026', '#38201c'][Math.floor(i / 7)]); // the handrail
+  // the sign, on the wall over it
+  if (day) { drawExitSign(g, ox + ((WELL.w - EXIT_W) >> 1), y - wh + 5); return; }
+  const text = to + ' ↑', w = textWidth(text) + 10, sx = ox + ((WELL.w - w) >> 1), sy = y - wh + 6;
+  d.r(sx, sy, w, 15, '#140c1c'); d.r(sx + 1, sy + 1, w - 2, 13, '#2a4a7a'); d.r(sx + 1, sy + 1, w - 2, 1, '#6a9ad0');
+  drawText(g, text, sx + 5, sy + 5, '#ffffff');
 }

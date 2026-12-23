@@ -383,6 +383,7 @@ function drawProps(g, entry, cx, cy, front) {
         drawBanner(g, x - 7, y - 38, 14, 24, seg.color, G.t, true);
         break;
       }
+      case 'stairsUp': if (!front) drawStairsUp(g, seg, p, x, y); break;
       case 'arch': {
         if (!front) {
           g.drawImage(Spr.arch.r, x - 28, y - 72);
@@ -475,6 +476,11 @@ function drawHero(g, cx, cy) {
   const kickEl = h.atkT > 0 && ((h.cls === 'ranger' && h.atkKind === 'shoot') || h.atkKind === 'gcast') ? h.atkLen - h.atkT : 99, kick = kickEl < 3 ? (h.atkKind === 'gcast' ? kickEl + 1 : h.combo === 3 ? 3 : 2) : kickEl < 6 ? (h.atkKind === 'gcast' ? 3 : 1) : 0;
   const x = Math.round(h.x - 11 - cx) - h.face * kick, y = Math.round(h.y - 13 - cy);
   if (h.dead > 0) g.globalAlpha = clamp((h.dead - 1) / (DEATH_ANIM - 1), 0, 1);
+  else if (G.run && G.run.climb) { // (up the dark stairwell: under its lintel, into the dark)
+    const K = G.run.climb;
+    if (K.a <= 0) return;
+    if (K.in) { drawClimber(g, set[pose] ? set[pose][flut][dir] : fr[flut][dir], x - HERO_PAD, y - HERO_PAD, cx, cy); return; }
+  }
   const spr = h.hurtT > 14 || (h.flashT > 0 && h.flashT % 4 < 2) || (h.pwrReady && h.cls !== 'ranger' && G.t % 24 < 3) ? HeroFlash[who][pose][flut][dir] : fr[flut][dir];
   if (h.flipT > 0) {
     const turn = 1 - h.flipT / (h.flipLen || 18); // one full turn, forward or backward (flipDir)
@@ -837,6 +843,7 @@ function drawNight(g, cx, cy, amount) {
     for (const t of e.rt.torches) light(t.x - cx, t.y - 22 - cy, 44);
     for (const p of e.rt.props) if (p.type === 'startPost' || p.type === 'forge' || p.type === 'pedestal' || (p.type === 'flag' && p.on)) light(p.x - cx, p.y - 20 - cy, p.type === 'forge' ? 50 : 30);
     for (const p of e.rt.props) if (p.type === 'rack') light(p.x - cx, p.y - 24 - (p.lift || 0) * 35 - cy, 28); // (the Lost & Found's stands)
+    for (const p of e.rt.props) if (p.type === 'stairsUp') light(p.x + WELL.x + WELL.w / 2 - cx, p.y - WELL.h - 13 - cy, 34); // (a stairwell's sign is lit)
     for (const z of e.rt.hazards || []) if (z.type === 'lava' || z.type === 'ember' || z.type === 'flamejet') light((z.x0 != null ? (z.x0 + z.x1) / 2 : z.x) - cx, z.y - 8 - cy, 30);
   }
   for (const p of G.projectiles) if (p.kind === 'fire' || p.kind === 'dfire' || p.kind === 'firepatch') light(p.x + (p.big || p.kind === 'firepatch' ? p.w / 2 - 4 : 0) - cx, p.y - cy, p.big ? 40 : 28);
@@ -895,7 +902,6 @@ function drawDebugBoxes(g, cx, cy) {
 
 /* ---------------- whole world ---------------- */
 function renderWorld(g) {
-  windowRects = []; // (windowSpot: the villagers' bubbles, then the HUD's windows)
   const sx = G.cam.shake ? (Math.random() - 0.5) * G.cam.shake * 2 : 0;
   const sy = G.cam.shake ? (Math.random() - 0.5) * G.cam.shake * 2 : 0;
   const cx = Math.round(G.cam.x + sx), cy = Math.round(G.cam.y + sy);
@@ -949,6 +955,7 @@ function renderWorld(g) {
     if (!b.dead && !b.dying && b.state !== 'hidden' && (b.alpha ?? 1) >= 0.5) drawFrostMark(g, b, b.x + b.w / 2, b.y - 12, cx, cy);
   }
   drawEnemyTags(g, list.flatMap((e) => e.rt.enemies), cx, cy);
+  for (const e of list) drawTownBubbles(g, e.rt, cx, cy); // (behind the hero, so a bubble never covers them)
   drawHero(g, cx, cy);
   if (G.debugBoxes) drawDebugBoxes(g, cx, cy);
   if (G.hero && G.hero.dead === 0) drawBuffFx(g, G.hero, Math.round(G.hero.x - 11 - cx), Math.round(G.hero.y - 13 - cy));
@@ -956,7 +963,6 @@ function renderWorld(g) {
   for (const p of G.projectiles) drawProjectile(g, p, cx, cy);
   drawParticles(g, cx, cy);
   for (const e of list) drawProps(g, e, cx, cy, true);
-  for (const e of list) drawTownBubbles(g, e.rt, cx, cy);
   drawAmbient(g);
   drawRain(g);
   drawSpell(g, cx, cy);
@@ -1024,44 +1030,22 @@ function drawRing(g, x, y, r, frac, color) {
   g.restore();
 }
 
-/* Windows keep off the hero (user 2026-12-23: "ensure windows with information do not cover the hero. Move them somewhere
- * else"). The view follows a drawn level's floors, so on its lowest ones the hero stands where the messages open. Every
- * window drawn while you play asks windowSpot for its place: it gives the first of its spots that covers neither the hero
- * (hat and prompt included) nor a window already up (windowRects, this frame's). It stays there until the hero comes under it,
- * then fades in at the other. The full-screen menus (pause, the shop, results) stop play and aren't part of this. */
-let windowRects = [];
-const moveCardWin = {};
+/* Banners have one fixed place, the top of the screen (user 2026-12-23: "banners can just go at the top of the screen. Having
+ * them change depending on player location is clunky"). The level's name card, the messages and the map's banner share this
+ * spot, between the hearts and the purse, one at a time: a message waits for the card before it (tickCards). Nothing that
+ * is drawn over play may move because of where the hero is. */
+const BANNER = { x: 60, y: 18, w: 200 };
 /** How far the hero's hat or hair rises above its box, px. */
 function headroom(h) { return h.bare ? 5 : { wizard: 14, knight: 8, ranger: 8 }[h.cls] || 6; }
 /** How far above the hero's box the prompt's text sits, clear of the hat. */
 function promptLift(h) { return Math.max(16, headroom(h) + 10); }
-/** The hero on the screen, its prompt with it: [left, top, right, bottom], or null. */
-function heroRect() {
-  const h = G.hero;
-  if (!h || h.dead > 0) return null;
-  const x = Math.round(h.x + h.w / 2 - G.cam.x), y = Math.round(h.y - G.cam.y);
-  return [x - 9, y - (G.interactTarget ? promptLift(h) + 4 : headroom(h)), x + 9, y + h.h];
-}
-/** Where window `win` (it keeps its place in win.spot) goes, w x h, of `spots` ([x, y], the first liked best): { x, y, a }. */
-function windowSpot(win, w, h, spots, hero) {
-  const over = (r, [x, y]) => Math.max(0, Math.min(x + w, r[2]) - Math.max(x, r[0])) * Math.max(0, Math.min(y + h, r[3]) - Math.max(y, r[1]));
-  const cost = (s) => (hero ? over(hero, s) * 50 : 0) + windowRects.reduce((n, r) => n + over(r, s), 0);
-  const costs = spots.map(cost), best = costs.indexOf(Math.min(...costs));
-  if (win.spot == null) { win.spot = best; win.hop = 8; }
-  else if (costs[best] < costs[win.spot]) { win.spot = best; win.hop = 0; }
-  win.hop = Math.min(8, win.hop + 1);
-  const [x, y] = spots[win.spot];
-  windowRects.push([x, y, x + w, y + h]);
-  return { x, y, a: win.hop / 8 };
-}
-
-/** The message box: its bottom edge at `bottom`, or at the first free of `tops` ([x, y]) when the hero is there. */
-function drawMessageBox(g, bottom, tops, hero) {
-  if (!G.message) return;
+/** The message box, in the banners' place. */
+function drawMessageBox(g) {
+  if (!G.message || bannerBusy()) return;
   const m = G.message;
-  const lines = wrapText(m.text, 240, 'small').slice(0, 3);
-  const bh = lines.length * 8 + 8, bw = 256, at = windowSpot(m, bw, bh, [[(W - bw) / 2, bottom - bh], ...tops], hero), bx = at.x, by = at.y;
-  const a = Math.min(at.a, m.t / 8, (m.len - m.t) / 12);
+  const lines = wrapText(m.text, BANNER.w - 16, 'small').slice(0, 4);
+  const bh = lines.length * 8 + 8, bw = BANNER.w, bx = BANNER.x, by = BANNER.y;
+  const a = Math.min(m.t / 8, (m.len - m.t) / 12);
   // see-through, so the level shows behind it while you play; the text stays solid with an outline (user request 2026-12-19)
   g.globalAlpha = clamp(a, 0, 1) * 0.45;
   panel(g, bx, by, bw, bh, '#1e1830', '#f0e0b0');
@@ -1081,51 +1065,53 @@ function panel(g, x, y, w, h, fill, border) {
 function renderHUD(g) {
   const h = G.hero;
   if (!h || G.scene) return;
-  const heroAt = heroRect();
   // hearts
   const full = Math.floor(h.hearts);
   for (let i = 0; i < h.maxHearts; i++) g.drawImage(Spr.heart[i < full ? 0 : 2].r, 5 + i * 10, 5);
   let y = 16;
-  // coins this level + challenge (not in towns)
-  if (G.run && !isTown(G.run.seg) && !G.training) { // (not in the dev harness's training room either)
-    g.drawImage(Spr.coin[0].r, 5, y);
-    drawText(g, G.run.coins + '/' + G.run.coinsTotal, 15, y + 1, '#fff4b0', { outline: '#140c1c' });
-    y += 10;
-    const ch = G.run.seg.challenge || {};
-    let txt = '', ok = null;
-    if (ch.type === 'nodamage') { ok = G.run.damage === 0; txt = 'NO DAMAGE ' + (ok ? '✓' : '✗'); }
-    else if (ch.type === 'allcoins') { ok = G.run.coins >= G.run.coinsTotal; txt = 'ALL COINS ' + (ok ? '✓' : G.run.coins + '/' + G.run.coinsTotal); }
-    else if (ch.type === 'speed') { const s = G.run.frames / 60; ok = s <= (ch.par || 0); txt = 'PAR ' + fmtTime(ch.par || 0) + '  ' + fmtTime(s); }
-    if (txt) { drawText(g, txt, 5, y, G.run.cleared ? '#a0ffa0' : ok === false ? '#ff9a9a' : '#d8d0ff', { outline: '#140c1c' }); y += 9; }
-  }
-  // class special: cooldown bar, or the knight's shield (greyed with a ring while knocked away)
-  if (h.bare) { /* nothing to show yet */ } else if (h.cls === 'knight') {
-    const broken = h.shieldCd > 0;
-    g.drawImage(Spr.shieldIcon[broken ? 1 : 0].r, 5, y - 1);
-    if (broken) drawRing(g, 9, y + 3, 6, h.shieldCd / GUARD_COOLDOWN, '#ffd060');
-    drawText(g, 'C', 16, y, broken ? '#6a6478' : '#c8d0e0', { outline: '#140c1c' });
-    // guard pips: full, empty, and the one refilling shown filling up from the bottom
-    if (h.guard < guardMax(h) || h.blocking) for (let i = 0; i < guardMax(h); i++) {
-      g.fillStyle = i < h.guard ? '#c8d0e0' : '#5a5470'; g.fillRect(24 + i * 4, y + 1, 3, 3);
-      if (i === h.guard && h.guardWait === 0) { const f = Math.ceil((3 * h.guardRegen) / GUARD_REGEN_STEP); if (f > 0) { g.fillStyle = '#9aa4c0'; g.fillRect(24 + i * 4, y + 4 - f, 3, f); } }
+  const under = !moveCardFor(); // (the move card lies over the rows under the hearts, in the gate room)
+  if (under) {
+    // coins this level + challenge (not in towns)
+    if (G.run && !isTown(G.run.seg) && !G.training) { // (not in the dev harness's training room either)
+      g.drawImage(Spr.coin[0].r, 5, y);
+      drawText(g, G.run.coins + '/' + G.run.coinsTotal, 15, y + 1, '#fff4b0', { outline: '#140c1c' });
+      y += 10;
+      const ch = G.run.seg.challenge || {};
+      let txt = '', ok = null;
+      if (ch.type === 'nodamage') { ok = G.run.damage === 0; txt = 'NO DAMAGE ' + (ok ? '✓' : '✗'); }
+      else if (ch.type === 'allcoins') { ok = G.run.coins >= G.run.coinsTotal; txt = 'ALL COINS ' + (ok ? '✓' : G.run.coins + '/' + G.run.coinsTotal); }
+      else if (ch.type === 'speed') { const s = G.run.frames / 60; ok = s <= (ch.par || 0); txt = 'PAR ' + fmtTime(ch.par || 0) + '  ' + fmtTime(s); }
+      if (txt) { drawText(g, txt, 5, y, G.run.cleared ? '#a0ffa0' : ok === false ? '#ff9a9a' : '#d8d0ff', { outline: '#140c1c' }); y += 9; }
     }
-    // the shield charge (C + X) recharges like the other classes' specials
-    const frac = 1 - h.chargeCd / Math.max(1, Math.round(CHARGE_CD * heroFx().spCd)), cy2 = y + 8, d = painter(g);
-    d.r(5, cy2, 28, 5, '#140c1c'); d.r(6, cy2 + 1, Math.round(26 * frac), 3, frac >= 1 ? '#7af8ff' : '#4a7a9a');
-    drawText(g, 'C+X', 36, cy2, frac >= 1 ? '#7af8ff' : '#6a8aa0', { outline: '#140c1c' });
-  } else {
-    const cd = specialCd(h.cls);
-    if (cd) {
-      const frac = 1 - h.spCd / cd;
-      const d = painter(g);
-      d.r(5, y, 28, 5, '#140c1c'); d.r(6, y + 1, Math.round(26 * frac), 3, frac >= 1 ? '#7af8ff' : '#4a7a9a');
-      drawText(g, 'C', 36, y, frac >= 1 ? '#7af8ff' : '#6a8aa0', { outline: '#140c1c' });
-    }
-    // the rogue's thrown dagger (hold attack, let go) recharges on its own since 2026-12-22
-    if (h.cls === 'rogue') {
-      const tf = 1 - h.throwCd / ROGUE_THROW_CD, ty2 = y + 8, d = painter(g);
-      d.r(5, ty2, 28, 5, '#140c1c'); d.r(6, ty2 + 1, Math.round(26 * tf), 3, tf >= 1 ? '#c8a0ff' : '#6a5a8a');
-      drawText(g, 'HOLD X', 36, ty2, tf >= 1 ? '#c8a0ff' : '#7a6a9a', { outline: '#140c1c' });
+    // class special: cooldown bar, or the knight's shield (greyed with a ring while knocked away)
+    if (h.bare) { /* nothing to show yet */ } else if (h.cls === 'knight') {
+      const broken = h.shieldCd > 0;
+      g.drawImage(Spr.shieldIcon[broken ? 1 : 0].r, 5, y - 1);
+      if (broken) drawRing(g, 9, y + 3, 6, h.shieldCd / GUARD_COOLDOWN, '#ffd060');
+      drawText(g, 'C', 16, y, broken ? '#6a6478' : '#c8d0e0', { outline: '#140c1c' });
+      // guard pips: full, empty, and the one refilling shown filling up from the bottom
+      if (h.guard < guardMax(h) || h.blocking) for (let i = 0; i < guardMax(h); i++) {
+        g.fillStyle = i < h.guard ? '#c8d0e0' : '#5a5470'; g.fillRect(24 + i * 4, y + 1, 3, 3);
+        if (i === h.guard && h.guardWait === 0) { const f = Math.ceil((3 * h.guardRegen) / GUARD_REGEN_STEP); if (f > 0) { g.fillStyle = '#9aa4c0'; g.fillRect(24 + i * 4, y + 4 - f, 3, f); } }
+      }
+      // the shield charge (C + X) recharges like the other classes' specials
+      const frac = 1 - h.chargeCd / Math.max(1, Math.round(CHARGE_CD * heroFx().spCd)), cy2 = y + 8, d = painter(g);
+      d.r(5, cy2, 28, 5, '#140c1c'); d.r(6, cy2 + 1, Math.round(26 * frac), 3, frac >= 1 ? '#7af8ff' : '#4a7a9a');
+      drawText(g, 'C+X', 36, cy2, frac >= 1 ? '#7af8ff' : '#6a8aa0', { outline: '#140c1c' });
+    } else {
+      const cd = specialCd(h.cls);
+      if (cd) {
+        const frac = 1 - h.spCd / cd;
+        const d = painter(g);
+        d.r(5, y, 28, 5, '#140c1c'); d.r(6, y + 1, Math.round(26 * frac), 3, frac >= 1 ? '#7af8ff' : '#4a7a9a');
+        drawText(g, 'C', 36, y, frac >= 1 ? '#7af8ff' : '#6a8aa0', { outline: '#140c1c' });
+      }
+      // the rogue's thrown dagger (hold attack, let go) recharges on its own since 2026-12-22
+      if (h.cls === 'rogue') {
+        const tf = 1 - h.throwCd / ROGUE_THROW_CD, ty2 = y + 8, d = painter(g);
+        d.r(5, ty2, 28, 5, '#140c1c'); d.r(6, ty2 + 1, Math.round(26 * tf), 3, tf >= 1 ? '#c8a0ff' : '#6a5a8a');
+        drawText(g, 'HOLD X', 36, ty2, tf >= 1 ? '#c8a0ff' : '#7a6a9a', { outline: '#140c1c' });
+      }
     }
   }
   // name + level
@@ -1140,8 +1126,9 @@ function renderHUD(g) {
   // modifier icons; the warlock's feather glows with a draining ring while its spell is on
   let mx = right - 8;
   const my = 14;
-  if (Sound.muted) { const d = painter(g); d.r(mx + 1, my + 1, 2, 4, '#ffffff'); d.r(mx + 3, my, 2, 6, '#ffffff'); d.r(mx + 6, my + 1, 1, 1, '#ff6a6a'); d.r(mx + 6, my + 4, 1, 1, '#ff6a6a'); mx -= 11; }
-  if (G.level) {
+  const icons = under && !G.bossCard; // (a card across the screen would cut them in half)
+  if (Sound.muted && icons) { const d = painter(g); d.r(mx + 1, my + 1, 2, 4, '#ffffff'); d.r(mx + 3, my, 2, 6, '#ffffff'); d.r(mx + 6, my + 1, 1, 1, '#ff6a6a'); d.r(mx + 6, my + 4, 1, 1, '#ff6a6a'); mx -= 11; }
+  if (G.level && icons) {
     for (const k of MODIFIER_IDS.slice().reverse()) {
       if (!G.level.mods.has(k) || !Spr.modIcon[k]) continue;
       const on = k !== 'lowgrav' || !!G.spell;
@@ -1157,8 +1144,7 @@ function renderHUD(g) {
   const b = G.fight && G.fight.boss;
   const I = G.fight && G.fight.intro;
   const bw = 200, bx = (W - bw) / 2;
-  let by = H - 16; // (its name over it)
-  if (G.fight || G.bossRefill) by = windowSpot((G.fight || G.bossRefill).barWin || ((G.fight || G.bossRefill).barWin = {}), bw + 2, 16, [[bx - 1, H - 25], [bx - 1, 31]], heroAt).y + 9;
+  const by = H - 16; // (its name over it)
   const fill = I ? clamp((I.t - I.cardAt) / Math.max(1, I.roarAt + 24 - I.cardAt), 0, 1) : 1; // the bar fills up during the intro
   if (b && !b.dead && b.state !== 'hidden' && !(I && I.t < I.cardAt)) {
     const info = BOSS_INFO[b.id] || {};
@@ -1181,24 +1167,21 @@ function renderHUD(g) {
 
   // purse (coins, scrap) and the 1-4 hotbar (58-economy.js)
   // the shop menu shows its own purse and hotbar
-  if (!G.shop && !h.bare) { drawPurse(g); drawHotbar(g); }
+  if (!G.shop && !h.bare) { if (under) drawPurse(g); drawHotbar(g); }
   // level name card
   if (G.card) {
     const c = G.card;
     const slide = Math.min(1, c.t / 14, (c.len - c.t) / 14);
-    const cw = 236, cx = (W - cw) / 2, ch = c.sub ? 42 : 30, at = windowSpot(c, cw, ch, [[cx, 20], [cx, H - ch]], heroAt);
-    const cy = Math.round(at.y + (at.y > H / 2 ? 66 : -66) * (1 - clamp(slide, 0, 1))); // (in from the nearer edge)
-    g.globalAlpha = at.a;
+    const cw = BANNER.w, cx = BANNER.x, last = wrapText([c.goal, c.mods].filter(Boolean).join('  ·  '), cw - 16, 'small').slice(0, 2);
+    const ch = (c.sub ? 34 : 24) + last.length * 8, cy = Math.round(BANNER.y - (BANNER.y + ch) * (1 - clamp(slide, 0, 1))); // (in from the top)
     panel(g, cx, cy, cw, ch, '#1e1830', c.color || '#f0e0b0');
     g.fillStyle = c.color || '#c8a060'; g.fillRect(cx + 1, cy + 1, 4, ch - 2);
-    drawText(g, fitText(c.top || '', cw - 20, 'small'), cx + 10, cy + 4, shade(c.color || '#f0e0b0', 0.45));
-    drawText(g, fitText(c.title || '', cw - 20, 'big'), cx + 10, cy + 12, '#ffffff', { font: 'big' });
-    if (c.sub) drawText(g, fitText(c.sub + (c.cleared ? '  (cleared)' : ''), cw - 20, 'small'), cx + 10, cy + 23, '#fff0a0');
-    if (c.goal || c.mods) drawText(g, fitText([c.goal, c.mods].filter(Boolean).join('  ·  '), cw - 20, 'small'), cx + 10, cy + 32, '#b8b0d8');
-    g.globalAlpha = 1;
+    drawText(g, fitText(c.top || '', cw - 16, 'small'), cx + 10, cy + 4, shade(c.color || '#f0e0b0', 0.45));
+    drawText(g, fitText(c.title || '', cw - 16, 'big'), cx + 10, cy + 12, '#ffffff', { font: 'big' });
+    if (c.sub) drawText(g, fitText(c.sub + (c.cleared ? '  (cleared)' : ''), cw - 16, 'small'), cx + 10, cy + 23, '#fff0a0');
+    last.forEach((ln, i) => drawText(g, ln, cx + 10, cy + (c.sub ? 32 : 23) + i * 8, '#b8b0d8'));
   }
-  // message box (above the hotbar, or at the top beside the hearts)
-  drawMessageBox(g, b || G.bossRefill ? H - 32 : H - 22, [[W - 260, 34], [W - 260, 65]], heroAt); // (the second under the level card)
+  drawMessageBox(g);
 
   // FIGHT! when the intro hands control back
   if (G.fightBanner) {
@@ -1214,8 +1197,8 @@ function renderHUD(g) {
   if (G.bossCard) {
     const c = G.bossCard;
     const k = Math.min(1, c.t / 12, (c.len - c.t) / 12);
-    const y0 = windowSpot(c, W, 40, [[0, 60], [0, 18], [0, H - 58]], heroAt).y;
-    g.fillStyle = 'rgba(10,6,20,' + (0.75 * clamp(k, 0, 1)).toFixed(2) + ')';
+    const y0 = 16; // (under the hearts, over the rest of the readouts)
+    g.fillStyle = 'rgba(10,6,20,' + (0.94 * clamp(k, 0, 1)).toFixed(2) + ')';
     g.fillRect(0, y0, W, 40);
     const off = Math.round((1 - clamp(k, 0, 1)) * 200);
     g.fillStyle = '#e83a5a'; g.fillRect(0, y0, W, 1); g.fillRect(0, y0 + 39, W, 1);

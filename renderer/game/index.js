@@ -1,7 +1,7 @@
 /*!
  * Job Quest game engine (window.JQGame)
  * GENERATED FILE - edit renderer/game/src/*.js and run `node renderer/game/build.js`.
- * Parts: 00-core.js, 01-font.js, 10-audio.js, 20-heroes.js, 21-monsters.js, 22-props.js, 23-sprites2.js, 30-biomes.js, 31-layers.js, 40-plan.js, 41-maps.js, 50-entities.js, 55-bosses.js, 56-hazards.js, 57-gear.js, 58-economy.js, 60-world.js, 62-death.js, 63-training.js, 65-map.js, 66-town.js, 70-render.js, 75-results.js, 76-settings.js, 77-scene.js, 80-api.js
+ * Parts: 00-core.js, 01-font.js, 10-audio.js, 20-heroes.js, 21-monsters.js, 22-props.js, 23-sprites2.js, 30-biomes.js, 31-layers.js, 40-plan.js, 41-maps.js, 50-entities.js, 55-bosses.js, 56-hazards.js, 57-gear.js, 58-economy.js, 60-world.js, 62-death.js, 63-training.js, 65-map.js, 66-town.js, 70-render.js, 75-results.js, 76-settings.js, 77-scene.js, 78-window.js, 80-api.js
  */
 (function () {
 'use strict';
@@ -3653,8 +3653,10 @@ function generateGeo(seg) {
     geo.props.push({ type: 'arch', x: geo.exitX, y: surfY(3) });
   } else {
     setFlat(Math.max(0, len - c));
-    geo.exitX = (len - 4) * TILE + 8;
-    geo.props.push({ type: 'arch', x: geo.exitX, y: surfY(H[len - 4] || 3) });
+    // (Unemployment Hell is climbed out of: a stairwell up to the next floor instead of the arch. 77-scene.js)
+    const up = seg.biome === 'hell', ec = up ? len - 6 : len - 4;
+    geo.exitX = ec * TILE + 8;
+    geo.props.push({ type: up ? 'stairsUp' : 'arch', x: geo.exitX, y: surfY(H[ec] || 3) });
   }
   for (let i = 0; i < len; i++) if (H[i] > 6 && i < len) H[i] = Math.min(H[i], 7);
 
@@ -3871,6 +3873,7 @@ function verifyLevelGeo(seg, geo) {
  *   s slime  r auto-reject bot  g goblin  b bat  i intern pack  w wisp  k gatekeeper  x spider  m mimic  h ghost
  *   H  a class's stand (the first is the knight's, then CLASS_IDS' order)  T  practice dummy   G  the opening's gate
  *   ^  strip light on a ceiling               *  loudspeaker on a wall
+ *   U  the exit as stairs up, in place of E: leave 4 tiles of floor from here on, and 5 of room above it
  *
  * deco: { height: string }: furniture standing on the floor of that height, one letter a column (MAP_DECO). rooms: a wall
  * behind a stretch of level, { x, w, from, to, look, label? } in tiles and heights. lift: { x, from, to }: a lift two tiles
@@ -3944,7 +3947,7 @@ function mapGeo(map) {
       else if (t === 'T') geo.props.push({ type: 'dummy', x, y: foot });
       else if (t === 'H') geo.props.push({ type: 'rack', x, y: foot, cls: CLASS_IDS[stands++] || 'knight' });
       else if (t === 'G') { geo.gate = { c, r0: row - 3, r1: row }; geo.props.push({ type: 'exitGate', x, y: foot }); }
-      else if (t === 'E') { geo.exitX = x; geo.exitY = foot; geo.props.push({ type: 'arch', x, y: foot }); }
+      else if (t === 'E' || t === 'U') { geo.exitX = x; geo.exitY = foot; geo.props.push({ type: t === 'U' ? 'stairsUp' : 'arch', x, y: foot }); }
       else if (t >= '1' && t <= '9') {
         const text = (map.chunks[chunkOf(c)].signs || {})[t];
         if (!text) problems.push('sign ' + t + ' has no text');
@@ -3972,7 +3975,7 @@ function mapGeo(map) {
   });
   geo.decos = walls.concat(geo.decos); // (behind the furniture)
   if (!geo.checkpoints.some((p) => p.kind === 'start')) problems.push('no start (S)');
-  if (geo.exitX == null) problems.push('no exit (E)');
+  if (geo.exitX == null) problems.push('no exit (E or U)');
   geo.problems = problems;
   return geo;
 }
@@ -4050,7 +4053,7 @@ function checkMapGeo(geo) {
   };
   const link = (a, b) => { if (a === b) return; if (!next.has(a)) next.set(a, new Set()); next.get(a).add(b); if (!back.has(b)) back.set(b, new Set()); back.get(b).add(a); };
   const stand = (p) => [Math.floor(p.x / TILE), ROWS - Math.round(p.y / TILE)];
-  const start = geo.checkpoints.find((p) => p.kind === 'start'), exit = geo.props.find((p) => p.type === 'arch');
+  const start = geo.checkpoints.find((p) => p.kind === 'start'), exit = geo.props.find((p) => p.type === 'arch' || p.type === 'stairsUp');
   if (!start || !exit) return out;
   const seen = new Set(), todo = [stand(start)];
   while (todo.length) {
@@ -4651,7 +4654,7 @@ function updateHero(inp) {
     h.sinkT++;
     if (h.animT % 8 === 0) puff(h.x + h.w / 2 + (Math.random() - 0.5) * 8, h.y + h.h, 1, '#d8b060', 0.6, 0.3);
     if (h.sinkT === 1) Sound.sfx('sand');
-    if (h.sinkT > 170) { h.sinkT = 0; hurtHero(1, h.x + h.w / 2 - h.face * 6, { blockable: false, by: HAZARD_INFO.quicksand }); h.vy = -4; }
+    if (h.sinkT > SINK_TIME) { h.sinkT = 0; hurtHero(1, h.x + h.w / 2 - h.face * 6, { blockable: false, by: HAZARD_INFO.quicksand }); h.vy = -4; }
   } else if (h.sinkT > 0) h.sinkT = Math.max(0, h.sinkT - 4);
 
   // running dust
@@ -6279,9 +6282,29 @@ function drawProjectile(g, p, ox, oy) {
  * (2 + 1 + 3: it dies on the chop), the monk's (on the uppercut), two fireballs or four arrows. Bosses are not changed. */
 const FOE_HP_MUL = 2;
 // The first levels' foes have EASY_HP less (by level: weakest hits), and never under 2 (user 2026-12-23: "Enemies are a
-// little too strong for level 1 & 2. Decrease by ~2 hits", then "Yes, ease Level 3", by 1, so the step up is gentler). Not a boss's helpers (their fights are tuned
-// apart), nor the training room.
-const EASY_HP = [2, 2, 1];
+// little too strong for level 1 & 2. Decrease by ~2 hits"). Not a boss's helpers (their fights are tuned apart), nor the
+// training room.
+const EASY_HP = [2, 2];
+/* From the third level on a foe's health stays put (user 2026-12-23: "enemies after stage 3 are too strong for not being
+ * able to get equipment or sharpen. Difficulty should not increase by simply giving enemies higher health. It is increased
+ * by using more attacks, faster attacks, or adjusting playstyle"). It grew 10% a level: a bot took 6 weakest hits in Level
+ * 3, 8 in Level 4 and 11 in Level 10. Later levels are harder in two ways instead: foes attack more often (the ramp in
+ * makeEnemy; their tells never get shorter), and they learn FOE_TRICKS, one at a time, by level number, each with its
+ * tell and its answer:
+ *   lunge     the slime squats, then springs at a hero close by      step back or jump it, then hit it as it lands
+ *   backhop   the goblin hops away from a hero close by, then throws  follow it, or push it to a wall
+ *   dive2     the bat pulls up and dives a second time                stay ready, or hit it as it pulls up
+ *   burst     the bot's second stamp, the goblin's second coin        don't rush in after the first
+ *   bite2     the mimic snaps twice                                   back off until its lid drops open
+ *   backswing the Gatekeeper raises its club again                    get behind it; OPEN! comes after the second
+ *   letters5  the wisp sends five envelopes, not three                go through a gap, or break them
+ *   high      the bot's second stamp flies at jumping height          duck it
+ *   orb2      the ghost sends a second read receipt                   save a move for it
+ *   globs2    the slime spits two globs, near and far                 stand between them
+ *   quickturn the Gatekeeper turns round sooner                       one blow from behind, then move */
+const FOE_TRICKS = { lunge: 4, backhop: 5, dive2: 6, burst: 7, bite2: 9, backswing: 10, letters5: 11, high: 12, orb2: 13, globs2: 15, quickturn: 16 };
+function foeTrick(e, id) { return e.seq + 1 >= FOE_TRICKS[id]; }
+const LUNGE_TELL = 28, LUNGE_REACH = 44, BACKHOP_REACH = 38, BACKSWING_TELL = 28;
 function easyHp(hp, seq) { return EASY_HP[seq] && !G.fight && !G.training ? Math.max(Math.min(hp, 2), hp - EASY_HP[seq]) : hp; }
 // one-hit foes die to any hero hit, from every class, every time (user rule 2026-12-22: "1 shot enemies MUST be 1 shot
 // by all classes every time", then "it doesn't mean that they have 1 hp, it just means that the weakest attack should
@@ -6332,9 +6355,8 @@ function makeEnemy(def, ox) {
   const w = D.w + (elite ? 2 : 0), hh = D.h + (elite ? 2 : 0);
   const x = ox + def.x - w / 2, y = D.fly ? def.y - hh / 2 : def.y - hh;
   const seq = G.level ? G.level.seq || 0 : 0;
-  const ramp = 1.15 - 0.3 * clamp(seq / 12, 0, 1); // fire a little faster in later levels
-  // health grows with the level, up to 3x (hpScale in 58-economy.js), rounded; FOE_HP_MUL on top
-  const scaled = Math.round((D.hp + (elite ? (def.type === 'warlock' ? 1 : 1 + (seq >= 14 ? 1 : 0)) : 0)) * FOE_HP_MUL * hpScale(seq));
+  const ramp = 1.15 - 0.45 * clamp(seq / 21, 0, 1); // shorter gaps between attacks in later levels, all the way up the climb (it was 0.3 by the 13th)
+  const scaled = (D.hp + (elite ? 1 : 0)) * FOE_HP_MUL; // (the same at every level: FOE_TRICKS)
   const hp = ONE_HIT.has(def.type) && !elite ? Math.min(scaled, weakestHit()) : easyHp(scaled, seq); // (ONE_HIT)
   return {
     type: def.type, w, h: hh, x, y, vx: 0, vy: 0, face: -1, hp, maxHp: hp, elite, seq, cdMul: ((elite ? 0.75 : 1) * ramp) / FOE_SLOW, // cdMul stretches the gaps between attacks (FOE_SLOW)
@@ -6412,9 +6434,10 @@ function walkerPhysics(e, speed) {
   else e.vx = speed * e.face;
   const hitWall = moveX(e, e.vx);
   moveY(e, e.vy, false);
-  if (e.onGround && e.st === 0) {
+  // (only when walking: standing at a ledge to aim, it used to turn its back on the hero and fire the wrong way)
+  if (speed && e.onGround && e.st === 0) {
     const fx = e.face > 0 ? e.x + e.w + 2 : e.x - 2;
-    if (hitWall || tileAtPx(fx, e.y + e.h + 4) === 0) e.face = -e.face;
+    if (hitWall || tileAtPx(fx, e.y + e.h + 4) === 0 || hazardAhead(e)) e.face = -e.face;
   }
   if (e.y > WORLD_H + 20) e.dead = true;
 }
@@ -6523,16 +6546,30 @@ function updateEnemyBody(e) {
   // (an elite's title now shows as its name tag, drawEnemyTags in 58-economy.js)
   switch (e.type) {
     case 'slime': {
-      if (e.state === 'spit') {
+      if (e.lungeCd > 0) e.lungeCd--;
+      if (e.state === 'coil') {
+        e.face = dx > 0 ? 1 : -1;
+        walkerPhysics(e, 0);
+        e.warn = e.st2;
+        if (--e.st2 <= 0) { e.state = 'spring'; e.vy = -3; e.vx = e.face * 2 * FOE_SLOW; e.onGround = false; Sound.sfx('jump'); }
+      } else if (e.state === 'spring') {
+        e.vy = Math.min(e.vy + gravityNow(), 5);
+        if (moveX(e, e.vx)) e.vx = 0;
+        moveY(e, e.vy, false);
+        if (e.onGround) { e.state = 'walk'; e.vx = 0; e.st = foeT(30); e.lungeCd = Math.round(130 * e.cdMul); } // spent: hit it now
+        if (e.y > WORLD_H + 20) e.dead = true;
+      } else if (e.state === 'spit') {
         e.face = dx > 0 ? 1 : -1;
         walkerPhysics(e, 0);
         e.warn = e.st2;
         if (--e.st2 <= 0) {
           spawnProj({ friendly: false, kind: 'gunk', x: ex + e.face * 6, y: e.y + 2, vx: e.face * clamp(Math.abs(dx) / 50, 0.8, 1.8), vy: -2.6, grav: 0.15, dmg: 1, life: 150 });
+          if (foeTrick(e, 'globs2')) spawnProj({ friendly: false, kind: 'gunk', x: ex + e.face * 6, y: e.y + 2, vx: e.face * clamp(Math.abs(dx) / 50, 0.8, 1.8) * 1.7, vy: -2.6, grav: 0.15, dmg: 1, life: 150 });
           Sound.sfx('spit'); e.state = 'walk'; e.cd = Math.round((200 + Math.random() * 60) * e.cdMul); e.warn = 0;
         }
       } else {
         walkerPhysics(e, 0.45);
+        if (foeTrick(e, 'lunge') && !(e.lungeCd > 0) && e.st === 0 && e.onGround && Math.abs(dx) < LUNGE_REACH && Math.abs(dy) < 24 && !pitAhead(ex, dx > 0 ? 1 : -1, 46)) { e.state = 'coil'; e.st2 = foeT(LUNGE_TELL); break; }
         if (--e.cd <= 0) {
           if (e.seq >= 1 && Math.abs(dx) < 110 && Math.abs(dy) < 40 && e.onGround) { e.state = 'spit'; e.st2 = foeT(30); }
           else e.cd = foeT(30);
@@ -6546,10 +6583,10 @@ function updateEnemyBody(e) {
         walkerPhysics(e, 0);
         if (e.cd < foeT(18)) e.warn = e.cd;
         if (--e.cd <= 0) {
-          spawnProj({ friendly: false, kind: 'stamp', x: ex + e.face * 10, y: e.y + 6, vx: 2.2 * e.face, vy: 0, dmg: 1, life: 140 });
+          spawnProj({ friendly: false, kind: 'stamp', x: ex + e.face * 10, y: e.state === 'aim2' && foeTrick(e, 'high') ? e.y - 10 : e.y + 6, vx: 2.2 * e.face, vy: 0, dmg: 1, life: 140 });
           Sound.sfx('stamp');
           // later zones: a 2-shot burst
-          if (e.state === 'aim' && (e.seq >= 6 || e.elite)) { e.state = 'aim2'; e.cd = foeT(16); }
+          if (e.state === 'aim' && (foeTrick(e, 'burst') || e.elite)) { e.state = 'aim2'; e.cd = foeT(16); }
           else { e.state = 'walk'; e.cd = Math.round(150 * e.cdMul); }
         }
       } else {
@@ -6566,13 +6603,18 @@ function updateEnemyBody(e) {
         if (--e.st2 <= 0) {
           spawnProj({ friendly: false, kind: 'coin', x: ex + e.face * 6, y: e.y + 2, vx: e.face * clamp(Math.abs(dx) / 55, 1, 2.4), vy: -3.2, grav: 0.15, dmg: 1, life: 160 });
           Sound.sfx('coinThrow');
-          if (!e.burst && (e.seq >= 6 || e.elite)) { e.burst = true; e.st2 = foeT(12); } // second coin of the burst
+          if (!e.burst && (foeTrick(e, 'burst') || e.elite)) { e.burst = true; e.st2 = foeT(12); } // second coin of the burst
           else { e.burst = false; e.state = 'idle'; }
         }
+      } else if (foeTrick(e, 'backhop') && e.onGround && e.state !== 'hop' && !(e.st > 0) && e.t > (e.backAt || 0) && Math.abs(dx) < BACKHOP_REACH && Math.abs(dy) < 30 && !pitAhead(ex, -e.face, 50)) {
+        // away from the hero, still facing them, and a throw soon after it lands
+        e.vy = -3.2; e.vx = -e.face * 1.5; e.state = 'hop'; e.alt = true; e.cd = foeT(34); e.backAt = e.t + Math.round(170 * e.cdMul);
+        Sound.sfx('jump');
       } else if (--e.cd <= 0 && Math.abs(dx) < 170 && Math.abs(dy) < 80 && e.onGround) {
         e.alt = !e.alt;
         // (a hop that would land in a pit becomes a throw: it hops to reposition, and needn't cross to hit you)
         if (e.alt && pitAhead(ex, e.face, 1.1 * (7.2 / Math.max(0.05, gravityNow())) + e.w + 6)) e.alt = false;
+        if (e.alt && hazardOnFloor(ex + e.face * 1.1 * (7.2 / Math.max(0.05, gravityNow())), e.y + e.h)) e.alt = false; // (or in a hazard)
         if (e.alt) { e.vy = -3.6; e.vx = e.face * 1.1; e.state = 'hop'; }
         else { e.state = 'throw'; e.st2 = foeT(GOBLIN_WINDUP); }
         e.cd = Math.round(90 * e.cdMul);
@@ -6599,7 +6641,10 @@ function updateEnemyBody(e) {
         }
       } else if (e.state === 'swoop') {
         e.x += e.vx; e.y += e.vy; e.vy -= 0.06 * FOE_SLOW * FOE_SLOW; // the swoop in slow motion: same curve
-        if (--e.st <= 0 || e.y < e.home.y - 4) { e.state = 'return'; }
+        if (--e.st <= 0 || e.y < e.home.y - 4) {
+          if (foeTrick(e, 'dive2') && !e.dived && Math.abs(dx) < 110 && dy > 6 && h.dead === 0) { e.dived = true; e.state = 'windup'; e.st = foeT(BAT_WINDUP); Sound.sfx('screech'); }
+          else { e.dived = false; e.state = 'return'; }
+        }
       } else if (e.state === 'return') {
         e.y += (e.home.y - e.y) * 0.05; e.x += Math.sign(e.home.x - e.x) * 0.6;
         // back to patrolling: centre the patrol so its path passes where the bat is now (no jump)
@@ -6647,8 +6692,8 @@ function updateEnemyBody(e) {
           Sound.sfx('boo');
         }
       } else if (e.seq >= 1 && ph < 140 && Math.abs(dx) < 150 && Math.abs(dy) < 100) {
-        // the orb opens each solid spell; an elite sends a second one later in it
-        const spell = Math.floor(e.t / GHOST_CYCLE) * 2 + (e.elite && ph >= 78 ? 1 : 0);
+        // the orb opens each solid spell; an elite sends a second one later in it (and every one, once it has learned orb2)
+        const spell = Math.floor(e.t / GHOST_CYCLE) * 2 + ((e.elite || foeTrick(e, 'orb2')) && ph >= 78 ? 1 : 0);
         if (e.orbAt !== spell) { e.orbAt = spell; e.glowT = foeT(24); }
       }
       break;
@@ -6663,7 +6708,7 @@ function updateEnemyBody(e) {
         if (e.state === 'charge') {
           e.warn = e.st;
           if (--e.st <= 0) {
-            for (const off of [-0.28, 0, 0.28]) { const v = aimAt(ex, ey, 1.5, off); spawnProj({ friendly: false, kind: 'envelope', x: ex, y: ey, vx: v.vx, vy: v.vy, dmg: 1, life: 160, ghostly: true }); }
+            for (const off of foeTrick(e, 'letters5') ? [-0.6, -0.3, 0, 0.3, 0.6] : [-0.28, 0, 0.28]) { const v = aimAt(ex, ey, 1.5, off); spawnProj({ friendly: false, kind: 'envelope', x: ex, y: ey, vx: v.vx, vy: v.vy, dmg: 1, life: 160, ghostly: true }); }
             Sound.sfx('envelope'); e.state = 'idle'; e.cd = Math.round(150 * e.cdMul);
           }
         } else if (--e.cd <= 0) { e.state = 'charge'; e.st = foeT(24); }
@@ -6680,14 +6725,17 @@ function updateEnemyBody(e) {
         e.vx = 0; e.strikeT = (e.strikeT || 0) + 1; // drawKeeperClub's swing
         const box = { x: e.face > 0 ? e.x + e.w - 2 : e.x - 20, y: e.y - 2, w: 22, h: e.h + 2 };
         if (h.dead === 0 && rectsOverlap(box, heroHurtBox(h))) hurtHero(1, ex);
-        if (--e.st <= 0) { e.state = 'recover'; e.st = foeT(54); }
+        if (--e.st <= 0) {
+          if (foeTrick(e, 'backswing') && !e.swung && Math.abs(dx) < 60) { e.swung = true; e.state = 'raise'; e.st = e.raiseLen = foeT(BACKSWING_TELL); }
+          else { e.swung = false; e.state = 'recover'; e.st = foeT(54); }
+        }
       } else if (e.state === 'recover') {
         e.vx *= 0.8;
         if (e.t % 14 === 0) G.particles.push({ x: ex + e.face * 3, y: e.y + 1, vx: e.face * 0.3, vy: -0.4, life: 16, max: 16, c: '#8ad0ff', s: 1, g: 0.03 });
         if (--e.st <= 0) { e.state = 'walk'; e.cd = foeT(30); }
       } else {
         // walks slowly and turns to face the hero after a short delay (so you can get behind it)
-        if (near) { if (sign(dx) !== e.face) { if (++e.turnT > 40) { e.face = -e.face; e.turnT = 0; } } else e.turnT = 0; }
+        if (near) { if (sign(dx) !== e.face) { if (++e.turnT > (foeTrick(e, 'quickturn') ? 26 : 40)) { e.face = -e.face; e.turnT = 0; } } else e.turnT = 0; }
         if (e.st > 0) { e.st--; e.vx *= 0.9; } else e.vx = (near ? 0.3 : 0.22) * e.face;
         if (--e.cd <= 0 && near && sign(dx) === e.face && Math.abs(dx) < 34 && Math.abs(dy) < 24) { e.state = 'raise'; e.st = e.raiseLen = foeT(34 * Math.max(0.8, e.cdMul * FOE_SLOW)); }
       }
@@ -6695,7 +6743,7 @@ function updateEnemyBody(e) {
       moveY(e, e.vy, false);
       if (e.onGround && (e.state === 'walk' || e.state === 'idle') && e.st === 0) {
         const fx = e.face > 0 ? e.x + e.w + 2 : e.x - 2;
-        if (hitWall || tileAtPx(fx, e.y + e.h + 4) === 0) { e.face = -e.face; e.turnT = 0; }
+        if (hitWall || tileAtPx(fx, e.y + e.h + 4) === 0 || hazardAhead(e)) { e.face = -e.face; e.turnT = 0; }
       }
       if (e.y > WORLD_H + 20) e.dead = true;
       break;
@@ -6729,7 +6777,7 @@ function updateEnemyBody(e) {
           if (pit && chase) {
             e.vx = 0; e.vy = 0; e.state = 'crouch'; e.st2 = foeT(IMP_CROUCH);
             e.leapDist = (pit.far != null ? pit.far : pit.near + 80) + 10; e.leapY = pit.farY;
-          } else if (pit) e.vx = 0;
+          } else if (pit || (!chase && hazardOnFloor(ex + e.face * reach * 0.8, e.y + e.h))) e.vx = 0; // (chasing, it hops right into a hazard)
         }
       }
       if (e.st > 0) e.st--;
@@ -6776,7 +6824,11 @@ function updateEnemyBody(e) {
         e.warn = e.st; e.face = dx > 0 ? 1 : -1;
         if (--e.st <= 0) { e.state = 'bite'; e.vy = -3; e.vx = e.face * 1.7; e.st = 40; Sound.sfx('bite'); }
       } else if (e.state === 'bite') {
-        if ((e.onGround && e.st < 34) || --e.st <= 0) { e.state = 'rest'; e.st = foeT(60); e.vx = 0; }
+        if ((e.onGround && e.st < 34) || --e.st <= 0) {
+          e.vx = 0;
+          if (foeTrick(e, 'bite2') && !e.bitten && Math.abs(dx) < 60) { e.bitten = true; e.state = 'twitch'; e.st = foeT(24); Sound.sfx('rattle'); }
+          else { e.bitten = false; e.state = 'rest'; e.st = foeT(60); }
+        }
       } else if (e.state === 'rest') {
         e.vx *= 0.8;
         if (--e.st <= 0) { e.state = 'closed'; e.cd = foeT(60); }
@@ -6840,6 +6892,7 @@ function drawEnemy(g, e, ox, oy) {
   switch (e.type) {
     case 'slime': {
       const spit = e.state === 'spit';
+      if (e.state === 'coil') { g.drawImage(pick(Spr.slime[2]), x - 2 + (G.t % 4 < 2 ? 1 : 0), y + e.h - 11 - el, 18, 11); break; } // squashed flat, about to spring
       const f = spit ? (e.st2 % 8 < 4 ? 2 : 0) : e.st > 0 ? 1 : [0, 1, 0, 2][Math.floor(e.t / 8) % 4];
       g.drawImage(pick(Spr.slime[f]), x - 1, y + e.h - 16 - el);
       const led = Math.floor(e.t / 3) % 10;
@@ -6847,7 +6900,10 @@ function drawEnemy(g, e, ox, oy) {
       g.fillStyle = spit ? '#ffffff' : '#ff3a3a'; g.fillRect(lx + el, y + e.h - 16 + [8, 9, 7][f], 2, 1);
       break;
     }
-    case 'bot': g.drawImage(pick(Spr.bot[e.state === 'aim' || e.state === 'aim2' ? 2 : Math.floor(e.t / 10) % 2]), x - 2, y + e.h - 16 - el); break;
+    case 'bot':
+      g.drawImage(pick(Spr.bot[e.state === 'aim' || e.state === 'aim2' ? 2 : Math.floor(e.t / 10) % 2]), x - 2, y + e.h - 16 - el);
+      if (e.state === 'aim2' && foeTrick(e, 'high') && !(e.stunT > 0)) { g.fillStyle = G.t % 6 < 3 ? '#ffffff' : '#ff4a3a'; g.fillRect(x + e.w / 2 + e.face * 9 - 2, y - 12, 5, 5); } // the next stamp, held up high: duck
+      break;
     case 'goblin': g.drawImage(pick(Spr.goblin[e.state === 'throw' ? 2 : !e.onGround ? 1 : e.cd < 10 ? 1 : 0]), x - 2, y + e.h - 18 - el); break;
     case 'bat': g.drawImage(pick(Spr.bat[Math.floor(e.t / 6) % 2]), x - 3, y - 3); break;
     case 'ghost': {
@@ -7629,12 +7685,111 @@ function hazardHittables(rt) {
   return out;
 }
 
+/* The rolling logs (user 2026-12-23: "rolling logs are still awkward as an environmental hazard. They just don't show what
+ * they are effectively"). Seen straight from the side a log is only a brown disc, so they are drawn at an angle: the sawn
+ * end, and behind it the length of the trunk with its bark, moss and the stub of a branch that goes round as it rolls. The
+ * pile they come from is the same logs, held by a stake that gives way first. They start slowly, pick up speed down the
+ * slope, thump off each step and burst into splinters. */
+const LOG_R = 8, LOG_LONG = 13, LOG_TURNS = 12, LOG_V0 = 1.0, LOG_VMAX = 1.7;
+const LOG_TOP = { x: 6, y: -22 }; // the next log to go, on top of its pile (from the roller's x, y)
+const logArt = [];
+/** A log turned by k / LOG_TURNS of a full turn: a canvas, the middle of its sawn end at (LOG_AT.x, LOG_AT.y). */
+const LOG_AT = { x: 12, y: 16 };
+function logSprite(k) {
+  k = ((k % LOG_TURNS) + LOG_TURNS) % LOG_TURNS;
+  if (logArt[k]) return logArt[k];
+  const cw = 38, ch = 30, px = new Array(cw * ch).fill(null), set = (x, y, c) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < cw && y < ch) px[y * cw + x] = c; };
+  const turn = (-k / LOG_TURNS) * Math.PI * 2, near = (a, b, w) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) < w;
+  const R = LOG_R + 0.3;
+  for (let i = LOG_LONG; i >= 0; i--) { // the trunk, from the far end to the near one
+    const ox = LOG_AT.x + i * 0.9, oy = LOG_AT.y - i * 0.38;
+    for (let y = -LOG_R; y <= LOG_R; y++) for (let x = -LOG_R; x <= LOG_R; x++) {
+      const q = Math.hypot(x, y); if (q > R) continue;
+      const a = Math.atan2(y, x), lit = -y * 0.8 - x * 0.2;
+      let c = lit > 5 ? '#a8733f' : lit > 0 ? '#85552c' : lit > -5 ? '#64401f' : '#472b15';
+      if ([0, 1.05, 2.1, 3.15, 4.2, 5.25].some((s, j) => near(a, turn + s + (((i >> 2) + j) % 2) * 0.16, 0.1))) c = lit > 0 ? '#5a381b' : '#331e0f'; // grooves in the bark
+      if (i > 3 && i < 11 && near(a, turn + 2.4, 0.42)) c = lit > 0 ? '#7cc04a' : '#4e8a34'; // moss
+      set(ox + x, oy + y, c);
+    }
+    if (i === 7 || i === 8) for (let s = LOG_R; s < LOG_R + 4; s++) for (const w of [-0.8, 0.8]) set(ox + Math.cos(turn - 0.9) * s - Math.sin(turn) * w, oy + Math.sin(turn - 0.9) * s + Math.cos(turn) * w, s > LOG_R + 2 ? '#d8b078' : '#6e4522'); // a branch's stub
+  }
+  for (let y = -LOG_R; y <= LOG_R; y++) for (let x = -LOG_R; x <= LOG_R; x++) { // the sawn end: bark round it, pale wood, rings
+    const q = Math.hypot(x, y); if (q > R) continue;
+    let c = q > 7.2 ? '#5a381b' : q > 6.2 ? '#fbe3b0' : q > 5 ? '#eccb8e' : q > 4 ? '#c0884c' : q > 2.6 ? '#eccb8e' : q > 1.6 ? '#c0884c' : '#8a5a2c';
+    if (q > 1.4 && q < 7 && near(Math.atan2(y, x), turn, 0.17)) c = '#6e4522'; // a crack across it, so it's seen to turn
+    set(LOG_AT.x + x, LOG_AT.y + y, c);
+  }
+  const c = makeCanvas(cw, ch), g = ctx2d(c), at = (x, y) => x >= 0 && y >= 0 && x < cw && y < ch && px[y * cw + x];
+  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+    const v = at(x, y) || (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1) ? '#140c1c' : null);
+    if (v) { g.fillStyle = v; g.fillRect(x, y, 1, 1); }
+  }
+  return (logArt[k] = c);
+}
+function drawLog(g, x, y, rolled) { g.drawImage(logSprite(Math.round((rolled / (Math.PI * 2 * LOG_R)) * LOG_TURNS)), Math.round(x) - LOG_AT.x, Math.round(y) - LOG_AT.y); }
+/** The pile: x, y its place on the ground on screen. */
+function drawLogPile(g, z, x, y) {
+  const d = painter(g), warn = z.armed && z.cd < ROLLER_WARN, k = warn ? 1 - z.cd / ROLLER_WARN : 0;
+  const since = z.wentAt ? G.t - z.wentAt : 1e9, back = clamp((since - 45) / 30, 0, 1); // (the next one is hauled up from behind)
+  const top = () => drawLog(g, x + LOG_TOP.x + (1 - back) * 10 + (warn && z.cd % 6 < 3 ? -1 : 0) - Math.round(k * 3), y + LOG_TOP.y + (1 - back) * 14, 3);
+  if (back > 0 && back < 1) top();
+  drawLog(g, x + 16, y - LOG_R, 22); drawLog(g, x - 2, y - LOG_R, 9);
+  if (back >= 1) top();
+  // the stake that holds them, and a rope to it: it leans as the logs push, and lies flat once they've gone
+  const lean = since < 70 ? 11 : Math.round(k * 6 + (warn && z.cd % 4 < 2 ? 1 : 0)), sx = x - 13;
+  for (const [o, c] of [[-1, '#140c1c'], [2, '#140c1c'], [0, '#c89a5c'], [1, '#8a6034']]) d.line(sx + o, y - 1, sx + o - lean, y - 16 + Math.round(lean * 1.1), c);
+}
+
 function breakRoller(z, it) {
   it.dead = true;
   const snow = z.look === 'snowball';
   puff(it.x, it.y, 10, snow ? '#ffffff' : '#a87a4a', 2.4, 1);
+  if (!snow) for (let i = 0; i < 9; i++) G.particles.push({ x: it.x + (Math.random() - 0.5) * 14, y: it.y + (Math.random() - 0.5) * 12, vx: (Math.random() - 0.6) * 3.4, vy: -1 - Math.random() * 2.4, life: 40, max: 40, c: ['#fbe3b0', '#85552c', '#5a381b'][i % 3], s: 2 + (i % 2), g: 0.16 }); // splinters
   sparks(it.x, it.y, 5, snow ? ['#ffffff', '#c8e8ff'] : ['#d8a870', '#6a4a2a'], 1.8);
   Sound.sfx('shatter');
+}
+
+/* Hazards hurt foes too (user 2026-12-23: "hazards should damage enemies"): each hit takes HAZARD_FOE_PART of the foe's
+ * health (never under two of the hero's weakest hits, so it always kills a bat or an intern) and throws it clear as it
+ * does the hero, then leaves it be for HAZARD_FOE_GAP frames. Foes on their own feet turn back at a hazard as they do at
+ * a ledge (hazardOnFloor), so they only get in by being knocked or lured there. Bosses are left out, and so are a mimic
+ * still playing a chest and foes off the screen, which stand still. */
+const HAZARD_FOE_PART = 1 / 3, HAZARD_FOE_GAP = 50, HAZARD_FOE_KB = 2;
+function hazardFoes(entry) {
+  const camL = G.cam.x - 60, camR = G.cam.x + W + 60, map = entry.geo.map; // (the foes being updated: updateEntry, 60-world.js)
+  return entry.rt.enemies.filter((e) => !e.dead && e.x + e.w > camL && e.x < camR && !(map && (e.y + e.h < G.cam.y - 40 || e.y > G.cam.y + H + 40))
+    && !(e.type === 'mimic' && (e.state === 'closed' || e.state === 'idle')));
+}
+/** One hazard hit on a foe, away from fromX; `launch` throws a walker as it would the hero. */
+function hazardHitFoe(e, fromX, launch) {
+  if (e.dead || G.t < (e.hazT || 0)) return false;
+  const dir = e.x + e.w / 2 < fromX ? -1 : 1;
+  if (!enemyHit(e, Math.max(2 * weakestHit(), Math.ceil(e.maxHp * HAZARD_FOE_PART)), dir, HAZARD_FOE_KB, false, { under: true })) return false;
+  e.hazT = G.t + HAZARD_FOE_GAP;
+  if (launch && !e.dead && WALKERS.has(e.type)) { e.vx = dir * Math.abs(launch.vx); e.vy = launch.vy; e.st = Math.max(e.st, 40); e.onGround = false; }
+  return true;
+}
+/** Is there a hazard at x on the floor at height `feet`? (Falling and rolling ones, lightning and lava aren't on it; a
+ *  lava trough has a ledge, which foes turn back at anyway.) */
+function hazardOnFloor(x, feet) {
+  for (const z of levelHazards()) {
+    const y = z.type === 'blade' ? z.ay + 104 : z.y;
+    if (Math.abs(feet - y) > 6) continue;
+    switch (z.type) {
+      case 'thorns': case 'spikes': case 'quicksand': if (x > z.x0 - 2 && x < z.x1 + 2) return true; break;
+      case 'geyser': if (Math.abs(x - z.x) < 11) return true; break;
+      case 'ember': if (Math.abs(x - z.x) < 8) return true; break;
+      case 'flamejet': if (x > z.x - z.len - 4 && x < z.x) return true; break;
+      case 'blade': if (Math.abs(x - z.ax) < z.len * 0.87 + 10) return true; break;
+      default: break;
+    }
+  }
+  return false;
+}
+/** Would a foe on its own feet step into a hazard? (One already in it walks on out.) */
+function hazardAhead(e) {
+  const feet = e.y + e.h;
+  return hazardOnFloor(e.face > 0 ? e.x + e.w + 2 : e.x - 2, feet) && !hazardOnFloor(e.x + e.w / 2, feet);
 }
 
 function onScreen(x, pad) { return x > G.cam.x - (pad || 40) && x < G.cam.x + W + (pad || 40); }
@@ -7644,7 +7799,11 @@ function updateHazards(entry) {
   if (!rt.hazards || !rt.hazards.length) return;
   const hx = h.x + h.w / 2, hy = h.y + h.h / 2, feet = h.y + h.h;
   const live = h.dead === 0;
-  const hurtBox = (box, fromX, blockable, launch) => (live && rectsOverlap(box, heroHurtBox(h)) ? hurtHero(1, fromX, { blockable: !!blockable, launch }) : false);
+  const foes = hazardFoes(entry);
+  const hurtBox = (box, fromX, blockable, launch) => {
+    for (const e of foes) if (rectsOverlap(box, e)) hazardHitFoe(e, fromX, launch);
+    return live && rectsOverlap(box, heroHurtBox(h)) ? hurtHero(1, fromX, { blockable: !!blockable, launch }) : false;
+  };
   // burns throw the hero up and away (2026-12-19): out of a lava trough over its nearer edge, away from an ember drip
   const LAVA_LAUNCH = { vx: 2.8, vy: -5 }, EMBER_LAUNCH = { vx: 2.4, vy: -3.4 };
   const away = (L, fromX) => ({ vx: (hx < fromX ? -1 : 1) * L.vx, vy: L.vy * gm ** 0.5 });
@@ -7688,8 +7847,8 @@ function updateHazards(entry) {
           if (z.cd === ROLLER_WARN && onScreen(z.x, 80)) Sound.sfx('rumble');
           if (z.cd < ROLLER_WARN && z.cd % 5 === 0) puff(z.x + (Math.random() - 0.5) * 12, z.y, 1, z.look === 'snowball' ? '#ffffff' : '#c8b8a0', 1, 0.6);
           if (z.cd <= 0) {
-            const r = z.look === 'snowball' ? 4 : 6;
-            z.items.push({ x: z.x, y: z.y - r, vx: -1.1, vy: 0, r, d: 0, ref: {}, dead: false });
+            if (z.look === 'snowball') z.items.push({ x: z.x, y: z.y - 4, vx: -1.1, vy: 0, r: 4, d: 0, ref: {}, dead: false });
+            else { z.items.push({ x: z.x + LOG_TOP.x, y: z.y + LOG_TOP.y, vx: -1.4, vy: -1.5, r: LOG_R, d: 0, ref: {}, dead: false }); z.wentAt = G.t; if (onScreen(z.x)) Sound.sfx('crumble'); } // (off the top, over the stake)
             z.cd = z.period || 200;
           }
         } else { z.armed = false; if (z.cd < ROLLER_WARN + 20) z.cd = ROLLER_WARN + 20; }
@@ -7697,10 +7856,14 @@ function updateHazards(entry) {
           if (it.dead) continue;
           it.vy = Math.min(it.vy + 0.3 * gm, 5);
           it.x += it.vx; it.y += it.vy; it.d += Math.abs(it.vx);
+          if (z.look !== 'snowball' && it.down) { // picks up speed as it goes, and throws up dust
+            it.vx = Math.max(-LOG_VMAX, it.vx - 0.012);
+            if (it.vy === 0 && G.t % 7 === 0) puff(it.x + it.r, it.y + it.r, 1, '#c8b8a0', 0.8, 0.5);
+          }
           if (z.look === 'snowball') { const nr = 4 + Math.min(5, it.d / 40); it.y -= nr - it.r; it.r = nr; }
           // ground
           const t = tileAtPx(it.x, it.y + it.r);
-          if (t === 1) { it.y = Math.floor((it.y + it.r) / TILE) * TILE - it.r; if (it.vy > 1.5) { it.vy = -it.vy * 0.25; } else it.vy = 0; }
+          if (t === 1) { it.y = Math.floor((it.y + it.r) / TILE) * TILE - it.r; if (it.vy > 1.5) { if (it.r === LOG_R && z.look !== 'snowball') { if (!it.down) it.vx = -LOG_V0; it.down = true; puff(it.x, it.y + it.r, 4, '#c8b8a0', 1.6, 0.5); if (onScreen(it.x)) Sound.sfx('land'); } it.vy = -it.vy * 0.25; } else it.vy = 0; }
           if (tileAtPx(it.x - it.r - 1, it.y) === 1 || it.y > WORLD_H + 20 || it.d > 320) { it.dead = true; if (it.y < WORLD_H) breakRoller(z, it); continue; }
           const r = hurtBox({ x: it.x - it.r + 1, y: it.y - it.r + 1, w: it.r * 2 - 2, h: it.r * 2 - 2 }, it.x, true);
           if (r === 'blocked') breakRoller(z, it);
@@ -7745,6 +7908,16 @@ function updateHazards(entry) {
         if (G.t % 6 === 0 && onScreen(nx)) G.particles.push({ x: nx + (Math.random() - 0.5) * 14, y: z.y - Math.random() * 6, vx: z.dir * 0.4, vy: -0.8, life: 30, max: 30, c: '#e0c080', s: 1, g: -0.01 });
         break;
       }
+      case 'quicksand':
+        // (the hero's sinking is in updateHero) a foe knocked in is hurt each time it has sunk as long as the hero can
+        for (const e of foes) {
+          const ex = e.x + e.w / 2;
+          if (!e.onGround || ex < z.x0 || ex > z.x1 || Math.abs(e.y + e.h - z.y) > 3) continue;
+          e.x -= (e.vx || 0) * 0.6; // it wades
+          if (G.t % 12 === 0) puff(ex, z.y, 1, '#d8b878', 1, 0.4);
+          if ((e.sinkT = (e.sinkT || 0) + 1) > SINK_TIME) { e.sinkT = 0; hazardHitFoe(e, ex - (e.face || 1) * 6, { vx: 1, vy: -4 }); }
+        }
+        break;
       case 'geyser': {
         const p = (G.t + z.phase) % 200;
         if (p === 80 && onScreen(z.x)) Sound.sfx('hiss');
@@ -7822,6 +7995,13 @@ function updateHazards(entry) {
         }
         // touching the lava itself: a hot-foot bounce out (lavaBurn), invulnerable or not
         if (live && feet > z.surf + 2 && feet < z.y + 6 && h.x + h.w > z.x0 + 2 && h.x < z.x1 - 2 && !G.lockHero && G.state === 'play') lavaBurn(z);
+        for (const e of foes) {
+          const foot = e.y + e.h;
+          if (!e.dead && WALKERS.has(e.type) && foot > z.surf + 2 && foot < z.y + 6 && e.x + e.w > z.x0 + 2 && e.x < z.x1 - 2 && hazardHitFoe(e, (z.x0 + z.x1) / 2, { vx: LAVA_BOUNCE.vx, vy: LAVA_BOUNCE.vy * Math.sqrt(gm) })) {
+            sparks(e.x + e.w / 2, z.surf, 12, ['#ffd060', '#ff8a2a', '#e8501a'], 2.4);
+            if (onScreen(e.x)) Sound.sfx('sizzle');
+          }
+        }
         break;
       }
       default: break;
@@ -7830,6 +8010,7 @@ function updateHazards(entry) {
 }
 
 const DROPPER_SHAKE = 50; // stalactites, icicles, rubble shake this long before they fall (was 36)
+const SINK_TIME = 170;     // quicksand hurts whoever stands in it this long
 const ROLLER_WARN = 60;    // logs and snowballs rumble this long before they roll (was 40)
 
 /**
@@ -7901,23 +8082,18 @@ function drawHazardsBack(g, entry, cx, cy) {
         // by a stake, or a snowdrift with a snowball on top; the top piece wobbles before it goes, and the hazard's name
         // floats over it the first time it comes on screen in a level
         const warn = z.armed && z.cd < ROLLER_WARN, jig = warn && z.cd % 4 < 2 ? 1 : 0;
-        if (z.armed && z.cd < ROLLER_WARN / 2 && z.cd % 10 < 5) drawText(g, '!', x + 2, y - 30, '#fff0a0', { align: 'center', outline: '#140c1c' });
+        if (z.armed && z.cd < ROLLER_WARN / 2 && z.cd % 10 < 5) drawText(g, '!', x + 2, y - (z.look === 'snowball' ? 30 : 46), '#fff0a0', { align: 'center', outline: '#140c1c' });
         if (z.look === 'snowball') {
           d.ellipse(x + 8, y - 4, 13, 5, '#ffffff'); d.ellipse(x + 6, y - 6, 9, 3, '#e0ecf8'); d.r(x - 4, y - 1, 24, 1, '#c8d8ec');
           d.disk(x + 1 + jig, y - 13, 5, '#ffffff'); d.disk(x + 2 + jig, y - 12, 3, '#e0ecf8'); d.p(x - 1 + jig, y - 15, '#ffffff');
-        } else {
-          const end = (cx2, cy2) => { d.disk(cx2, cy2, 5, '#6a4226'); d.disk(cx2, cy2, 4, '#c8a070'); d.disk(cx2, cy2, 2, '#a87a4a'); d.p(cx2, cy2, '#6a4226'); };
-          d.r(x + 21, y - 22, 3, 22, '#6a4a2a'); d.r(x + 21, y - 22, 1, 22, '#8a6a4a'); // stake
-          end(x + 4, y - 5); end(x + 14, y - 5); end(x + 9, y - 13); // the pile
-          end(x + 2 + jig, y - 21); // the next log, on top, ready to roll left
-        }
+        } else drawLogPile(g, z, x, y);
         if (onScreen(z.x, -10)) {
           const key = 'hz:' + z.look, seen = G.tagSeen || (G.tagSeen = new Set());
           if (!z.tagAt && !seen.has(key)) { seen.add(key); z.tagAt = G.t; }
           const age = z.tagAt ? G.t - z.tagAt : 1e9;
           if (age <= ENEMY_TAG_T) {
             g.globalAlpha = clamp(Math.min(age / 8, (ENEMY_TAG_T - age) / 30), 0, 1);
-            drawText(g, (HAZARD_INFO[z.look] || 'Rolling logs').toUpperCase(), x + 8, y - 40, '#ffe8b0', { align: 'center', outline: '#140c1c' });
+            drawText(g, (HAZARD_INFO[z.look] || 'Rolling logs').toUpperCase(), x + 8, y - (z.look === 'snowball' ? 40 : 55), '#ffe8b0', { align: 'center', outline: '#140c1c' });
             g.globalAlpha = 1;
           }
         }
@@ -8082,12 +8258,7 @@ function drawHazardsFront(g, entry, cx, cy) {
           const x = Math.round(it.x - cx), y = Math.round(it.y - cy), r = Math.round(it.r);
           if (x < -20 || x > W + 20) continue;
           if (z.look === 'snowball') { d.disk(x, y, r, '#ffffff'); d.disk(x + 1, y + 1, Math.max(1, r - 2), '#e0ecf8'); d.p(x - Math.round(r / 2), y - Math.round(r / 2), '#ffffff'); }
-          else {
-            // a log end, rings and all (the same as the pile), with a bark notch turning as it rolls
-            d.disk(x, y, r, '#6a4226'); d.disk(x, y, r - 1, '#c8a070'); d.disk(x, y, Math.max(1, r - 3), '#a87a4a'); d.p(x, y, '#6a4226');
-            const a = -it.d / r;
-            d.r(x + Math.round(Math.cos(a) * (r - 1)) - 1, y + Math.round(Math.sin(a) * (r - 1)) - 1, 2, 2, '#4a2a16');
-          }
+          else drawLog(g, x, y, it.d);
         }
         break;
       case 'lily': {
@@ -8516,7 +8687,7 @@ function drawGearPick(g) {
 /* ---------------- tuning ---------------- */
 /** What a broken prop drops, by weight (user's starting table: 50% scrap, 30% coin, 20% heart). */
 const DROP_TABLE = [['scrap', 50], ['coin', 30], ['heart', 20]];
-/** Enemy and boss health multiplier for the level's number (seq 0 = the first level). +10% a level up to level 10
+/** Boss health multiplier (other enemies' too until 2026-12-23: FOE_TRICKS, 50-entities.js) for the level's number (seq 0 = the first level). +10% a level up to level 10
  *  (2x), then +2% a level, stopping at 3x (reached at seq 60). Was +10% a level with no limit, which reached 11x by
  *  level 100 for players who log many applications (balance pass, user choice 2026-12-19). */
 const HP_FAST_LEVELS = 10, HP_FAST_STEP = 0.1, HP_SLOW_STEP = 0.02, HP_SCALE_MAX = 3;
@@ -8839,7 +9010,7 @@ function updateDrops(rt) {
       if (c.vy > 0 && tileAtPx(c.x, c.y + 4) === 1) { c.y = Math.floor((c.y + 4) / TILE) * TILE - 4; c.vy = -c.vy * 0.4; c.vx *= 0.6; }
       if (c.y > WORLD_H + 20) { c.taken = true; continue; }
     }
-    if (h.dead === 0 && Math.abs(hx - c.x) < 9 && Math.abs(hy - c.y) < 13) collectDrop(c);
+    if (h.dead === 0 && reaches(hx, hy, c.x, c.y)) collectDrop(c);
   }
   rt.drops = rt.drops.filter((c) => !c.taken);
 }
@@ -9110,6 +9281,7 @@ const G = {
   state: 'title', armed: false, started: false, paused: false, autoPaused: false, focused: false,
   message: null, card: null, bossCard: null, fade: null,
   events: [], run: null, fight: null, checkpoint: null,
+  windows: [], // the page's windows while they are up, the top one last (78-window.js)
   gear: null, gearPick: null, // the campaign's gear (57-gear.js), and its picker while open
   levelHearts: 0, // the campaign's hearts from hero levels 3, 5 and 7 (JQGame.setLevelHearts; works with gear off)
   mods: { night: false, rain: false, wind: false, movers: false, lowgrav: false },
@@ -9339,7 +9511,7 @@ function levelCardFor(seg) {
   }
   const ch = seg.challenge || {};
   const goal = ch.type === 'nodamage' ? 'Challenge: take no damage' : ch.type === 'allcoins' ? 'Challenge: collect every coin' : ch.type === 'speed' ? 'Challenge: beat par ' + fmtTime(ch.par || 60) : '';
-  const what = { applied: 'Reach the exit', response: 'Hunt the Ghosting Ghost', interview: 'Defeat the boss: ' + ((BOSS_INFO[seg.boss] || {}).name || ''), offer: 'Claim the crown', rejected: 'Forge your armour at the anvil' }[seg.milestone];
+  const what = { applied: seg.biome === 'hell' ? 'Climb the stairs' : 'Reach the exit', response: 'Hunt the Ghosting Ghost', interview: 'Defeat the boss: ' + ((BOSS_INFO[seg.boss] || {}).name || ''), offer: 'Claim the crown', rejected: 'Forge your armour at the anvil' }[seg.milestone];
   const mods = [...seg.mods].map((m) => (MOD_INFO[m] || {}).name || m);
   return { t: 0, len: 260, top: seg.company, title: seg.title, sub: what, goal, mods: mods.join(' \u00b7 '), color: seg.color, cleared: zoneIsCleared(seg) };
 }
@@ -9520,6 +9692,10 @@ function heroNear(x, y, rx, ry) {
 
 function setCheckpoint(x, y) { G.checkpoint = { x, y }; }
 
+/** The hero at (hx, hy, its middle) touches a coin or a dropped thing at (x, y): 3 px of grace on every side (user
+ *  2026-12-23: "make coin hitboxes slightly bigger"; it was 9 x 13). */
+function reaches(hx, hy, x, y) { return Math.abs(hx - x) < 12 && Math.abs(hy - y) < 16; }
+
 function updateCoins(rt, seg) {
   const h = G.hero, camL = G.cam.x - 60, camR = G.cam.x + W + 60;
   const hx = h.x + h.w / 2, hy = h.y + h.h / 2;
@@ -9540,7 +9716,7 @@ function updateCoins(rt, seg) {
         if (c.vy > 0 && tileAtPx(c.x, c.y + 4) === 1) { c.y = Math.floor((c.y + 4) / TILE) * TILE - 4; c.vy = -c.vy * 0.45; c.vx *= 0.7; }
       }
     } else if (c.x < camL || c.x > camR) continue;
-    if (Math.abs(hx - c.x) < 9 && Math.abs(hy - c.y) < 13) {
+    if (reaches(hx, hy, c.x, c.y)) {
       c.taken = true;
       if (G.run && G.run.seg === seg && !G.run.cleared) G.run.coins++;
       // a coin goes in the purse (spent at town merchants) the first time today; after that it only counts for the level
@@ -9624,7 +9800,10 @@ function updateEntry(entry) {
   const hx = h.x + h.w / 2;
   if (geo.exitX != null && G.run && !G.run.cleared && !isTown(seg) && hx > geo.exitX && h.dead === 0 && !(geo.exitY && Math.abs(h.y + h.h - geo.exitY) > 40)) { // (exitY: a drawn map can pass under its own exit)
     const ms = seg.milestone;
-    if (ms === 'applied' || ((ms === 'response' || ms === 'interview') && rt.objectiveDone)) clearZone(seg, 'exit');
+    if (ms === 'applied' || ((ms === 'response' || ms === 'interview') && rt.objectiveDone)) {
+      const st = geo.props.find((p) => p.type === 'stairsUp');
+      if (st) startClimb(st); else clearZone(seg, 'exit'); // (the stairs: up them first, 77-scene.js)
+    }
     else if (ms === 'rejected' && !rt.warned) { rt.warned = true; showMessage('Use the anvil (Up or E) to forge your armour and clear this level.', 260); }
   }
   // offer pedestal
@@ -10477,7 +10656,6 @@ function drawMapHero(g, ox) {
   const fr = set[pose] || set.idle0;
   const spr = fr[Math.floor(G.t / 8) % 2][m.face > 0 ? 0 : 1];
   const x = Math.round(m.hx - ox - 15), y = Math.round(m.hy + 6);
-  m.heroAt = [x - 9, y - 32, x + 9, y]; // (the banner and the messages keep off it: windowSpot)
   g.fillStyle = 'rgba(20,12,28,0.45)'; g.fillRect(x - 4, y - 1, 9, 2);
   g.drawImage(spr, x - 16 - HERO_PAD, y - 31 - HERO_PAD);
 }
@@ -10553,17 +10731,16 @@ function renderMap(g) {
   drawText(g, fitText(mid, right - left, 'small'), Math.round((left + right) / 2), 3, '#e0d8f8', { align: 'center', outline: '#140c1c' });
   drawText(g, hint, W - 5, 3, '#b8b0d8', { align: 'right', outline: '#140c1c' });
   drawMapCard(g, sel);
-  windowRects = [];
   if (m.banner) {
-    const b = m.banner, at = windowSpot(b, W - 80, 24, [[40, 18], [40, MAP_BOT - 28]], m.heroAt), k = clamp(Math.min(b.t / 10, (b.len - b.t) / 14), 0, 1);
-    const y = Math.round(at.y + (1 - k) * (at.y > 40 ? 30 : -30));
-    g.globalAlpha = k * at.a;
+    const b = m.banner, k = clamp(Math.min(b.t / 10, (b.len - b.t) / 14), 0, 1);
+    const y = Math.round(BANNER.y - (1 - k) * 30);
+    g.globalAlpha = k;
     panel(g, 40, y, W - 80, 24, '#1e1830', '#fff0a0');
     drawText(g, b.title, W / 2, y + 4, '#fff0a0', { align: 'center', font: 'big', outline: '#3a2008' });
     drawText(g, fitText(b.sub, W - 96, 'small'), W / 2, y + 15, '#ffffff', { align: 'center' });
     g.globalAlpha = 1;
   }
-  drawMessageBox(g, MAP_BOT - 4, [[(W - 256) / 2, MAP_TOP + 3]], m.heroAt);
+  drawMessageBox(g);
   drawHeroPicker(g);
 }
 
@@ -11063,16 +11240,14 @@ function drawTownBubbles(g, rt, cx, cy) {
     if (a <= 0) continue;
     const lines = wrapText(b.text, 104, 'small');
     const tw = Math.max(...lines.map((l) => textWidth(l, 'small'))) + 8, th = lines.length * 7 + 5;
-    // above the head, and above the hero's "\u2191 SHARPEN / TRADE / READ" prompt when it shows
-    const nx = Math.round(n.x - cx), top = Math.round(surfY(3) - cy) - 38 - (G.interactTarget ? 11 : 0);
-    // (off the hero, jumping beside or over them: out to either side of the speaker, or under the ground. windowSpot)
-    const fit = (v) => clamp(v, 2, W - tw - 2), up = top - th - 4, under = Math.round(surfY(3) - cy) + 7;
-    const at = windowSpot(b, tw, th + 2, [[fit(nx - Math.round(tw / 2)), up], [fit(nx - tw + 7), up], [fit(nx - 7), up], [fit(nx - Math.round(tw / 2)), under]], heroRect()), bx = at.x, by = at.y;
-    g.globalAlpha = a * at.a;
+    // above the head, with room for the hero's "\u2191 SHARPEN / TRADE / READ" prompt under it. It stays there (BANNER)
+    const nx = Math.round(n.x - cx), top = Math.round(surfY(3) - cy) - 49;
+    const bx = clamp(nx - Math.round(tw / 2), 2, W - tw - 2), by = top - th - 4;
+    g.globalAlpha = a;
     const d = painter(g);
     d.r(bx, by, tw, th, '#140c1c'); d.r(bx + 1, by + 1, tw - 2, th - 2, '#f8f0e0');
     const tx = clamp(nx, bx + 4, bx + tw - 5);
-    const tail = (o, i, w, c) => d.r(tx + o, by === under ? by - i : by + th - 1 + i, w, 1, c); // (under the ground it points up)
+    const tail = (o, i, w, c) => d.r(tx + o, by + th - 1 + i, w, 1, c);
     [5, 3, 1].forEach((w, i) => { tail(-(w >> 1) - 1, i, w + 2, '#140c1c'); tail(-(w >> 1), i, w, '#f8f0e0'); });
     tail(0, 3, 1, '#140c1c');
     lines.forEach((l, i) => drawText(g, l, bx + 4, by + 3 + i * 7, '#2a2030'));
@@ -11727,6 +11902,7 @@ function drawProps(g, entry, cx, cy, front) {
         drawBanner(g, x - 7, y - 38, 14, 24, seg.color, G.t, true);
         break;
       }
+      case 'stairsUp': if (!front) drawStairsUp(g, seg, p, x, y); break;
       case 'arch': {
         if (!front) {
           g.drawImage(Spr.arch.r, x - 28, y - 72);
@@ -11819,6 +11995,11 @@ function drawHero(g, cx, cy) {
   const kickEl = h.atkT > 0 && ((h.cls === 'ranger' && h.atkKind === 'shoot') || h.atkKind === 'gcast') ? h.atkLen - h.atkT : 99, kick = kickEl < 3 ? (h.atkKind === 'gcast' ? kickEl + 1 : h.combo === 3 ? 3 : 2) : kickEl < 6 ? (h.atkKind === 'gcast' ? 3 : 1) : 0;
   const x = Math.round(h.x - 11 - cx) - h.face * kick, y = Math.round(h.y - 13 - cy);
   if (h.dead > 0) g.globalAlpha = clamp((h.dead - 1) / (DEATH_ANIM - 1), 0, 1);
+  else if (G.run && G.run.climb) { // (up the dark stairwell: under its lintel, into the dark)
+    const K = G.run.climb;
+    if (K.a <= 0) return;
+    if (K.in) { drawClimber(g, set[pose] ? set[pose][flut][dir] : fr[flut][dir], x - HERO_PAD, y - HERO_PAD, cx, cy); return; }
+  }
   const spr = h.hurtT > 14 || (h.flashT > 0 && h.flashT % 4 < 2) || (h.pwrReady && h.cls !== 'ranger' && G.t % 24 < 3) ? HeroFlash[who][pose][flut][dir] : fr[flut][dir];
   if (h.flipT > 0) {
     const turn = 1 - h.flipT / (h.flipLen || 18); // one full turn, forward or backward (flipDir)
@@ -12181,6 +12362,7 @@ function drawNight(g, cx, cy, amount) {
     for (const t of e.rt.torches) light(t.x - cx, t.y - 22 - cy, 44);
     for (const p of e.rt.props) if (p.type === 'startPost' || p.type === 'forge' || p.type === 'pedestal' || (p.type === 'flag' && p.on)) light(p.x - cx, p.y - 20 - cy, p.type === 'forge' ? 50 : 30);
     for (const p of e.rt.props) if (p.type === 'rack') light(p.x - cx, p.y - 24 - (p.lift || 0) * 35 - cy, 28); // (the Lost & Found's stands)
+    for (const p of e.rt.props) if (p.type === 'stairsUp') light(p.x + WELL.x + WELL.w / 2 - cx, p.y - WELL.h - 13 - cy, 34); // (a stairwell's sign is lit)
     for (const z of e.rt.hazards || []) if (z.type === 'lava' || z.type === 'ember' || z.type === 'flamejet') light((z.x0 != null ? (z.x0 + z.x1) / 2 : z.x) - cx, z.y - 8 - cy, 30);
   }
   for (const p of G.projectiles) if (p.kind === 'fire' || p.kind === 'dfire' || p.kind === 'firepatch') light(p.x + (p.big || p.kind === 'firepatch' ? p.w / 2 - 4 : 0) - cx, p.y - cy, p.big ? 40 : 28);
@@ -12239,7 +12421,6 @@ function drawDebugBoxes(g, cx, cy) {
 
 /* ---------------- whole world ---------------- */
 function renderWorld(g) {
-  windowRects = []; // (windowSpot: the villagers' bubbles, then the HUD's windows)
   const sx = G.cam.shake ? (Math.random() - 0.5) * G.cam.shake * 2 : 0;
   const sy = G.cam.shake ? (Math.random() - 0.5) * G.cam.shake * 2 : 0;
   const cx = Math.round(G.cam.x + sx), cy = Math.round(G.cam.y + sy);
@@ -12293,6 +12474,7 @@ function renderWorld(g) {
     if (!b.dead && !b.dying && b.state !== 'hidden' && (b.alpha ?? 1) >= 0.5) drawFrostMark(g, b, b.x + b.w / 2, b.y - 12, cx, cy);
   }
   drawEnemyTags(g, list.flatMap((e) => e.rt.enemies), cx, cy);
+  for (const e of list) drawTownBubbles(g, e.rt, cx, cy); // (behind the hero, so a bubble never covers them)
   drawHero(g, cx, cy);
   if (G.debugBoxes) drawDebugBoxes(g, cx, cy);
   if (G.hero && G.hero.dead === 0) drawBuffFx(g, G.hero, Math.round(G.hero.x - 11 - cx), Math.round(G.hero.y - 13 - cy));
@@ -12300,7 +12482,6 @@ function renderWorld(g) {
   for (const p of G.projectiles) drawProjectile(g, p, cx, cy);
   drawParticles(g, cx, cy);
   for (const e of list) drawProps(g, e, cx, cy, true);
-  for (const e of list) drawTownBubbles(g, e.rt, cx, cy);
   drawAmbient(g);
   drawRain(g);
   drawSpell(g, cx, cy);
@@ -12368,44 +12549,22 @@ function drawRing(g, x, y, r, frac, color) {
   g.restore();
 }
 
-/* Windows keep off the hero (user 2026-12-23: "ensure windows with information do not cover the hero. Move them somewhere
- * else"). The view follows a drawn level's floors, so on its lowest ones the hero stands where the messages open. Every
- * window drawn while you play asks windowSpot for its place: it gives the first of its spots that covers neither the hero
- * (hat and prompt included) nor a window already up (windowRects, this frame's). It stays there until the hero comes under it,
- * then fades in at the other. The full-screen menus (pause, the shop, results) stop play and aren't part of this. */
-let windowRects = [];
-const moveCardWin = {};
+/* Banners have one fixed place, the top of the screen (user 2026-12-23: "banners can just go at the top of the screen. Having
+ * them change depending on player location is clunky"). The level's name card, the messages and the map's banner share this
+ * spot, between the hearts and the purse, one at a time: a message waits for the card before it (tickCards). Nothing that
+ * is drawn over play may move because of where the hero is. */
+const BANNER = { x: 60, y: 18, w: 200 };
 /** How far the hero's hat or hair rises above its box, px. */
 function headroom(h) { return h.bare ? 5 : { wizard: 14, knight: 8, ranger: 8 }[h.cls] || 6; }
 /** How far above the hero's box the prompt's text sits, clear of the hat. */
 function promptLift(h) { return Math.max(16, headroom(h) + 10); }
-/** The hero on the screen, its prompt with it: [left, top, right, bottom], or null. */
-function heroRect() {
-  const h = G.hero;
-  if (!h || h.dead > 0) return null;
-  const x = Math.round(h.x + h.w / 2 - G.cam.x), y = Math.round(h.y - G.cam.y);
-  return [x - 9, y - (G.interactTarget ? promptLift(h) + 4 : headroom(h)), x + 9, y + h.h];
-}
-/** Where window `win` (it keeps its place in win.spot) goes, w x h, of `spots` ([x, y], the first liked best): { x, y, a }. */
-function windowSpot(win, w, h, spots, hero) {
-  const over = (r, [x, y]) => Math.max(0, Math.min(x + w, r[2]) - Math.max(x, r[0])) * Math.max(0, Math.min(y + h, r[3]) - Math.max(y, r[1]));
-  const cost = (s) => (hero ? over(hero, s) * 50 : 0) + windowRects.reduce((n, r) => n + over(r, s), 0);
-  const costs = spots.map(cost), best = costs.indexOf(Math.min(...costs));
-  if (win.spot == null) { win.spot = best; win.hop = 8; }
-  else if (costs[best] < costs[win.spot]) { win.spot = best; win.hop = 0; }
-  win.hop = Math.min(8, win.hop + 1);
-  const [x, y] = spots[win.spot];
-  windowRects.push([x, y, x + w, y + h]);
-  return { x, y, a: win.hop / 8 };
-}
-
-/** The message box: its bottom edge at `bottom`, or at the first free of `tops` ([x, y]) when the hero is there. */
-function drawMessageBox(g, bottom, tops, hero) {
-  if (!G.message) return;
+/** The message box, in the banners' place. */
+function drawMessageBox(g) {
+  if (!G.message || bannerBusy()) return;
   const m = G.message;
-  const lines = wrapText(m.text, 240, 'small').slice(0, 3);
-  const bh = lines.length * 8 + 8, bw = 256, at = windowSpot(m, bw, bh, [[(W - bw) / 2, bottom - bh], ...tops], hero), bx = at.x, by = at.y;
-  const a = Math.min(at.a, m.t / 8, (m.len - m.t) / 12);
+  const lines = wrapText(m.text, BANNER.w - 16, 'small').slice(0, 4);
+  const bh = lines.length * 8 + 8, bw = BANNER.w, bx = BANNER.x, by = BANNER.y;
+  const a = Math.min(m.t / 8, (m.len - m.t) / 12);
   // see-through, so the level shows behind it while you play; the text stays solid with an outline (user request 2026-12-19)
   g.globalAlpha = clamp(a, 0, 1) * 0.45;
   panel(g, bx, by, bw, bh, '#1e1830', '#f0e0b0');
@@ -12425,51 +12584,53 @@ function panel(g, x, y, w, h, fill, border) {
 function renderHUD(g) {
   const h = G.hero;
   if (!h || G.scene) return;
-  const heroAt = heroRect();
   // hearts
   const full = Math.floor(h.hearts);
   for (let i = 0; i < h.maxHearts; i++) g.drawImage(Spr.heart[i < full ? 0 : 2].r, 5 + i * 10, 5);
   let y = 16;
-  // coins this level + challenge (not in towns)
-  if (G.run && !isTown(G.run.seg) && !G.training) { // (not in the dev harness's training room either)
-    g.drawImage(Spr.coin[0].r, 5, y);
-    drawText(g, G.run.coins + '/' + G.run.coinsTotal, 15, y + 1, '#fff4b0', { outline: '#140c1c' });
-    y += 10;
-    const ch = G.run.seg.challenge || {};
-    let txt = '', ok = null;
-    if (ch.type === 'nodamage') { ok = G.run.damage === 0; txt = 'NO DAMAGE ' + (ok ? '\u2713' : '\u2717'); }
-    else if (ch.type === 'allcoins') { ok = G.run.coins >= G.run.coinsTotal; txt = 'ALL COINS ' + (ok ? '\u2713' : G.run.coins + '/' + G.run.coinsTotal); }
-    else if (ch.type === 'speed') { const s = G.run.frames / 60; ok = s <= (ch.par || 0); txt = 'PAR ' + fmtTime(ch.par || 0) + '  ' + fmtTime(s); }
-    if (txt) { drawText(g, txt, 5, y, G.run.cleared ? '#a0ffa0' : ok === false ? '#ff9a9a' : '#d8d0ff', { outline: '#140c1c' }); y += 9; }
-  }
-  // class special: cooldown bar, or the knight's shield (greyed with a ring while knocked away)
-  if (h.bare) { /* nothing to show yet */ } else if (h.cls === 'knight') {
-    const broken = h.shieldCd > 0;
-    g.drawImage(Spr.shieldIcon[broken ? 1 : 0].r, 5, y - 1);
-    if (broken) drawRing(g, 9, y + 3, 6, h.shieldCd / GUARD_COOLDOWN, '#ffd060');
-    drawText(g, 'C', 16, y, broken ? '#6a6478' : '#c8d0e0', { outline: '#140c1c' });
-    // guard pips: full, empty, and the one refilling shown filling up from the bottom
-    if (h.guard < guardMax(h) || h.blocking) for (let i = 0; i < guardMax(h); i++) {
-      g.fillStyle = i < h.guard ? '#c8d0e0' : '#5a5470'; g.fillRect(24 + i * 4, y + 1, 3, 3);
-      if (i === h.guard && h.guardWait === 0) { const f = Math.ceil((3 * h.guardRegen) / GUARD_REGEN_STEP); if (f > 0) { g.fillStyle = '#9aa4c0'; g.fillRect(24 + i * 4, y + 4 - f, 3, f); } }
+  const under = !moveCardFor(); // (the move card lies over the rows under the hearts, in the gate room)
+  if (under) {
+    // coins this level + challenge (not in towns)
+    if (G.run && !isTown(G.run.seg) && !G.training) { // (not in the dev harness's training room either)
+      g.drawImage(Spr.coin[0].r, 5, y);
+      drawText(g, G.run.coins + '/' + G.run.coinsTotal, 15, y + 1, '#fff4b0', { outline: '#140c1c' });
+      y += 10;
+      const ch = G.run.seg.challenge || {};
+      let txt = '', ok = null;
+      if (ch.type === 'nodamage') { ok = G.run.damage === 0; txt = 'NO DAMAGE ' + (ok ? '\u2713' : '\u2717'); }
+      else if (ch.type === 'allcoins') { ok = G.run.coins >= G.run.coinsTotal; txt = 'ALL COINS ' + (ok ? '\u2713' : G.run.coins + '/' + G.run.coinsTotal); }
+      else if (ch.type === 'speed') { const s = G.run.frames / 60; ok = s <= (ch.par || 0); txt = 'PAR ' + fmtTime(ch.par || 0) + '  ' + fmtTime(s); }
+      if (txt) { drawText(g, txt, 5, y, G.run.cleared ? '#a0ffa0' : ok === false ? '#ff9a9a' : '#d8d0ff', { outline: '#140c1c' }); y += 9; }
     }
-    // the shield charge (C + X) recharges like the other classes' specials
-    const frac = 1 - h.chargeCd / Math.max(1, Math.round(CHARGE_CD * heroFx().spCd)), cy2 = y + 8, d = painter(g);
-    d.r(5, cy2, 28, 5, '#140c1c'); d.r(6, cy2 + 1, Math.round(26 * frac), 3, frac >= 1 ? '#7af8ff' : '#4a7a9a');
-    drawText(g, 'C+X', 36, cy2, frac >= 1 ? '#7af8ff' : '#6a8aa0', { outline: '#140c1c' });
-  } else {
-    const cd = specialCd(h.cls);
-    if (cd) {
-      const frac = 1 - h.spCd / cd;
-      const d = painter(g);
-      d.r(5, y, 28, 5, '#140c1c'); d.r(6, y + 1, Math.round(26 * frac), 3, frac >= 1 ? '#7af8ff' : '#4a7a9a');
-      drawText(g, 'C', 36, y, frac >= 1 ? '#7af8ff' : '#6a8aa0', { outline: '#140c1c' });
-    }
-    // the rogue's thrown dagger (hold attack, let go) recharges on its own since 2026-12-22
-    if (h.cls === 'rogue') {
-      const tf = 1 - h.throwCd / ROGUE_THROW_CD, ty2 = y + 8, d = painter(g);
-      d.r(5, ty2, 28, 5, '#140c1c'); d.r(6, ty2 + 1, Math.round(26 * tf), 3, tf >= 1 ? '#c8a0ff' : '#6a5a8a');
-      drawText(g, 'HOLD X', 36, ty2, tf >= 1 ? '#c8a0ff' : '#7a6a9a', { outline: '#140c1c' });
+    // class special: cooldown bar, or the knight's shield (greyed with a ring while knocked away)
+    if (h.bare) { /* nothing to show yet */ } else if (h.cls === 'knight') {
+      const broken = h.shieldCd > 0;
+      g.drawImage(Spr.shieldIcon[broken ? 1 : 0].r, 5, y - 1);
+      if (broken) drawRing(g, 9, y + 3, 6, h.shieldCd / GUARD_COOLDOWN, '#ffd060');
+      drawText(g, 'C', 16, y, broken ? '#6a6478' : '#c8d0e0', { outline: '#140c1c' });
+      // guard pips: full, empty, and the one refilling shown filling up from the bottom
+      if (h.guard < guardMax(h) || h.blocking) for (let i = 0; i < guardMax(h); i++) {
+        g.fillStyle = i < h.guard ? '#c8d0e0' : '#5a5470'; g.fillRect(24 + i * 4, y + 1, 3, 3);
+        if (i === h.guard && h.guardWait === 0) { const f = Math.ceil((3 * h.guardRegen) / GUARD_REGEN_STEP); if (f > 0) { g.fillStyle = '#9aa4c0'; g.fillRect(24 + i * 4, y + 4 - f, 3, f); } }
+      }
+      // the shield charge (C + X) recharges like the other classes' specials
+      const frac = 1 - h.chargeCd / Math.max(1, Math.round(CHARGE_CD * heroFx().spCd)), cy2 = y + 8, d = painter(g);
+      d.r(5, cy2, 28, 5, '#140c1c'); d.r(6, cy2 + 1, Math.round(26 * frac), 3, frac >= 1 ? '#7af8ff' : '#4a7a9a');
+      drawText(g, 'C+X', 36, cy2, frac >= 1 ? '#7af8ff' : '#6a8aa0', { outline: '#140c1c' });
+    } else {
+      const cd = specialCd(h.cls);
+      if (cd) {
+        const frac = 1 - h.spCd / cd;
+        const d = painter(g);
+        d.r(5, y, 28, 5, '#140c1c'); d.r(6, y + 1, Math.round(26 * frac), 3, frac >= 1 ? '#7af8ff' : '#4a7a9a');
+        drawText(g, 'C', 36, y, frac >= 1 ? '#7af8ff' : '#6a8aa0', { outline: '#140c1c' });
+      }
+      // the rogue's thrown dagger (hold attack, let go) recharges on its own since 2026-12-22
+      if (h.cls === 'rogue') {
+        const tf = 1 - h.throwCd / ROGUE_THROW_CD, ty2 = y + 8, d = painter(g);
+        d.r(5, ty2, 28, 5, '#140c1c'); d.r(6, ty2 + 1, Math.round(26 * tf), 3, tf >= 1 ? '#c8a0ff' : '#6a5a8a');
+        drawText(g, 'HOLD X', 36, ty2, tf >= 1 ? '#c8a0ff' : '#7a6a9a', { outline: '#140c1c' });
+      }
     }
   }
   // name + level
@@ -12484,8 +12645,9 @@ function renderHUD(g) {
   // modifier icons; the warlock's feather glows with a draining ring while its spell is on
   let mx = right - 8;
   const my = 14;
-  if (Sound.muted) { const d = painter(g); d.r(mx + 1, my + 1, 2, 4, '#ffffff'); d.r(mx + 3, my, 2, 6, '#ffffff'); d.r(mx + 6, my + 1, 1, 1, '#ff6a6a'); d.r(mx + 6, my + 4, 1, 1, '#ff6a6a'); mx -= 11; }
-  if (G.level) {
+  const icons = under && !G.bossCard; // (a card across the screen would cut them in half)
+  if (Sound.muted && icons) { const d = painter(g); d.r(mx + 1, my + 1, 2, 4, '#ffffff'); d.r(mx + 3, my, 2, 6, '#ffffff'); d.r(mx + 6, my + 1, 1, 1, '#ff6a6a'); d.r(mx + 6, my + 4, 1, 1, '#ff6a6a'); mx -= 11; }
+  if (G.level && icons) {
     for (const k of MODIFIER_IDS.slice().reverse()) {
       if (!G.level.mods.has(k) || !Spr.modIcon[k]) continue;
       const on = k !== 'lowgrav' || !!G.spell;
@@ -12501,8 +12663,7 @@ function renderHUD(g) {
   const b = G.fight && G.fight.boss;
   const I = G.fight && G.fight.intro;
   const bw = 200, bx = (W - bw) / 2;
-  let by = H - 16; // (its name over it)
-  if (G.fight || G.bossRefill) by = windowSpot((G.fight || G.bossRefill).barWin || ((G.fight || G.bossRefill).barWin = {}), bw + 2, 16, [[bx - 1, H - 25], [bx - 1, 31]], heroAt).y + 9;
+  const by = H - 16; // (its name over it)
   const fill = I ? clamp((I.t - I.cardAt) / Math.max(1, I.roarAt + 24 - I.cardAt), 0, 1) : 1; // the bar fills up during the intro
   if (b && !b.dead && b.state !== 'hidden' && !(I && I.t < I.cardAt)) {
     const info = BOSS_INFO[b.id] || {};
@@ -12525,24 +12686,21 @@ function renderHUD(g) {
 
   // purse (coins, scrap) and the 1-4 hotbar (58-economy.js)
   // the shop menu shows its own purse and hotbar
-  if (!G.shop && !h.bare) { drawPurse(g); drawHotbar(g); }
+  if (!G.shop && !h.bare) { if (under) drawPurse(g); drawHotbar(g); }
   // level name card
   if (G.card) {
     const c = G.card;
     const slide = Math.min(1, c.t / 14, (c.len - c.t) / 14);
-    const cw = 236, cx = (W - cw) / 2, ch = c.sub ? 42 : 30, at = windowSpot(c, cw, ch, [[cx, 20], [cx, H - ch]], heroAt);
-    const cy = Math.round(at.y + (at.y > H / 2 ? 66 : -66) * (1 - clamp(slide, 0, 1))); // (in from the nearer edge)
-    g.globalAlpha = at.a;
+    const cw = BANNER.w, cx = BANNER.x, last = wrapText([c.goal, c.mods].filter(Boolean).join('  \u00b7  '), cw - 16, 'small').slice(0, 2);
+    const ch = (c.sub ? 34 : 24) + last.length * 8, cy = Math.round(BANNER.y - (BANNER.y + ch) * (1 - clamp(slide, 0, 1))); // (in from the top)
     panel(g, cx, cy, cw, ch, '#1e1830', c.color || '#f0e0b0');
     g.fillStyle = c.color || '#c8a060'; g.fillRect(cx + 1, cy + 1, 4, ch - 2);
-    drawText(g, fitText(c.top || '', cw - 20, 'small'), cx + 10, cy + 4, shade(c.color || '#f0e0b0', 0.45));
-    drawText(g, fitText(c.title || '', cw - 20, 'big'), cx + 10, cy + 12, '#ffffff', { font: 'big' });
-    if (c.sub) drawText(g, fitText(c.sub + (c.cleared ? '  (cleared)' : ''), cw - 20, 'small'), cx + 10, cy + 23, '#fff0a0');
-    if (c.goal || c.mods) drawText(g, fitText([c.goal, c.mods].filter(Boolean).join('  \u00b7  '), cw - 20, 'small'), cx + 10, cy + 32, '#b8b0d8');
-    g.globalAlpha = 1;
+    drawText(g, fitText(c.top || '', cw - 16, 'small'), cx + 10, cy + 4, shade(c.color || '#f0e0b0', 0.45));
+    drawText(g, fitText(c.title || '', cw - 16, 'big'), cx + 10, cy + 12, '#ffffff', { font: 'big' });
+    if (c.sub) drawText(g, fitText(c.sub + (c.cleared ? '  (cleared)' : ''), cw - 16, 'small'), cx + 10, cy + 23, '#fff0a0');
+    last.forEach((ln, i) => drawText(g, ln, cx + 10, cy + (c.sub ? 32 : 23) + i * 8, '#b8b0d8'));
   }
-  // message box (above the hotbar, or at the top beside the hearts)
-  drawMessageBox(g, b || G.bossRefill ? H - 32 : H - 22, [[W - 260, 34], [W - 260, 65]], heroAt); // (the second under the level card)
+  drawMessageBox(g);
 
   // FIGHT! when the intro hands control back
   if (G.fightBanner) {
@@ -12558,8 +12716,8 @@ function renderHUD(g) {
   if (G.bossCard) {
     const c = G.bossCard;
     const k = Math.min(1, c.t / 12, (c.len - c.t) / 12);
-    const y0 = windowSpot(c, W, 40, [[0, 60], [0, 18], [0, H - 58]], heroAt).y;
-    g.fillStyle = 'rgba(10,6,20,' + (0.75 * clamp(k, 0, 1)).toFixed(2) + ')';
+    const y0 = 16; // (under the hearts, over the rest of the readouts)
+    g.fillStyle = 'rgba(10,6,20,' + (0.94 * clamp(k, 0, 1)).toFixed(2) + ')';
     g.fillRect(0, y0, W, 40);
     const off = Math.round((1 - clamp(k, 0, 1)) * 200);
     g.fillStyle = '#e83a5a'; g.fillRect(0, y0, W, 1); g.fillRect(0, y0 + 39, W, 1);
@@ -13232,13 +13390,18 @@ const RACK_MOVES = {
   wizard: [['X X X', 'Frost, ice, lightning'], ['HOLD X', 'Let go: big fire (\u2191: up)'], ['C', 'Blink ahead, past harm'], ['HOLD Z', 'Glide as you fall'], ['\u2191 + X', 'Lightning up'], ['\u2193 + X', 'In the air: ice down']],
   monk: [['X X X', 'Jab, jab, uppercut'], ['HOLD X', 'Counter the next hit'], ['C', 'Dash kick: untouchable'], ['\u2191 + X', 'Launch a foe, then X X X'], ['\u2193 + X', 'In the air: dive kick'], ['HOLD \u2191X', 'Counter with an uppercut']],
 };
-function drawMoveCard(g) {
+/** The class whose moves the card shows, { cls, at: standing at its stand }, or null. */
+function moveCardFor() {
   const h = G.hero, rt = G.entry && G.entry.rt, T = G.interactTarget;
-  if (!rt || !rt.gateShut || !h || h.dead > 0 || G.message || G.scene) return;
+  if (!rt || !rt.gateShut || !h || h.dead > 0 || G.message || G.card || G.scene) return null;
   const at = T && T.type === 'rack' ? T.cls : null, cls = at || (!h.bare && rt.dummies.some((q) => Math.abs(q.x - h.x) < 80 && Math.abs(q.y - h.y) < 60) ? h.cls : null);
-  if (!cls) return;
-  const d = painter(g), C = RACK_CLOTH[cls], at2 = windowSpot(moveCardWin, W - 8, 41, [[4, H - 41], [4, 38]], heroRect()), y0 = at2.y + 3, rows = RACK_MOVES[cls], mine = !h.bare && h.cls === cls, name = CLASS_DEFS[cls].name.toUpperCase();
-  g.globalAlpha = at2.a;
+  return cls ? { cls, at } : null;
+}
+function drawMoveCard(g) {
+  const h = G.hero, M = moveCardFor();
+  if (!M) return;
+  const { cls, at } = M;
+  const d = painter(g), C = RACK_CLOTH[cls], y0 = 19, rows = RACK_MOVES[cls], mine = !h.bare && h.cls === cls, name = CLASS_DEFS[cls].name.toUpperCase();
   panel(g, 4, y0, W - 8, 38, '#1a1428', C[0]);
   const tw = textWidth(name) + 10; d.r(10, y0 - 3, tw, 9, '#140c1c'); d.r(11, y0 - 2, tw - 2, 7, C[1]); drawText(g, name, 15, y0 - 1, '#ffffff');
   const note = mine ? (at ? 'IN YOUR HANDS' : 'TRY THEM ON THE DUMMIES') : '\u2191 TAKE IT', nw = textWidth(note) + 8;
@@ -13248,7 +13411,6 @@ function drawMoveCard(g) {
     d.r(x, y - 1, kw, 9, '#fff8e0'); d.r(x, y + 7, kw, 1, '#b8ac88'); drawText(g, key, x + kw / 2, y + 1, '#3a2a1a', { align: 'center' });
     drawText(g, what, x + kw + 5, y + 1, '#ffffff');
   });
-  g.globalAlpha = 1;
 }
 function drawExitGate(g, p, x, y, shut) {
   const d = painter(g);
@@ -13282,6 +13444,265 @@ function drawSleeper(g, x, y) {
   const z = (G.t % 90) / 90; // zzz
   for (let i = 0; i < 2; i++) { const k = (z + i * 0.5) % 1; g.globalAlpha = 1 - k; drawText(g, 'Z', x + 16 + Math.round(k * 8), y - 26 - Math.round(k * 14), '#c8d8ff', {}); }
   g.globalAlpha = 1;
+}
+
+/* ---------------- the stairwells up (user 2026-12-23: Unemployment Hell "should have staircases at the end of each stage
+ * instead of gates to better illustrate the climb out", then "stairs can be a little smaller too. It can be a darkened
+ * stairwell instead of physical stairs") ----------------
+ * Each basement ends in a dark stairwell. At it the hero is on their own (the clock stops, nothing can hurt them): in, up
+ * the steps and into the dark, then the results. The sign over it says where it goes: B3, B2, B1, and out of the last one
+ * EXIT, with a little daylight coming down. */
+// the opening: from the prop's middle (the exit line) to its left edge, its width and height; the wall round it
+const WELL = { x: 14, w: 38, h: 42, side: 8, over: 28 };
+const STEP_N = 6, STEP_W = 6, STEP_H = 5, STEP_X = 4; // its steps, the first STEP_X px in
+const CLIMB_SPEED = 1;
+function startClimb(p) {
+  const h = G.hero;
+  cancelCharge(h);
+  h.atkT = h.chargeT = h.dashT = h.flipT = h.backflip = h.hurtT = h.stagger = h.landT = h.takeoffT = h.inv = 0;
+  h.blocking = h.duck = h.gliding = false; h.face = 1;
+  G.lockHero = true; G.interactTarget = null;
+  G.run.climb = { t: 0, a: 1, in: false, frames: G.run.frames, x0: p.x + WELL.x, y: p.y };
+}
+function updateClimb() {
+  const K = G.run.climb, h = G.hero;
+  if (K.done) return;
+  K.t++; h.animT++;
+  h.vx = CLIMB_SPEED; h.x += h.vx; h.stride += h.vx * 1.3;
+  const u = h.x + h.w / 2 - K.x0 - STEP_X; // how far up the steps
+  // (jumped at the stairwell: down onto its floor or steps first)
+  const feet = K.y - clamp(u + STEP_W / 2, 0, STEP_N * STEP_W) * (STEP_H / STEP_W);
+  h.vy = Math.min(h.vy + PHYS.g, 5); h.y += h.vy;
+  h.onGround = h.y + h.h >= feet;
+  if (h.onGround) { h.y = feet - h.h; h.vy = 0; if (K.t % 10 === 0) Sound.sfx('mapStep'); }
+  K.in = u > -2;
+  K.a = clamp(1 - (u - 6) / 24, 0, 1);
+  if (K.a <= 0) { K.done = true; G.run.frames = K.frames; clearZone(G.level, 'exit'); }
+}
+/** The hero on the steps: hidden above the opening's lintel and past its far side, fading into the dark. */
+function drawClimber(g, spr, x, y, cx, cy) {
+  const K = G.run.climb, right = Math.round(K.x0 - cx) + WELL.w, top = Math.round(K.y - cy) - WELL.h;
+  g.save();
+  g.beginPath(); g.rect(-60, top, right + 60, H); g.clip();
+  g.globalAlpha = K.a;
+  g.drawImage(spr, x, y);
+  g.restore();
+}
+/** Where the stairs lead: the next basement up, or out. */
+function stairsTo(seg) {
+  const m = /Basement (\d)/.exec(seg.zone.title || seg.zone.name || '');
+  return !m ? 'UP' : +m[1] > 1 ? 'B' + (m[1] - 1) : 'EXIT';
+}
+/** A US emergency exit sign (user 2026-12-23, with a photo of one: "Make the exit sign a typical US Emergency Exit"): a
+ *  white box and tall red letters, on the wall over the door ("US exit signs are not on posts but above the exit doors or
+ *  on the ceiling"), so it needs no arrow. Lit, with a faint red glow. */
+const EXIT_ART = [
+  '######.##...##.##.######',
+  '######.##...##.##.######',
+  '##......##.##..##...##..',
+  '##......##.##..##...##..',
+  '#####....###...##...##..',
+  '#####....###...##...##..',
+  '##......##.##..##...##..',
+  '##......##.##..##...##..',
+  '######.##...##.##...##..',
+  '######.##...##.##...##..',
+];
+const EXIT_W = EXIT_ART[0].length + 8, EXIT_H = EXIT_ART.length + 8;
+function drawExitSign(g, x, y) {
+  const d = painter(g);
+  g.fillStyle = 'rgba(255,60,40,0.10)'; g.fillRect(x - 4, y - 3, EXIT_W + 8, EXIT_H + 6); g.fillRect(x - 2, y - 5, EXIT_W + 4, EXIT_H + 10);
+  d.r(x, y, EXIT_W, EXIT_H, '#140c1c'); d.r(x + 1, y + 1, EXIT_W - 2, EXIT_H - 2, '#f4f0ec');
+  d.r(x + 1, y + 1, EXIT_W - 2, 1, '#ffffff'); d.r(x + 1, y + EXIT_H - 2, EXIT_W - 2, 1, '#b8b0b4'); d.r(x + 1, y + 1, 1, EXIT_H - 2, '#cfc8cc'); // (its plastic edges)
+  EXIT_ART.forEach((r, j) => [...r].forEach((c, i) => { if (c === '#') d.p(x + 4 + i, y + 4 + j, '#e81818'); }));
+}
+function drawStairsUp(g, seg, p, x, y) {
+  const ox = x + WELL.x, oy = y - WELL.h, wx = ox - WELL.side, ww = WELL.w + WELL.side * 2, wh = WELL.h + WELL.over;
+  if (wx > W || wx + ww < 0) return;
+  const d = painter(g), to = stairsTo(seg), day = to === 'EXIT';
+  // the concrete wall it is in
+  d.r(wx - 1, y - wh - 1, ww + 2, wh + 1, '#140c1c'); d.r(wx, y - wh, ww, wh, '#4a4458'); d.r(wx, y - wh, ww, 2, '#7a7488'); d.r(wx, y - wh, 1, wh, '#625c72'); d.r(wx + ww - 1, y - wh, 1, wh, '#342f40');
+  d.r(wx, y - 4, ww, 4, '#3a3448');
+  // the opening, and its steps going up into the dark
+  d.r(ox - 2, oy - 2, WELL.w + 4, WELL.h + 2, '#6e687c'); d.r(ox - 2, oy - 2, WELL.w + 4, 1, '#8e88a0');
+  d.r(ox, oy, WELL.w, WELL.h, '#0b0812');
+  if (day) for (let i = 0; i < 5; i++) { // a little daylight, from the top of the steps
+    g.fillStyle = 'rgba(150,205,255,0.09)'; g.beginPath(); g.moveTo(ox + WELL.w, oy); g.lineTo(ox + WELL.w - 10 - i * 5, oy); g.lineTo(ox + WELL.w, oy + 10 + i * 5); g.fill();
+  }
+  const tone = [['#4c465a', '#8e88a0'], ['#403a4e', '#746e86'], ['#332e40', '#5c566c'], ['#272332', '#454055'], ['#1c1926', '#322e40'], ['#13101a', '#231f2e']];
+  for (let i = 0; i < STEP_N; i++) {
+    const sx = ox + STEP_X + i * STEP_W, sy = y - (i + 1) * STEP_H, w = i === STEP_N - 1 ? ox + WELL.w - sx : STEP_W;
+    d.r(sx, sy, w, y - sy, tone[i][0]); d.r(sx, sy, w, 1, day && i > 2 ? ['#5a7088', '#5f7f9c', '#6a92b4'][i - 3] : tone[i][1]);
+    if (i < 3) d.r(sx, sy, 2, 1, ['#e8c040', '#b09034', '#786228'][i]); // (a yellow safety edge)
+  }
+  for (let i = 0; i < 26; i++) d.p(ox + STEP_X + 2 + i, y - 17 - Math.round((i * STEP_H) / STEP_W), ['#b0563e', '#8a4432', '#5e3026', '#38201c'][Math.floor(i / 7)]); // the handrail
+  // the sign, on the wall over it
+  if (day) { drawExitSign(g, ox + ((WELL.w - EXIT_W) >> 1), y - wh + 5); return; }
+  const text = to + ' \u2191', w = textWidth(text) + 10, sx = ox + ((WELL.w - w) >> 1), sy = y - wh + 6;
+  d.r(sx, sy, w, 15, '#140c1c'); d.r(sx + 1, sy + 1, w - 2, 13, '#2a4a7a'); d.r(sx + 1, sy + 1, w - 2, 1, '#6a9ad0');
+  drawText(g, text, sx + 5, sy + 5, '#ffffff');
+}
+
+// ---------------------------------------------------------------- 78-window.js
+/* ==========================================================================
+ * 78-window.js \u2014 the page's own windows, drawn by the game (user 2026-12-23: "windows like the one describing the phone
+ * ringing after level 6 need to be in the style of the game to not break immersion"). The campaign's page used to lay web
+ * boxes over the picture. Now it asks the game, and gets the answer as a promise:
+ *   JQGame.showStory({ title, text, lines, biome, castle, ring, rest })  a scene of the climb over the World Map: the hero
+ *       on the road through that land, and the text letter by letter. Resolves true when read, null if the map isn't open.
+ *   JQGame.ask({ title, text, buttons: [{ id, label }], cancel, input: { label, max, placeholder }, dark })  a question.
+ *       Resolves { id, value }. cancel: the button Esc stands for. dark: over black and the logo, before a game is loaded.
+ * One is up at a time (the last in G.windows); it takes the keys and the mouse, and all else stands still.
+ * ======================================================================== */
+const STORY_FADE = 16; // frames to black, and out of it again
+const ASK = { w: 236, pad: 12, row: 15, field: 124 };
+
+const topWindow = () => G.windows[G.windows.length - 1] || null;
+function openWindow(o) {
+  const w = Object.assign({ t: 0, sel: 0, closing: 0 }, o);
+  clearInput();
+  G.windows.push(w);
+  focusCanvas();
+  if (w.ring) { Sound.sfx('ring'); } else Sound.sfx('menuSelect');
+  return new Promise((resolve) => { w.resolve = resolve; });
+}
+function closeWindow(w, answer) {
+  G.windows = G.windows.filter((q) => q !== w);
+  clearInput();
+  w.resolve(answer);
+}
+
+function showStoryImpl(o) {
+  if (G.state !== 'map' || G.fade || G.windows.length || !G.mounted) return Promise.resolve(null);
+  o = o || {};
+  return openWindow({ kind: 'story', title: String(o.title || ''), text: String(o.text || ''), rows: (o.lines || []).map(String).slice(0, 5), biome: BIOMES[o.biome] ? o.biome : 'forest', castle: !!o.castle, ring: !!o.ring, rest: !!o.rest, lt: 0 });
+}
+function askImpl(o) {
+  if (!G.mounted) return Promise.resolve(null);
+  o = o || {};
+  if (G.state === 'play' || G.state === 'map') pause(); // (as the settings do: afterwards the pause screen is there)
+  const buttons = (o.buttons && o.buttons.length ? o.buttons : [{ id: 'ok', label: 'OK' }]).slice(0, 3).map((b) => ({ id: b.id, label: String(b.label) }));
+  const input = o.input ? { label: String(o.input.label || ''), max: o.input.max || 16, placeholder: String(o.input.placeholder || ''), value: '' } : null;
+  return openWindow({ kind: 'ask', title: String(o.title || ''), text: String(o.text || ''), buttons, cancel: o.cancel || null, input, dark: !!o.dark });
+}
+
+/** A key for the window's text field, before the game's own keys see it (Z, X and M are letters here). True if it took it. */
+function windowKey(e) {
+  const w = topWindow(), f = w && w.input;
+  if (!f || G.settings) return false;
+  if (e.key === 'Enter') { if (!e.repeat) answerWindow(w, w.buttons[0].id); }
+  else if (e.key === 'Backspace') f.value = Array.from(f.value).slice(0, -1).join('');
+  else if (e.key && Array.from(e.key).length === 1) {
+    const known = e.key === ' ' || Array.from(normText(e.key)).every((c) => FONT_BIG.glyphs[c]); // (only what the game can draw)
+    if (known && Array.from(f.value).length < f.max) { f.value += e.key; Sound.sfx('mapStep'); } else Sound.sfx('clink');
+  } else return e.key !== 'Tab' && !/^F\d+$/.test(e.key); // (arrows and the rest do nothing; Tab still leaves the game)
+  w.typedAt = G.t;
+  return true;
+}
+function answerWindow(w, id) {
+  Sound.sfx(id === w.cancel ? 'menuMove' : 'menuSelect');
+  closeWindow(w, { id, value: w.input ? w.input.value.trim() : undefined });
+}
+
+const storyChars = (w) => Math.floor(w.lt * 0.8);
+const storyRead = (w) => storyChars(w) >= w.text.length;
+function storyNext(w) {
+  if (w.closing || w.t < STORY_FADE * 2) return; // (a key still down from the map doesn't skip it)
+  if (!storyRead(w)) { w.lt = 9999; return; }
+  w.closing = 1; Sound.sfx('menuMove');
+}
+function updateWindow(P) {
+  const w = topWindow();
+  w.t++;
+  if (w.kind === 'story') {
+    if (w.closing) { if (++w.closing > STORY_FADE * 2) closeWindow(w, true); return; }
+    if (w.t > STORY_FADE * 2) w.lt++;
+    if (!storyRead(w) && w.lt % 5 === 1) Sound.sfx('mapStep');
+    if (P.pause) w.lt = 9999;
+    if (P.start || P.jump || P.attack || P.interact || P.right || P.pause) storyNext(w);
+    return;
+  }
+  if (w.input) return; // (windowKey)
+  const n = w.buttons.length;
+  if (P.left || P.up) { w.sel = (w.sel + n - 1) % n; Sound.sfx('menuMove'); }
+  else if (P.right || P.down) { w.sel = (w.sel + 1) % n; Sound.sfx('menuMove'); }
+  if (P.pause && w.cancel) answerWindow(w, w.cancel);
+  else if (P.start || P.jump || P.attack) answerWindow(w, w.buttons[w.sel].id);
+}
+function windowClick(p) {
+  const w = topWindow();
+  if (w.kind === 'story') { storyNext(w); return; }
+  const b = askLayout(w).buttons.find((q) => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h);
+  if (b) answerWindow(w, b.id);
+}
+
+function askLayout(w) {
+  const lines = w.text ? wrapText(w.text, ASK.w - ASK.pad * 2, 'small') : [];
+  const h = 24 + lines.length * 9 + (w.input ? 24 : 0) + 6 + ASK.row + 8;
+  const x = (W - ASK.w) >> 1, y = w.dark ? Math.min(82, H - h - 10) : (H - h) >> 1, by = y + h - 8 - ASK.row;
+  const ws = w.buttons.map((b) => textWidth(b.label) + 18), all = ws.reduce((a, b) => a + b, 0) + (ws.length - 1) * 8;
+  let bx = Math.round((W - all) / 2);
+  const buttons = w.buttons.map((b, i) => { const r = { id: b.id, label: b.label, x: bx, y: by, w: ws[i], h: ASK.row }; bx += ws[i] + 8; return r; });
+  return { x, y, h, lines, buttons };
+}
+function drawAsk(g, w) {
+  const L = askLayout(w), d = painter(g);
+  if (w.dark) {
+    g.fillStyle = '#07050d'; g.fillRect(0, 0, W, H);
+    const logo = buildLogo(); g.drawImage(logo, Math.round((W - logo.width) / 2), 18);
+    drawText(g, gameText('subtitle'), W / 2, 22 + logo.height, '#a8a0c8', { align: 'center' });
+  } else { g.fillStyle = 'rgba(8,6,20,0.55)'; g.fillRect(0, 0, W, H); }
+  panel(g, L.x, L.y, ASK.w, L.h, '#1e1830', '#f0e0b0');
+  drawText(g, w.title.toUpperCase(), W / 2, L.y + 8, '#fff0a0', { align: 'center', font: 'big' });
+  let y = L.y + 22;
+  L.lines.forEach((ln) => { drawText(g, ln, W / 2, y, '#d8d0ff', { align: 'center' }); y += 9; });
+  if (w.input) {
+    const f = w.input, fx = L.x + ASK.w - ASK.pad - ASK.field;
+    y += 5;
+    drawText(g, f.label.toUpperCase(), fx - 8, y + 4, '#ffffff', { align: 'right' });
+    d.r(fx, y, ASK.field, 13, G.focused ? '#7af8ff' : '#4a4280'); d.r(fx + 1, y + 1, ASK.field - 2, 11, '#0e0c18');
+    const shown = f.value || (G.focused ? '' : 'CLICK TO TYPE');
+    if (shown) drawText(g, shown, fx + 5, y + 3, f.value ? '#ffffff' : '#8a84a0', { font: f.value ? 'big' : 'small' });
+    else drawText(g, f.placeholder, fx + 9, y + 4, '#5a5478');
+    const cx = fx + 5 + (f.value ? textWidth(f.value, 'big') + (/ $/.test(f.value) ? 0 : 1) : 0);
+    if (G.focused && ((G.t - (w.typedAt || 0)) % 40 < 24)) d.r(cx, y + 2, 1, 9, '#fff0a0');
+  }
+  L.buttons.forEach((b, i) => {
+    const on = i === w.sel;
+    d.r(b.x, b.y, b.w, b.h, on ? '#fff0a0' : '#4a4280'); d.r(b.x + 1, b.y + 1, b.w - 2, b.h - 2, on ? '#6a4a10' : '#2a2444');
+    d.r(b.x + 1, b.y + 1, b.w - 2, 1, 'rgba(255,255,255,0.18)');
+    drawText(g, b.label.toUpperCase(), b.x + b.w / 2, b.y + 5, on ? '#fff0a0' : '#b8b0d8', { align: 'center' });
+  });
+}
+
+function drawStory(g, w) {
+  // the map goes to black, the scene comes out of it, and the same on the way back
+  const F = STORY_FADE, t = w.closing || w.t, inScene = w.closing ? t < F : t >= F;
+  const dark = clamp(t < F ? t / F : 2 - t / F, 0, 1);
+  if (inScene) {
+    const cx = (w.rest ? 0 : w.t * 0.5) + 40, d = painter(g), ts = buildTileset(w.biome), off = Math.floor(cx) % TILE;
+    drawLayerSet(g, w.biome, cx, WORLD_H - H);
+    if (w.castle) drawStrip(g, buildCastleLayer(), 0.6, cx, -20);
+    for (let x = -off; x < W + TILE; x += TILE) { g.drawImage(ts.top[(Math.floor((x + cx) / TILE) & 3) % 3], x, 148); g.drawImage(ts.fill[0], x, 164); }
+    const set = buildHeroSprites(G.heroInfo.cls), pose = w.rest ? 'idle' + (Math.floor(G.t / 16) % 4) : 'run' + (Math.floor(G.t / 5) % RUN_FRAMES);
+    g.drawImage(set[pose][Math.floor(G.t / 8) % 2][0], 144 - HERO_PAD, 148 - 31 - HERO_PAD);
+    drawVignette(g);
+    d.r(0, 0, W, 12, '#07050d'); d.r(0, H - 12, W, 12, '#07050d');
+    const lines = wrapText(w.text, 256, 'small'), h = 14 + lines.length * 10 + (w.rows.length ? 5 + w.rows.length * 9 : 0) + 6;
+    drawText(g, w.title, W / 2, 18, '#fff0a0', { align: 'center', font: 'big', outline: '#140c1c' });
+    panel(g, 22, 31, W - 44, h, '#1e1830', '#f0e0b0');
+    let left = storyChars(w), y = 39;
+    lines.forEach((ln) => { if (left > 0) drawText(g, ln.slice(0, left), 32, y, '#ffffff'); left -= ln.length + 1; y += 10; });
+    if (storyRead(w)) {
+      w.rows.forEach((ln, i) => drawText(g, '\u2605 ' + ln, 32, y + 4 + i * 9, '#f0c040'));
+      if (G.t % 40 < 26) drawText(g, 'Z \u2192', W - 28, 31 + h - 8, '#fff0a0', { align: 'right' });
+    }
+  }
+  g.fillStyle = 'rgba(7,5,13,' + dark.toFixed(3) + ')'; g.fillRect(0, 0, W, H);
+}
+function drawWindow(g) {
+  const w = topWindow();
+  if (w) (w.kind === 'story' ? drawStory : drawAsk)(g, w);
 }
 
 // ---------------------------------------------------------------- 80-api.js
@@ -13320,8 +13741,9 @@ const H_ = {}; // bound DOM handlers
 
 function onKeyDown(e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  const a = actionFor(e);
   Sound.unlock();
+  if (windowKey(e)) { e.preventDefault(); e.stopPropagation(); return; } // (typing in a window: 78-window.js)
+  const a = actionFor(e);
   if (!a) return;
   e.preventDefault();
   e.stopPropagation();
@@ -13367,6 +13789,7 @@ function canvasPoint(e) {
 function onPointerDown(e) {
   Sound.unlock();
   try { G.canvas.focus({ preventScroll: true }); } catch (err) { G.canvas.focus(); }
+  if (G.windows.length && !G.settings) { onFocus(); windowClick(canvasPoint(e)); return; }
   if (G.state === 'title' && !G.settings) { if (G.armed) IN.pressed.start = true; return; }
   const p = canvasPoint(e);
   if (G.settings) { settingsClick(p); return; }
@@ -13440,8 +13863,10 @@ function choosePause(id) {
 
 const NO_INPUT = { held: {}, pressed: {} };
 
+/** A name card or the map's banner is in the banners' place: a message waits its turn. */
+function bannerBusy() { return !!(G.card || G.bossCard || (G.state === 'map' && G.map && G.map.banner)); }
 function tickCards() {
-  for (const k of ['card', 'bossCard', 'message', 'fightBanner']) { const c = G[k]; if (c) { c.t++; if (c.t >= c.len) G[k] = null; } }
+  for (const k of ['message', 'card', 'bossCard', 'fightBanner']) { const c = G[k]; if (c && !(k === 'message' && bannerBusy())) { c.t++; if (c.t >= c.len) G[k] = null; } }
 }
 
 function update() {
@@ -13460,6 +13885,8 @@ function update() {
   }
 
   if (G.settings) { updateSettings(P); return done(); } // (76-settings.js: it takes the keys; all else stands still)
+
+  if (G.windows.length) { updateWindow(P); return done(); } // (78-window.js: the same)
 
   if (G.state === 'title') {
     if (G.armed && (P.start || P.jump || P.attack)) beginGame();
@@ -13554,7 +13981,7 @@ function stepLevel(inp) {
   }
   // the 1-4 hotbar
   if (live) for (let i = 0; i < HOTBAR_SLOTS; i++) if (inp.pressed['item' + (i + 1)]) useItem(i);
-  updateHero(inp);
+  if (G.run && G.run.climb) updateClimb(); else updateHero(inp); // (up the stairs out of a basement: 77-scene.js)
   if (!G.entry) return; // the hero's step can end the level (never today, but stay safe)
   updateEntry(entry);
   updateSpecials(entry);
@@ -13637,8 +14064,9 @@ function render() {
     } else { renderHUD(g); drawMoveCard(g); if (G.training) drawTraining(g); drawShop(g); drawDeath(g); }
   } else { g.fillStyle = '#07050d'; g.fillRect(0, 0, W, H); }
   if (G.gearPick && (G.state === 'map' || G.state === 'play')) drawGearPick(g);
-  if ((G.paused || G.autoPaused) && !G.settings) renderPause(g);
+  if ((G.paused || G.autoPaused) && !G.settings && !G.windows.length) renderPause(g);
   renderFade(g);
+  drawWindow(g);
   if (G.settings) drawSettings(g);
   if (G.crtShown > 0) { G.crtShown--; drawText(g, 'TV LOOK: ' + pct(SCREEN.tv), W / 2, 24, '#fff0a0', { align: 'center', outline: '#140c1c' }); } // (just switched)
   blit();
@@ -13897,7 +14325,7 @@ function freshState() {
     hitstop: 0, particles: [], projectiles: [], ambient: [], rain: [],
     state: 'title', armed: false, started: false, paused: false, autoPaused: false, focused: false,
     message: null, card: null, bossCard: null, fightBanner: null, fade: null,
-    events: [], scene: null, settings: null, pauseSel: 0, run: null, fight: null, checkpoint: null, gearPick: null, // (G.gear and G.levelHearts stay: the page sets them)
+    events: [], scene: null, settings: null, windows: [], pauseSel: 0, run: null, fight: null, checkpoint: null, gearPick: null, // (G.gear and G.levelHearts stay: the page sets them)
     mods: { night: false, rain: false, wind: false, movers: false, lowgrav: false },
     spell: null, ripple: null, bossRefill: null, lockHero: false,
     windPush: 0, fx: { night: 0, rain: 0, wind: 0, cave: 0, spell: 0 }, lightning: 0,
@@ -13929,6 +14357,9 @@ window.JQGame = {
   setAudio,
   setScreen, // { tv: 0-100, shake: 0-100, flash: 'full' | 'soft', tips }, or { crt: 'off' | 'light' | 'full' }
   openSettings: () => { openSettings(); focusCanvas(); },
+  // the page's windows (78-window.js): each gives a promise of the answer
+  showStory: (o) => showStoryImpl(o),
+  ask: (o) => askImpl(o),
   focus: focusCanvas,
   destroy,
   // Revision 2 (SPEC 7.4)

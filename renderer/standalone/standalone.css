@@ -9,8 +9,6 @@ nav { display: flex; gap: 6px; }
 button { background: #2e2850; color: #fff; border: 1px solid #4a4280; border-radius: 4px; padding: 6px 11px; font: inherit; cursor: pointer; }
 button:hover { background: #3a3468; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-button.primary { background: #6a4a10; border-color: #c8a060; color: var(--gold); font-weight: 600; padding: 8px 18px; }
-button.primary:hover { background: #7e5a18; }
 main { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 12px; min-height: 0; }
 #stage { position: relative; width: min(100%, calc((100vh - 130px) * 16 / 9)); aspect-ratio: 16 / 9; background: #07050d; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 #stage:fullscreen { width: 100vw; height: 100vh; aspect-ratio: auto; border: 0; border-radius: 0; }
@@ -19,11 +17,6 @@ main { flex: 1; display: flex; flex-direction: column; align-items: center; padd
 .overlay[hidden] { display: none; }
 .box { background: var(--panel); border: 2px solid #c8a060; border-radius: 6px; padding: 20px 24px; max-width: 560px; width: 100%; box-shadow: 0 0 0 4px #140c1c; }
 .box h2 { margin: 0 0 10px; color: var(--gold); letter-spacing: .08em; font-size: 20px; }
-.card p { font-size: 16px; margin: 0 0 16px; }
-.card ul { margin: 0 0 16px; padding-left: 18px; color: var(--dim); }
-.setup label { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
-.setup input { background: #0e0c18; color: #fff; border: 1px solid #4a4280; border-radius: 4px; padding: 7px 9px; font: inherit; }
-.hint { color: var(--dim); font-size: 13px; margin: 6px 0; min-height: 1.4em; }
 .note { margin: 8px 0 0; color: var(--gold); }
 .note[hidden] { display: none; }
 .help { color: var(--dim); font-size: 12px; text-align: center; margin: 8px 0 0; max-width: 1100px; }

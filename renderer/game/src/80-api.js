@@ -33,8 +33,9 @@ const H_ = {}; // bound DOM handlers
 
 function onKeyDown(e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  const a = actionFor(e);
   Sound.unlock();
+  if (windowKey(e)) { e.preventDefault(); e.stopPropagation(); return; } // (typing in a window: 78-window.js)
+  const a = actionFor(e);
   if (!a) return;
   e.preventDefault();
   e.stopPropagation();
@@ -80,6 +81,7 @@ function canvasPoint(e) {
 function onPointerDown(e) {
   Sound.unlock();
   try { G.canvas.focus({ preventScroll: true }); } catch (err) { G.canvas.focus(); }
+  if (G.windows.length && !G.settings) { onFocus(); windowClick(canvasPoint(e)); return; }
   if (G.state === 'title' && !G.settings) { if (G.armed) IN.pressed.start = true; return; }
   const p = canvasPoint(e);
   if (G.settings) { settingsClick(p); return; }
@@ -153,8 +155,10 @@ function choosePause(id) {
 
 const NO_INPUT = { held: {}, pressed: {} };
 
+/** A name card or the map's banner is in the banners' place: a message waits its turn. */
+function bannerBusy() { return !!(G.card || G.bossCard || (G.state === 'map' && G.map && G.map.banner)); }
 function tickCards() {
-  for (const k of ['card', 'bossCard', 'message', 'fightBanner']) { const c = G[k]; if (c) { c.t++; if (c.t >= c.len) G[k] = null; } }
+  for (const k of ['message', 'card', 'bossCard', 'fightBanner']) { const c = G[k]; if (c && !(k === 'message' && bannerBusy())) { c.t++; if (c.t >= c.len) G[k] = null; } }
 }
 
 function update() {
@@ -173,6 +177,8 @@ function update() {
   }
 
   if (G.settings) { updateSettings(P); return done(); } // (76-settings.js: it takes the keys; all else stands still)
+
+  if (G.windows.length) { updateWindow(P); return done(); } // (78-window.js: the same)
 
   if (G.state === 'title') {
     if (G.armed && (P.start || P.jump || P.attack)) beginGame();
@@ -267,7 +273,7 @@ function stepLevel(inp) {
   }
   // the 1-4 hotbar
   if (live) for (let i = 0; i < HOTBAR_SLOTS; i++) if (inp.pressed['item' + (i + 1)]) useItem(i);
-  updateHero(inp);
+  if (G.run && G.run.climb) updateClimb(); else updateHero(inp); // (up the stairs out of a basement: 77-scene.js)
   if (!G.entry) return; // the hero's step can end the level (never today, but stay safe)
   updateEntry(entry);
   updateSpecials(entry);
@@ -350,8 +356,9 @@ function render() {
     } else { renderHUD(g); drawMoveCard(g); if (G.training) drawTraining(g); drawShop(g); drawDeath(g); }
   } else { g.fillStyle = '#07050d'; g.fillRect(0, 0, W, H); }
   if (G.gearPick && (G.state === 'map' || G.state === 'play')) drawGearPick(g);
-  if ((G.paused || G.autoPaused) && !G.settings) renderPause(g);
+  if ((G.paused || G.autoPaused) && !G.settings && !G.windows.length) renderPause(g);
   renderFade(g);
+  drawWindow(g);
   if (G.settings) drawSettings(g);
   if (G.crtShown > 0) { G.crtShown--; drawText(g, 'TV LOOK: ' + pct(SCREEN.tv), W / 2, 24, '#fff0a0', { align: 'center', outline: '#140c1c' }); } // (just switched)
   blit();
@@ -610,7 +617,7 @@ function freshState() {
     hitstop: 0, particles: [], projectiles: [], ambient: [], rain: [],
     state: 'title', armed: false, started: false, paused: false, autoPaused: false, focused: false,
     message: null, card: null, bossCard: null, fightBanner: null, fade: null,
-    events: [], scene: null, settings: null, pauseSel: 0, run: null, fight: null, checkpoint: null, gearPick: null, // (G.gear and G.levelHearts stay: the page sets them)
+    events: [], scene: null, settings: null, windows: [], pauseSel: 0, run: null, fight: null, checkpoint: null, gearPick: null, // (G.gear and G.levelHearts stay: the page sets them)
     mods: { night: false, rain: false, wind: false, movers: false, lowgrav: false },
     spell: null, ripple: null, bossRefill: null, lockHero: false,
     windPush: 0, fx: { night: 0, rain: 0, wind: 0, cave: 0, spell: 0 }, lightning: 0,
@@ -642,6 +649,9 @@ window.JQGame = {
   setAudio,
   setScreen, // { tv: 0-100, shake: 0-100, flash: 'full' | 'soft', tips }, or { crt: 'off' | 'light' | 'full' }
   openSettings: () => { openSettings(); focusCanvas(); },
+  // the page's windows (78-window.js): each gives a promise of the answer
+  showStory: (o) => showStoryImpl(o),
+  ask: (o) => askImpl(o),
   focus: focusCanvas,
   destroy,
   // Revision 2 (SPEC 7.4)

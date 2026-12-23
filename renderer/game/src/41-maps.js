@@ -16,6 +16,7 @@
  *   s slime  r auto-reject bot  g goblin  b bat  i intern pack  w wisp  k gatekeeper  x spider  m mimic  h ghost
  *   H  a class's stand (the first is the knight's, then CLASS_IDS' order)  T  practice dummy   G  the opening's gate
  *   ^  strip light on a ceiling               *  loudspeaker on a wall
+ *   U  the exit as stairs up, in place of E: leave 4 tiles of floor from here on, and 5 of room above it
  *
  * deco: { height: string }: furniture standing on the floor of that height, one letter a column (MAP_DECO). rooms: a wall
  * behind a stretch of level, { x, w, from, to, look, label? } in tiles and heights. lift: { x, from, to }: a lift two tiles
@@ -89,7 +90,7 @@ function mapGeo(map) {
       else if (t === 'T') geo.props.push({ type: 'dummy', x, y: foot });
       else if (t === 'H') geo.props.push({ type: 'rack', x, y: foot, cls: CLASS_IDS[stands++] || 'knight' });
       else if (t === 'G') { geo.gate = { c, r0: row - 3, r1: row }; geo.props.push({ type: 'exitGate', x, y: foot }); }
-      else if (t === 'E') { geo.exitX = x; geo.exitY = foot; geo.props.push({ type: 'arch', x, y: foot }); }
+      else if (t === 'E' || t === 'U') { geo.exitX = x; geo.exitY = foot; geo.props.push({ type: t === 'U' ? 'stairsUp' : 'arch', x, y: foot }); }
       else if (t >= '1' && t <= '9') {
         const text = (map.chunks[chunkOf(c)].signs || {})[t];
         if (!text) problems.push('sign ' + t + ' has no text');
@@ -117,7 +118,7 @@ function mapGeo(map) {
   });
   geo.decos = walls.concat(geo.decos); // (behind the furniture)
   if (!geo.checkpoints.some((p) => p.kind === 'start')) problems.push('no start (S)');
-  if (geo.exitX == null) problems.push('no exit (E)');
+  if (geo.exitX == null) problems.push('no exit (E or U)');
   geo.problems = problems;
   return geo;
 }
@@ -195,7 +196,7 @@ function checkMapGeo(geo) {
   };
   const link = (a, b) => { if (a === b) return; if (!next.has(a)) next.set(a, new Set()); next.get(a).add(b); if (!back.has(b)) back.set(b, new Set()); back.get(b).add(a); };
   const stand = (p) => [Math.floor(p.x / TILE), ROWS - Math.round(p.y / TILE)];
-  const start = geo.checkpoints.find((p) => p.kind === 'start'), exit = geo.props.find((p) => p.type === 'arch');
+  const start = geo.checkpoints.find((p) => p.kind === 'start'), exit = geo.props.find((p) => p.type === 'arch' || p.type === 'stairsUp');
   if (!start || !exit) return out;
   const seen = new Set(), todo = [stand(start)];
   while (todo.length) {

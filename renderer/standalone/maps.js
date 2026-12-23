@@ -151,7 +151,7 @@
             '            oo        #',
             '           ====       #',
             '                      #',
-            '  oo     r        E   #',
+            '  oo     r        U   #',
             ' ######################',
             ' ######################',
             '#######################',
@@ -180,7 +180,7 @@
             '  #####################',
             '  #####################',
           ],
-          deco: { 3: '    w  p           f', 13: '    c   w', 27: '      p        w     d' },
+          deco: { 3: '    w  p           f', 13: '    c   w', 27: '      p        w' },
           rooms: [{ x: 0, w: 22, from: 3, to: 11, look: 'office' }, { x: 10, w: 9, from: 11, to: 13, look: 'office' }, { x: 0, w: 22, from: 13, to: 21, look: 'office' }, { x: 0, w: 1, from: 23, to: 33, look: 'top' }, { x: 1, w: 21, from: 27, to: 33, look: 'top' }],
           signs: {
             3: 'Jump up through a shelf to stand on it. Down + Z drops back through. Climb!',

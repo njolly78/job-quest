@@ -14,6 +14,7 @@ const G = {
   state: 'title', armed: false, started: false, paused: false, autoPaused: false, focused: false,
   message: null, card: null, bossCard: null, fade: null,
   events: [], run: null, fight: null, checkpoint: null,
+  windows: [], // the page's windows while they are up, the top one last (78-window.js)
   gear: null, gearPick: null, // the campaign's gear (57-gear.js), and its picker while open
   levelHearts: 0, // the campaign's hearts from hero levels 3, 5 and 7 (JQGame.setLevelHearts; works with gear off)
   mods: { night: false, rain: false, wind: false, movers: false, lowgrav: false },
@@ -243,7 +244,7 @@ function levelCardFor(seg) {
   }
   const ch = seg.challenge || {};
   const goal = ch.type === 'nodamage' ? 'Challenge: take no damage' : ch.type === 'allcoins' ? 'Challenge: collect every coin' : ch.type === 'speed' ? 'Challenge: beat par ' + fmtTime(ch.par || 60) : '';
-  const what = { applied: 'Reach the exit', response: 'Hunt the Ghosting Ghost', interview: 'Defeat the boss: ' + ((BOSS_INFO[seg.boss] || {}).name || ''), offer: 'Claim the crown', rejected: 'Forge your armour at the anvil' }[seg.milestone];
+  const what = { applied: seg.biome === 'hell' ? 'Climb the stairs' : 'Reach the exit', response: 'Hunt the Ghosting Ghost', interview: 'Defeat the boss: ' + ((BOSS_INFO[seg.boss] || {}).name || ''), offer: 'Claim the crown', rejected: 'Forge your armour at the anvil' }[seg.milestone];
   const mods = [...seg.mods].map((m) => (MOD_INFO[m] || {}).name || m);
   return { t: 0, len: 260, top: seg.company, title: seg.title, sub: what, goal, mods: mods.join(' · '), color: seg.color, cleared: zoneIsCleared(seg) };
 }
@@ -424,6 +425,10 @@ function heroNear(x, y, rx, ry) {
 
 function setCheckpoint(x, y) { G.checkpoint = { x, y }; }
 
+/** The hero at (hx, hy, its middle) touches a coin or a dropped thing at (x, y): 3 px of grace on every side (user
+ *  2026-12-23: "make coin hitboxes slightly bigger"; it was 9 x 13). */
+function reaches(hx, hy, x, y) { return Math.abs(hx - x) < 12 && Math.abs(hy - y) < 16; }
+
 function updateCoins(rt, seg) {
   const h = G.hero, camL = G.cam.x - 60, camR = G.cam.x + W + 60;
   const hx = h.x + h.w / 2, hy = h.y + h.h / 2;
@@ -444,7 +449,7 @@ function updateCoins(rt, seg) {
         if (c.vy > 0 && tileAtPx(c.x, c.y + 4) === 1) { c.y = Math.floor((c.y + 4) / TILE) * TILE - 4; c.vy = -c.vy * 0.45; c.vx *= 0.7; }
       }
     } else if (c.x < camL || c.x > camR) continue;
-    if (Math.abs(hx - c.x) < 9 && Math.abs(hy - c.y) < 13) {
+    if (reaches(hx, hy, c.x, c.y)) {
       c.taken = true;
       if (G.run && G.run.seg === seg && !G.run.cleared) G.run.coins++;
       // a coin goes in the purse (spent at town merchants) the first time today; after that it only counts for the level
@@ -528,7 +533,10 @@ function updateEntry(entry) {
   const hx = h.x + h.w / 2;
   if (geo.exitX != null && G.run && !G.run.cleared && !isTown(seg) && hx > geo.exitX && h.dead === 0 && !(geo.exitY && Math.abs(h.y + h.h - geo.exitY) > 40)) { // (exitY: a drawn map can pass under its own exit)
     const ms = seg.milestone;
-    if (ms === 'applied' || ((ms === 'response' || ms === 'interview') && rt.objectiveDone)) clearZone(seg, 'exit');
+    if (ms === 'applied' || ((ms === 'response' || ms === 'interview') && rt.objectiveDone)) {
+      const st = geo.props.find((p) => p.type === 'stairsUp');
+      if (st) startClimb(st); else clearZone(seg, 'exit'); // (the stairs: up them first, 77-scene.js)
+    }
     else if (ms === 'rejected' && !rt.warned) { rt.warned = true; showMessage('Use the anvil (Up or E) to forge your armour and clear this level.', 260); }
   }
   // offer pedestal

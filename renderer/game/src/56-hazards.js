@@ -66,12 +66,111 @@ function hazardHittables(rt) {
   return out;
 }
 
+/* The rolling logs (user 2026-12-23: "rolling logs are still awkward as an environmental hazard. They just don't show what
+ * they are effectively"). Seen straight from the side a log is only a brown disc, so they are drawn at an angle: the sawn
+ * end, and behind it the length of the trunk with its bark, moss and the stub of a branch that goes round as it rolls. The
+ * pile they come from is the same logs, held by a stake that gives way first. They start slowly, pick up speed down the
+ * slope, thump off each step and burst into splinters. */
+const LOG_R = 8, LOG_LONG = 13, LOG_TURNS = 12, LOG_V0 = 1.0, LOG_VMAX = 1.7;
+const LOG_TOP = { x: 6, y: -22 }; // the next log to go, on top of its pile (from the roller's x, y)
+const logArt = [];
+/** A log turned by k / LOG_TURNS of a full turn: a canvas, the middle of its sawn end at (LOG_AT.x, LOG_AT.y). */
+const LOG_AT = { x: 12, y: 16 };
+function logSprite(k) {
+  k = ((k % LOG_TURNS) + LOG_TURNS) % LOG_TURNS;
+  if (logArt[k]) return logArt[k];
+  const cw = 38, ch = 30, px = new Array(cw * ch).fill(null), set = (x, y, c) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < cw && y < ch) px[y * cw + x] = c; };
+  const turn = (-k / LOG_TURNS) * Math.PI * 2, near = (a, b, w) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) < w;
+  const R = LOG_R + 0.3;
+  for (let i = LOG_LONG; i >= 0; i--) { // the trunk, from the far end to the near one
+    const ox = LOG_AT.x + i * 0.9, oy = LOG_AT.y - i * 0.38;
+    for (let y = -LOG_R; y <= LOG_R; y++) for (let x = -LOG_R; x <= LOG_R; x++) {
+      const q = Math.hypot(x, y); if (q > R) continue;
+      const a = Math.atan2(y, x), lit = -y * 0.8 - x * 0.2;
+      let c = lit > 5 ? '#a8733f' : lit > 0 ? '#85552c' : lit > -5 ? '#64401f' : '#472b15';
+      if ([0, 1.05, 2.1, 3.15, 4.2, 5.25].some((s, j) => near(a, turn + s + (((i >> 2) + j) % 2) * 0.16, 0.1))) c = lit > 0 ? '#5a381b' : '#331e0f'; // grooves in the bark
+      if (i > 3 && i < 11 && near(a, turn + 2.4, 0.42)) c = lit > 0 ? '#7cc04a' : '#4e8a34'; // moss
+      set(ox + x, oy + y, c);
+    }
+    if (i === 7 || i === 8) for (let s = LOG_R; s < LOG_R + 4; s++) for (const w of [-0.8, 0.8]) set(ox + Math.cos(turn - 0.9) * s - Math.sin(turn) * w, oy + Math.sin(turn - 0.9) * s + Math.cos(turn) * w, s > LOG_R + 2 ? '#d8b078' : '#6e4522'); // a branch's stub
+  }
+  for (let y = -LOG_R; y <= LOG_R; y++) for (let x = -LOG_R; x <= LOG_R; x++) { // the sawn end: bark round it, pale wood, rings
+    const q = Math.hypot(x, y); if (q > R) continue;
+    let c = q > 7.2 ? '#5a381b' : q > 6.2 ? '#fbe3b0' : q > 5 ? '#eccb8e' : q > 4 ? '#c0884c' : q > 2.6 ? '#eccb8e' : q > 1.6 ? '#c0884c' : '#8a5a2c';
+    if (q > 1.4 && q < 7 && near(Math.atan2(y, x), turn, 0.17)) c = '#6e4522'; // a crack across it, so it's seen to turn
+    set(LOG_AT.x + x, LOG_AT.y + y, c);
+  }
+  const c = makeCanvas(cw, ch), g = ctx2d(c), at = (x, y) => x >= 0 && y >= 0 && x < cw && y < ch && px[y * cw + x];
+  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+    const v = at(x, y) || (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1) ? '#140c1c' : null);
+    if (v) { g.fillStyle = v; g.fillRect(x, y, 1, 1); }
+  }
+  return (logArt[k] = c);
+}
+function drawLog(g, x, y, rolled) { g.drawImage(logSprite(Math.round((rolled / (Math.PI * 2 * LOG_R)) * LOG_TURNS)), Math.round(x) - LOG_AT.x, Math.round(y) - LOG_AT.y); }
+/** The pile: x, y its place on the ground on screen. */
+function drawLogPile(g, z, x, y) {
+  const d = painter(g), warn = z.armed && z.cd < ROLLER_WARN, k = warn ? 1 - z.cd / ROLLER_WARN : 0;
+  const since = z.wentAt ? G.t - z.wentAt : 1e9, back = clamp((since - 45) / 30, 0, 1); // (the next one is hauled up from behind)
+  const top = () => drawLog(g, x + LOG_TOP.x + (1 - back) * 10 + (warn && z.cd % 6 < 3 ? -1 : 0) - Math.round(k * 3), y + LOG_TOP.y + (1 - back) * 14, 3);
+  if (back > 0 && back < 1) top();
+  drawLog(g, x + 16, y - LOG_R, 22); drawLog(g, x - 2, y - LOG_R, 9);
+  if (back >= 1) top();
+  // the stake that holds them, and a rope to it: it leans as the logs push, and lies flat once they've gone
+  const lean = since < 70 ? 11 : Math.round(k * 6 + (warn && z.cd % 4 < 2 ? 1 : 0)), sx = x - 13;
+  for (const [o, c] of [[-1, '#140c1c'], [2, '#140c1c'], [0, '#c89a5c'], [1, '#8a6034']]) d.line(sx + o, y - 1, sx + o - lean, y - 16 + Math.round(lean * 1.1), c);
+}
+
 function breakRoller(z, it) {
   it.dead = true;
   const snow = z.look === 'snowball';
   puff(it.x, it.y, 10, snow ? '#ffffff' : '#a87a4a', 2.4, 1);
+  if (!snow) for (let i = 0; i < 9; i++) G.particles.push({ x: it.x + (Math.random() - 0.5) * 14, y: it.y + (Math.random() - 0.5) * 12, vx: (Math.random() - 0.6) * 3.4, vy: -1 - Math.random() * 2.4, life: 40, max: 40, c: ['#fbe3b0', '#85552c', '#5a381b'][i % 3], s: 2 + (i % 2), g: 0.16 }); // splinters
   sparks(it.x, it.y, 5, snow ? ['#ffffff', '#c8e8ff'] : ['#d8a870', '#6a4a2a'], 1.8);
   Sound.sfx('shatter');
+}
+
+/* Hazards hurt foes too (user 2026-12-23: "hazards should damage enemies"): each hit takes HAZARD_FOE_PART of the foe's
+ * health (never under two of the hero's weakest hits, so it always kills a bat or an intern) and throws it clear as it
+ * does the hero, then leaves it be for HAZARD_FOE_GAP frames. Foes on their own feet turn back at a hazard as they do at
+ * a ledge (hazardOnFloor), so they only get in by being knocked or lured there. Bosses are left out, and so are a mimic
+ * still playing a chest and foes off the screen, which stand still. */
+const HAZARD_FOE_PART = 1 / 3, HAZARD_FOE_GAP = 50, HAZARD_FOE_KB = 2;
+function hazardFoes(entry) {
+  const camL = G.cam.x - 60, camR = G.cam.x + W + 60, map = entry.geo.map; // (the foes being updated: updateEntry, 60-world.js)
+  return entry.rt.enemies.filter((e) => !e.dead && e.x + e.w > camL && e.x < camR && !(map && (e.y + e.h < G.cam.y - 40 || e.y > G.cam.y + H + 40))
+    && !(e.type === 'mimic' && (e.state === 'closed' || e.state === 'idle')));
+}
+/** One hazard hit on a foe, away from fromX; `launch` throws a walker as it would the hero. */
+function hazardHitFoe(e, fromX, launch) {
+  if (e.dead || G.t < (e.hazT || 0)) return false;
+  const dir = e.x + e.w / 2 < fromX ? -1 : 1;
+  if (!enemyHit(e, Math.max(2 * weakestHit(), Math.ceil(e.maxHp * HAZARD_FOE_PART)), dir, HAZARD_FOE_KB, false, { under: true })) return false;
+  e.hazT = G.t + HAZARD_FOE_GAP;
+  if (launch && !e.dead && WALKERS.has(e.type)) { e.vx = dir * Math.abs(launch.vx); e.vy = launch.vy; e.st = Math.max(e.st, 40); e.onGround = false; }
+  return true;
+}
+/** Is there a hazard at x on the floor at height `feet`? (Falling and rolling ones, lightning and lava aren't on it; a
+ *  lava trough has a ledge, which foes turn back at anyway.) */
+function hazardOnFloor(x, feet) {
+  for (const z of levelHazards()) {
+    const y = z.type === 'blade' ? z.ay + 104 : z.y;
+    if (Math.abs(feet - y) > 6) continue;
+    switch (z.type) {
+      case 'thorns': case 'spikes': case 'quicksand': if (x > z.x0 - 2 && x < z.x1 + 2) return true; break;
+      case 'geyser': if (Math.abs(x - z.x) < 11) return true; break;
+      case 'ember': if (Math.abs(x - z.x) < 8) return true; break;
+      case 'flamejet': if (x > z.x - z.len - 4 && x < z.x) return true; break;
+      case 'blade': if (Math.abs(x - z.ax) < z.len * 0.87 + 10) return true; break;
+      default: break;
+    }
+  }
+  return false;
+}
+/** Would a foe on its own feet step into a hazard? (One already in it walks on out.) */
+function hazardAhead(e) {
+  const feet = e.y + e.h;
+  return hazardOnFloor(e.face > 0 ? e.x + e.w + 2 : e.x - 2, feet) && !hazardOnFloor(e.x + e.w / 2, feet);
 }
 
 function onScreen(x, pad) { return x > G.cam.x - (pad || 40) && x < G.cam.x + W + (pad || 40); }
@@ -81,7 +180,11 @@ function updateHazards(entry) {
   if (!rt.hazards || !rt.hazards.length) return;
   const hx = h.x + h.w / 2, hy = h.y + h.h / 2, feet = h.y + h.h;
   const live = h.dead === 0;
-  const hurtBox = (box, fromX, blockable, launch) => (live && rectsOverlap(box, heroHurtBox(h)) ? hurtHero(1, fromX, { blockable: !!blockable, launch }) : false);
+  const foes = hazardFoes(entry);
+  const hurtBox = (box, fromX, blockable, launch) => {
+    for (const e of foes) if (rectsOverlap(box, e)) hazardHitFoe(e, fromX, launch);
+    return live && rectsOverlap(box, heroHurtBox(h)) ? hurtHero(1, fromX, { blockable: !!blockable, launch }) : false;
+  };
   // burns throw the hero up and away (2026-12-19): out of a lava trough over its nearer edge, away from an ember drip
   const LAVA_LAUNCH = { vx: 2.8, vy: -5 }, EMBER_LAUNCH = { vx: 2.4, vy: -3.4 };
   const away = (L, fromX) => ({ vx: (hx < fromX ? -1 : 1) * L.vx, vy: L.vy * gm ** 0.5 });
@@ -125,8 +228,8 @@ function updateHazards(entry) {
           if (z.cd === ROLLER_WARN && onScreen(z.x, 80)) Sound.sfx('rumble');
           if (z.cd < ROLLER_WARN && z.cd % 5 === 0) puff(z.x + (Math.random() - 0.5) * 12, z.y, 1, z.look === 'snowball' ? '#ffffff' : '#c8b8a0', 1, 0.6);
           if (z.cd <= 0) {
-            const r = z.look === 'snowball' ? 4 : 6;
-            z.items.push({ x: z.x, y: z.y - r, vx: -1.1, vy: 0, r, d: 0, ref: {}, dead: false });
+            if (z.look === 'snowball') z.items.push({ x: z.x, y: z.y - 4, vx: -1.1, vy: 0, r: 4, d: 0, ref: {}, dead: false });
+            else { z.items.push({ x: z.x + LOG_TOP.x, y: z.y + LOG_TOP.y, vx: -1.4, vy: -1.5, r: LOG_R, d: 0, ref: {}, dead: false }); z.wentAt = G.t; if (onScreen(z.x)) Sound.sfx('crumble'); } // (off the top, over the stake)
             z.cd = z.period || 200;
           }
         } else { z.armed = false; if (z.cd < ROLLER_WARN + 20) z.cd = ROLLER_WARN + 20; }
@@ -134,10 +237,14 @@ function updateHazards(entry) {
           if (it.dead) continue;
           it.vy = Math.min(it.vy + 0.3 * gm, 5);
           it.x += it.vx; it.y += it.vy; it.d += Math.abs(it.vx);
+          if (z.look !== 'snowball' && it.down) { // picks up speed as it goes, and throws up dust
+            it.vx = Math.max(-LOG_VMAX, it.vx - 0.012);
+            if (it.vy === 0 && G.t % 7 === 0) puff(it.x + it.r, it.y + it.r, 1, '#c8b8a0', 0.8, 0.5);
+          }
           if (z.look === 'snowball') { const nr = 4 + Math.min(5, it.d / 40); it.y -= nr - it.r; it.r = nr; }
           // ground
           const t = tileAtPx(it.x, it.y + it.r);
-          if (t === 1) { it.y = Math.floor((it.y + it.r) / TILE) * TILE - it.r; if (it.vy > 1.5) { it.vy = -it.vy * 0.25; } else it.vy = 0; }
+          if (t === 1) { it.y = Math.floor((it.y + it.r) / TILE) * TILE - it.r; if (it.vy > 1.5) { if (it.r === LOG_R && z.look !== 'snowball') { if (!it.down) it.vx = -LOG_V0; it.down = true; puff(it.x, it.y + it.r, 4, '#c8b8a0', 1.6, 0.5); if (onScreen(it.x)) Sound.sfx('land'); } it.vy = -it.vy * 0.25; } else it.vy = 0; }
           if (tileAtPx(it.x - it.r - 1, it.y) === 1 || it.y > WORLD_H + 20 || it.d > 320) { it.dead = true; if (it.y < WORLD_H) breakRoller(z, it); continue; }
           const r = hurtBox({ x: it.x - it.r + 1, y: it.y - it.r + 1, w: it.r * 2 - 2, h: it.r * 2 - 2 }, it.x, true);
           if (r === 'blocked') breakRoller(z, it);
@@ -182,6 +289,16 @@ function updateHazards(entry) {
         if (G.t % 6 === 0 && onScreen(nx)) G.particles.push({ x: nx + (Math.random() - 0.5) * 14, y: z.y - Math.random() * 6, vx: z.dir * 0.4, vy: -0.8, life: 30, max: 30, c: '#e0c080', s: 1, g: -0.01 });
         break;
       }
+      case 'quicksand':
+        // (the hero's sinking is in updateHero) a foe knocked in is hurt each time it has sunk as long as the hero can
+        for (const e of foes) {
+          const ex = e.x + e.w / 2;
+          if (!e.onGround || ex < z.x0 || ex > z.x1 || Math.abs(e.y + e.h - z.y) > 3) continue;
+          e.x -= (e.vx || 0) * 0.6; // it wades
+          if (G.t % 12 === 0) puff(ex, z.y, 1, '#d8b878', 1, 0.4);
+          if ((e.sinkT = (e.sinkT || 0) + 1) > SINK_TIME) { e.sinkT = 0; hazardHitFoe(e, ex - (e.face || 1) * 6, { vx: 1, vy: -4 }); }
+        }
+        break;
       case 'geyser': {
         const p = (G.t + z.phase) % 200;
         if (p === 80 && onScreen(z.x)) Sound.sfx('hiss');
@@ -259,6 +376,13 @@ function updateHazards(entry) {
         }
         // touching the lava itself: a hot-foot bounce out (lavaBurn), invulnerable or not
         if (live && feet > z.surf + 2 && feet < z.y + 6 && h.x + h.w > z.x0 + 2 && h.x < z.x1 - 2 && !G.lockHero && G.state === 'play') lavaBurn(z);
+        for (const e of foes) {
+          const foot = e.y + e.h;
+          if (!e.dead && WALKERS.has(e.type) && foot > z.surf + 2 && foot < z.y + 6 && e.x + e.w > z.x0 + 2 && e.x < z.x1 - 2 && hazardHitFoe(e, (z.x0 + z.x1) / 2, { vx: LAVA_BOUNCE.vx, vy: LAVA_BOUNCE.vy * Math.sqrt(gm) })) {
+            sparks(e.x + e.w / 2, z.surf, 12, ['#ffd060', '#ff8a2a', '#e8501a'], 2.4);
+            if (onScreen(e.x)) Sound.sfx('sizzle');
+          }
+        }
         break;
       }
       default: break;
@@ -267,6 +391,7 @@ function updateHazards(entry) {
 }
 
 const DROPPER_SHAKE = 50; // stalactites, icicles, rubble shake this long before they fall (was 36)
+const SINK_TIME = 170;     // quicksand hurts whoever stands in it this long
 const ROLLER_WARN = 60;    // logs and snowballs rumble this long before they roll (was 40)
 
 /**
@@ -338,23 +463,18 @@ function drawHazardsBack(g, entry, cx, cy) {
         // by a stake, or a snowdrift with a snowball on top; the top piece wobbles before it goes, and the hazard's name
         // floats over it the first time it comes on screen in a level
         const warn = z.armed && z.cd < ROLLER_WARN, jig = warn && z.cd % 4 < 2 ? 1 : 0;
-        if (z.armed && z.cd < ROLLER_WARN / 2 && z.cd % 10 < 5) drawText(g, '!', x + 2, y - 30, '#fff0a0', { align: 'center', outline: '#140c1c' });
+        if (z.armed && z.cd < ROLLER_WARN / 2 && z.cd % 10 < 5) drawText(g, '!', x + 2, y - (z.look === 'snowball' ? 30 : 46), '#fff0a0', { align: 'center', outline: '#140c1c' });
         if (z.look === 'snowball') {
           d.ellipse(x + 8, y - 4, 13, 5, '#ffffff'); d.ellipse(x + 6, y - 6, 9, 3, '#e0ecf8'); d.r(x - 4, y - 1, 24, 1, '#c8d8ec');
           d.disk(x + 1 + jig, y - 13, 5, '#ffffff'); d.disk(x + 2 + jig, y - 12, 3, '#e0ecf8'); d.p(x - 1 + jig, y - 15, '#ffffff');
-        } else {
-          const end = (cx2, cy2) => { d.disk(cx2, cy2, 5, '#6a4226'); d.disk(cx2, cy2, 4, '#c8a070'); d.disk(cx2, cy2, 2, '#a87a4a'); d.p(cx2, cy2, '#6a4226'); };
-          d.r(x + 21, y - 22, 3, 22, '#6a4a2a'); d.r(x + 21, y - 22, 1, 22, '#8a6a4a'); // stake
-          end(x + 4, y - 5); end(x + 14, y - 5); end(x + 9, y - 13); // the pile
-          end(x + 2 + jig, y - 21); // the next log, on top, ready to roll left
-        }
+        } else drawLogPile(g, z, x, y);
         if (onScreen(z.x, -10)) {
           const key = 'hz:' + z.look, seen = G.tagSeen || (G.tagSeen = new Set());
           if (!z.tagAt && !seen.has(key)) { seen.add(key); z.tagAt = G.t; }
           const age = z.tagAt ? G.t - z.tagAt : 1e9;
           if (age <= ENEMY_TAG_T) {
             g.globalAlpha = clamp(Math.min(age / 8, (ENEMY_TAG_T - age) / 30), 0, 1);
-            drawText(g, (HAZARD_INFO[z.look] || 'Rolling logs').toUpperCase(), x + 8, y - 40, '#ffe8b0', { align: 'center', outline: '#140c1c' });
+            drawText(g, (HAZARD_INFO[z.look] || 'Rolling logs').toUpperCase(), x + 8, y - (z.look === 'snowball' ? 40 : 55), '#ffe8b0', { align: 'center', outline: '#140c1c' });
             g.globalAlpha = 1;
           }
         }
@@ -519,12 +639,7 @@ function drawHazardsFront(g, entry, cx, cy) {
           const x = Math.round(it.x - cx), y = Math.round(it.y - cy), r = Math.round(it.r);
           if (x < -20 || x > W + 20) continue;
           if (z.look === 'snowball') { d.disk(x, y, r, '#ffffff'); d.disk(x + 1, y + 1, Math.max(1, r - 2), '#e0ecf8'); d.p(x - Math.round(r / 2), y - Math.round(r / 2), '#ffffff'); }
-          else {
-            // a log end, rings and all (the same as the pile), with a bark notch turning as it rolls
-            d.disk(x, y, r, '#6a4226'); d.disk(x, y, r - 1, '#c8a070'); d.disk(x, y, Math.max(1, r - 3), '#a87a4a'); d.p(x, y, '#6a4226');
-            const a = -it.d / r;
-            d.r(x + Math.round(Math.cos(a) * (r - 1)) - 1, y + Math.round(Math.sin(a) * (r - 1)) - 1, 2, 2, '#4a2a16');
-          }
+          else drawLog(g, x, y, it.d);
         }
         break;
       case 'lily': {

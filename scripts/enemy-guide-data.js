@@ -2,7 +2,8 @@
  * Text for the enemy guide PDF (scripts/enemy-guide.js). Taken from the engine code (renderer/game/src:
  * 50-entities.js, 55-bosses.js, 30-biomes.js, 58-economy.js) on 2026-12-18. Update it when enemies change.
  * Sprite keys are paths into JQGameDev.Spr ("slime.0" = Spr.slime[0], "keeper.walk0" = Spr.keeper.walk0).
- * Health is given for level 1, then level 6 and level 11 (enemy health grows 10% per level).
+ * The health numbers below are old: since 2026-12-23 enemy health doesn't grow with the level (SPEC.md), and later levels
+ * add the moves in FOE_TRICKS (50-entities.js). Bring both up to date before making the PDF again.
  */
 'use strict';
 
@@ -10,7 +11,7 @@ module.exports = {
   intro: 'Every enemy, boss and enemy shot in Job Quest, with the sprites the game draws. Times are in seconds (the game runs at 60 frames a second).',
   rules: [
     'Every hit costs 1 heart. One attack costs at most one heart, even when it touches you several times (a bite that lingers, a volley of shots).',
-    'Enemy and boss health grows 10% with each level. Hurt enemies show a health bar.',
+    'Boss health grows 10% with each level; other enemies learn new moves instead. Hurt enemies show a health bar.',
     'A blinking yellow "!" over an enemy means an attack is coming.',
     'Enemies attack a little slower than listed on level 1 and a little faster from level 13 on.',
     'Elites appear from level 7 (not in offer or forge levels): a gold outline, a title such as "Senior", 1 more health (2 more from level 15), 25% faster attacks, and for some enemies a second shot.',

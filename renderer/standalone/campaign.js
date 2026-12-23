@@ -8,6 +8,7 @@
   const engine = () => window.JQGame;
   const $ = (id) => document.getElementById(id);
   let save = null, mounted = false, cardOpen = false;
+  const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
   // ------------------------------------------------------------------ saving in the browser
   function loadSave() {
@@ -45,11 +46,16 @@
   // the level hearts (+1 at hero levels 3, 5, 7) are sent whether gear is on or not (user request 2026-12-19)
   const syncGear = () => { call('setLevelHearts', K.levelHearts(heroLevel())); call('setGear', gearOn() ? K.gearFor(save) : null); };
 
-  function mountGame() {
+  function mountEngine() {
+    if (mounted) return true;
     const g = engine();
-    if (!g || typeof g.mount !== 'function') { $('placeholder').hidden = false; return; }
+    if (!g || typeof g.mount !== 'function') { $('placeholder').hidden = false; return false; }
     g.mount($('game'), { onEvent, text: K.GAME_TEXT });
     mounted = true;
+    return true;
+  }
+  function mountGame() {
+    if (!mountEngine()) return;
     syncGear();
     syncHero();
     syncWorld();
@@ -145,60 +151,53 @@
   }
 
   // ------------------------------------------------------------------ story cards
-  function maybeShowCard() {
+  /** Shown by the game itself, as scenes (JQGame.showStory). It says null if the map isn't open any more: next time, then. */
+  async function maybeShowCard() {
     if (cardOpen || !save) return;
-    if (call('gearPickOpen')) { setTimeout(maybeShowCard, 600); return; } // after the new gear is chosen
-    const p = K.pendingCard(save);
-    if (!p) return;
-    if (p.kind === 'ending') {
-      const st = K.stats(save);
-      const mins = Math.floor(st.bestTimeSum / 60), secs = st.bestTimeSum % 60;
-      showCard(K.ENDING.title, K.ENDING.text, [
-        `${save.hero.name}, level ${heroLevel()} ${C.title(heroLevel())}`,
-        `Stars: ${st.stars} of ${st.total}`,
-        `Relics found: ${st.relics} of ${C.ITEMS.length}`,
-        `Your best times add up to ${mins} min ${String(secs).padStart(2, '0')} s`,
-      ], 'Back to the map', () => { save.seen.ending = true; persist(); });
-    } else {
-      const ch = K.CHAPTERS[p.index];
-      showCard(ch.title, ch.text, null, 'Continue', () => { save.seen.chapters.push(p.index); persist(); });
-    }
-  }
-
-  function showCard(title, text, lines, button, onClose) {
     cardOpen = true;
-    $('cardTitle').textContent = title;
-    $('cardText').textContent = text;
-    const list = $('cardStats');
-    list.textContent = '';
-    (lines || []).forEach((l) => { const li = document.createElement('li'); li.textContent = l; list.appendChild(li); });
-    list.hidden = !(lines && lines.length);
-    const btn = $('cardBtn');
-    btn.textContent = button;
-    btn.onclick = () => {
-      $('card').hidden = true; cardOpen = false;
-      if (onClose) onClose();
-      if (mounted) call('focus');
-      setTimeout(maybeShowCard, 50);
-    };
-    $('card').hidden = false;
-    btn.focus();
+    try {
+      while (call('gearPickOpen')) await wait(600); // after the new gear is chosen
+      for (let p = K.pendingCard(save); p; p = K.pendingCard(save)) {
+        const s = save, ending = p.kind === 'ending', ch = ending ? K.ENDING : K.CHAPTERS[p.index];
+        const o = { title: ch.title, text: ch.text, ring: ch.ring, castle: ending || ch.castle, rest: ending, biome: ending ? 'sky' : K.LEVELS[ch.from - 1].biome };
+        if (ending) {
+          const st = K.stats(s), mins = Math.floor(st.bestTimeSum / 60), secs = Math.floor(st.bestTimeSum % 60);
+          o.lines = [
+            `${s.hero.name}, level ${heroLevel()} ${C.title(heroLevel())}`,
+            `Stars: ${st.stars} of ${st.total}`,
+            `Relics found: ${st.relics} of ${C.ITEMS.length}`,
+            `Your best times add up to ${mins} min ${String(secs).padStart(2, '0')} s`,
+          ];
+        }
+        const read = await call('showStory', o);
+        if (!read || save !== s) break;
+        if (ending) s.seen.ending = true; else s.seen.chapters.push(p.index);
+        persist();
+      }
+    } finally { cardOpen = false; }
   }
 
   // ------------------------------------------------------------------ a new game: a name, then straight into Level 1,
   // which opens with the hero waking up and lets them try every class before picking one (game/src/77-scene.js; user
   // request 2026-12-23)
-  function newGame() {
-    $('setup').hidden = false;
-    $('heroName').focus();
-    $('setupForm').onsubmit = (e) => {
-      e.preventDefault();
-      save = K.newSave({ name: $('heroName').value });
-      persist();
-      $('setup').hidden = true;
-      mountGame();
-      call('playZone', K.LEVELS[0].id);
-    };
+  async function newGame() {
+    if (!mountEngine()) return;
+    const a = await call('ask', {
+      title: 'Who are you?', text: 'It has been a long day at the office. You\'ll choose how to fight once you\'re in there.', dark: true,
+      input: { label: 'Your name', max: 16, placeholder: 'HERO' }, buttons: [{ id: 'go', label: 'Close your eyes for a minute' }],
+    });
+    if (!a) return;
+    save = K.newSave({ name: a.value });
+    persist();
+    mountGame();
+    call('playZone', K.LEVELS[0].id);
+  }
+
+  /** A yes or no in the game's own window; the browser's if the game didn't load. */
+  async function sure(title, text, yes, no) {
+    if (!mounted) return window.confirm(text);
+    const a = await call('ask', { title, text, buttons: [{ id: 'no', label: no }, { id: 'yes', label: yes }], cancel: 'no' });
+    return !!a && a.id === 'yes';
   }
 
   // ------------------------------------------------------------------ the menu: save file, load file, new game
@@ -217,20 +216,20 @@
   function loadFromFile(file) {
     if (!file) return;
     if (file.size > 2e6) { note('That file is too big to be a Job Quest save.'); return; }
-    file.text().then((txt) => {
+    file.text().then(async (txt) => {
       let s = null;
       try { s = K.cleanSave(JSON.parse(txt)); } catch (err) { s = null; }
       if (!s) { note('That file isn\'t a Job Quest campaign save.'); return; }
       const msg = `Load ${s.hero.name} (${K.clearedCount(s)} of ${K.LEVELS.length} levels beaten)? This replaces the game saved in this browser.`;
-      if (save && !window.confirm(msg)) return;
+      if (save && !(await sure('Load this game?', msg, 'Load it', 'Keep mine'))) return;
       save = null; // or leaving the page (pagehide) would write the old game back over the loaded one
       localStorage.setItem(K.SAVE_KEY, JSON.stringify(s));
       location.reload();
     });
   }
 
-  function startOver() {
-    if (save && !window.confirm('Start a new game? The game saved in this browser will be replaced. Use "Save to file" first if you want to keep it.')) return;
+  async function startOver() {
+    if (save && !(await sure('Start a new game?', 'The game saved in this browser will be replaced. Use "Save to file" first if you want to keep it.', 'Start over', 'Keep playing'))) return;
     save = null; // or leaving the page (pagehide) would save the old game again
     localStorage.removeItem(K.SAVE_KEY);
     location.reload();
@@ -241,7 +240,7 @@
     if (!K || !C) { $('placeholder').hidden = false; return; }
     // the hero woke up in unemployment hell in office clothes: every class is the same office worker with its gear
     call('setHeroLook', 'office');
-    $('btnSettings').onclick = () => { if (mounted) call('openSettings'); };
+    $('btnSettings').onclick = () => { if (save && mounted) call('openSettings'); };
     $('btnSave').onclick = saveToFile;
     $('btnLoad').onclick = () => $('fileIn').click();
     $('fileIn').onchange = (e) => { loadFromFile(e.target.files[0]); e.target.value = ''; };

@@ -10,7 +10,7 @@
 /* ---------------- tuning ---------------- */
 /** What a broken prop drops, by weight (user's starting table: 50% scrap, 30% coin, 20% heart). */
 const DROP_TABLE = [['scrap', 50], ['coin', 30], ['heart', 20]];
-/** Enemy and boss health multiplier for the level's number (seq 0 = the first level). +10% a level up to level 10
+/** Boss health multiplier (other enemies' too until 2026-12-23: FOE_TRICKS, 50-entities.js) for the level's number (seq 0 = the first level). +10% a level up to level 10
  *  (2x), then +2% a level, stopping at 3x (reached at seq 60). Was +10% a level with no limit, which reached 11x by
  *  level 100 for players who log many applications (balance pass, user choice 2026-12-19). */
 const HP_FAST_LEVELS = 10, HP_FAST_STEP = 0.1, HP_SLOW_STEP = 0.02, HP_SCALE_MAX = 3;
@@ -333,7 +333,7 @@ function updateDrops(rt) {
       if (c.vy > 0 && tileAtPx(c.x, c.y + 4) === 1) { c.y = Math.floor((c.y + 4) / TILE) * TILE - 4; c.vy = -c.vy * 0.4; c.vx *= 0.6; }
       if (c.y > WORLD_H + 20) { c.taken = true; continue; }
     }
-    if (h.dead === 0 && Math.abs(hx - c.x) < 9 && Math.abs(hy - c.y) < 13) collectDrop(c);
+    if (h.dead === 0 && reaches(hx, hy, c.x, c.y)) collectDrop(c);
   }
   rt.drops = rt.drops.filter((c) => !c.taken);
 }

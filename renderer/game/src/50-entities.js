@@ -568,7 +568,7 @@ function updateHero(inp) {
     h.sinkT++;
     if (h.animT % 8 === 0) puff(h.x + h.w / 2 + (Math.random() - 0.5) * 8, h.y + h.h, 1, '#d8b060', 0.6, 0.3);
     if (h.sinkT === 1) Sound.sfx('sand');
-    if (h.sinkT > 170) { h.sinkT = 0; hurtHero(1, h.x + h.w / 2 - h.face * 6, { blockable: false, by: HAZARD_INFO.quicksand }); h.vy = -4; }
+    if (h.sinkT > SINK_TIME) { h.sinkT = 0; hurtHero(1, h.x + h.w / 2 - h.face * 6, { blockable: false, by: HAZARD_INFO.quicksand }); h.vy = -4; }
   } else if (h.sinkT > 0) h.sinkT = Math.max(0, h.sinkT - 4);
 
   // running dust
@@ -2196,9 +2196,29 @@ function drawProjectile(g, p, ox, oy) {
  * (2 + 1 + 3: it dies on the chop), the monk's (on the uppercut), two fireballs or four arrows. Bosses are not changed. */
 const FOE_HP_MUL = 2;
 // The first levels' foes have EASY_HP less (by level: weakest hits), and never under 2 (user 2026-12-23: "Enemies are a
-// little too strong for level 1 & 2. Decrease by ~2 hits", then "Yes, ease Level 3", by 1, so the step up is gentler). Not a boss's helpers (their fights are tuned
-// apart), nor the training room.
-const EASY_HP = [2, 2, 1];
+// little too strong for level 1 & 2. Decrease by ~2 hits"). Not a boss's helpers (their fights are tuned apart), nor the
+// training room.
+const EASY_HP = [2, 2];
+/* From the third level on a foe's health stays put (user 2026-12-23: "enemies after stage 3 are too strong for not being
+ * able to get equipment or sharpen. Difficulty should not increase by simply giving enemies higher health. It is increased
+ * by using more attacks, faster attacks, or adjusting playstyle"). It grew 10% a level: a bot took 6 weakest hits in Level
+ * 3, 8 in Level 4 and 11 in Level 10. Later levels are harder in two ways instead: foes attack more often (the ramp in
+ * makeEnemy; their tells never get shorter), and they learn FOE_TRICKS, one at a time, by level number, each with its
+ * tell and its answer:
+ *   lunge     the slime squats, then springs at a hero close by      step back or jump it, then hit it as it lands
+ *   backhop   the goblin hops away from a hero close by, then throws  follow it, or push it to a wall
+ *   dive2     the bat pulls up and dives a second time                stay ready, or hit it as it pulls up
+ *   burst     the bot's second stamp, the goblin's second coin        don't rush in after the first
+ *   bite2     the mimic snaps twice                                   back off until its lid drops open
+ *   backswing the Gatekeeper raises its club again                    get behind it; OPEN! comes after the second
+ *   letters5  the wisp sends five envelopes, not three                go through a gap, or break them
+ *   high      the bot's second stamp flies at jumping height          duck it
+ *   orb2      the ghost sends a second read receipt                   save a move for it
+ *   globs2    the slime spits two globs, near and far                 stand between them
+ *   quickturn the Gatekeeper turns round sooner                       one blow from behind, then move */
+const FOE_TRICKS = { lunge: 4, backhop: 5, dive2: 6, burst: 7, bite2: 9, backswing: 10, letters5: 11, high: 12, orb2: 13, globs2: 15, quickturn: 16 };
+function foeTrick(e, id) { return e.seq + 1 >= FOE_TRICKS[id]; }
+const LUNGE_TELL = 28, LUNGE_REACH = 44, BACKHOP_REACH = 38, BACKSWING_TELL = 28;
 function easyHp(hp, seq) { return EASY_HP[seq] && !G.fight && !G.training ? Math.max(Math.min(hp, 2), hp - EASY_HP[seq]) : hp; }
 // one-hit foes die to any hero hit, from every class, every time (user rule 2026-12-22: "1 shot enemies MUST be 1 shot
 // by all classes every time", then "it doesn't mean that they have 1 hp, it just means that the weakest attack should
@@ -2249,9 +2269,8 @@ function makeEnemy(def, ox) {
   const w = D.w + (elite ? 2 : 0), hh = D.h + (elite ? 2 : 0);
   const x = ox + def.x - w / 2, y = D.fly ? def.y - hh / 2 : def.y - hh;
   const seq = G.level ? G.level.seq || 0 : 0;
-  const ramp = 1.15 - 0.3 * clamp(seq / 12, 0, 1); // fire a little faster in later levels
-  // health grows with the level, up to 3x (hpScale in 58-economy.js), rounded; FOE_HP_MUL on top
-  const scaled = Math.round((D.hp + (elite ? (def.type === 'warlock' ? 1 : 1 + (seq >= 14 ? 1 : 0)) : 0)) * FOE_HP_MUL * hpScale(seq));
+  const ramp = 1.15 - 0.45 * clamp(seq / 21, 0, 1); // shorter gaps between attacks in later levels, all the way up the climb (it was 0.3 by the 13th)
+  const scaled = (D.hp + (elite ? 1 : 0)) * FOE_HP_MUL; // (the same at every level: FOE_TRICKS)
   const hp = ONE_HIT.has(def.type) && !elite ? Math.min(scaled, weakestHit()) : easyHp(scaled, seq); // (ONE_HIT)
   return {
     type: def.type, w, h: hh, x, y, vx: 0, vy: 0, face: -1, hp, maxHp: hp, elite, seq, cdMul: ((elite ? 0.75 : 1) * ramp) / FOE_SLOW, // cdMul stretches the gaps between attacks (FOE_SLOW)
@@ -2329,9 +2348,10 @@ function walkerPhysics(e, speed) {
   else e.vx = speed * e.face;
   const hitWall = moveX(e, e.vx);
   moveY(e, e.vy, false);
-  if (e.onGround && e.st === 0) {
+  // (only when walking: standing at a ledge to aim, it used to turn its back on the hero and fire the wrong way)
+  if (speed && e.onGround && e.st === 0) {
     const fx = e.face > 0 ? e.x + e.w + 2 : e.x - 2;
-    if (hitWall || tileAtPx(fx, e.y + e.h + 4) === 0) e.face = -e.face;
+    if (hitWall || tileAtPx(fx, e.y + e.h + 4) === 0 || hazardAhead(e)) e.face = -e.face;
   }
   if (e.y > WORLD_H + 20) e.dead = true;
 }
@@ -2440,16 +2460,30 @@ function updateEnemyBody(e) {
   // (an elite's title now shows as its name tag, drawEnemyTags in 58-economy.js)
   switch (e.type) {
     case 'slime': {
-      if (e.state === 'spit') {
+      if (e.lungeCd > 0) e.lungeCd--;
+      if (e.state === 'coil') {
+        e.face = dx > 0 ? 1 : -1;
+        walkerPhysics(e, 0);
+        e.warn = e.st2;
+        if (--e.st2 <= 0) { e.state = 'spring'; e.vy = -3; e.vx = e.face * 2 * FOE_SLOW; e.onGround = false; Sound.sfx('jump'); }
+      } else if (e.state === 'spring') {
+        e.vy = Math.min(e.vy + gravityNow(), 5);
+        if (moveX(e, e.vx)) e.vx = 0;
+        moveY(e, e.vy, false);
+        if (e.onGround) { e.state = 'walk'; e.vx = 0; e.st = foeT(30); e.lungeCd = Math.round(130 * e.cdMul); } // spent: hit it now
+        if (e.y > WORLD_H + 20) e.dead = true;
+      } else if (e.state === 'spit') {
         e.face = dx > 0 ? 1 : -1;
         walkerPhysics(e, 0);
         e.warn = e.st2;
         if (--e.st2 <= 0) {
           spawnProj({ friendly: false, kind: 'gunk', x: ex + e.face * 6, y: e.y + 2, vx: e.face * clamp(Math.abs(dx) / 50, 0.8, 1.8), vy: -2.6, grav: 0.15, dmg: 1, life: 150 });
+          if (foeTrick(e, 'globs2')) spawnProj({ friendly: false, kind: 'gunk', x: ex + e.face * 6, y: e.y + 2, vx: e.face * clamp(Math.abs(dx) / 50, 0.8, 1.8) * 1.7, vy: -2.6, grav: 0.15, dmg: 1, life: 150 });
           Sound.sfx('spit'); e.state = 'walk'; e.cd = Math.round((200 + Math.random() * 60) * e.cdMul); e.warn = 0;
         }
       } else {
         walkerPhysics(e, 0.45);
+        if (foeTrick(e, 'lunge') && !(e.lungeCd > 0) && e.st === 0 && e.onGround && Math.abs(dx) < LUNGE_REACH && Math.abs(dy) < 24 && !pitAhead(ex, dx > 0 ? 1 : -1, 46)) { e.state = 'coil'; e.st2 = foeT(LUNGE_TELL); break; }
         if (--e.cd <= 0) {
           if (e.seq >= 1 && Math.abs(dx) < 110 && Math.abs(dy) < 40 && e.onGround) { e.state = 'spit'; e.st2 = foeT(30); }
           else e.cd = foeT(30);
@@ -2463,10 +2497,10 @@ function updateEnemyBody(e) {
         walkerPhysics(e, 0);
         if (e.cd < foeT(18)) e.warn = e.cd;
         if (--e.cd <= 0) {
-          spawnProj({ friendly: false, kind: 'stamp', x: ex + e.face * 10, y: e.y + 6, vx: 2.2 * e.face, vy: 0, dmg: 1, life: 140 });
+          spawnProj({ friendly: false, kind: 'stamp', x: ex + e.face * 10, y: e.state === 'aim2' && foeTrick(e, 'high') ? e.y - 10 : e.y + 6, vx: 2.2 * e.face, vy: 0, dmg: 1, life: 140 });
           Sound.sfx('stamp');
           // later zones: a 2-shot burst
-          if (e.state === 'aim' && (e.seq >= 6 || e.elite)) { e.state = 'aim2'; e.cd = foeT(16); }
+          if (e.state === 'aim' && (foeTrick(e, 'burst') || e.elite)) { e.state = 'aim2'; e.cd = foeT(16); }
           else { e.state = 'walk'; e.cd = Math.round(150 * e.cdMul); }
         }
       } else {
@@ -2483,13 +2517,18 @@ function updateEnemyBody(e) {
         if (--e.st2 <= 0) {
           spawnProj({ friendly: false, kind: 'coin', x: ex + e.face * 6, y: e.y + 2, vx: e.face * clamp(Math.abs(dx) / 55, 1, 2.4), vy: -3.2, grav: 0.15, dmg: 1, life: 160 });
           Sound.sfx('coinThrow');
-          if (!e.burst && (e.seq >= 6 || e.elite)) { e.burst = true; e.st2 = foeT(12); } // second coin of the burst
+          if (!e.burst && (foeTrick(e, 'burst') || e.elite)) { e.burst = true; e.st2 = foeT(12); } // second coin of the burst
           else { e.burst = false; e.state = 'idle'; }
         }
+      } else if (foeTrick(e, 'backhop') && e.onGround && e.state !== 'hop' && !(e.st > 0) && e.t > (e.backAt || 0) && Math.abs(dx) < BACKHOP_REACH && Math.abs(dy) < 30 && !pitAhead(ex, -e.face, 50)) {
+        // away from the hero, still facing them, and a throw soon after it lands
+        e.vy = -3.2; e.vx = -e.face * 1.5; e.state = 'hop'; e.alt = true; e.cd = foeT(34); e.backAt = e.t + Math.round(170 * e.cdMul);
+        Sound.sfx('jump');
       } else if (--e.cd <= 0 && Math.abs(dx) < 170 && Math.abs(dy) < 80 && e.onGround) {
         e.alt = !e.alt;
         // (a hop that would land in a pit becomes a throw: it hops to reposition, and needn't cross to hit you)
         if (e.alt && pitAhead(ex, e.face, 1.1 * (7.2 / Math.max(0.05, gravityNow())) + e.w + 6)) e.alt = false;
+        if (e.alt && hazardOnFloor(ex + e.face * 1.1 * (7.2 / Math.max(0.05, gravityNow())), e.y + e.h)) e.alt = false; // (or in a hazard)
         if (e.alt) { e.vy = -3.6; e.vx = e.face * 1.1; e.state = 'hop'; }
         else { e.state = 'throw'; e.st2 = foeT(GOBLIN_WINDUP); }
         e.cd = Math.round(90 * e.cdMul);
@@ -2516,7 +2555,10 @@ function updateEnemyBody(e) {
         }
       } else if (e.state === 'swoop') {
         e.x += e.vx; e.y += e.vy; e.vy -= 0.06 * FOE_SLOW * FOE_SLOW; // the swoop in slow motion: same curve
-        if (--e.st <= 0 || e.y < e.home.y - 4) { e.state = 'return'; }
+        if (--e.st <= 0 || e.y < e.home.y - 4) {
+          if (foeTrick(e, 'dive2') && !e.dived && Math.abs(dx) < 110 && dy > 6 && h.dead === 0) { e.dived = true; e.state = 'windup'; e.st = foeT(BAT_WINDUP); Sound.sfx('screech'); }
+          else { e.dived = false; e.state = 'return'; }
+        }
       } else if (e.state === 'return') {
         e.y += (e.home.y - e.y) * 0.05; e.x += Math.sign(e.home.x - e.x) * 0.6;
         // back to patrolling: centre the patrol so its path passes where the bat is now (no jump)
@@ -2564,8 +2606,8 @@ function updateEnemyBody(e) {
           Sound.sfx('boo');
         }
       } else if (e.seq >= 1 && ph < 140 && Math.abs(dx) < 150 && Math.abs(dy) < 100) {
-        // the orb opens each solid spell; an elite sends a second one later in it
-        const spell = Math.floor(e.t / GHOST_CYCLE) * 2 + (e.elite && ph >= 78 ? 1 : 0);
+        // the orb opens each solid spell; an elite sends a second one later in it (and every one, once it has learned orb2)
+        const spell = Math.floor(e.t / GHOST_CYCLE) * 2 + ((e.elite || foeTrick(e, 'orb2')) && ph >= 78 ? 1 : 0);
         if (e.orbAt !== spell) { e.orbAt = spell; e.glowT = foeT(24); }
       }
       break;
@@ -2580,7 +2622,7 @@ function updateEnemyBody(e) {
         if (e.state === 'charge') {
           e.warn = e.st;
           if (--e.st <= 0) {
-            for (const off of [-0.28, 0, 0.28]) { const v = aimAt(ex, ey, 1.5, off); spawnProj({ friendly: false, kind: 'envelope', x: ex, y: ey, vx: v.vx, vy: v.vy, dmg: 1, life: 160, ghostly: true }); }
+            for (const off of foeTrick(e, 'letters5') ? [-0.6, -0.3, 0, 0.3, 0.6] : [-0.28, 0, 0.28]) { const v = aimAt(ex, ey, 1.5, off); spawnProj({ friendly: false, kind: 'envelope', x: ex, y: ey, vx: v.vx, vy: v.vy, dmg: 1, life: 160, ghostly: true }); }
             Sound.sfx('envelope'); e.state = 'idle'; e.cd = Math.round(150 * e.cdMul);
           }
         } else if (--e.cd <= 0) { e.state = 'charge'; e.st = foeT(24); }
@@ -2597,14 +2639,17 @@ function updateEnemyBody(e) {
         e.vx = 0; e.strikeT = (e.strikeT || 0) + 1; // drawKeeperClub's swing
         const box = { x: e.face > 0 ? e.x + e.w - 2 : e.x - 20, y: e.y - 2, w: 22, h: e.h + 2 };
         if (h.dead === 0 && rectsOverlap(box, heroHurtBox(h))) hurtHero(1, ex);
-        if (--e.st <= 0) { e.state = 'recover'; e.st = foeT(54); }
+        if (--e.st <= 0) {
+          if (foeTrick(e, 'backswing') && !e.swung && Math.abs(dx) < 60) { e.swung = true; e.state = 'raise'; e.st = e.raiseLen = foeT(BACKSWING_TELL); }
+          else { e.swung = false; e.state = 'recover'; e.st = foeT(54); }
+        }
       } else if (e.state === 'recover') {
         e.vx *= 0.8;
         if (e.t % 14 === 0) G.particles.push({ x: ex + e.face * 3, y: e.y + 1, vx: e.face * 0.3, vy: -0.4, life: 16, max: 16, c: '#8ad0ff', s: 1, g: 0.03 });
         if (--e.st <= 0) { e.state = 'walk'; e.cd = foeT(30); }
       } else {
         // walks slowly and turns to face the hero after a short delay (so you can get behind it)
-        if (near) { if (sign(dx) !== e.face) { if (++e.turnT > 40) { e.face = -e.face; e.turnT = 0; } } else e.turnT = 0; }
+        if (near) { if (sign(dx) !== e.face) { if (++e.turnT > (foeTrick(e, 'quickturn') ? 26 : 40)) { e.face = -e.face; e.turnT = 0; } } else e.turnT = 0; }
         if (e.st > 0) { e.st--; e.vx *= 0.9; } else e.vx = (near ? 0.3 : 0.22) * e.face;
         if (--e.cd <= 0 && near && sign(dx) === e.face && Math.abs(dx) < 34 && Math.abs(dy) < 24) { e.state = 'raise'; e.st = e.raiseLen = foeT(34 * Math.max(0.8, e.cdMul * FOE_SLOW)); }
       }
@@ -2612,7 +2657,7 @@ function updateEnemyBody(e) {
       moveY(e, e.vy, false);
       if (e.onGround && (e.state === 'walk' || e.state === 'idle') && e.st === 0) {
         const fx = e.face > 0 ? e.x + e.w + 2 : e.x - 2;
-        if (hitWall || tileAtPx(fx, e.y + e.h + 4) === 0) { e.face = -e.face; e.turnT = 0; }
+        if (hitWall || tileAtPx(fx, e.y + e.h + 4) === 0 || hazardAhead(e)) { e.face = -e.face; e.turnT = 0; }
       }
       if (e.y > WORLD_H + 20) e.dead = true;
       break;
@@ -2646,7 +2691,7 @@ function updateEnemyBody(e) {
           if (pit && chase) {
             e.vx = 0; e.vy = 0; e.state = 'crouch'; e.st2 = foeT(IMP_CROUCH);
             e.leapDist = (pit.far != null ? pit.far : pit.near + 80) + 10; e.leapY = pit.farY;
-          } else if (pit) e.vx = 0;
+          } else if (pit || (!chase && hazardOnFloor(ex + e.face * reach * 0.8, e.y + e.h))) e.vx = 0; // (chasing, it hops right into a hazard)
         }
       }
       if (e.st > 0) e.st--;
@@ -2693,7 +2738,11 @@ function updateEnemyBody(e) {
         e.warn = e.st; e.face = dx > 0 ? 1 : -1;
         if (--e.st <= 0) { e.state = 'bite'; e.vy = -3; e.vx = e.face * 1.7; e.st = 40; Sound.sfx('bite'); }
       } else if (e.state === 'bite') {
-        if ((e.onGround && e.st < 34) || --e.st <= 0) { e.state = 'rest'; e.st = foeT(60); e.vx = 0; }
+        if ((e.onGround && e.st < 34) || --e.st <= 0) {
+          e.vx = 0;
+          if (foeTrick(e, 'bite2') && !e.bitten && Math.abs(dx) < 60) { e.bitten = true; e.state = 'twitch'; e.st = foeT(24); Sound.sfx('rattle'); }
+          else { e.bitten = false; e.state = 'rest'; e.st = foeT(60); }
+        }
       } else if (e.state === 'rest') {
         e.vx *= 0.8;
         if (--e.st <= 0) { e.state = 'closed'; e.cd = foeT(60); }
@@ -2757,6 +2806,7 @@ function drawEnemy(g, e, ox, oy) {
   switch (e.type) {
     case 'slime': {
       const spit = e.state === 'spit';
+      if (e.state === 'coil') { g.drawImage(pick(Spr.slime[2]), x - 2 + (G.t % 4 < 2 ? 1 : 0), y + e.h - 11 - el, 18, 11); break; } // squashed flat, about to spring
       const f = spit ? (e.st2 % 8 < 4 ? 2 : 0) : e.st > 0 ? 1 : [0, 1, 0, 2][Math.floor(e.t / 8) % 4];
       g.drawImage(pick(Spr.slime[f]), x - 1, y + e.h - 16 - el);
       const led = Math.floor(e.t / 3) % 10;
@@ -2764,7 +2814,10 @@ function drawEnemy(g, e, ox, oy) {
       g.fillStyle = spit ? '#ffffff' : '#ff3a3a'; g.fillRect(lx + el, y + e.h - 16 + [8, 9, 7][f], 2, 1);
       break;
     }
-    case 'bot': g.drawImage(pick(Spr.bot[e.state === 'aim' || e.state === 'aim2' ? 2 : Math.floor(e.t / 10) % 2]), x - 2, y + e.h - 16 - el); break;
+    case 'bot':
+      g.drawImage(pick(Spr.bot[e.state === 'aim' || e.state === 'aim2' ? 2 : Math.floor(e.t / 10) % 2]), x - 2, y + e.h - 16 - el);
+      if (e.state === 'aim2' && foeTrick(e, 'high') && !(e.stunT > 0)) { g.fillStyle = G.t % 6 < 3 ? '#ffffff' : '#ff4a3a'; g.fillRect(x + e.w / 2 + e.face * 9 - 2, y - 12, 5, 5); } // the next stamp, held up high: duck
+      break;
     case 'goblin': g.drawImage(pick(Spr.goblin[e.state === 'throw' ? 2 : !e.onGround ? 1 : e.cd < 10 ? 1 : 0]), x - 2, y + e.h - 18 - el); break;
     case 'bat': g.drawImage(pick(Spr.bat[Math.floor(e.t / 6) % 2]), x - 3, y - 3); break;
     case 'ghost': {

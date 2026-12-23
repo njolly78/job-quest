@@ -12,9 +12,11 @@ list before it is shown, and add a rule when a play test teaches a new one.
    spikes warn 0.8–1.1 s ahead; the Gatekeeper's club is raised and swung with an arc; an imp squats with "!" before
    a pit leap.*
 2. **Every enemy and hazard reads as what it is**, both its name and its job.
-   *Name tags on first sight; office props on enemies; the log roller is a woodpile with a stake, and logs show
-   rings.*
+   *Name tags on first sight; office props on enemies; rolling logs are drawn at an angle, sawn end and trunk, because from
+   the side a log is only a disc.*
 3. **Nothing important is covered up.** Status shows on top, and overlays let the game show through.
+   Banners have one fixed place at the top and never move because of where the hero is. Every window is drawn by the
+   game in its own style, never a web box or a browser pop-up (user, 2026-12-23).
    *Stun stars above the health bar; see-through message boxes; the hurtbox covers the drawn head.*
 4. **Every state change is announced:** STUNNED, OPEN!, BLOCKED, WEAK SPOT!, CHECKPOINT. A death names its killer.
 5. **One screen, one idea.** Cards and menus show the few things needed to decide, as icons and short tags, not
@@ -33,9 +35,15 @@ list before it is shown, and add a rule when a play test teaches a new one.
    *The Ghosting Ghost, little or boss, goes by its own clock: plain hits neither send it away nor stop its shot, and it can't be
    hit while faint. (It used to vanish at each hit, which made every fight hit and run, unfair to the slower classes.)*
 4. **Everything required is reachable with normal moves:** normal gravity, any class.
-5. **Hazards push you clear**, not hold you in them. *Lava throws you back out.*
+5. **Hazards push you clear**, not hold you in them. *Lava throws you back out.* They do the same to enemies, so knocking or
+   luring a foe into one is a play worth making.
 6. **Forgiving, with stakes.** A checkpoint refills hearts; a pit costs one heart, not the run. A death brings back
    the enemies past the checkpoint, so that stretch has to be earned again.
+
+7. **Harder means more to deal with, not more health** (user, 2026-12-23: "Difficulty should not increase by simply giving
+   enemies higher health. It is increased by using more attacks, faster attacks, or adjusting playstyle"). Never ask for
+   power the player can't have yet. Teach one new thing at a time, each with a tell and an answer.
+   *Enemy health stays at Level 3's; from Level 4 on, foes learn a new move every level or two (`FOE_TRICKS`).*
 
 ## 3. Every class can win its own way
 
