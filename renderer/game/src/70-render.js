@@ -357,7 +357,7 @@ function drawHero(g, cx, cy) {
   const spin = h.atkT > 0 && h.atkKind === 'stab' && h.combo === 3 && h.atkLen - h.atkT < 2;
   const dir = (h.face > 0) !== spin ? 0 : 1;
   // (the bow kicks the ranger back a pixel or two as the string goes: looks only)
-  const kickEl = h.cls === 'ranger' && h.atkT > 0 && h.atkKind === 'shoot' ? h.atkLen - h.atkT : 99, kick = kickEl < 3 ? 2 : kickEl < 6 ? 1 : 0;
+  const kickEl = h.cls === 'ranger' && h.atkT > 0 && h.atkKind === 'shoot' ? h.atkLen - h.atkT : 99, kick = kickEl < 3 ? (h.combo === 3 ? 3 : 2) : kickEl < 6 ? 1 : 0;
   const x = Math.round(h.x - 11 - cx) - h.face * kick, y = Math.round(h.y - 13 - cy);
   if (h.dead > 0) g.globalAlpha = clamp((h.dead - 1) / (DEATH_ANIM - 1), 0, 1);
   const spr = h.hurtT > 14 || (h.flashT > 0 && h.flashT % 4 < 2) || (h.pwrReady && G.t % 24 < 3) ? HeroFlash[h.cls][pose][flut][dir] : fr[flut][dir];
@@ -430,9 +430,9 @@ function drawHero(g, cx, cy) {
   if (h.atkT > 0 && h.atkKind === 'shoot') {
     // the ranger's shot: the bow's twang as a small crescent ahead of it, and the arrow's streak from the bow for its first
     // frames (it flies 6 px a frame)
-    const el = h.atkLen - h.atkT, bow = x + 16 + h.face * 13, ay = y + 22;
-    if (el <= 4) swingTrail(x + 16 + h.face * 7, y + 21, 8 + el, 9, -1.15, 1.15, h.face, 3, el > 1, TRAIL_BOW);
-    if (el <= 3) { const len = 6 + el * 5, xa = h.face > 0 ? bow : bow - len; d.r(xa, ay - 1, len, 3, '#ffe9a0'); d.r(xa, ay, len, 1, '#ffffff'); }
+    const el = h.atkLen - h.atkT, low = h.combo === 2 && h.onGround && Math.abs(h.vx) <= 0.3 ? 2 : 0, big = h.combo === 3, bow = x + 16 + h.face * 13, ay = y + 22 + low;
+    if (el <= (big ? 5 : 4)) swingTrail(x + 16 + h.face * 7, y + 21 + low, 8 + el + (big ? 2 : 0), h.combo === 2 ? 6 : big ? 13 : 9, -1.15, 1.15, h.face, big ? 5 : 3, el > (big ? 2 : 1), TRAIL_BOW);
+    if (el <= (big ? 5 : 3)) { const len = 6 + el * 5 + (big ? 6 : 0), xa = h.face > 0 ? bow : bow - len; d.r(xa, ay - 1, len, 3, '#ffe9a0'); d.r(xa, ay, len, 1, '#ffffff'); }
   }
   if (h.atkT > 0 && h.atkKind === 'cstab') {
     // the knight's charged stab: the lunge frame's blade runs past the 32 px frame, so the rest of it is drawn here, from

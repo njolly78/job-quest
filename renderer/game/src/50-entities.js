@@ -710,6 +710,7 @@ const STAGGER_ARROW_SPEED = 8, STAGGER_ARROW_DMG = 2, STAGGER_STUN = 20, STAGGER
 const PERFECT_ARROW_DMG = 3, PERFECT_STUN = 40;
 function staggerArrow(h, aim, perfect) {
   const cx = h.x + h.w / 2;
+  h.combo = 3; h.comboT = 0; // (it looks like the string's heavy shot, and the next press starts a new string)
   h.atkT = h.atkLen = 14; h.atkCd = 26; Sound.sfx('arrow'); Sound.sfx('fwip');
   if (perfect) { Sound.sfx('chargeReady'); floatText(cx, h.y - 12, 'PERFECT!', '#ffffff', true); sparks(cx + h.face * 8, h.y + 9, 8, ['#ffffff', '#fff0a0'], 1.8); }
   const base = { friendly: true, kind: 'arrow', stagger: true, perfect: !!perfect, pierce: true, dmg: perfect ? PERFECT_ARROW_DMG : STAGGER_ARROW_DMG, life: 50 };
@@ -861,6 +862,8 @@ const FROST_CD = 20;
 // the ranger's arrow (user 2026-12-23: "we can decrease the ranger's attack speed slightly to increase weight of attacks";
 // it was 26): the extra frames hold the follow-through and the next arrow on the string
 const ARROW_CD = 30;
+// the string's three shots: quick, quick, heavy (the same 90 frames in all, so the same 2 shots a second)
+const ARROW_CDS = [27, 27, 36];
 const LIGHTNING_REACH = 200, BOLT_CALL = 10, BOLT_LIFE = 12, BOLT_MISS = 56;
 // (the shadow: 2 frames, then 3, "add 1 more frame to the lightning bolt shadow. I can't quite separate it from the
 // bolt"; then 4 and darker)
@@ -1088,8 +1091,9 @@ function handleAttack(h, inp) {
         break;
       }
       case 'ranger':
-        h.combo = stringNext(h); h.atkT = h.atkLen = 15; h.atkKind = 'shoot'; h.atkCd = ARROW_CD; h.comboT = ARROW_CD + STRING_GAP; Sound.sfx('arrow'); // 2 shots/s (ARROW_CD)
-        spawnProj({ friendly: true, kind: 'arrow', x: cx + h.face * 8, y: h.y + 9, vx: 6 * h.face, vy: 0, dmg: 1, life: 42, quill: true }); // (quill: it sticks in what it hits: quillHit)
+        h.combo = stringNext(h); h.atkT = h.atkLen = h.combo === 3 ? 18 : 15; h.atkKind = 'shoot'; h.atkCd = ARROW_CDS[h.combo - 1]; h.comboT = h.atkCd + STRING_GAP; Sound.sfx('arrow'); if (h.combo === 3) Sound.sfx('fwip'); // (ARROW_CDS)
+        // (the second leaves from the low bow, unless on the move, where the bow stays up)
+        spawnProj({ friendly: true, kind: 'arrow', x: cx + h.face * 8, y: h.y + (h.combo === 2 && h.onGround && Math.abs(h.vx) <= 0.3 ? 11 : 9), vx: 6 * h.face, vy: 0, dmg: 1, life: 42, quill: true, third: h.combo === 3 }); // (quill: it sticks in what it hits: quillHit)
         break;
       case 'rogue': h.combo = stringNext(h); h.atkT = h.atkLen = 10; h.atkKind = 'stab'; h.atkCd = 11; h.comboT = 11 + STRING_GAP; Sound.sfx('dagger'); break;
       case 'wizard':
@@ -1431,7 +1435,7 @@ function shotTier(p) {
   if (p.kind === 'frost' || p.kind === 'lance') return 'light'; // (the wizard's; its lightning: zapHit)
   if (p.perfect) return 'heavy';
   if (p.stagger) return 'medium';
-  return 'quick';
+  return p.third ? 'light' : 'quick';
 }
 function hitWeight(t, tier) {
   if (!tier) return;
@@ -1521,7 +1525,7 @@ function heroPoseBase(h) {
       // moment, then over the shoulder for the chop
       case 'slash2': return el < 2 ? 'hsweep0' : el <= 5 ? 'hsweep1' : el <= 7 ? 'hsweep1h' : 'bhand2';
       case 'chop': return el < 7 ? 'uatk' : el === 7 ? 'ksmear2' : el < 10 ? 'atk1' : 'chop1'; // overhead, a smear down the front, brought down, the blade at the ground
-      case 'shoot': return el < 3 ? 'rsnap' : el < 9 ? 'rloose' : 'rreach'; // the string snaps, follow-through, a hand to the quiver (then rnock, below: RANGER_SHOT)
+      case 'shoot': { const s = h.combo === 2 ? '2' : h.combo === 3 ? '3' : ''; if (el < 3) return 'rsnap' + s; if (el < (s === '3' ? 11 : 9)) return 'rloose' + s; return 'rreach'; } // the string snaps, follow-through, a hand to the quiver (then rnock, below: RANGER_SHOT)
       case 'volley': return el < 5 ? 'atk0' : 'sp1';
       case 'stab': return h.combo === 2 ? (el < 2 ? 'rcut0' : 'rcut1') : h.combo === 3 ? (el < 2 ? 'atk0' : 'rlunge') : el < 1 ? 'rwind' : 'atk1';
       case 'cstab': return el < 4 ? 'atk0' : 'lunge';
@@ -1552,7 +1556,7 @@ function heroPoseBase(h) {
   // the take-off and landing squat (TAKEOFF_SQUAT, LAND_SQUAT)
   if ((!h.onGround && h.takeoffT > 0 && h.vy < 0) || (h.onGround && h.landT > 0)) return 'squat';
   if (!h.onGround) { if (h.gliding) return 'glide'; return h.vy < 0 ? 'jump' : 'fall'; }
-  if (h.cls === 'ranger' && (h.atkCd > 0 || h.comboT > 0) && h.atkKind === 'shoot') return 'rnock'; // the next arrow on the string until it can be shot, and a moment more
+  if (h.cls === 'ranger' && (h.atkCd > 0 || h.comboT > 0) && h.atkKind === 'shoot') return h.combo === 1 ? 'rnock2' : h.combo === 2 ? 'rnock3' : 'rnock'; // the next arrow on the string until it can be shot, and a moment more
   if (Math.abs(h.vx) > 0.3) return 'run' + (Math.floor(h.stride / RUN_STEP_PX) % RUN_FRAMES);
   return 'idle' + (Math.floor(h.animT / 16) % 4);
 }

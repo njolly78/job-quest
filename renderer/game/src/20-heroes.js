@@ -117,6 +117,12 @@ const HERO_POSES = {
   rloose: { by: 2, lb: [-4, 0], lf: [4, 0], ab: 'back', af: 'aim', w: 'loose' },
   rsnap: { by: 0, lb: [-2, 0], lf: [2, 0], ab: 'fling', af: 'aim', w: 'snap' }, // (these two only the ranger's: RANGER_SHOT)
   rnock: { by: 0, lb: [-2, 0], lf: [2, 0], ab: 'out', af: 'aim', w: 'nock' },
+  rsnap2: { by: 0, lb: [-2, 0], lf: [2, 0], ab: 'out', af: 'aim', w: 'nock' },
+  rloose2: { by: 0, lb: [-2, 0], lf: [2, 0], ab: 'out', af: 'aim', w: 'nock' },
+  rnock2: { by: 0, lb: [-2, 0], lf: [2, 0], ab: 'out', af: 'aim', w: 'nock' },
+  rsnap3: { by: 0, lb: [-2, 0], lf: [2, 0], ab: 'out', af: 'aim', w: 'nock' },
+  rloose3: { by: 0, lb: [-2, 0], lf: [2, 0], ab: 'out', af: 'aim', w: 'nock' },
+  rnock3: { by: 0, lb: [-2, 0], lf: [2, 0], ab: 'out', af: 'aim', w: 'nock' },
   /* The combo strings (user request 2026-12-22: "let's orchestrate combos across the board to improve fluidity. Even if
    * they don't change a ton on the combat side, animations are crucial for visual complexity"). Each hit of a string
    * has its own pose, and each ends where the next one starts (heroPose picks them):
@@ -242,11 +248,20 @@ const RANGER_SHOT = {
   rloose: { by: 0, near: [2, 3, 0, 0], far: [-2, -4, 0, 0], ab: 'fling', af: 'aim', w: 'loose' },
   rreach: { by: 0, near: [1, 2, 0, 0], far: [-1, -3, 0, 0], ab: 'quiver', af: 'aim', w: 'loose' },
   rnock: { by: 0, near: [1, 2, 0, 0], far: [-1, -3, 0, 0], ab: 'out', af: 'aim', w: 'nock' },
+  // three shots, each its own (user 2026-12-23: "ranger needs a little more variation on the basic attacks"; they were the
+  // same to the pixel): upright; then dropped into a lunge with the bow canted over (2); then leaned back into a full draw
+  // and stepped into it (3). The nock after each is the next one's stance, so the string can be read as it comes
+  rnock2: { by: 2, near: [3, 5, 0, 0], far: [-3, -5, 0, 0], ab: 'out', af: 'aim', w: 'nockcant', tilt: 1 },
+  rsnap2: { by: 3, near: [4, 6, 0, 0], far: [-4, -7, 0, -1], ab: 'fling', af: 'aim', w: 'snapcant', tilt: 2 },
+  rloose2: { by: 3, near: [4, 6, 0, 0], far: [-4, -7, 0, -1], ab: 'fling', af: 'aim', w: 'loosecant', tilt: 2 },
+  rnock3: { by: 0, near: [2, 3, 0, 0], far: [-3, -5, 0, 0], ab: 'out', af: 'aim', w: 'draw', tilt: -1 },
+  rsnap3: { by: 0, near: [4, 6, 0, 0], far: [-3, -6, 0, -1], ab: 'fling', af: 'aim', w: 'snapbig', tilt: 2 },
+  rloose3: { by: 0, near: [4, 6, 0, 0], far: [-3, -6, 0, -1], ab: 'fling', af: 'aim', w: 'loose', tilt: 2 },
 };
 for (const n of Object.keys(RANGER_SHOT)) { const p = RANGER_SHOT[n]; HERO_CLASS_POSES.ranger[n] = Object.assign({ lb: [p.far[1] + 1, 0], lf: [p.near[1] - 2, 0] }, p); }
 /* Attacking on the move: the ranger and the wizard keep their full speed as they shoot, and with the attack's own legs they
  * skated. '<pose>_r<frame>' is the attack's upper body on the walk's legs (heroPose picks it while they move). */
-const MOVING_SHOTS = { ranger: ['rsnap', 'rloose', 'rreach', 'rnock'], wizard: ['atk1', 'wtwirl', 'wsweep', 'wraise', 'wslam'] };
+const MOVING_SHOTS = { ranger: ['rsnap', 'rloose', 'rreach', 'rnock', 'rsnap2', 'rloose2', 'rnock2', 'rsnap3', 'rloose3', 'rnock3'], wizard: ['atk1', 'wtwirl', 'wsweep', 'wraise', 'wslam'] };
 for (const cls of Object.keys(MOVING_SHOTS)) for (const n of MOVING_SHOTS[cls]) for (let i = 0; i < RUN_FRAMES; i++) {
   const up = HERO_CLASS_POSES[cls][n] || HERO_POSES[n], run = HERO_POSES['run' + i];
   HERO_CLASS_POSES[cls][n + '_r' + i] = Object.assign({}, run, { ab: up.ab, af: up.af, w: up.w, pl: up.pl, tilt: cls === 'ranger' ? 1 : 0 });
@@ -429,6 +444,21 @@ function drawHeroFrame(g, cls, poseName, tick) {
       d.r(nock - 1, byy - 1, 1, 1, '#e04040'); d.r(nock - 1, byy + 1, 1, 1, '#e04040'); // fletching
       d.r(nock - 1, byy - 1 + 1, 2, 2, P.skin || '#e8b090');
       heroTip = [bx + 5, byy]; // (the arrowhead: the glint, drawHero)
+    } else if (pose.w === 'snapcant' || pose.w === 'loosecant' || pose.w === 'nockcant') {
+      // the bow canted over for the low shot: shorter seen from the side, the top limb back, the lower one ahead
+      const bx = hx + 1, byy = hy, at = [-1, 0, 1, 2, 2, 3, 3, 3, 2];
+      if (pose.w === 'snapcant') for (let k = -3; k <= 3; k++) { const n = Math.round(11 * (1 - Math.abs(k) / 4)); d.r(bx + 1 - n, byy + k, n, 1, k === 0 ? '#ffffff' : '#fff2c8'); }
+      else if (pose.w === 'loosecant') d.line(bx - 1, byy - 4, bx + 2, byy + 4, P.string);
+      else { d.line(bx - 1, byy - 4, bx - 4, byy, P.string); d.line(bx - 4, byy, bx + 2, byy + 4, P.string); }
+      at.forEach((o, i) => { const mid = i >= 3 && i <= 5; d.r(bx + o, byy + i - 4, 2, 1, mid ? P.leatherD || P.bowD : P.bow); if (!mid) d.r(bx + o, byy + i - 4, 1, 1, P.bowD); });
+      if (pose.w === 'nockcant') { d.r(bx - 4, byy, 12, 1, '#c8a060'); d.r(bx + 7, byy - 1, 1, 3, '#e0e4ec'); d.r(bx + 8, byy, 1, 1, '#ffffff'); d.r(bx - 5, byy - 1, 1, 1, '#e04040'); d.r(bx - 5, byy + 1, 1, 1, '#e04040'); d.r(bx - 6, byy - 1, 2, 2, P.skin); }
+      heroTip = [bx + 3, byy];
+    } else if (pose.w === 'snapbig') {
+      // the heavy shot's snap: the wedge from a full draw, longer and taller, the limbs sprung right forward
+      const bx = hx + 1, byy = hy;
+      for (let k = -6; k <= 6; k++) { const n = Math.round(14 * (1 - Math.abs(k) / 7)); d.r(bx + 1 - n, byy + k, n, 1, Math.abs(k) < 3 ? '#ffffff' : '#fff2c8'); }
+      d.r(bx + 1, byy - 8, 2, 2, P.bow); d.r(bx + 2, byy - 6, 2, 3, P.bow); d.r(bx + 3, byy - 3, 2, 7, P.bow); d.r(bx + 2, byy + 4, 2, 3, P.bow); d.r(bx + 1, byy + 7, 2, 2, P.bow); d.r(bx + 4, byy - 1, 1, 3, P.leatherD || P.bowD);
+      heroTip = [bx + 4, byy];
     } else if (pose.w === 'snap' || pose.w === 'nock') {
       // snap: a smear, the string's whole path from full draw as one pale wedge, the limbs sprung forward; nock: the next
       // arrow on the string, drawn a little
