@@ -119,6 +119,12 @@ Enter/Space/Z/X/E/click closes it (`levelExited` reason `'complete'`, then `resu
 - **Enemy and boss health** is multiplied by `hpScale(seq)`: +10% a level up to level 10 (2×), then +2% a level, at
   most 3× (from level 60). Rounded. Hurt enemies show a health bar. Regular foes also have twice their listed health
   (FOE_HP_MUL, 50-entities.js), so most take a string to kill; bosses and the Lich's summoned slimes don't.
+- **Standing balance rule: one-hit enemies.** Bats and interns (ONE_HIT) die to the first hit of every class, every
+  time: their health never goes past the hero's weakest hit as it is now (weakestHit(): a 1-damage attack with the
+  blacksmith's sharpening, so 1, then 1.25, 1.5, ...; not the whetstone's +1, which wears off). Their health grows with
+  the level like any foe's, but is capped there, and the training room's health keys leave it alone. Elites are a
+  different case: an elite bat or intern keeps its own, tougher health. Every other foe's health counts weakest hits
+  (a first-level slime is 4). Any change to hero damage or foe health must keep this true.
 - **Prices** (coins; some merchants sell some items for less): potion 30, elixir 80, tonic 50, whetstone 60, ward 90,
   bomb 40, Angel Feather 150 (Pip the Peddler; Madame Orla sells it for 140). The feather sits in the hotbar but is
   used from the death screen; pressing its key only says so.

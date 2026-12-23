@@ -5414,6 +5414,16 @@ function drawProjectile(g, p, ox, oy) {
  * sharpening adds a quarter of it, and the bosses are tuned to it). A first-level slime takes the knight's whole string
  * (2 + 1 + 3: it dies on the chop), the monk's (on the uppercut), two fireballs or four arrows. Bosses are not changed. */
 const FOE_HP_MUL = 2;
+// one-hit foes die to any hero hit, from every class, every time (user rule 2026-12-22: "1 shot enemies MUST be 1 shot
+// by all classes every time", then "it doesn't mean that they have 1 hp, it just means that the weakest attack should
+// do damage equal or greater than their health"): their health grows with the level as every foe's does, but never
+// past the hero's weakest hit as it is now (weakestHit: a 1-damage attack with the blacksmith's sharpening), and the
+// training room's health keys leave them be. An elite is a different case ("elites are a different case"): it keeps
+// its own, tougher health. (They had been 2 to 6, so a 1-damage arrow, dagger or frost shard took two or more, and deep
+// enough even the knight's slash did.) Other foes' health counts weakest hits too: a first-level slime is 4.
+const ONE_HIT = new Set(['bat', 'intern']);
+function weakestHit() { return heroDmg(1) - (G.hero && G.hero.whetT > 0 ? 1 : 0); } // (not the whetstone's: it wears off)
+function oneHitFoe(e) { return ONE_HIT.has(e.type) && !e.elite; }
 const ENEMY_DEFS = {
   slime: { w: 14, h: 10, hp: 2 },
   ghost: { w: 12, h: 12, hp: 2, fly: true },
@@ -5455,7 +5465,8 @@ function makeEnemy(def, ox) {
   const seq = G.level ? G.level.seq || 0 : 0;
   const ramp = 1.15 - 0.3 * clamp(seq / 12, 0, 1); // fire a little faster in later levels
   // health grows with the level, up to 3x (hpScale in 58-economy.js), rounded; FOE_HP_MUL on top
-  const hp = Math.round((D.hp + (elite ? (def.type === 'warlock' ? 1 : 1 + (seq >= 14 ? 1 : 0)) : 0)) * FOE_HP_MUL * hpScale(seq));
+  const scaled = Math.round((D.hp + (elite ? (def.type === 'warlock' ? 1 : 1 + (seq >= 14 ? 1 : 0)) : 0)) * FOE_HP_MUL * hpScale(seq));
+  const hp = ONE_HIT.has(def.type) && !elite ? Math.min(scaled, weakestHit()) : scaled; // (ONE_HIT)
   return {
     type: def.type, w, h: hh, x, y, vx: 0, vy: 0, face: -1, hp, maxHp: hp, elite, seq, cdMul: ((elite ? 0.75 : 1) * ramp) / FOE_SLOW, // cdMul stretches the gaps between attacks (FOE_SLOW)
     t: Math.floor(Math.random() * 200), state: 'idle', st: 0, st2: 0, flash: 0, dead: false,
@@ -9034,7 +9045,8 @@ function trainingMake(spec) {
   const e = makeEnemy({ type: spec.type, x: spec.x, y: fly ? T.floorY - 22 : T.floorY, elite: spec.elite }, 0);
   e.face = Math.sign(G.hero.x - e.x) || -1;
   if (spec.still) e.still = true;
-  if (T.hpMul) e.hp = e.maxHp = Math.max(1, Math.round((e.maxHp * T.hpMul) / FOE_HP_MUL)); // (makeEnemy gave it FOE_HP_MUL)
+  // (a one-hit foe keeps makeEnemy's health once a health key is set, so it's still one hit: ONE_HIT)
+  if (T.hpMul) { if (!oneHitFoe(e)) e.hp = e.maxHp = Math.max(1, Math.round((e.maxHp * T.hpMul) / FOE_HP_MUL)); } // (makeEnemy gave it FOE_HP_MUL)
   else if (spec.still) e.hp = e.maxHp = TRAIN_DUMMY_HP;
   rt.enemies.push(e);
   spec.e = e; spec.goneT = 0;

@@ -66,7 +66,8 @@ function trainingMake(spec) {
   const e = makeEnemy({ type: spec.type, x: spec.x, y: fly ? T.floorY - 22 : T.floorY, elite: spec.elite }, 0);
   e.face = Math.sign(G.hero.x - e.x) || -1;
   if (spec.still) e.still = true;
-  if (T.hpMul) e.hp = e.maxHp = Math.max(1, Math.round((e.maxHp * T.hpMul) / FOE_HP_MUL)); // (makeEnemy gave it FOE_HP_MUL)
+  // (a one-hit foe keeps makeEnemy's health once a health key is set, so it's still one hit: ONE_HIT)
+  if (T.hpMul) { if (!oneHitFoe(e)) e.hp = e.maxHp = Math.max(1, Math.round((e.maxHp * T.hpMul) / FOE_HP_MUL)); } // (makeEnemy gave it FOE_HP_MUL)
   else if (spec.still) e.hp = e.maxHp = TRAIN_DUMMY_HP;
   rt.enemies.push(e);
   spec.e = e; spec.goneT = 0;
