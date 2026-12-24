@@ -20,6 +20,7 @@ function makeBoss(id, arena, round) {
     case 'dragon': Object.assign(b, { w: 44, h: 28, hp: 18, x: ax1 - 80, y: fy - 120, cycle: 0 }); break;
     case 'lich': Object.assign(b, { w: 22, h: 36, hp: 20 + Math.max(0, (round || 5) - 5) * 5, x: (ax0 + ax1) / 2, y: fy - 90, cycle: 0 }); break;
     case 'ghost': Object.assign(b, { w: 24, h: 24, hp: GHOST_HP, x: arena.spotX - 12, y: arena.spotY - 12, state: 'hidden', alpha: 0, intro: 0, guarded: false }); break;
+    case 'printer': Object.assign(b, { w: PRINTER_W, h: PRINTER_H, hp: PRINTER_HP, x: arena.spotX - PRINTER_W / 2, y: fy - PRINTER_H, state: 'sleep', intro: 0, tugs: arena.met ? 2 : 0, turn: 0, queue: [], ext: 0, phase: '', hold: 0, stuck: 0 }); break; // (59-printer.js)
     default: break;
   }
   // health grows 10% a level like the other enemies (user request 2026-12-18)
@@ -39,11 +40,12 @@ const GHOST_HP = 16, GHOST_CHASE = 110, GHOST_SPENT = 80;
 function bossSet(b, state, st) { b.state = state; b.st = st || 0; b.moveN = (b.moveN || 0) + 1; }
 function bossMoveKey(b) { return 'b' + b.id + ':' + (b.moveN || 0); }
 
-function bossTakeDamage(b, dmg) {
+function bossTakeDamage(b, dmg, info) {
   b.hp = Math.max(0, b.hp - dmg);
   b.flash = 8;
   Sound.sfx('bossHit'); shake(2);
-  floatText(b.x + b.w / 2, b.y - 4, dmg, '#fff0a0', true);
+  if (info && info.burst) floatText(b.x + b.w / 2, b.y - 16, dmg, '#ffb830', true); // (the ranger's arrows bursting: quillHit)
+  else floatText(b.x + b.w / 2, b.y - 4, dmg, '#fff0a0', true);
   if (b.hp <= 0) startBossDeath(b);
 }
 
@@ -57,15 +59,15 @@ function startBossDeath(b) {
 
 /** List of hit boxes the hero can damage for this boss. */
 function bossHittables(b) {
-  if (b.dead || b.dying || b.state === 'hidden') return [];
+  if (b.dead || b.dying || b.state === 'hidden' || (b.id === 'printer' && (printerAsleep(b) || b.state === 'wake'))) return [];
   if (b.state === 'intro') return [{ ref: b.ref, box: b, hit: () => { sparks(b.x + b.w / 2, b.y + b.h / 2, 3, ['#ffffff']); return true; } }];
   if (b.id === 'hydra') {
     return b.heads.filter((hd) => hd.alive).map((hd) => ({
-      ref: hd.ref, boss: b, box: { x: hd.x, y: hd.y, w: hd.w, h: hd.h },
-      hit: (dmg) => {
+      ref: hd.ref, boss: b, part: hd, box: { x: hd.x, y: hd.y, w: hd.w, h: hd.h },
+      hit: (dmg, dir, kb, heavy, info) => {
         hd.hp = Math.max(0, hd.hp - dmg); hd.flash = 8; b.flash = 4;
         b.hp = b.heads.reduce((s, x) => s + x.hp, 0);
-        Sound.sfx('bossHit'); shake(2); floatText(hd.x + 9, hd.y - 4, dmg, '#fff0a0', true);
+        Sound.sfx('bossHit'); shake(2); floatText(hd.x + 9, hd.y - (info && info.burst ? 16 : 4), dmg, info && info.burst ? '#ffb830' : '#fff0a0', true);
         if (hd.hp <= 0) {
           hd.alive = false; hd.state = 'dead'; sparks(hd.x + 9, hd.y + 7, 14, ['#ffffff', '#3aa86a', '#fff0a0'], 2.5);
           Sound.sfx('kill'); hitstop(6); shake(4);
@@ -78,22 +80,19 @@ function bossHittables(b) {
   if (b.id === 'ghost' && (b.alpha < 0.6 || b.state === 'fade' || b.state === 'gone' || b.guarded)) return [];
   return [{
     ref: b.ref, boss: b, box: b,
-    hit: (dmg) => {
-      if (b.id === 'golem' && b.state !== 'stun') {
-        Sound.sfx('clink'); sparks(b.x + b.w / 2, b.y + 20, 4, ['#ffffff', '#c8c8d0']);
-        floatText(b.x + b.w / 2, b.y - 4, 'CLINK', '#c8c8d0');
-        return true;
-      }
+    hit: (dmg, dir, kb, heavy, info) => {
+      if (b.id === 'golem' && b.state !== 'stun') return armorCue(b, b, dir, info); // (54-armor.js)
       if (b.id === 'ghost') {
         // (every hit used to count 1 and send it away, so the ranger won in 8 s and the knight in 15; it goes by its clock
         // now, and damage counts: updateBoss's ghost)
-        bossTakeDamage(b, dmg);
+        bossTakeDamage(b, dmg, info);
         sparks(b.x + b.w / 2, b.y + b.h / 2, 6, ['#ffffff', '#c4c4ec', '#3a8af0']);
         if (b.hp <= 0) floatText(b.x + b.w / 2, b.y - 14, 'GHOSTED NO MORE!', '#e0e0ff', true);
         return true;
       }
       if (b.id === 'imp' && b.alpha < 0.5) return false;
-      bossTakeDamage(b, dmg);
+      if (b.id === 'printer') return hitPrinter(b, dmg, dir, info);
+      bossTakeDamage(b, dmg, info);
       return true;
     },
   }];
@@ -106,6 +105,7 @@ function bossContacts(b) {
     // each head's bite (wind, lunge, hold, pull back) is one move: one heart at most (user report 2026-12-18)
     case 'hydra': return [{ x: b.x + 6, y: b.y + 8, w: b.w - 8, h: b.h - 8 }].concat(b.heads.filter((hd) => hd.alive).map((hd) => ({ x: hd.x + 2, y: hd.y + 2, w: hd.w - 4, h: hd.h - 4, move: hd.state !== 'idle' ? hd.move : null })));
     case 'golem': return b.state === 'stun' ? [] : [{ x: b.x + 4, y: b.y + 6, w: b.w - 8, h: b.h - 6 }];
+    case 'printer': return []; // (only what it throws hurts, never the machine)
     case 'ghost': return b.state === 'chase' ? [{ x: b.x + 3, y: b.y + 3, w: b.w - 6, h: b.h - 6 }] : [];
     case 'imp': return b.alpha > 0.5 ? [{ x: b.x + 1, y: b.y + 2, w: b.w - 2, h: b.h - 2 }] : [];
     default: return [{ x: b.x + 4, y: b.y + 4, w: b.w - 8, h: b.h - 8 }];
@@ -116,6 +116,7 @@ function updateBoss(b) {
   if (b.dead) return;
   b.t++;
   if (b.flash > 0) b.flash--;
+  dropQuills(b); if (b.heads) b.heads.forEach(dropQuills);
   const h = G.hero, A = b.arena;
   const hx = h.x + h.w / 2, hy = h.y + h.h / 2;
   const bx = b.x + b.w / 2, by = b.y + b.h / 2;
@@ -351,7 +352,7 @@ function updateBoss(b) {
         const d = Math.hypot(hx - bx, hy - by) || 1, go = b.flash > 0 ? 0 : 1; // (a hit stops it a moment)
         b.x += ((hx - bx) / d) * 0.8 * go; b.y += ((hy - 6 - by) / d) * 0.6 * go + Math.sin(b.t * 0.08) * 0.4;
         b.face = hx > bx ? 1 : -1;
-        if (b.st > GHOST_CHASE) bossSet(b, 'fade');
+        if (b.st > GHOST_CHASE) { bossSet(b, 'fade'); leaveTicks(b); }
       } else if (b.state === 'shoot') {
         if (b.st === foeT(12) || b.st === foeT(36)) {
           const d = Math.hypot(hx - bx, hy - by) || 1;
@@ -374,6 +375,7 @@ function updateBoss(b) {
       }
       break;
     }
+    case 'printer': updatePrinter(b, G.entry.rt); break;
     default: break;
   }
   // keep inside arena horizontally (the ghost, its clearing)
@@ -536,6 +538,7 @@ function drawBoss(g, b, ox, oy) {
       g.drawImage(pick(Spr.bigGhost[Math.floor(b.t / 14) % 2]), x - 4, y - 4);
       break;
     }
+    case 'printer': drawPrinter(g, b, x, y, flashOn); break;
     default: break;
   }
   g.globalAlpha = 1;

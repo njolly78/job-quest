@@ -4,12 +4,13 @@
  * generator's level (generateGeo); the standalone campaign's are in renderer/standalone/maps.js. The job tool's zones
  * have none, so its levels are still generated.
  *
- * A map: { v?, mods?, challenge?, chunks: [{ name, rows, deco?, rooms?, lift?, signs? }] }. A chunk is a stretch of the
+ * A map: { v?, mods?, challenge?, rise?, fight?, chunks: [{ name, rows, deco?, rooms?, lift?, signs? }] }. A chunk is a stretch of the
  * level; its rows are strings, one letter a tile, the last row the bottom of the world, all the same width. Chunks sit side
  * by side, left to right. A map can be as tall as it likes: the world is as high as its tallest chunk (14 rows at least),
  * and floors can sit above floors. v goes up when a level is redrawn, so old best times don't count.
  *
- *   #  solid ground or wall                   S  start          F  checkpoint flag     E  the exit's arch
+ *   #  solid ground or wall                   S  start          F  time clock (a checkpoint)   E  the exit's arch
+ *   W  water cooler, one a map: before its boss, and only there          M  vending machine      +  a heart, lying there (none are, since 2026-12-24)
  *   =  shelf (jump up through, Down+Z drops)  B  company banner 1-9  a sign: signs[n], shown as the hero passes
  *   ~  crumbling shelf                        o  coin           c v q p  crate, vase, barrel, box
  *   L  lava, in place of a floor's top tile   !  ember drip, from here down
@@ -17,6 +18,16 @@
  *   H  a class's stand (the first is the knight's, then CLASS_IDS' order)  T  practice dummy   G  the opening's gate
  *   ^  strip light on a ceiling               *  loudspeaker on a wall
  *   U  the exit as stairs up, in place of E: leave 4 tiles of floor from here on, and 5 of room above it
+ *   P  the printer (59-printer.js), asleep: `fight: [from, to]` is the stretch of columns it keeps to
+ *   R  a roller shutter, from here up to the ceiling: down until the printer is beaten
+ *   _  a hatch: jump up through it as through a shelf, and it slams shut under you
+ *
+ * K V % " Z A, and flood, mail, hunt, shade, runoff: the flooded mailroom's (59-mailroom.js). A sign can be { text, look: 'hole' }.
+ * X, ?, and secret: a cracked wall, and the hidden room behind it (59-secrets.js).
+ * slots, tube: mail slots, and the glass tube they empty into (59-slots.js).
+ *
+ * rise: lava that comes up after the hero (56-rising.js): [{ from, to, at, say? }], heights. It wakes when they stand at
+ * height `at` or above, and climbs from `from` to `to`; `say` is the Loudspeaker's line. Put the lowest first.
  *
  * deco: { height: string }: furniture standing on the floor of that height, one letter a column (MAP_DECO). rooms: a wall
  * behind a stretch of level, { x, w, from, to, look, label? } in tiles and heights. lift: { x, from, to }: a lift two tiles
@@ -25,7 +36,7 @@
 
 const MAP_FOES = { s: 'slime', r: 'bot', g: 'goblin', b: 'bat', i: 'intern', w: 'wisp', k: 'keeper', x: 'spider', m: 'mimic', h: 'ghost' };
 const MAP_BREAKS = { c: 'crate', v: 'vase', q: 'barrel', p: 'box' };
-const MAP_DECO = { f: 'fileCabinet', w: 'waterCooler', p: 'paperStack', c: 'officeChair', d: 'deadPlant', D: 'desk', O: 'ownDesk', C: 'cubicle' };
+const MAP_DECO = { f: 'fileCabinet', p: 'paperStack', c: 'officeChair', d: 'deadPlant', D: 'desk', O: 'ownDesk', C: 'cubicle', N: 'samDesk', J: 'posting', W: 'frostWindow' };
 const LIFT_SPEED = 0.016;
 
 /** The chunks side by side: { len, rows, at(c, k) } (k: 1 is the bottom row of tiles), and what's wrong with the drawing. */
@@ -45,7 +56,7 @@ function readMap(map) {
 /** The hazards a map holds, for the world map's card. */
 function mapHazards(map) {
   const all = map.chunks.map((ch) => ch.rows.join('')).join('');
-  return [['L', 'lava'], ['!', 'ember'], ['~', 'crumble']].filter(([t]) => all.includes(t)).map(([, k]) => k);
+  return [['L', 'lava'], ['!', 'ember'], ['~', 'crumble'], ['K', 'crate'], ['V', 'vent']].filter(([t]) => all.includes(t)).map(([, k]) => k).concat(map.rise ? ['rise'] : []);
 }
 
 /** A map as a level's geometry (generateGeo's shape). The world must already be as tall as the map (setWorldRows). */
@@ -63,42 +74,60 @@ function mapGeo(map) {
   for (let c = 0; c < M.len; c++) for (let k = 1; k <= ROWS; k++) {
     const t = M.at(c, k), row = ROWS - k, x = c * TILE + 8, foot = (row + 1) * TILE;
     if (t === ' ' || t === '#') continue;
-    const on = M.at(c, k - 1), held = on === '#' || on === '=' || on === '~';
-    if (t === '=' || t === '~') {
+    const on = M.at(c, k - 1), held = on === '#' || on === '=' || on === '~' || on === '_';
+    if (t === 'X') (geo.cracks = geo.cracks || []).push({ c, k }); // (drawn open: sealSecrets shuts it)
+    else if (t === '=' || t === '~' || t === '_') {
       geo.plat[row * M.len + c] = 1;
+      if (t === '_') (geo.hatch = geo.hatch || []).push({ c, row });
       if (t === '~' && M.at(c - 1, k) !== '~') { let n = 1; while (M.at(c + n, k) === '~') n++; geo.hazards.push({ type: 'crumble', look: 'crumble', c0: c, n, row }); }
     } else if (t === 'L') {
       if (on !== '#') problems.push('lava with no floor under it at col ' + c);
       if (M.at(c - 1, k) !== 'L') { let n = 1; while (M.at(c + n, k) === 'L') n++; geo.hazards.push({ type: 'lava', x0: c * TILE, x1: (c + n) * TILE, y: surfY(k - 1), surf: surfY(k) + 4, phase: (c * 37) % 150 }); }
     } else if (t === '!') {
-      let kk = k - 1; while (kk > 0 && M.at(c, kk) !== '#') kk--;
+      let kk = k - 1; while (kk > 0 && !['#', '=', '~'].includes(M.at(c, kk))) kk--; // (it lands on the first shelf under it)
       geo.hazards.push({ type: 'ember', x, top: row * TILE, y: surfY(kk), phase: (c * 37) % 240 });
     } else if (t === 'o') geo.coins.push({ x, y: row * TILE + 6 });
+    else if (t === '+') geo.hearts.push({ x, y: row * TILE + 6 });
     else if (t === '^') geo.decos.push({ type: 'tube', x, y: row * TILE, v: c % 4, back: true });
+    else if (t === '"') geo.decos.push({ type: 'sprinkler', x, y: row * TILE, v: 0, back: true });
+    else if (t === 'K') { // a mail crate afloat: its top is this height (59-mailroom.js)
+      if (M.at(c - 1, k) !== 'K') { let n = 1; while (M.at(c + n, k) === 'K') n++; geo.hazards.push({ type: 'lily', look: 'crate', x: c * TILE + 1, y: surfY(k), w: n * TILE - 2, water: [c, c + n - 1] }); }
+    } else if (t === 'V') geo.hazards.push({ type: 'geyser', look: 'vent', x, y: foot, wet: on !== '#', phase: (c * 37) % 200 });
+    else if (t === '%') { // a burst pipe on the ceiling (59-mailroom.js)
+      if (M.at(c - 1, k) !== '%') { let n = 1; while (M.at(c + n, k) === '%') n++; geo.hazards.push({ type: 'pour', x0: c * TILE + 4, x1: (c + n) * TILE - 4, y: row * TILE, foot: surfY(H[c]) }); }
+    }
+    else if (t === 'A') geo.hunt = { x, y: row * TILE, x0: (map.hunt || [0, M.len])[0] * TILE, x1: (map.hunt || [0, M.len])[1] * TILE };
+    else if (t === 'Z') geo.enemies.push({ type: 'bot', x, y: foot, elite: false, ground: foot, busy: true });
     else if (t === '*') geo.decos.push({ type: 'speaker', x, y: row * TILE, v: 0, back: true });
     else if (MAP_FOES[t]) {
       const type = MAP_FOES[t], fly = flying.has(type);
       let kk = k - 1; while (kk > 0 && M.at(c, kk) !== '#' && M.at(c, kk) !== '=') kk--;
       if (type === 'intern') for (let i = 0; i < 3; i++) geo.enemies.push({ type, x: x + (i - 1) * 12, y: foot, elite: false, pack: i });
-      else geo.enemies.push({ type, x, y: fly ? row * TILE + 8 : foot, elite: false, ground: surfY(kk) });
+      else geo.enemies.push({ type, x, y: fly ? row * TILE + 8 : foot, elite: false, ground: surfY(kk), post: type === 'wisp' });
       if (!fly && !held) problems.push(type + ' over nothing at col ' + c);
     } else {
       if (!held) problems.push('"' + t + '" over nothing at col ' + c + ', height ' + k);
       if (t === 'S') { geo.props.push({ type: 'startPost', x, y: foot }); geo.checkpoints.push({ x, y: foot, kind: 'start' }); }
       else if (t === 'F') { geo.props.push({ type: 'flag', x, y: foot }); geo.checkpoints.push({ x, y: foot, kind: 'flag' }); }
+      else if (t === 'W') { geo.props.push({ type: 'cooler', x, y: foot }); geo.checkpoints.push({ x, y: foot, kind: 'flag' }); }
+      else if (t === 'M') geo.props.push({ type: 'machine', x, y: foot });
       else if (t === 'B') geo.props.push({ type: 'bannerPost', x, y: foot });
       else if (t === 'T') geo.props.push({ type: 'dummy', x, y: foot });
       else if (t === 'H') geo.props.push({ type: 'rack', x, y: foot, cls: CLASS_IDS[stands++] || 'knight' });
+      else if (t === '?') (geo.spots = geo.spots || []).push({ x, y: foot });
+      else if (t === 'P') geo.mini = { id: 'printer', x, y: foot, x0: (map.fight || [0, M.len])[0] * TILE, x1: (map.fight || [0, M.len])[1] * TILE };
+      else if (t === 'R') { let kk = k; while (kk < ROWS && M.at(c, kk + 1) === ' ') kk++; geo.shutter = { c, r0: ROWS - kk, r1: row }; }
       else if (t === 'G') { geo.gate = { c, r0: row - 3, r1: row }; geo.props.push({ type: 'exitGate', x, y: foot }); }
       else if (t === 'E' || t === 'U') { geo.exitX = x; geo.exitY = foot; geo.props.push({ type: t === 'U' ? 'stairsUp' : 'arch', x, y: foot }); }
       else if (t >= '1' && t <= '9') {
-        const text = (map.chunks[chunkOf(c)].signs || {})[t];
+        const sg = (map.chunks[chunkOf(c)].signs || {})[t], text = sg && sg.text ? sg.text : sg;
         if (!text) problems.push('sign ' + t + ' has no text');
-        geo.props.push({ type: 'sign', x, y: foot, text: text || '', auto: true });
+        geo.props.push({ type: 'sign', x, y: foot, text: text || '', look: sg && sg.look, auto: true });
       } else if (MAP_BREAKS[t]) geo.breakables.push({ kind: MAP_BREAKS[t], x, y: foot });
       else problems.push('unknown letter "' + t + '" at col ' + c);
     }
   }
+  for (const z of map.rise || []) geo.hazards.push({ type: 'rise', x0: 0, x1: M.len * TILE, y: WORLD_H, from: z.from, to: z.to, at: z.at, say: z.say || '' });
   const walls = [];
   map.chunks.forEach((ch, i) => {
     const c0 = M.starts[i];
@@ -117,9 +146,11 @@ function mapGeo(map) {
     }
   });
   geo.decos = walls.concat(geo.decos); // (behind the furniture)
+  mapMailroom(geo, map, M.len); // (59-mailroom.js)
+  if (map.slots) { Object.assign(geo, mapSlots(map)); for (const s of geo.slots) if (s.seg < 0) problems.push('the slot ' + s.name + ' has no way to the tube'); } // (59-slots.js)
+  geo.problems = problems; mapSecrets(geo, map, M.starts); // (59-secrets.js)
   if (!geo.checkpoints.some((p) => p.kind === 'start')) problems.push('no start (S)');
   if (geo.exitX == null) problems.push('no exit (E or U)');
-  geo.problems = problems;
   return geo;
 }
 
@@ -150,27 +181,35 @@ function checkMapWalls(geo) {
  * the exit from everywhere it can go? It tries the jumps for real, with the hero's own size, speed and gravity (PHYS),
  * from every place it finds it can stand: straight up, to each side (at once, late, let go early), a run-up, a step off
  * an edge, and a drop through a shelf. A pit ends a try, as does lava. A lift counts as standing room all along its shaft.
+ *
+ * Then the way through once more, every jump taken a tile early: a jump you have to make leaves a tile to spare (DESIGN-RULES 6.6).
  */
+const JUMP_SPARE = 16; // px
 function checkMapGeo(geo) {
   const out = [], len = geo.len, w = 10, h = 18, speed = CLASS_DEFS.knight.speed;
+  const crates = geo.hazards.filter((z) => z.type === 'lily'), flood = geo.hazards.filter((z) => z.type === 'flood'); // (the mailroom's: somewhere to stand, and the end of a try)
   const tile = (px, py) => {
     if (px < 0 || px >= len * TILE) return 1;
     if (py >= WORLD_H) return 0;
     const c = Math.floor(px / TILE), r = Math.max(0, Math.floor(py / TILE));
     if (geo.heights[c] && r >= ROWS - geo.heights[c]) return 1;
+    if (crates.some((z) => c >= z.water[0] && c <= z.water[1] && r === Math.floor(z.y / TILE))) return 2;
     const p = py >= 0 ? geo.plat[r * len + c] : 0;
     return p === 3 ? 1 : p ? 2 : 0;
   };
   const lava = geo.hazards.filter((z) => z.type === 'lava');
   const lifts = geo.movers.map((m) => ({ x0: m.x, x1: m.x + m.w, c: Math.round(m.x / TILE), from: m.from, to: m.to }));
-  const id = (c, k) => c * 64 + k, next = new Map(), back = new Map(), got = new Set();
+  const id = (c, k) => c * 256 + k, next = new Map(), back = new Map(), got = new Set(), fed = new Set();
   const onLift = (c, k) => lifts.find((f) => (c === f.c || c === f.c + 1) && k >= f.from && k <= f.to);
   const inLava = (x, feet) => lava.some((z) => feet > z.surf + 2 && feet < z.y + 6 && x + w > z.x0 + 2 && x < z.x1 - 2);
   // one try from standing at (c, k); returns the places it touches down
+  let early = 0; // px short of the best place to jump from
   const tryMove = (c, k, dir, t0, t1, jump, run, drop) => {
     const found = [];
     let x = c * TILE + 3, y = surfY(k) - h, vx = run ? speed * dir : 0, vy = jump ? -PHYS.jumpV : 0;
     if (drop) y += 1;
+    // (standing in the middle of a tile is already 11 px short of its edge, two px of foot still on it)
+    if (early && jump && dir && tile(x - dir * (early - 11) + (dir > 0 ? 0 : w), y + h / 2) !== 1) x -= dir * (early - 11);
     for (let t = 0; t < 240; t++) {
       const push = dir && t >= t0 && t < t1 ? dir : 0;
       vx = push ? clamp(vx + push * PHYS.airAccel, -speed, speed) : Math.abs(vx) <= 0.18 ? 0 : vx - Math.sign(vx) * 0.18;
@@ -184,7 +223,8 @@ function checkMapGeo(geo) {
       const xs = [x + w / 2, x + 1, x + w - 1];
       if (vy < 0) { for (const xx of xs) if (tile(xx, y) === 1) { y = (Math.floor(y / TILE) + 1) * TILE; vy = 0; break; } }
       geo.coins.forEach((q, i) => { if (Math.abs(x + w / 2 - q.x) < 9 && Math.abs(y + h / 2 - q.y) < 13) got.add(i); });
-      if (inLava(x, y + h) || y > WORLD_H) return found;
+      (geo.slots || []).forEach((s, i) => { if (slotTakes(s, x + w / 2, y + h)) fed.add(i); });
+      if (inLava(x, y + h) || y > WORLD_H || flood.some((z) => y + h > z.y + FLOOD_DEEP && x + w / 2 > z.x0 && x + w / 2 < z.x1)) return found;
       if (vy <= 0) continue;
       for (const f of lifts) if (x + w > f.x0 && x < f.x1) for (let q = f.from + 1; q <= f.to; q++) if (was <= surfY(q) + 0.5 && y + h >= surfY(q)) found.push([f.c, q]);
       for (const xx of xs) {
@@ -198,8 +238,7 @@ function checkMapGeo(geo) {
   const stand = (p) => [Math.floor(p.x / TILE), ROWS - Math.round(p.y / TILE)];
   const start = geo.checkpoints.find((p) => p.kind === 'start'), exit = geo.props.find((p) => p.type === 'arch' || p.type === 'stairsUp');
   if (!start || !exit) return out;
-  const seen = new Set(), todo = [stand(start)];
-  while (todo.length) {
+  const explore = (seen, link) => { for (const todo = [stand(start)]; todo.length;) {
     const [c, k] = todo.pop(), a = id(c, k);
     if (seen.has(a)) continue;
     seen.add(a);
@@ -214,14 +253,28 @@ function checkMapGeo(geo) {
     }
     if (thin) land.push(...tryMove(c, k, 0, 0, 0, false, false, true));
     for (const [cc, kk] of land) { link(a, id(cc, kk)); if (!seen.has(id(cc, kk))) todo.push([cc, kk]); }
-  }
+  } return seen; };
+  const seen = explore(new Set(), link);
   const home = new Set([id(...stand(exit))]), far = [...home];
   while (far.length) for (const b of back.get(far.pop()) || []) if (!home.has(b)) { home.add(b); far.push(b); }
-  const spot = (n) => 'col ' + (n >> 6) + ', height ' + (n & 63), can = (p) => seen.has(id(...stand(p)));
+  const spot = (n) => 'col ' + (n >> 8) + ', height ' + (n & 255), can = (p) => seen.has(id(...stand(p)));
   if (!can(exit)) out.push('the exit can\'t be reached');
+  else {
+    const was = [new Set(got), new Set(fed)]; // (what only an easier jump would pick up doesn't count)
+    early = JUMP_SPARE; const easy = explore(new Set(), () => {}); early = 0;
+    got.clear(); fed.clear(); was[0].forEach((q) => got.add(q)); was[1].forEach((q) => fed.add(q));
+    const end = id(...stand(exit));
+    if (!easy.has(end)) { // back from the exit to the first place the easy way doesn't get to
+      const been = new Set([end]), from = [end]; let gap = null;
+      while (from.length && !gap) { const b = from.shift(); for (const a of back.get(b) || []) { if (easy.has(a)) { gap = [a, b]; break; } if (!been.has(a)) { been.add(a); from.push(a); } } }
+      out.push('a jump on the way through leaves less than a tile to spare' + (gap ? ': ' + spot(gap[0]) + ' to ' + spot(gap[1]) : ''));
+    }
+  }
   for (const n of seen) if (!home.has(n)) { out.push('stuck at ' + spot(n)); break; }
   for (const p of geo.checkpoints) if (!can(p)) out.push('checkpoint out of reach at ' + spot(id(...stand(p))));
   for (const p of geo.breakables) if (!can(p)) out.push(p.kind + ' out of reach at ' + spot(id(...stand(p))));
+  for (const s of geo.secrets || []) if (s.spot && !can(s.spot)) out.push('the ' + s.item + ' is out of reach at ' + spot(id(...stand(s.spot))));
+  (geo.slots || []).forEach((s, i) => { if (!fed.has(i)) out.push('the slot ' + s.name + ' is out of reach'); });
   geo.coins.forEach((p, i) => { if (!got.has(i)) out.push('coin out of reach at ' + spot(id(Math.floor(p.x / TILE), ROWS - Math.floor(p.y / TILE)))); });
   return out;
 }

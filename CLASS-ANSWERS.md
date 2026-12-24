@@ -1,6 +1,6 @@
 # Class answers (draft for review, 2026-12-22)
 
-Design rule §3.5: each class has its own answer to each problem the game keeps posing, with its own strength and
+Design rule §4.1: each class has its own answer to each problem the game keeps posing, with its own strength and
 weakness. This table is what the classes do **today**; **GAP** marks a cell where two classes share one approach or
 a class has no real answer. Nothing below the table is built: it's a list of ideas to choose from.
 
@@ -42,7 +42,7 @@ a class has no real answer. Nothing below the table is built: it's a list of ide
 
 Before building any row: decide the answer, then measure it with the bot and by hand, like the rogue's throw.
 
-## Plan: charge attacks and the rogue's swap (2026-12-22, not built)
+## Plan: charge attacks and the rogue's swap (built 2026-12-22, all five classes; see Build order)
 
 Holding attack (X) charges a heavy move: each class gets its own, and the charges answer gaps 1, 2 and 3 above.
 The rogue also swaps two moves, so that the special key (C) is every class's escape.
@@ -67,7 +67,7 @@ The rogue also swaps two moves, so that the special key (C) is every class's esc
 | Knight | **Charged stab:** a 2-tile thrust, 3 damage, heavy knockback | Reach without moving | Stands still while charging: the sturdy class pays in speed |
 | Ranger | **Stagger arrow:** pierces, and staggers what it hits: knocks a Gatekeeper's shield aside for a moment, pushes back what it passes | Gap 3 | The pierce gear keeps everyday arrows piercing; this is the aimed shot |
 | Rogue | **Thrown dagger** (moved here from the special; hold Up to throw up at 50°, as now) | Foes overhead (kept) | The shortest charge (0.3 s), since it's the rogue's ranged tool |
-| Wizard | **Great fireball:** bigger, faster, wider burst, and leaves a short fire patch where it lands | Gap 3 (the burst behind a Gatekeeper hits its back) | The longest charge (0.8 s) |
+| Wizard | *(a meteor since 2026-12-24, over the Gatekeeper's shield: SPEC 7.21, the Storm)* **Great fireball:** bigger, faster, wider burst, and leaves a short fire patch where it lands | Gap 3 (the burst behind a Gatekeeper hits its back) | The longest charge (0.8 s) |
 | Monk | **Counter stance:** an enemy hit during it does no damage and sets off a heavy counter-palm; releasing unhit does a normal palm | Defense with its own skill: the knight blocks, the monk counters | Not on "hold C": too close to the knight's block |
 
 ### The rogue's swap
@@ -82,7 +82,7 @@ The rogue also swaps two moves, so that the special key (C) is every class's esc
   - Twin daggers and Shadowstep stay on the throw.
   - The slip and backstab pieces are unchanged; the dash makes them stronger.
 - **Also to update:** the HUD's special label, the class tip, the player guide and HOW-TO-PLAY.txt, the
-  once-a-session rogue tip ("hold Up and hold attack to throw up"), and DESIGN-RULES §3.5.
+  once-a-session rogue tip ("hold Up and hold attack to throw up"), and DESIGN-RULES §4.1.
 - **Boss timings:** the boss bot throws with the special. Teach it the held throw and the dash, then re-time all
   bosses with and without gear. The Lich (16.7 s with no gear today) is the one to watch.
 

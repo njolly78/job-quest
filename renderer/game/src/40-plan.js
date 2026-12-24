@@ -106,7 +106,7 @@ const surfY = (h) => (ROWS - h) * TILE;
 function newGeo(len) {
   return {
     len, heights: new Uint8Array(len), plat: new Uint8Array(len * ROWS),
-    coins: [], enemies: [], props: [], decos: [], movers: [], torches: [],
+    coins: [], hearts: [], enemies: [], props: [], decos: [], movers: [], torches: [],
     checkpoints: [], exitX: null, arena: null, hunt: null, castleFrom: null, special: {},
   };
 }
@@ -139,12 +139,16 @@ function generateGeo(seg) {
   const flag = (col) => {
     geo.props.push({ type: 'flag', x: col * TILE + 8, y: surfY(H[col]) });
     geo.checkpoints.push({ x: col * TILE + 8, y: surfY(H[col]), kind: 'flag' });
+    if (seg.biome === 'hell') geo.hearts.push({ x: (col + 2) * TILE + 8, y: surfY(H[col]) - 10 }); // (clocks fill nothing: 58-snacks.js)
   };
+  // a boss's door: the last checkpoint before it is a water cooler, with a vending machine beside it (58-snacks.js)
+  const cooler = (at) => { const p = geo.props.filter((q) => q.type === 'flag').pop(); p.type = 'cooler'; geo.props.push({ type: 'machine', x: at * TILE + 8, y: surfY(3) }); return geo.props[geo.props.length - 1]; };
 
   // ---- start: the level's own start point + company banner post (no waystones: the map replaces them)
   setFlat(10);
   geo.props.push({ type: 'startPost', x: 2 * TILE + 8, y: surfY(3) });
   geo.props.push({ type: 'bannerPost', x: 8 * TILE + 8, y: surfY(3) });
+  if (seg.seq > 0 && ms !== 'rejected') geo.props.push({ type: 'machine', x: 5 * TILE + 8, y: surfY(3) }); // (none in the first level: nobody has a coin yet)
   geo.checkpoints.push({ x: 2 * TILE + 8, y: surfY(3), kind: 'start' });
 
   const endLen = ms === 'interview' ? 32 : ms === 'offer' ? 18 : ms === 'rejected' ? 18 : 10;
@@ -344,6 +348,7 @@ function generateGeo(seg) {
     while (h > 4) { h -= Math.min(2, h - 4); setFlat(3); }
     setFlat(2);
     if (!geo.checkpoints.length || c * TILE - geo.checkpoints[geo.checkpoints.length - 1].x > 10 * TILE) { flag(c - 1); if (flagDue()) flagsPlaced++; }
+    cooler(c + 1).y = surfY(h);
     setFlat(4);
     const a = c, row = ROWS - h - 3;
     setFlat(HUNT_W);
@@ -495,7 +500,7 @@ function generateGeo(seg) {
     const A = len - 26, B = len - 7;
     geo.arena = { wallL: A, wallR: B, floorY: surfY(3), x0: A * TILE, x1: (B + 1) * TILE };
     // checkpoint right outside the arena door (SPEC 7.10): a death costs a short walk, not a re-run
-    flag(A - 2);
+    flag(A - 2); cooler(A - 4);
     geo.exitX = (len - 4) * TILE + 8;
     geo.props.push({ type: 'arch', x: geo.exitX, y: surfY(3) });
     if (mods.has('movers')) {

@@ -121,6 +121,18 @@ const Sound = (function () {
     spit(t, b) { osc('p25', 700, t, 0.1, 0.12, b, { slide: 300 }); },
     coinThrow(t, b) { osc('p50', 1200, t, 0.05, 0.1, b); osc('p50', 900, t + 0.04, 0.05, 0.1, b); },
     checkpoint(t, b) { [72, 76, 79, 84].forEach((m, i) => osc('p25', mtof(m), t + i * 0.06, 0.12, 0.15, b)); },
+    // clocking in: the stamp comes down, and the clock's bell
+    punchIn(t, b) { noise(t, 0.05, 0.3, b, { filter: 'lowpass', freq: 900 }); osc('square', 92, t, 0.07, 0.16, b, { slide: 50 }); noise(t + 0.07, 0.04, 0.16, b, { filter: 'bandpass', freq: 2400, q: 2 }); [84, 91].forEach((m, i) => { osc('triangle', mtof(m), t + 0.14 + i * 0.09, 0.5, 0.16, b); osc('sine', mtof(m + 12), t + 0.14 + i * 0.09, 0.3, 0.05, b); }); },
+    // the wizard's Storm (51-storm.js)
+    stoneCast(t, b) { noise(t, 0.16, 0.26, b, { filter: 'lowpass', freq: 700, sweep: 180 }); osc('square', 120, t, 0.12, 0.14, b, { slide: 62 }); },
+    stoneHit(t, b) { noise(t, 0.12, 0.3, b, { filter: 'lowpass', freq: 1600, sweep: 240 }); osc('sine', 130, t, 0.13, 0.3, b, { slide: 46 }); noise(t + 0.05, 0.16, 0.1, b, { filter: 'bandpass', freq: 2600, sweep: 900, q: 2 }); },
+    boulder(t, b) { noise(t, 0.4, 0.34, b, { filter: 'lowpass', freq: 900, sweep: 90 }); osc('sine', 90, t, 0.3, 0.34, b, { slide: 32 }); noise(t + 0.08, 0.3, 0.12, b, { filter: 'bandpass', freq: 1800, sweep: 500, q: 1.5 }); },
+    iceCast(t, b) { noise(t, 0.24, 0.12, b, { filter: 'highpass', freq: 3000, sweep: 6500 }); [88, 95, 100].forEach((m, i) => osc('triangle', mtof(m), t + i * 0.035, 0.18, 0.08, b)); },
+    freeze(t, b) { osc('sine', 150, t, 0.14, 0.26, b, { slide: 60 }); noise(t, 0.2, 0.2, b, { filter: 'highpass', freq: 2600, sweep: 7000 }); [91, 98, 103, 110].forEach((m, i) => osc('triangle', mtof(m), t + 0.02 + i * 0.03, 0.3, 0.07, b)); },
+    stormBolt(t, b) { noise(t, 0.1, 0.4, b, { filter: 'highpass', freq: 3000 }); noise(t, 0.7, 0.4, b, { filter: 'lowpass', freq: 5000, sweep: 110 }); osc('sawtooth', 1400, t, 0.14, 0.13, b, { slide: 70 }); osc('sine', 80, t + 0.02, 0.4, 0.3, b, { slide: 30 }); },
+    meteorFall(t, b) { osc('sawtooth', 900, t, 0.4, 0.06, b, { slide: 160 }); noise(t, 0.42, 0.2, b, { filter: 'bandpass', freq: 2600, sweep: 300, q: 1.2 }); },
+    meteorHit(t, b) { noise(t, 0.7, 0.42, b, { filter: 'lowpass', freq: 1500, sweep: 80 }); osc('sine', 100, t, 0.45, 0.4, b, { slide: 26 }); osc('square', 60, t, 0.16, 0.14, b, { slide: 34 }); },
+    gust(t, b) { noise(t, 0.3, 0.24, b, { filter: 'bandpass', freq: 500, sweep: 2600, q: 1.4 }); noise(t + 0.08, 0.24, 0.1, b, { filter: 'bandpass', freq: 1800, sweep: 500, q: 2 }); },
     waystone(t, b) { [67, 71, 74, 79, 83, 86].forEach((m, i) => osc('triangle', mtof(m), t + i * 0.04, 0.25, 0.2, b)); },
     warp(t, b) { osc('p25', 180, t, 0.45, 0.14, b, { slide: 2200, vib: 0.04, vibRate: 18 }); noise(t, 0.45, 0.08, b, { filter: 'bandpass', freq: 500, sweep: 6000 }); },
     levelup(t, b) { [72, 76, 79, 84, 88, 91, 96].forEach((m, i) => osc('p50', mtof(m), t + i * 0.055, 0.16, 0.14, b)); },
@@ -138,6 +150,8 @@ const Sound = (function () {
     roar(t, b) { osc('sawtooth', 95, t, 0.9, 0.16, b, { slide: 55, vib: 0.08, vibRate: 11 }); osc('square', 62, t, 0.9, 0.08, b, { slide: 40 }); noise(t, 0.9, 0.12, b, { filter: 'lowpass', freq: 900, sweep: 200 }); },
     bossHit(t, b) { noise(t, 0.14, 0.32, b, { filter: 'bandpass', freq: 900 }); osc('square', 140, t, 0.12, 0.14, b, { slide: 70 }); },
     clink(t, b) { osc('triangle', 2400, t, 0.08, 0.12, b); osc('square', 3100, t, 0.04, 0.04, b); },
+    // an attack bouncing off armor (54-armor.js): a hard knock, then steel ringing on. Nothing else in the game rings
+    armor(t, b) { noise(t, 0.04, 0.24, b, { filter: 'highpass', freq: 4500 }); osc('square', 1245, t, 0.05, 0.09, b); osc('triangle', 2489, t, 0.32, 0.16, b, { slide: 2440 }); osc('triangle', 3951, t, 0.2, 0.07, b); },
     bossDie(t, b) {
       for (let i = 0; i < 6; i++) noise(t + i * 0.12, 0.35, 0.3 - i * 0.03, b, { filter: 'lowpass', freq: 2400 - i * 300, sweep: 120 });
       osc('sawtooth', 400, t, 1.2, 0.12, b, { slide: 40 });
@@ -147,6 +161,9 @@ const Sound = (function () {
     thunder(t, b) { noise(t, 1.4, 0.35, b, { filter: 'lowpass', freq: 600, sweep: 60 }); },
     portcullis(t, b) { for (let i = 0; i < 8; i++) noise(t + i * 0.05, 0.04, 0.15, b, { filter: 'bandpass', freq: 1800 }); osc('square', 70, t + 0.4, 0.2, 0.15, b); },
     rest(t, b) { [60, 64, 67, 72].forEach((m, i) => osc('triangle', mtof(m), t + i * 0.12, 0.6, 0.18, b)); },
+    gulp(t, b) { [0, 0.13, 0.26].forEach((k, i) => osc('sine', 250 + i * 50, t + k, 0.09, 0.26, b, { slide: 430 + i * 60 })); },
+    vend(t, b) { osc('square', 55, t, 0.28, 0.12, b); noise(t + 0.3, 0.09, 0.32, b, { filter: 'lowpass', freq: 700 }); osc('triangle', 130, t + 0.3, 0.14, 0.24, b, { slide: 60 }); osc('p50', 1319, t + 0.5, 0.2, 0.12, b); },
+    tube(t, b) { noise(t, 0.45, 0.2, b, { filter: 'bandpass', freq: 900 }); osc('sine', 180, t, 0.4, 0.16, b, { slide: 620 }); osc('triangle', 210, t + 0.45, 0.1, 0.22, b, { slide: 90 }); },
     dummy(t, b) { noise(t, 0.07, 0.22, b, { filter: 'lowpass', freq: 1200 }); osc('triangle', 300, t, 0.06, 0.12, b, { slide: 200 }); },
     wind(t, b) { noise(t, 1.2, 0.08, b, { filter: 'bandpass', freq: 500, sweep: 1400, q: 2 }); },
     summon(t, b) { osc('p25', 200, t, 0.5, 0.12, b, { slide: 800, vib: 0.1, vibRate: 14 }); },

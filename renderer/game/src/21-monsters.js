@@ -12,6 +12,16 @@ function makeSprite(w, h, draw, outline) {
   return { r: c, l, fr: silhouette(c, '#ffffff'), fl: silhouette(l, '#ffffff'), w, h };
 }
 
+/* The bot's and the Gatekeeper's walk (user 2026-12-24: "Sprites still look awkward walking/running"): it was one foot
+ * lifting and then the other, on the spot, by the clock, while they slid along. Now four frames, picked by the ground
+ * covered (foeStep, 50-entities.js), and a foot that is down goes back FOE_STEP_PX a frame, as the ground does. near and
+ * far: px each foot is ahead of where it stands; up: how far it is lifted; dip: the body coming down as a foot lands. */
+const FOE_STEP_PX = 2, FOE_STAND = { near: 0, nearUp: 0, far: 0, farUp: 0, dip: 0 };
+const FOE_STEP = [
+  { near: 2, nearUp: 0, far: -2, farUp: 0, dip: 1 }, { near: 0, nearUp: 0, far: 0, farUp: 2, dip: 0 },
+  { near: -2, nearUp: 0, far: 2, farUp: 0, dip: 1 }, { near: 0, nearUp: 2, far: 0, farUp: 0, dip: 0 },
+];
+
 const Spr = {}; // filled by buildMonsterSprites()/buildPropSprites()
 
 function buildMonsterSprites() {
@@ -45,11 +55,12 @@ function buildMonsterSprites() {
   Spr.bigGhost = [0, 1].map((f) => makeSprite(32, 32, (d) => ghostDraw(d, f, 2), '#2a2050'));
 
   /* ---- Auto-Reject Bot: boxy robot with a red NO stamp ---- */
-  Spr.bot = [0, 1, 2].map((f) => makeSprite(16, 16, (d) => {
+  // (0 standing, 2 holding the stamp out, 3 to 6 its walk: FOE_STEP)
+  Spr.bot = [0, 1, 2, 3, 4, 5, 6].map((f) => makeSprite(16, 16, (d) => {
+    const st = f > 2 ? FOE_STEP[f - 3] : FOE_STAND, leg = (x, lift, c, foot) => { d.r(x, 11, 3, 4 - lift, c); d.r(x, 14 - lift, 4, 1, foot); };
+    leg(9 + st.far, st.farUp, '#434b5c', '#2a2f3c'); leg(4 + st.near, st.nearUp, '#6a7488', '#3a4050');
+    if (st.dip) { const D = d, k = 1; d = { r: (x, y, w, h, c) => D.r(x, y + k, w, h, c) }; } // (the body comes down as a foot lands)
     d.r(7, 0, 2, 2, '#ff3a3a'); d.r(8, 2, 1, 1, '#5a6478');
-    const lift = f === 1 ? 1 : 0;
-    d.r(4, 12, 3, 3 - lift, '#5a6478'); d.r(9, 12 + lift, 3, 3 - lift, '#5a6478');
-    d.r(3, 14, 4, 1, '#3a4050'); d.r(9, 14, 4, 1, '#3a4050');
     d.r(3, 3, 10, 9, '#9aa4b8'); d.r(3, 3, 10, 1, '#d8e0f0'); d.r(3, 3, 1, 9, '#c0c8d8');
     d.r(12, 4, 1, 8, '#5a6478'); d.r(4, 11, 9, 1, '#5a6478');
     d.r(5, 5, 7, 3, '#1a1a2a'); d.r(9, 6, 2, 1, '#ff3a3a'); d.r(6, 6, 1, 1, '#5a1a1a');

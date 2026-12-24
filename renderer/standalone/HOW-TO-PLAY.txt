@@ -2,7 +2,7 @@ JOB QUEST: CLIMB OUT OF UNEMPLOYMENT HELL  (play-test build)
 =========================================================
 
 You wake up in Unemployment Hell, still in your office clothes. Try the five
-classes in the Lost & Found, pick one, and climb 22 levels back up to the surface.
+classes in the Lost & Found, pick one, and climb 20 levels back up to the surface.
 
 START
 -----
@@ -23,15 +23,16 @@ CONTROLS (keyboard)
   Charged attack .. hold X until you glow gold, then let go (at 2 s it goes off anyway)
                     (knight: a long stab; ranger: a stagger arrow, perfect if you let go on the gold flash;
                      rogue: throw the dagger;
-                     wizard: a great fireball. Hold Up too to shoot, throw or cast it up.
+                     wizard: a meteor. Hold Up too to shoot, throw or cast it up.
                      monk: a counter stance - while you glow, the next hit does no damage
                      and you strike back hard; let go unhit for a palm strike.)
-  Items ........... 1 - 4
+  Drink ........... V or L   (your thermos: you stand still for a moment, and a hit stops you.
+                    Hold it for one drink after another)
   Use / enter ..... Up or E
   Pause ........... Esc
   Mute ............ M
   TV look ......... T   (light, full, off)
-  Settings ........ on the pause screen, or the button at the top of the page
+  Settings ........ on the pause screen (Esc)
                     (TV look strength, sound, screen shake, flashes, tips, full screen)
 On the world map: Left/Right pick a level, Enter plays it, C changes your class.
 First, click the game once so it hears the keyboard.
@@ -40,8 +41,22 @@ YOUR SAVE
 ---------
 The game saves by itself, in this browser on this PC. Clearing the browser's
 history and site data will erase it, and a different browser won't see it.
-Use "Save to file" now and then to keep a backup; "Load from file" brings it back.
-"New game" starts over (it asks first).
+Press Esc and choose Saves:
+  Save to a file ....... keeps a backup (do this now and then)
+  Load from a file ..... brings one back
+  Start a new game ..... starts over (it asks first)
+Moving to a newer copy of the game? Save to a file in the old one, then choose
+"Load a save file" on the new one's first screen.
+
+STAYING ALIVE
+-------------
+  Your thermos starts with one drink that heals one heart, and it grows on the way up.
+  A water cooler stands before every boss. It fills your hearts and your thermos and
+  banks your coins, and if you leave the level you come back to it.
+  A time clock is an ordinary checkpoint. It saves your place and fills nothing.
+  A vending machine sells snacks for 100 coins: one of each in a level, and each lasts
+  until you beat that level, however often you die. Beating a level for the first
+  time pays 100 coins.
 
 WHAT TO LOOK FOR
 ----------------

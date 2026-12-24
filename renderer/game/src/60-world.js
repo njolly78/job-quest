@@ -96,18 +96,17 @@ function getEntry(seg) {
 }
 
 function makeRuntime(seg, geo) {
-  const banked = coinsBankedToday(seg.zone && seg.zone.id); // coins already in the purse today (daily, 58-economy.js)
   const rt = {
     enemies: geo.enemies.map((d) => Object.assign(makeEnemy(d, 0), { def: d })), // def: respawnFoesPast
-    coins: geo.coins.map((c, i) => ({ x: c.x, y: c.y, taken: false, i, banked: banked.has(i) })),
+    coins: geo.coins.map((c, i) => ({ x: c.x, y: c.y, taken: false, i })),
     movers: geo.movers.map((m) => ({ bx: m.x, by: m.y, x: m.x, y: m.y, w: m.w, h: 8, axis: m.axis, range: m.range, speed: m.speed, phase: m.phase, dx: 0, dy: 0 })),
     props: geo.props.map((p) => Object.assign({}, p, { on: false, t: 0, ref: {} })),
     torches: geo.torches.map((t) => ({ x: t.x, y: t.y })),
     walls: new Set(), boss: null, objectiveDone: false, forge: null, crown: null, warned: false,
-    crumbleIdx: new Set(),
+    crumbleIdx: new Set(), posted: new Set(), rolls: [], pages: null, // (59-slots.js)
   };
-  rt.zoneId = seg.zone && seg.zone.id;
-  rt.breakables = makeBreakables(geo, rt.zoneId); rt.drops = []; rt.npcs = makeTownNpcs(geo);
+  rt.zoneId = seg.zone && seg.zone.id; makeSecrets(geo, rt); // (59-secrets.js)
+  rt.breakables = makeBreakables(geo, rt.zoneId); rt.drops = setHearts(geo); rt.npcs = makeTownNpcs(geo);
   rt.dummies = rt.props.filter((p) => p.type === 'dummy').map((p) => makeDummy(p.x, p.y));
   makeHazards(geo, rt, 0);
   for (const z of geo.hazards || []) if (z.type === 'crumble') for (let c = z.c0; c < z.c0 + z.n; c++) rt.crumbleIdx.add(z.row * geo.len + c);
@@ -118,6 +117,11 @@ function makeRuntime(seg, geo) {
   if (geo.hunt) {
     rt.arena = { ax0: null, ax1: null, floorY: WORLD_H, spotX: geo.hunt.x, spotY: geo.hunt.y, hx0: geo.hunt.x0, hx1: geo.hunt.x1 }; // (hx0, hx1: its clearing; no walls)
     rt.boss = makeBoss('ghost', rt.arena, 1);
+  }
+  if (geo.mini) { // (a drawn map's mini boss: 59-printer.js. Its stretch, hx0 to hx1, has no walls)
+    const M = geo.mini;
+    rt.arena = { ax0: null, ax1: null, floorY: M.y, spotX: M.x, spotY: M.y, hx0: M.x0, hx1: M.x1 };
+    rt.boss = makeBoss(M.id, rt.arena, 0);
   }
   return rt;
 }
@@ -164,10 +168,11 @@ function tileAtPx(px, py) {
   const ty = Math.max(0, Math.floor(py / TILE));
   if (entry.rt.walls.size && entry.rt.walls.has(c)) return 1;
   const hh = geo.heights[c];
-  if (hh && ty >= ROWS - hh) return 1;
+  if (hh && ty >= ROWS - hh) return holeAt(entry.rt, c) ? 0 : 1; // (the printer's hole: 59-printer.js)
+  if (entry.rt.shutter && c === geo.shutter.c && ty >= geo.shutter.r0 && ty <= geo.shutter.r1) return 1; // (59-printer.js)
   if (entry.rt.gateShut && c === geo.gate.c && ty >= geo.gate.r0 && ty <= geo.gate.r1) return 1; // (77-scene.js)
   // (plat: 1 a thin shelf, 3 a solid block of a drawn map)
-  if (py >= 0) { const i = ty * geo.len + c, p = geo.plat[i]; if (p === 3) return 1; if (p && !entry.rt.platOff.has(i)) return 2; }
+  if (py >= 0) { const i = ty * geo.len + c, p = geo.plat[i]; if (p === 3 || (p && entry.rt.hatchShut && entry.rt.hatchShut.has(i))) return 1; if (p && !entry.rt.platOff.has(i)) return 2; }
   return 0;
 }
 
@@ -190,7 +195,7 @@ function activeEntries() { return G.entry ? [G.entry] : []; }
 function activeMovers() { return G.entry ? G.entry.rt.movers : []; }
 
 /* A practice dummy takes a hit as a foe does (user 2026-12-23: "training dummies don't show back stabs or arrow bursts"):
- * dm.foe is what the hero's moves see, so the ranger's arrows stick and burst, the wizard's frost freezes and shatters,
+ * dm.foe is what the hero's moves see, so the ranger's arrows stick and burst, the wizard's ice freezes and shatters,
  * stuns circle, and the rogue's stab in its back shows red. It never moves, dies, or turns: it looks left, the way the
  * hero comes from, so the rogue has to get past it (its dash, a jump) for the back, which has the target on it. */
 function makeDummy(x, y) {
@@ -210,7 +215,7 @@ function dummyStep(dm) {
   const e = dm.foe;
   dm.wob *= 0.88; e.t++;
   if (e.stunT > 0) e.stunT--;
-  if (e.quills && e.quills.length && G.t - e.quillT > QUILL_LIFE) e.quills = [];
+  dropQuills(e);
 }
 
 function hittables() {
@@ -230,6 +235,8 @@ function hittables() {
     }
     out.push(...hazardHittables(entry.rt));
     out.push(...breakableHittables(entry.rt));
+    if (entry.rt.boss && entry.rt.boss.id === 'printer' && !G.fight) out.push(...printerSleepHittables(entry.rt.boss));
+    out.push(...wreckHittables(entry.rt), ...secretHittables(entry.rt));
   }
   if (G.fight && G.fight.boss) out.push(...bossHittables(G.fight.boss));
   G.hitList = out;
@@ -240,10 +247,10 @@ function hittables() {
 function levelCardFor(seg) {
   if (isTown(seg)) {
     const T = seg.town;
-    return { t: 0, len: 220, top: 'REST STOP · ' + TOWN_KIND_NAME[T.kind].toUpperCase(), title: T.name, sub: 'Sharpen at the smith, stock up at the merchant', goal: 'Walk east to leave', mods: '', color: '#c8a060', cleared: false };
+    return { t: 0, len: 220, top: 'REST STOP · ' + TOWN_KIND_NAME[T.kind].toUpperCase(), title: T.name, sub: 'Sharpen at the smith, buy a snack for the road', goal: 'Walk east to leave', mods: '', color: '#c8a060', cleared: false };
   }
   const ch = seg.challenge || {};
-  const goal = ch.type === 'nodamage' ? 'Challenge: take no damage' : ch.type === 'allcoins' ? 'Challenge: collect every coin' : ch.type === 'speed' ? 'Challenge: beat par ' + fmtTime(ch.par || 60) : '';
+  const goal = ch.type === 'nodamage' ? 'Challenge: take no damage' : ch.type === 'allcoins' ? 'Challenge: collect every coin' : ch.type === 'allslots' ? 'Challenge: post every application' : ch.type === 'speed' ? 'Challenge: beat par ' + fmtTime(ch.par || 60) : '';
   const what = { applied: seg.biome === 'hell' ? 'Climb the stairs' : 'Reach the exit', response: 'Hunt the Ghosting Ghost', interview: 'Defeat the boss: ' + ((BOSS_INFO[seg.boss] || {}).name || ''), offer: 'Claim the crown', rejected: 'Forge your armour at the anvil' }[seg.milestone];
   const mods = [...seg.mods].map((m) => (MOD_INFO[m] || {}).name || m);
   return { t: 0, len: 260, top: seg.company, title: seg.title, sub: what, goal, mods: mods.join(' · '), color: seg.color, cleared: zoneIsCleared(seg) };
@@ -260,17 +267,20 @@ function enterLevel(seg) {
   setWorldRows(seg.map ? readMap(seg.map).rows : 0);
   G.entry = getEntry(seg);
   const entry = G.entry;
-  G.run = { seg, zoneId: seg.zone.id, frames: 0, coins: 0, coinsTotal: entry.rt.coins.length, damage: 0, cleared: false };
-  const sp = entry.geo.checkpoints.find((k) => k.kind === 'start') || { x: 2 * TILE + 8, y: surfY(3) };
+  G.run = { seg, zoneId: seg.zone.id, frames: 0, coins: 0, coinsTotal: entry.rt.coins.length, slots: 0, slotsTotal: (entry.geo.slots || []).length, damage: 0, cleared: false, held: 0, heartsTaken: [] }; // (held, heartsTaken: 58-snacks.js)
+  const kept = isTown(seg) ? null : backToPlace(entry, seg); // (left from its water cooler)
+  const sp = kept || entry.geo.checkpoints.find((k) => k.kind === 'start') || { x: 2 * TILE + 8, y: surfY(3) };
   G.hero = makeHero(G.heroInfo.cls, sp.x + 14, sp.y); // hearts start full in every level
   G.hero.safe = { x: sp.x + 14, y: sp.y };
-  G.checkpoint = { x: sp.x, y: sp.y };
+  G.checkpoint = { x: sp.x, y: sp.y, drinks: flaskTier() };
+  freshTemp(G.hero); if (kept) sendCapsule();
   G.cam.x = clamp(G.hero.x - W / 2, 0, G.world.totalPx - W);
   G.cam.y = seg.map ? clamp(G.hero.y + G.hero.h - 122, 0, WORLD_H - H) : WORLD_H - H; G.cam.shake = 0; G.cam.look = 0;
   G.particles = []; G.projectiles = []; G.ambient = []; G.rain = [];
   G.fight = null; G.spell = null; G.ripple = null; G.bossRefill = null; G.lockHero = false;
   Sound.setWarp(false);
   G.message = null; G.bossCard = null; G.hitstop = 0; G.windPush = 0; G.lightning = 0;
+  if (G.hero && G.hero.cls === 'wizard') stormWarm(); // (51-storm.js)
   for (const k of MODIFIER_IDS) G.mods[k] = seg.mods.has(k);
   G.fx.night = G.mods.night ? 1 : 0; G.fx.rain = G.mods.rain ? 1 : 0; G.fx.cave = biomeGloom(seg); G.fx.spell = 0;
   G.tagSeen = new Set(); // enemy name tags show once per kind per level (58-economy.js)
@@ -285,7 +295,8 @@ function enterLevel(seg) {
     return;
   }
   if (seg.map && seg.zone.intro) startIntro(seg, seg.zone.intro); // (the campaign's opening: 77-scene.js)
-  if (seg.mods.has('lowgrav')) showMessage(MOD_INFO.lowgrav.line, 260);
+  if (kept) showMessage('Back at the water cooler, where you left off.', 200);
+  else if (seg.mods.has('lowgrav')) showMessage(MOD_INFO.lowgrav.line, 260);
   else if (G.entry.geo.stacks && seg.seq <= 3) showMessage('Tip: Down + Jump drops you through a thin platform.', 220);
   // the rogue's throw (held attack since 2026-12-22, aimed up with Up), once a session: nothing on screen would tell you
   else if (G.hero && G.hero.cls === 'rogue' && !G.tipRogueUp) { G.tipRogueUp = true; showMessage('Tip: hold X and let go to throw your dagger. Hold Up too to throw it up.', 240); }
@@ -320,6 +331,7 @@ function startFight(seg, entry) {
   const b = entry.rt.boss;
   if (!b || b.dead) return;
   G.fight = { seg, entry, boss: b, intro: null };
+  if (b.id === 'printer') return; // (no card and no words: the player did it, and saw why)
   const info = BOSS_INFO[b.id] || BOSS_INFO.imp;
   if (b.id === 'ghost') { G.bossCard = { t: 0, len: 170, name: info.name, sub: info.sub, round: null }; return; }
   const A = entry.rt.arena;
@@ -376,6 +388,7 @@ function onBossDefeated(b) {
   const seg = f ? f.seg : G.level;
   if (!seg || !G.entry) return;
   const entry = G.entry;
+  if (b.id === 'printer') { printerBeaten(entry, b); return; }
   entry.rt.objectiveDone = true;
   for (const e of entry.rt.enemies) if (e.summoned && !e.dead) { e.dead = true; puff(e.x + e.w / 2, e.y + e.h / 2, 6, '#ffffff', 2, 1); }
   G.fight = null;
@@ -389,14 +402,17 @@ function onBossDefeated(b) {
 function clearZone(seg, how) {
   const run = G.run;
   if (!run || run.cleared || run.seg !== seg) return;
-  run.cleared = true;
   const first = !zoneIsCleared(seg);
+  if (first) G.stash.coins += CLEAR_BONUS;
+  bankCoins(); levelDone(seg.zone.id); stashChanged(); // (58-snacks.js)
+  run.cleared = true;
   G.localCleared.add(seg.zone.id);
   const time = Math.round((run.frames / 60) * 10) / 10;
   const ch = seg.challenge || {};
   let met = false;
   if (ch.type === 'nodamage') met = run.damage === 0;
   else if (ch.type === 'allcoins') met = run.coins >= run.coinsTotal;
+  else if (ch.type === 'allslots') met = run.slots >= run.slotsTotal;
   else if (ch.type === 'speed') met = time <= (ch.par || 0);
   if (met) G.localStars.add(seg.zone.id);
   const prevBest = Number(seg.zone.bestTime);
@@ -409,7 +425,7 @@ function clearZone(seg, how) {
 /* ---------------- per-frame level update ---------------- */
 function updateMovers(entry) {
   for (const m of entry.rt.movers) {
-    if (m.type === 'lily') continue; // lily pads are driven by 56-hazards
+    if (m.type === 'lily' || m.type === 'drawer') continue; // lily pads are driven by 56-hazards, the printer's drawer by 59-printer
     const ox = m.x, oy = m.y;
     const s = Math.sin(G.t * m.speed + m.phase);
     if (m.axis === 'x') m.x = m.bx + s * m.range;
@@ -423,7 +439,8 @@ function heroNear(x, y, rx, ry) {
   return Math.abs(h.x + h.w / 2 - x) <= rx && Math.abs(h.y + h.h - y) <= ry;
 }
 
-function setCheckpoint(x, y) { G.checkpoint = { x, y }; }
+/** A checkpoint: a retry starts there with the drinks the hero had when it first got there (a water cooler's are full). */
+function setCheckpoint(x, y, drinks) { G.checkpoint = { x, y, drinks }; }
 
 /** The hero at (hx, hy, its middle) touches a coin or a dropped thing at (x, y): 3 px of grace on every side (user
  *  2026-12-23: "make coin hitboxes slightly bigger"; it was 9 x 13). */
@@ -452,12 +469,7 @@ function updateCoins(rt, seg) {
     if (reaches(hx, hy, c.x, c.y)) {
       c.taken = true;
       if (G.run && G.run.seg === seg && !G.run.cleared) G.run.coins++;
-      // a coin goes in the purse (spent at town merchants) the first time today; after that it only counts for the level
-      if (bankCoin(rt, c)) { addCoins(1); sparks(c.x, c.y, 5, ['#fff4b0', '#f0c040', '#ffffff'], 1.2); }
-      else {
-        sparks(c.x, c.y, 3, ['#c8c0a0', '#ffffff'], 0.8);
-        if (G.run && !G.run.bankedTold) { G.run.bankedTold = true; showMessage('Faded coins are in your purse already today. They still count for this level.', 240); }
-      }
+      pocketCoins(1); sparks(c.x, c.y, 5, ['#fff4b0', '#f0c040', '#ffffff'], 1.2); // (on every play; banked at a cooler or the exit)
       Sound.sfx('coin');
     }
   }
@@ -477,6 +489,8 @@ function updateEntry(entry) {
   }
   if (geo.hunt && !cleared && !rt.objectiveDone) rt.walls.add(Math.floor(geo.exitX / TILE));
 
+  shutterStep(entry, cleared); updateHatch(entry); updateSlots(entry); updateMailroom(entry, cleared); updateSam(entry.rt); updateSecrets(entry);
+
   // G.cause: who hurts the hero during this update (the death screen's "taken out by", causeNow in 50-entities.js)
   const offFloor = (e) => geo.map && (e.y + e.h < G.cam.y - 40 || e.y > G.cam.y + H + 40); // (a drawn map's other floors wait)
   for (const e of rt.enemies) if (!e.dead && e.x + e.w > camL && e.x < camR && !offFloor(e)) { G.cause = foeCause(e); updateEnemy(e); }
@@ -489,17 +503,23 @@ function updateEntry(entry) {
   updateDrops(rt);
   if (isTown(seg)) updateTown(entry);
 
-  // props: checkpoint flags
+  // props: the checkpoints, time clocks and the water cooler before a boss (58-snacks.js)
   for (const p of rt.props) {
     p.t++;
-    if (p.type === 'flag' && heroNear(p.x, p.y, 12, 40) && h.dead === 0) {
-      if (!p.on) {
-        p.on = true; p.raise = 0; Sound.sfx('checkpoint');
-        sparks(p.x, p.y - 28, 10, ['#fff0a0', '#ffffff', seg.color || '#e03a3a']); floatText(p.x, p.y - 40, 'CHECKPOINT', '#fff0a0');
-        // forgiving: a new checkpoint also refills hearts
-        if (h.hearts < h.maxHearts) { h.hearts = h.maxHearts; Sound.sfx('rest'); floatText(p.x, p.y - 50, 'HEARTS RESTORED', '#ff9aaa'); }
+    if (p.glug > 0) p.glug--;
+    if (p.type === 'flag' || p.type === 'cooler') {
+      const near = heroNear(p.x, p.y, 12, 40) && h.dead === 0, cool = p.type === 'cooler';
+      if (near && !(cool && G.fight)) {
+        if (!p.on) {
+          p.on = true; p.raise = 0; p.drinks = h.drinks;
+          if (cool) { Sound.sfx('checkpoint'); sparks(p.x, p.y - 28, 10, ['#fff0a0', '#ffffff', seg.color || '#e03a3a']); floatText(p.x, p.y - 54, 'CHECKPOINT', '#fff0a0'); } else punchIn(p);
+          if (G.run) G.run.heartsTaken = [];
+        }
+        if (cool && !p.near) useCooler(p, seg);
+        setCheckpoint(p.x, p.y, cool ? flaskTier() : p.drinks);
       }
-      setCheckpoint(p.x, p.y);
+      p.near = near && !(cool && G.fight);
+      if (p.punch != null && p.punch < PUNCH.rack) updatePunch(p);
     }
     // a drawn level's signs speak up the first time the hero passes, so nobody has to know about reading them
     if (p.auto && !p.on && SCREEN.tips && h.dead === 0 && heroNear(p.x, p.y, 20, 40)) { p.on = true; showMessage(p.text, 320); }
@@ -509,8 +529,8 @@ function updateEntry(entry) {
   // boss / hunt
   if (rt.boss && !rt.boss.dead) {
     const b = rt.boss;
-    if (b.id === 'ghost') {
-      if (!G.fight && b.state !== 'hidden') startFight(seg, entry);
+    if (b.id === 'ghost' || b.id === 'printer') {
+      if (!G.fight && (b.id === 'printer' ? !printerAsleep(b) : b.state !== 'hidden')) startFight(seg, entry);
       if (!G.fight) { G.curBoss = b; updateBoss(b); G.curBoss = null; } // hidden: waits for the hero to come close
     } else if (!G.fight && !G.lockHero) {
       // as soon as the hero is fully through the door (so the gate can close behind them)
@@ -520,7 +540,7 @@ function updateEntry(entry) {
     if (G.fight && G.fight.entry === entry) {
       if (G.fight.intro) updateBossIntro(G.fight);
       G.curBoss = b; updateBoss(b); G.curBoss = null; // shots fired now belong to the boss's current move
-      if (b.id !== 'ghost' && cleared && !b.dead) {
+      if (b.id !== 'ghost' && b.id !== 'printer' && cleared && !b.dead) {
         // optional rematch in cleared levels: leaving the arena ends it
         const hx = h.x + h.w / 2;
         if (hx < rt.arena.ax0 - 8 || hx > rt.arena.ax1 + 8) endFight(false);
@@ -584,8 +604,10 @@ function findInteract() {
     else if (p.type === 'exitGate' && entry.rt.gateShut) consider('exitGate', p.x, p.y, 22, { label: 'LEAVE' });
     else if (p.type === 'anvil' && G.run && !G.run.cleared && !entry.rt.forge) consider('anvil', p.x, p.y, 18, { entry });
     else if (p.type === 'smithAnvil') consider('smith', p.x, p.y, 22);
-    else if (p.type === 'stall') consider('merchant', p.x, p.y, 24);
+    else if (p.type === 'machine' && !G.fight) consider('machine', p.x, p.y, 14);
   }
+  const pr = entry.rt.boss; // the printer's page (59-printer.js): there to be taken asleep, and to be pulled when it jams
+  if (pr && pr.id === 'printer' && !pr.dead && !pr.dying && (printerAsleep(pr) || pr.state === 'jam')) consider('page', pr.x + pr.w / 2 + pr.face * 24, pr.y + pr.h, 24, { label: !printerAsleep(pr) ? 'PULL IT OUT' : ['TAKE YOUR PAGE', 'PULL', 'PULL HARDER'][Math.min(2, pr.tugs)], boss: pr });
   return best;
 }
 
@@ -597,7 +619,8 @@ function doInteract(t) {
     case 'exitGate': tryGate(); break;
     case 'anvil': t.entry.rt.forge = { t: 0 }; h.vx = 0; break;
     case 'smith': openShop('smith'); break;
-    case 'merchant': openShop('merchant'); break;
+    case 'machine': openMachine(); break;
+    case 'page': pullPage(t.boss); break;
     default: break;
   }
 }

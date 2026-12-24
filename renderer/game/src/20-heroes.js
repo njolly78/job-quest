@@ -96,6 +96,12 @@ const HERO_POSES = {
   // the take-off and landing squat (user request 2026-12-22: "jumps should have a few frames to crouch and jump ...
   // same with landing"; the user chose the look only, no delay): knees bent, arms out for balance
   squat: { by: 3, lb: [-3, 0], lf: [3, 0], ab: 'out', af: 'fwd', w: 'rest', duck: true },
+  // drinking from the company thermos (58-snacks.js), standing still: brought up, tipped at the mouth, tipped further with
+  // the head back. The weapon waits in the far hand
+  drink0: { by: 0, lb: [0, 0], lf: [0, 0], ab: 'down', af: 'fwd', w: 'rest', drink: 1 },
+  clock0: { by: 0, lb: [0, 0], lf: [1, 0], ab: 'down', af: 'fwd', w: 'rest', drink: 4 }, // (clocking in, the arm out: 58-snacks.js draws the card)
+  drink1: { by: 0, lb: [0, 0], lf: [0, 0], ab: 'down', af: 'rise', w: 'rest', drink: 2 },
+  drink2: { by: 0, lb: [0, 0], lf: [0, 0], ab: 'down', af: 'rise', w: 'rest', drink: 3, tilt: -1, blink: true },
   // charging a charge attack (user request 2026-12-22, "add the pose"): a low, wide stance held until you let go, as
   // Link holds his sword out before a spin attack; each x1 is the half-speed walk's other step (chargePose picks).
   // The knight (and the monk) draws the weapon back low at the hip for a thrust, the free arm out in front:
@@ -182,29 +188,72 @@ const HERO_CLASS_POSES = {
   },
 };
 
-/* The walk (user report 2026-12-23: "the walking animations are a little awkward too", "it applies to all"): it was four
- * frames of straight legs sliding apart and together. Now eight, each leg going through RUN_LEG half a cycle apart:
- * [knee, foot, lift, tilt], px ahead of the hip; tilt 1 the toe up as the heel lands, -1 the heel up as the toe pushes
- * off. The body dips as the weight comes down on a foot and rises over it, the arms swing against the legs, and the
- * upper body leans into it (tilt, px at the head: buildHeroSprites). heroPose picks the frame from the ground covered. */
-const RUN_FRAMES = 8, RUN_STEP_PX = 6;
+/* The run (user 2026-12-23: "the walking animations are a little awkward too", "it applies to all"; and 2026-12-24: "Sprites
+ * still look awkward walking/running"). Eight frames, each leg going through RUN_LEG half a cycle apart: [knee, foot, lift,
+ * tilt], px ahead of the hip; tilt 1 the toe up as the heel lands, -1 the heel up as the toe pushes off. A step is four
+ * frames: the foot lands, takes the weight, pushes off, and then both are in the air. (It was a walk at a run's speed: one
+ * foot always down, and sliding.) While a foot is down it goes back RUN_STEP_PX a frame, just what the ground does, so it
+ * stays where it landed: RUN_LEG's first three feet are 6 px apart for that. The body is lowest as it takes the weight and
+ * highest in the air, the arms swing against the legs, and the upper body leans into it (tilt, px at the head:
+ * buildHeroSprites). runFrame picks the frame from the ground covered, everywhere the run is drawn. */
+const RUN_FRAMES = 8, RUN_STEP_PX = 6, RUN_STEP_WIZARD = 5; // (he takes shorter steps: WIZARD_STEP)
+const runStep = (cls) => (cls === 'wizard' ? RUN_STEP_WIZARD : RUN_STEP_PX);
+const runFrame = (px, cls) => Math.floor(Math.abs(px) / runStep(cls)) % RUN_FRAMES;
 // (the legs are 4 px wide with 5 px boots, the hips 1 px higher than standing: at 3 px, once they split apart they looked too
 // small for the body: user report 2026-12-23, "now the legs and feet seem too small ... We need something in between")
-const RUN_LEG = [[2, 5, 0, 1], [2, 2, 0, 0], [1, -1, 0, 0], [0, -4, 0, -1], [-1, -5, 1, -1], [1, -3, 3, -1], [3, 1, 3, 0], [4, 5, 1, 1]];
-const RUN_BY = [-1, 0, -1, -2], RUN_NEAR = ['back', 'back', 'down', 'fwd', 'fwd', 'fwd', 'down', 'back'];
+const RUN_LEG = [[3, 5, 0, 1], [3, -1, 0, 0], [-2, -7, 0, -1], [-3, -8, 2, -1], [-3, -7, 4, -1], [3, -3, 3, -1], [5, 3, 3, 0], [5, 7, 2, 1]];
+const RUN_BY = [-1, 0, -2, -3], RUN_NEAR = ['back', 'back', 'down', 'fwd', 'fwd', 'fwd', 'down', 'back'];
 for (let i = 0; i < RUN_FRAMES; i++) {
   const near = RUN_LEG[i], far = RUN_LEG[(i + 4) % 8];
   // lb, lf: the feet, as the other poses give them (from 13 and 17; the walk's hips are at 14 and 15, close, so each leg clears the other)
   const p = { by: RUN_BY[i % 4], lb: [far[1] + 1, far[2]], lf: [near[1] - 2, near[2]], ab: RUN_NEAR[(i + 4) % 8], af: RUN_NEAR[i], w: 'run', near, far, tilt: 2 };
   HERO_POSES['run' + i] = p;
-  // the monk runs with its fists up: near and far take turns ahead
-  HERO_CLASS_POSES.monk['run' + i] = Object.assign({}, p, i < 3 || i === 7 ? { ab: 'far', af: 'chamber' } : { ab: 'back', af: 'fwd' });
-  // the wizard walks upright (user report 2026-12-23: "wizard leans too far forward when walking. His legs look disconnected
-  // from the body at the hip": the lean slid the robe's top off its skirt)
-  HERO_CLASS_POSES.wizard['run' + i] = Object.assign({}, p, { tilt: 0 });
-  // the knight runs behind its shield, the sword in the back hand as it stands (knightSword)
-  HERO_CLASS_POSES.knight['run' + i] = Object.assign({}, p, { af: 'back', w: 'run', tilt: 1 });
+  // (each class's own run, with its arms: RUN_ARMS. The wizard's has no lean: user report 2026-12-23, "wizard leans too far
+  // forward when walking. His legs look disconnected from the body at the hip": it slid the robe's top off its skirt)
 }
+/* The upper body runs too (user 2026-12-24: "our character (at least for the knight) runs with his arms directly at his side.
+ * There is a ton of movement from the lower body while the upper body floats along with it"; and of the office worker with
+ * nothing in hand, "the basic starting worker character has a weird run cycle animation"). The classes held one arm pose
+ * through all eight frames. Now both arms swing from the shoulder, bent at the elbow, against the legs, and what they hold
+ * goes with them. RUN_ARMS gives each class its swing in five steps, back to front: [elbow x, y, hand x, y], x in the frame
+ * and y from the top of the chest; near: the arm on our side, from the back of the chest; far: the one beyond, from the
+ * front of it (null: the body hides it). hold: what is in the near hand, step by step (the drawing says how it reads it).
+ * With them: tw, the chest turning with the shoulders; sink, the head settling a pixel as the weight comes down; lean, how
+ * far the upper body leans in each frame of a step; pl, the knight's plume dragging as he rises. */
+/* They run in their ready stance, with some movement round it (user 2026-12-24, after a full sprinter's swing was too much,
+ * "Upper body should have some movement, but not like someone sprinting": "the monk is the best one. He stays in a ready
+ * fighting stance but his fists arms, and upper body move some"). So hands stay up and elbows bent, and what they hold keeps
+ * its place, a few px either way. (An arm swung back shows its elbow behind the body, the hand forward of it: with the hand
+ * furthest back it was one straight line, "the straight running arm looks weird on the wizard".) */
+const RUN_ARMS = {
+  // loose fists at the waist
+  bare: { near: [[10, 4, 12, 6], [11, 5, 14, 6], [12, 5, 16, 5], [13, 5, 17, 5], [14, 5, 18, 4]], far: [[9, 4, 11, 6], [10, 5, 12, 6], null, [18, 5, 20, 4], [19, 5, 21, 3]], lean: [2, 2, 2, 3] },
+  // on guard: the shield up ahead, the sword hand at the hip, the point ahead and low, its height steady; hold: the blade from
+  // the hand; hold2: the shield from where it stands: still, but for giving a pixel as he rises, so it bobs less than he does
+  // (user 2026-12-24: "the knight's shield is still too busy")
+  knight: { near: [[10, 4, 12, 7], [11, 5, 13, 7], [11, 5, 14, 6], [12, 5, 15, 6], [12, 5, 16, 5]], far: [null, null, null, null, null], lean: [1, 1, 1, 1],
+    hold: [[15, 4], [15, 5], [15, 5], [15, 6], [15, 7]], hold2: [[0, 0], [0, 1], [0, 0], [0, 1], [0, 0]] },
+  // the bow out ahead, clear of the face, the other hand up by the string
+  ranger: { near: [[14, 5, 20, 5], [15, 5, 20, 5], [15, 5, 21, 5], [16, 5, 22, 4], [16, 4, 22, 3]], far: [[18, 4, 19, 2], [18, 4, 19, 2], [18, 4, 20, 2], [18, 4, 20, 2], [18, 4, 20, 1]], lean: [2, 2, 2, 3] },
+  // the knife ahead and low, the off hand up in front as a guard (cocked back behind him it was a sleeve with no hand to it:
+  // user 2026-12-24, "I can't tell where it ends so it looks like it's just trailing at his back"); hold: its point from the hand
+  rogue: { near: [[13, 5, 17, 7], [13, 5, 18, 7], [14, 5, 19, 7], [15, 5, 20, 6], [15, 5, 20, 6]], far: [[18, 4, 21, 2], [18, 4, 21, 2], [18, 4, 21, 2], [19, 4, 22, 2], [19, 4, 22, 1]], lean: [2, 2, 2, 3],
+    hold: [[1, 4], [1, 5], [0, 5], [0, 5], [-1, 5]] },
+  // the staff upright ahead, the gem steady, the other hand at the hip, clear of the robe or shirt; hold: its foot from the hand
+  wizard: { near: [[14, 5, 20, 5], [14, 5, 20, 5], [15, 5, 21, 5], [15, 5, 22, 4], [15, 4, 22, 4]], far: [[8, 4, 9, 6], [8, 4, 9, 6], [8, 4, 9, 7], [9, 5, 10, 7], [9, 5, 10, 7]], lean: [0, 0, 0, 0], hold: [-1, -1, 0, 0, 1] },
+  // fists up, elbows in
+  monk: { near: [[8, 3, 10, 6], [9, 4, 13, 6], [12, 5, 17, 4], [15, 5, 19, 2], [15, 4, 21, 0]], far: [[8, 3, 10, 5], [9, 4, 11, 6], null, [19, 4, 22, 2], [20, 4, 23, 0]], lean: [2, 2, 2, 3] },
+};
+const RUN_SWING = [0, 0, 1, 3, 4, 4, 3, 1], RUN_SINK = [0, 1, 1, 0];
+HERO_CLASS_POSES.bare = {};
+for (const cls of Object.keys(RUN_ARMS)) for (let i = 0; i < RUN_FRAMES; i++) {
+  const A = RUN_ARMS[cls], n = RUN_SWING[i], f = RUN_SWING[(i + 4) % 8];
+  HERO_CLASS_POSES[cls]['run' + i] = Object.assign({}, HERO_POSES['run' + i], {
+    pump: { near: A.near[n], far: A.far[f], hold: A.hold && A.hold[n], hold2: A.hold2 && A.hold2[f] }, tw: n < 2 ? -1 : n > 2 ? 1 : 0,
+    sink: RUN_SINK[i % 4], tilt: A.lean[i % 4], pl: cls === 'knight' && i % 4 > 1 ? -1 : 0,
+  });
+}
+
 /* Ready stances (2026-12-23, after the user's "take a look at shovel knight for inspiration": what reads there is feet
  * planted apart with a gap between them and the weapon held clear of the body, and the standing pose, the one seen most,
  * says who the character is). These stood with feet together and arms down. The legs are the walk's, so standing and
@@ -212,7 +261,7 @@ for (let i = 0; i < RUN_FRAMES; i++) {
 const READY = {
   knight: { by: 0, near: [1, 2, 0, 0], far: [-1, -3, 0, 0], ab: 'down', af: 'back', w: 'rest' },
   ranger: { by: 0, near: [1, 2, 0, 0], far: [-1, -3, 0, 0], ab: 'back', af: 'fwd', w: 'rest' },
-  rogue: { by: 1, near: [3, 3, 0, 0], far: [-2, -4, 0, 0], ab: 'back', af: 'fwd', w: 'rest', tilt: 1 },
+  rogue: { by: 1, near: [3, 3, 0, 0], far: [-2, -4, 0, 0], ab: 'guard', af: 'fwd', w: 'rest', tilt: 1 },
 };
 /* Attack poses with weight (user 2026-12-23: "shovel knight has great attack weight and animations too. If we need to
  * resize a bunch of stuff to get things to read more clearly, we can"). Filmed frame by frame: the monk's cross was drawn
@@ -302,7 +351,7 @@ for (const cls of Object.keys(AIMED)) for (const n of Object.keys(AIMED[cls])) {
 const MOVING_SHOTS = { ranger: ['rsnap', 'rloose', 'rreach', 'rnock', 'rsnap2', 'rloose2', 'rnock2', 'rsnap3', 'rloose3', 'rnock3', 'bup0', 'bup1'], wizard: ['wdip', 'wsky', 'wfire0', 'wfire1', 'atk1', 'wtwirl', 'wsweep', 'wraise', 'wslam'] };
 for (const cls of Object.keys(MOVING_SHOTS)) for (const n of MOVING_SHOTS[cls]) for (let i = 0; i < RUN_FRAMES; i++) {
   const up = HERO_CLASS_POSES[cls][n] || HERO_POSES[n], run = HERO_POSES['run' + i];
-  HERO_CLASS_POSES[cls][n + '_r' + i] = Object.assign({}, run, { ab: up.ab, af: up.af, w: up.w, pl: up.pl, tilt: cls === 'ranger' ? 1 : 0 });
+  HERO_CLASS_POSES[cls][n + '_r' + i] = Object.assign({}, run, { by: Math.max(run.by, -1), ab: up.ab, af: up.af, w: up.w, pl: up.pl, tilt: cls === 'ranger' ? 1 : 0 });
 }
 /* Holding attack, the knight coils: low behind the shield, the sword drawn back at the hip with its point ahead, ready to
  * drive into the charged stab. (The sword trailing behind was tried, in the run and in this: user 2026-12-23, "trailing
@@ -322,7 +371,7 @@ for (const cls of Object.keys(READY)) for (let i = 0; i < 4; i++) {
  * under a body that doesn't lean. pose.legs are for that look only (leg, below); the robed look reads near, lb and lf as
  * before. The walk and the wide
  * stances step WIZARD_STEP as far, close to what the robe allows. */
-const WIZARD_STEP = 0.7;
+const WIZARD_STEP = 0.8;
 const WIZARD_LEGS = {
   idle0: [[1, 2, 0, 0], [-1, -3, 0, 0]], idle1: [[1, 2, 0, 0], [-1, -3, 0, 0]], idle2: [[1, 2, 0, 0], [-1, -3, 0, 0]], idle3: [[1, 2, 0, 0], [-1, -3, 0, 0]],
   jump: [[3, 2, 3, 0], [-1, -3, 1, -1]], fall: [[2, 3, 1, 0], [-1, -3, 3, -1]], glide: [[2, 1, 2, 0], [-1, -4, 4, -1]], hurt: [[2, 4, 0, 1], [-1, -2, 0, 0]], flip0: [[3, 2, 4, 0], [1, -1, 4, 0]],
@@ -352,13 +401,26 @@ function officeLegs(poseName, pose) {
 function drawHeroFrame(g, cls, poseName, tick) {
   let P = HERO_PAL[cls] || HERO_PAL.monk; // (the class's item gear recolours it below)
   const pose = (HERO_CLASS_POSES[cls] && HERO_CLASS_POSES[cls][poseName]) || HERO_POSES[poseName] || HERO_POSES.idle0;
-  const d = painter(g);
+  let d = painter(g);
   const jointed = heroLook === 'office' ? officeLegs(poseName, pose) : null;
   const by = pose.by;
   const legTop = 25 + by;
   const tY = 17 + by;          // torso top
-  const hY = 8 + by;           // head top
+  const hY = 8 + by + (pose.sink || 0); // head top
   const wave = tick % 2;       // cloth flutter
+  const tw = pose.tw || 0;     // the chest turned with the shoulders
+  // the arms of a run and what they hold, drawn as one stiff piece: tiltFrame slides the head's rows, the chest's and the
+  // waist's each by its own amount, which would break a sword or a staff in three
+  const stiff = (draw) => {
+    if (!pose.pump || !pose.tilt) return draw();
+    const flat = d, chest = Math.ceil(pose.tilt / 2), at = (y) => (y < tY ? chest - pose.tilt : y < tY + 5 ? 0 : chest);
+    d = Object.assign({}, flat, {
+      p: (x, y, c) => flat.p(x + at(y | 0), y, c),
+      r: (x, y, w, h, c) => { for (let k = 0; k < h; k++) flat.r(x + at((y | 0) + k), y + k, w, 1, c); },
+      line: (x0, y0, x1, y1, c) => { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1); for (let k = 0; k <= n; k++) { const y = Math.round(lerp(y0, y1, k / n)); flat.p(Math.round(lerp(x0, x1, k / n)) + at(y), y, c); } },
+    });
+    const out = draw(); d = flat; return out;
+  };
 
   // ---- helpers ------------------------------------------------------------
   const arm = (sx, sy, kind, col, hand) => {
@@ -381,6 +443,8 @@ function drawHeroFrame(g, cls, poseName, tick) {
       case 'coil': d.r(sx - 2, sy, 3, 2, col); d.r(sx - 4, sy + 2, 3, 2, col); d.r(sx - 7, sy + 3, 3, 2, hand); return [sx - 6, sy + 4];
       // the monk's guard: the far arm out ahead past the body, palm up; the near one bent, elbow behind, fist at the hip
       case 'far': d.r(sx + 7, sy + 1, 4, 2, col); d.r(sx + 11, sy, 2, 2, col); d.r(sx + 12, sy - 2, 2, 3, hand); return [sx + 13, sy - 1];
+      // the rogue's off hand, up in front of the chest past the body's edge
+      case 'guard': d.r(sx + 6, sy + 2, 4, 2, col); d.r(sx + 9, sy + 1, 2, 2, col); d.r(sx + 9, sy - 1, 3, 3, hand); return [sx + 10, sy];
       // the ranger's drawing hand: flung back as the string goes, then up to the quiver for an arrow
       case 'fling': d.r(sx - 2, sy, 3, 3, col); d.r(sx - 5, sy + 1, 4, 2, col); d.r(sx - 7, sy + 1, 2, 2, hand); return [sx - 6, sy + 1];
       case 'quiver': d.r(sx - 3, sy - 1, 4, 3, col); d.r(sx - 4, sy - 3, 2, 3, col); d.r(sx - 4, sy - 5, 2, 2, hand); d.r(sx - 4, sy - 7, 1, 3, '#e04040'); d.r(sx - 2, sy - 6, 1, 2, '#e8e0c0'); return [sx - 3, sy - 3];
@@ -391,14 +455,32 @@ function drawHeroFrame(g, cls, poseName, tick) {
       default: d.r(sx, sy, 2, 5, col); d.r(sx, sy + 5, 2, 1, hand); return [sx + 1, sy + 5];
     }
   };
+  const bentArm = (sx, a, col, edge, hand, handD) => { // shoulder to elbow to fist, shaded underneath so it shows on the shirt
+    const [ex, ey, fx, fy] = a, seg = (x0, y0, x1, y1, w, c, dy) => { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1); for (let i = 0; i <= n; i++) d.r(Math.round(lerp(x0, x1, i / n)), tY + Math.round(lerp(y0, y1, i / n)) + dy, w, w, c); };
+    seg(sx + 1, 1, ex + 1, ey, 2, edge, 1); seg(ex, ey, fx, fy, 2, edge, 1); d.r(sx + 3, tY + 1, 1, 3, edge); // (and a line at the armpit)
+    seg(sx, 1, ex, ey, 2, col, 0); d.r(sx, tY + 1, 3, 2, col); seg(ex, ey, fx, fy, 2, col, 0);
+    d.r(fx, tY + fy - 1, 3, 3, hand); d.r(fx, tY + fy + 1, 3, 1, handD || OFFICE_PAL.skinD);
+    return [fx + 1, tY + fy];
+  };
+  const pumpNear = (col, edge, hand, handD) => { const a = pose.pump.near; return bentArm(12 + tw, a, col, edge, hand, handD); };
+  const pumpFar = (col, edge, hand, handD) => { if (pose.pump.far) stiff(() => bentArm(17 - tw, pose.pump.far, col, edge, hand, handD)); };
   let legs = 0; // (every class draws the far leg first, then the near)
   const leg = (x, lift, col, colD, boot, bootD, kick, bootL) => { // (bootL: a lit toe and a cuff on the boot)
     const L = jointed || pose, step = L.near ? (legs++ ? L.near : L.far) : null;
     if (step) { // the walk: thigh from the hip to the knee, shin down to the foot (RUN_LEG)
+      const near = step === L.near, lit = near ? shade(col, 0.16) : null; // (the far leg in shadow, the near one lit along the front: they were one dark lump)
+      if (!near) { col = shade(col, -0.3); colD = shade(colD, -0.3); boot = shade(boot, -0.35); } else if (!bootL) bootL = shade(boot, 0.22);
       const [k, f, up, tilt] = step, hip = step === L.far ? 14 : 15, bot = 30 - up, n = Math.max(1, bot - 2 - legTop);
-      for (let i = 0; i < n; i++) {
+      const folded = up >= 3;
+      if (folded) { // well off the ground: the thigh to the knee and the shin from it, thin, with the light coming between the legs
+        const kx = hip + k, ky = f <= -4 ? Math.round((legTop + bot) / 2) - 1 : legTop + 1;
+        const bone = (x0, y0, x1, y1, wd, ht) => { const m = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1); for (let i = 0; i <= m; i++) { const X = Math.round(lerp(x0, x1, i / m)), Y = Math.round(lerp(y0, y1, i / m)); d.r(X, Y, wd, ht, col); d.r(X, Y + ht - 1, wd, 1, colD); } };
+        bone(kx, ky, hip + f + (f < k ? 1 : 0), Math.max(ky, bot - 4), 3, 2); bone(hip, legTop - 1, kx, ky - 1, 4, 3);
+        if (lit && f > -4) d.r(kx + 3, ky - 1, 1, 2, lit);
+      }
+      if (!folded) for (let i = 0; i < n; i++) {
         const u = n > 1 ? i / (n - 1) : 1, off = Math.round(u < 0.5 ? k * u * 2 : k + (f - k) * (u * 2 - 1));
-        d.r(hip + off, legTop + i, 4, 1, col); d.r(hip + off, legTop + i, 1, 1, colD);
+        d.r(hip + off, legTop + i, 4, 1, col); d.r(hip + off, legTop + i, 1, 1, colD); if (lit) d.r(hip + off + 3, legTop + i, 1, 1, lit);
       }
       const fx = hip + f;
       if (tilt > 0) { // the heel landing, the toe up
@@ -446,7 +528,8 @@ function drawHeroFrame(g, cls, poseName, tick) {
   // hand"; it hung on the back). It goes where that arm goes: ahead at rest, swung back behind the body as the sword cuts.
   // It is carried low and smaller than the raised one (knightFrontShield): it only blocks while special is held
   const knightCarriedShield = () => {
-    const swung = !carried && (pose.ab === 'back' || pose.ab === 'upback'), x = swung ? 6 : 20, y = tY + (swung ? 0 : pose.duck ? -2 : -1);
+    const swung = pose.drink || !carried && (pose.ab === 'back' || pose.ab === 'upback'), sh = pose.pump ? pose.pump.hold2 : [0, 0], x = swung ? 6 : 20 + sh[0], y = tY + (swung ? 0 : pose.duck ? -2 : -1) + sh[1];
+    if (sh[0] > 0) { d.r(17, tY + 2, x - 16, 2, '#c4c8d8'); d.r(17, tY + 4, x - 16, 1, '#8e92aa'); } // (the sleeve, reaching)
     d.r(x, y, 7, 8, SH.g); d.r(x + 1, y + 8, 5, 1, SH.g); d.r(x + 2, y + 9, 3, 1, SH.ad); // the rim, tapering to a point
     d.r(x + 1, y + 1, 5, 7, SH.a); d.r(x + 2, y + 8, 3, 1, SH.a); d.r(x + 5, y + 1, 1, 7, SH.ad);
     d.r(x + 3, y + 2, 1, 5, SH.g); d.r(x + 2, y + 3, 3, 1, SH.g); // a small cross
@@ -463,7 +546,7 @@ function drawHeroFrame(g, cls, poseName, tick) {
     d.r(17, hY + 6, 1, 1, P.metalDD); d.r(19, hY + 6, 1, 1, P.metalDD); d.r(16, hY + 7, 5, 1, P.metalD); d.r(18, hY + 1, 1, 1, P.metalM);
     // plume (it lags the body, pose.pl: -1 streams back and low while a swing drives forward, +1 swings forward and up
     // as the body stops on the hold; user request 2026-12-22, after the research: loose parts trail a frame or two)
-    const pl = pose.pl || 0, px = pl > 0 ? 2 : pl < 0 ? -2 : 0, py = pl > 0 ? -1 : pl < 0 ? 1 : 0;
+    const pl = pose.pl || 0, px = pose.pump ? pl : pl > 0 ? 2 : pl < 0 ? -2 : 0, py = pl > 0 ? -1 : pl < 0 ? 1 : 0;
     d.r(12, hY - 2, 4, 2, P.accent); d.r(9 - wave + px, hY - 1 + py, 4, 2, P.accent); d.r(7 - wave + px * 2, hY + 1 + py * 2, 3, 2, P.accentD); d.r(13, hY - 2, 2, 1, P.accentL); d.r(10 - wave + px, hY - 1 + py, 2, 1, P.accentL); d.r(9 - wave + px, hY + py, 3, 1, P.accentD);
   };
   // the sword reads bolder (user decision 2026-12-22, over an axe for the knight): a 3 px blade with a bright edge, and
@@ -478,7 +561,7 @@ function drawHeroFrame(g, cls, poseName, tick) {
   // furthest away from "front" to give space for it"; the front hand holds the shield). It was held up and ahead at one
   // angle, which stuck out and looked like a strike. The blade dips and rises with the step (swayOf)
   const carried = pose.w === 'coil' || pose.w === 'rest' || pose.w === 'run' || pose.w === 'drop' || pose.w === 'glide';
-  const swayOf = () => { const r = /^run(\d)/.exec(poseName); if (r) return [1, 2, 1, -1, 1, 2, 1, -1][+r[1]]; return { idle1: 1, idle2: 1, jump: 2, fall: -2, duck: -1, squat: 2, glide: -3 }[poseName] || 0; };
+  const swayOf = () => { return { idle1: 1, idle2: 1, jump: 2, fall: -2, duck: -1, squat: 2, glide: -3 }[poseName] || 0; };
   const slantBlade = (hx, hy, dx, dy, blade, bladeD, edge) => { // a blade from the hand to (dx, dy) away, 3 px thick, any slant
     const flat = Math.abs(dx) >= Math.abs(dy), n = Math.max(Math.abs(dx), Math.abs(dy)), sx = Math.sign(dx), sy = Math.sign(dy) || 1;
     for (let i = 1; i < n; i++) { const x = hx + Math.round((dx * i) / n), y = hy + Math.round((dy * i) / n); if (x >= 11 && x <= 26) { d.p(x, y - 2, '#140c1c'); d.p(x, y + 2, '#140c1c'); } } // (dark round the blade where it crosses the body and the shield)
@@ -495,6 +578,12 @@ function drawHeroFrame(g, cls, poseName, tick) {
     if (pose.w === 'coil') {
       slantBlade(hx, hy, 17, 1, blade, bladeD, edge);
       d.r(hx - 2, hy - 1, 2, 2, '#6a4a2a'); d.p(hx - 3, hy - 1, P.gold); d.r(hx - 1, hy - 1, 2, 3, P.metalD);
+      return;
+    }
+    if (pose.pump) { // running: the blade goes with the hand
+      const [bx, by2] = pose.pump.hold;
+      slantBlade(hx, hy, bx, Math.min(by2, 29 - hy), blade, bladeD, edge);
+      d.r(hx - 2, hy - 1, 2, 2, '#6a4a2a'); d.p(hx - 3, hy - 1, P.gold); d.r(hx - 1, hy - 1, 3, 3, P.metalD); d.r(hx - 1, hy - 1, 2, 1, P.metalM);
       return;
     }
     if (carried) {
@@ -628,6 +717,11 @@ function drawHeroFrame(g, cls, poseName, tick) {
   // (heroTip: where the blade's tip is drawn, for the backstab glint: drawHero)
   const rogueDagger = (hx, hy) => {
     if (pose.w === 'none') return; // (thrown)
+    if (pose.pump) { // running: held back along the arm
+      const [bx, by2] = pose.pump.hold, n = Math.max(Math.abs(bx), Math.abs(by2)), flat = Math.abs(bx) >= Math.abs(by2);
+      for (let i = 2; i <= n + 1; i++) { const x = hx + Math.round((bx * i) / n), y = hy + Math.round((by2 * i) / n); d.p(x, y, i > n ? '#ffffff' : P.metal); if (i <= n) d.p(x + (flat ? 0 : 1), y + (flat ? 1 : 0), P.metalD); }
+      heroTip = [hx + bx, hy + by2]; return;
+    }
     if (pose.w === 'strike') { d.r(hx + 1, hy - 1, 7, 1, '#ffffff'); d.r(hx + 1, hy, 9, 1, P.metal); d.r(hx + 1, hy + 1, 7, 1, P.metalD); d.r(hx, hy - 2, 1, 5, '#c8a040'); heroTip = [hx + 9, hy]; }
     else if (pose.w === 'special2' || pose.w === 'windup') { d.r(hx, hy - 4, 1, 4, P.metal); d.r(hx + 1, hy - 3, 1, 3, P.metalD); heroTip = [hx, hy - 4]; }
     else if (pose.w === 'up') { d.r(hx - 2, hy - 1, 3, 1, '#c8a040'); d.r(hx - 1, hy - 6, 1, 5, P.metal); d.r(hx, hy - 5, 1, 4, P.metalD); heroTip = [hx - 1, hy - 6]; }
@@ -649,6 +743,12 @@ function drawHeroFrame(g, cls, poseName, tick) {
     d.r(9, hY + 1, 3, 1, P.mainD); d.r(17, hY + 1, 5, 1, P.mainM); d.r(20, hY + 1, 2, 1, P.mainL); d.r(9, hY + 2, 5, 1, P.mainDD);
   };
   const wizardStaff = (hx, hy) => {
+    if (pose.pump) { // running: the foot swings, the gem stays ahead of the face
+      const foot = pose.pump.hold, top = 24 - hx, x = (k) => hx + Math.round(k < 0 ? (top * -k) / 10 : (foot * k) / 8);
+      for (let k = -10; k <= 8; k++) d.p(x(k), hy + k, k > 1 ? P.staffD : k === -7 || k === -6 ? P.staffL : P.staff);
+      d.r(hx + top - 1, hy - 12, 3, 3, P.gem); d.p(hx + top - 1, hy - 12, '#ffffff'); d.p(hx + top + 1, hy - 10, P.gemD);
+      return;
+    }
     if (pose.w === 'up') { // raised overhead, gem to the sky
       d.r(hx - 1, hy - 6, 1, 13, P.staff); d.r(hx - 2, hy - 9, 3, 3, P.gem); d.r(hx - 2, hy - 9, 1, 1, '#ffffff'); d.r(hx, hy - 7, 1, 1, P.gemD);
     } else if (pose.w === 'down') { // pointed at the ground, gem at the bottom
@@ -678,10 +778,26 @@ function drawHeroFrame(g, cls, poseName, tick) {
   };
   // standing or running, the wizard's arm is bent and the staff held in front (hanging or swung back, its gem crossed the
   // face); the ranger holds the bow out the same way, clear of the body
-  const heldArm = (kind) => (cls === 'knight' && carried ? (pose.w === 'coil' ? 'coil' : 'back') : (cls === 'wizard' || cls === 'ranger') && (pose.w === 'rest' || pose.w === 'run') && (kind === 'down' || kind === 'back') ? 'fwd' : kind);
+  const heldArm = (kind) => (pose.drink ? kind : cls === 'knight' && carried ? (pose.w === 'coil' ? 'coil' : 'back') : (cls === 'wizard' || cls === 'ranger') && (pose.w === 'rest' || pose.w === 'run') && (kind === 'down' || kind === 'back') ? 'fwd' : kind);
   // held in front, the staff stands 1 px past the fist, so its gem clears the nose
+  // the company thermos in the front hand (58-snacks.js): brought up, tipped at the mouth, tipped right back
+  const sipThermos = (hx, hy, hand) => {
+    const body = '#a8b4c8', lit = '#f0f6ff', dark = '#6a7890', cap = '#3a4458', red = '#d83a4a';
+    if (pose.drink === 4) { d.r(hx, hy - 1, 3, 3, hand); return; } // (no thermos: clocking in)
+    if (pose.drink === 1) { // upright, at the chest
+      const x = hx - 1, y = hy - 6;
+      d.r(x, y, 5, 10, body); d.r(x, y, 1, 10, lit); d.r(x + 4, y, 1, 10, dark); d.r(x, y - 3, 5, 3, cap); d.r(x, y - 3, 1, 3, '#7a88a4'); d.r(x, y + 4, 5, 3, red); d.r(x + 1, y + 5, 3, 1, '#fff0d0');
+      d.r(hx - 1, hy, 3, 2, hand); return;
+    }
+    const up = pose.drink === 3 ? 0.6 : 0.3, x0 = 21, y0 = hY + 7; // from the mouth, out and up
+    for (let i = 0; i < 9; i++) {
+      const y = y0 - Math.round(i * up), c = i < 2 ? cap : i > 4 && i < 8 ? red : body, t = i < 2 ? 1 : 0; // (the neck is a little narrower)
+      d.r(x0 + i, y - 3 + t, 1, 6 - t, c); d.r(x0 + i, y - 3 + t, 1, 1, i < 2 ? '#7a88a4' : c === red ? '#ff8a94' : lit); d.r(x0 + i, y + 2, 1, 1, i < 2 ? '#2a3040' : c === red ? '#8a1e2c' : dark);
+    }
+    d.r(24, y0 - Math.round(4 * up) + 1, 3, 2, hand);
+  };
   const staffOut = () => (heldArm(pose.af) === 'fwd' && (pose.w === 'rest' || pose.w === 'run' || pose.w === 'plant') ? 1 : 0);
-  const shadedArm = (col, shade, hand, handD) => { arm(18, tY + 2, heldArm(pose.af), shade, handD); return arm(19, tY + 1, heldArm(pose.af), col, hand); };
+  const shadedArm = (col, shade, hand, handD) => { if (pose.pump) return pumpNear(col, shade, hand, handD); arm(18, tY + 2, heldArm(pose.af), shade, handD); return arm(19, tY + 1, heldArm(pose.af), col, hand); };
   // the headband's knot and its two tails, hanging down behind the head (stuck straight out, they read as a beak and the
   // monk seemed to face both ways: user report 2026-12-23)
   const monkBandTails = () => {
@@ -716,10 +832,12 @@ function drawHeroFrame(g, cls, poseName, tick) {
       d.r(10 - wave, tY + 6, 3, 2, gBack.m); d.r(9 - wave, tY + 8, 3, 4, gBack.m); d.r(9 - wave, tY + 8, 1, 4, gBack.d);
       d.r(7 - wave * 2, tY + 8, 2, 5, gBack.m); d.r(7 - wave * 2, tY + 13, 2, 1, gBack.d); d.r(9 - wave, tY + 12, 3, 1, gBack.d);
     }
-    if (cls === 'knight' && !knightBlocking) knightCarriedShield();
+    if (pose.pump) pumpFar(gHands ? gHands.d : O.shirtD, '#9a9eb4', cls === 'monk' ? P.wrapD : O.skinD, cls === 'monk' ? P.wrapDD : '#b88058');
+    if (cls === 'knight' && !knightBlocking) stiff(knightCarriedShield);
     if (cls === 'ranger') rangerQuiver();
     if (cls === 'monk') monkBandTails();
-    arm(12, tY + 1, pose.ab, gHands ? gHands.d : O.shirtD, backHand);
+    const far = pose.pump ? null : arm(12, tY + 1, pose.drink && cls === 'knight' ? 'back' : pose.ab, gHands ? gHands.d : O.shirtD, backHand);
+    if (pose.drink) { if (cls === 'knight') knightSword(...far); else if (cls === 'ranger') rangerBow(far[0] - 3, far[1]); else if (cls === 'wizard') wizardStaff(far[0] - 4, far[1]); } // (the weapon waits in the far hand)
     const shoe = gLegs ? gLegs.m : O.shoe, shoeD = gLegs ? gLegs.d : O.shoeD;
     leg(13 + pose.lb[0], pose.lb[1], O.slacksD, O.slacksDD, shoe, shoeD);
     leg(17 + pose.lf[0], pose.lf[1], O.slacks, O.slacksD, shoe, shoeD, pose.kick);
@@ -730,8 +848,8 @@ function drawHeroFrame(g, cls, poseName, tick) {
     }
     // white shirt, black tie, belt
     d.r(12, tY, 8, 8, O.shirt); d.r(12, tY, 2, 8, O.shirtD); d.r(18, tY + 1, 1, 4, '#ffffff');
-    d.r(14, tY, 1, 1, O.shirtD); d.r(17, tY, 1, 1, O.shirtD); // collar points
-    d.r(15, tY, 2, 1, O.tie); d.r(15, tY + 1, 2, 4, O.tie); d.r(16, tY + 1, 1, 4, O.tieL); d.r(15, tY + 5, 2, 1, O.tie);
+    d.r(14 + tw, tY, 1, 1, O.shirtD); d.r(17 + tw, tY, 1, 1, O.shirtD); // collar points
+    d.r(15 + tw, tY, 2, 1, O.tie); d.r(15 + tw, tY + 1, 2, 4, O.tie); d.r(16 + tw, tY + 1, 1, 4, O.tieL); d.r(15 + tw - (tw && pose.pump ? tw : 0), tY + 5, 2, 1, O.tie);
     d.r(12, tY + 6, 8, 1, O.belt); d.r(17, tY + 6, 1, 1, '#c8a040'); d.r(12, tY + 7, 8, 1, O.slacks);
     if (gBody) { // each class's body piece over the shirt, the tie still showing
       const b = gBody;
@@ -774,8 +892,16 @@ function drawHeroFrame(g, cls, poseName, tick) {
       else if (cls === 'wizard') wizardHat();
       else if (cls === 'monk') { d.r(12, hY + 2, 9, 1, P.band); d.r(12, hY + 3, 9, 1, P.bandD); }
     }
+    if (pose.pump) {
+      stiff(() => {
+        const [x, y] = pumpNear(gHands ? gHands.m : '#e4e6f0', gHands ? gHands.d : '#8e92aa', frontHand, cls === 'monk' ? P.wrapD : null);
+        if (cls === 'knight') knightSword(x, y); else if (cls === 'ranger') rangerBow(x - 1, y); else if (cls === 'rogue') rogueDagger(x, y); else if (cls === 'wizard') wizardStaff(x, y);
+      });
+      return;
+    }
     const [hx, hy] = arm(19, tY + 1, heldArm(pose.af), gHands ? gHands.m : O.shirt, frontHand);
-    if (cls === 'knight') { knightSword(hx, hy); if (knightBlocking) knightFrontShield(); }
+    if (pose.drink) sipThermos(hx, hy, frontHand);
+    else if (cls === 'knight') { knightSword(hx, hy); if (knightBlocking) knightFrontShield(); }
     else if (cls === 'ranger') rangerBow(hx, hy);
     else if (cls === 'rogue') rogueDagger(hx, hy);
     else if (cls === 'wizard') wizardStaff(hx + staffOut(), hy);
@@ -789,8 +915,8 @@ function drawHeroFrame(g, cls, poseName, tick) {
   // brow, nose and cheek, and the front arm shaded apart from the body)
   if (cls === 'knight') {
     // the shield on the front arm (unless raised)
-    if (!knightBlocking) knightCarriedShield();
-    arm(12, tY + 1, pose.ab, P.metalD, P.metalDD);
+    if (!knightBlocking) stiff(knightCarriedShield);
+    if (!pose.pump) arm(12, tY + 1, pose.ab, P.metalD, P.metalDD);
     leg(13 + pose.lb[0], pose.lb[1], P.metalD, P.metalDD, P.boot, P.bootD, false, P.bootL);
     leg(17 + pose.lf[0], pose.lf[1], P.metal, P.metalD, P.boot, P.bootD, pose.kick, P.bootL);
     if (!pose.kick && !pose.duck) d.r(pose.near ? 16 + pose.near[0] : 18 + pose.lf[0], legTop + 1, 2, 1, P.metalL); // the knee plate
@@ -803,6 +929,7 @@ function drawHeroFrame(g, cls, poseName, tick) {
     knightHelmet();
     // front arm + sword, a rounded plate on the shoulder
     const grip = pose.w === 'coil' ? 'coil' : 'back';
+    if (pose.pump) { stiff(() => { const [x, y] = pumpNear(P.metalM, P.metalDD, P.metalD, P.metalDD); d.r(11 + tw, tY, 4, 3, P.metalM); d.r(12 + tw, tY, 2, 1, P.metalL); knightSword(x, y); }); return; }
     if (carried) arm(18, tY + 2, grip, P.metalDD, P.metalDD);
     const [hx, hy] = carried ? arm(19, tY + 1, grip, P.metal, P.metalD) : shadedArm(P.metal, P.metalDD, P.metalD, P.metalDD);
     d.r(18, tY + 1, 4, 2, P.metalM); d.r(19, tY, 2, 1, P.metalL); d.r(18, tY + 2, 1, 1, P.metalD);
@@ -813,7 +940,7 @@ function drawHeroFrame(g, cls, poseName, tick) {
     d.r(9 - wave, tY + 1, 4, 10, P.hoodD); d.r(10 - wave, tY + 1, 3, 1, P.hood); d.r(10 - wave, tY + 4, 1, 6, P.hood); d.r(8 - wave * 2, tY + 7, 2, 4, P.hoodD); d.r(9 - wave, tY + 10, 3, 1, P.mainDD);
     rangerQuiver();
     const reach = pose.ab === 'fling' || pose.ab === 'quiver'; // (out behind the cloak: a lighter sleeve, or the hand floats)
-    arm(12, tY + 1, pose.ab, reach ? P.main : P.mainDD, reach ? P.skin : P.skinD);
+    if (pose.pump) pumpFar(P.mainD, P.mainDD, P.skinD); else arm(12, tY + 1, pose.ab, reach ? P.main : P.mainDD, reach ? P.skin : P.skinD);
     leg(13 + pose.lb[0], pose.lb[1], '#5a4a32', '#40321e', P.boot, P.bootD, false, P.bootL);
     leg(17 + pose.lf[0], pose.lf[1], P.pants, '#5a4a32', P.boot, P.bootD, pose.kick, P.bootL);
     // tunic with a skirt, the quiver's strap across it, a pouch on the belt
@@ -831,12 +958,11 @@ function drawHeroFrame(g, cls, poseName, tick) {
     eye(18, hY + 4);
     d.r(21, hY + 5, 1, 1, P.skin); d.r(20, hY + 6, 2, 1, P.skinD); d.r(16, hY + 6, 2, 1, '#eaa47a'); d.r(18, hY + 7, 2, 1, '#a85c44'); // nose, cheek, mouth
     // bow
-    const [hx, hy] = shadedArm(P.mainM, P.mainDD, P.skin, P.skinD);
-    rangerBow(hx, hy);
+    stiff(() => { const [hx, hy] = shadedArm(P.mainM, P.mainDD, P.skin, P.skinD); rangerBow(pose.pump ? hx - 1 : hx, hy); });
   } else if (cls === 'rogue') {
     // scarf tails flowing behind
     d.r(7 - wave, hY + 8, 5, 2, P.scarf); d.r(7 - wave, hY + 9, 5, 1, P.scarfD); d.r(5 - wave * 2, hY + 9 + wave, 3, 2, P.scarfD); d.r(5 - wave * 2, hY + 9 + wave, 2, 1, P.scarf); d.r(4 - wave, hY + 11, 2, 1, P.scarf);
-    arm(12, tY + 1, pose.ab, P.mainDD, P.mask);
+    if (pose.pump) pumpFar(P.mainD, P.mainDD, P.mask, '#16121e'); else arm(12, tY + 1, pose.ab, P.mainDD, P.mask);
     leg(13 + pose.lb[0], pose.lb[1], '#2a2438', '#1a1624', P.boot, P.bootD, false, P.bootL);
     leg(17 + pose.lf[0], pose.lf[1], P.pants, '#2a2438', P.boot, P.bootD, pose.kick, P.bootL);
     // a fitted jacket with a short tail, a strap of throwing knives across it, a buckled belt
@@ -845,12 +971,11 @@ function drawHeroFrame(g, cls, poseName, tick) {
     d.line(13, tY + 1, 17, tY + 4, P.belt); d.r(14, tY + 1, 1, 1, P.metal); d.r(16, tY + 2, 1, 1, P.metal);
     d.r(12, tY + 5, 8, 1, P.belt); d.r(17, tY + 5, 3, 1, P.beltL); d.r(16, tY + 5, 1, 1, '#e8c060'); d.r(13, tY + 6, 2, 2, P.belt); d.r(13, tY + 6, 2, 1, P.beltL);
     rogueHood(true);
-    const [hx, hy] = shadedArm(P.mainM, P.mainDD, P.mask, '#16121e');
-    rogueDagger(hx, hy);
+    stiff(() => { const [hx, hy] = shadedArm(P.mainM, P.mainDD, P.mask, '#16121e'); rogueDagger(hx, hy); });
   } else if (cls === 'wizard') {
     // (the detail pass, 2026-12-23: folds and a lit front on the robe, long white hair, a brow and a nose, a layered
     // beard, and a sleeve with its own shadow so the arm reads against the robe)
-    arm(12, tY + 1, pose.ab, P.mainDD, P.skinD);
+    if (pose.pump) pumpFar(P.mainD, P.mainDD, P.skinD); else arm(12, tY + 1, pose.ab, P.mainDD, P.skinD);
     // robe covers legs: feet peek out according to leg offsets
     const boot = (x, y) => { d.r(x, y, 4, 2, P.boot); d.r(x, y + 1, 4, 1, P.bootD); d.r(x + 2, y, 2, 1, P.bootL); };
     if (pose.near) { // the walk: the feet step half as far, so they stay under the hem
@@ -882,10 +1007,10 @@ function drawHeroFrame(g, cls, poseName, tick) {
     d.r(14, hY + 8, 1, 2, P.beardD); d.r(15, hY + 10, 1, 2, P.beardD); d.r(16, hY + 12, 1, 1, P.beardDD); d.r(17, hY + 10, 1, 2, P.beardD); d.r(19, hY + 10, 1, 1, P.beardD);
     wizardHat();
     const [hx, hy] = shadedArm(P.mainM, P.mainDD, P.skin, P.skinD);
-    wizardStaff(hx + staffOut(), hy);
+    wizardStaff(pose.pump ? hx : hx + staffOut(), hy);
   } else if (cls === 'monk') {
     const lean = pose.lean || 0, upper = (on) => { if (lean) g.translate(on ? lean : -lean, 0); }; // (HERO_CLASS_POSES)
-    upper(true); monkBandTails(); arm(12, tY + 1, pose.ab, P.skinD, P.wrapD); upper(false);
+    upper(true); monkBandTails(); if (pose.pump) pumpFar(P.skinD, P.skinDD, P.wrapD, P.wrapDD); else arm(12, tY + 1, pose.ab, P.skinD, P.wrapD); upper(false);
     leg(13 + pose.lb[0], pose.lb[1], P.mainD, P.mainDD, P.wrap, P.wrapD);
     leg(17 + pose.lf[0], pose.lf[1], P.main, P.mainD, P.wrap, P.wrapD, pose.kick);
     if (!pose.kick && !pose.duck && !pose.near) for (const [lx, lift] of [[13 + pose.lb[0], pose.lb[1]], [17 + pose.lf[0], pose.lf[1]]]) { d.r(lx, 28 - lift, 3, 1, P.wrapDD); d.r(lx, 29 - lift, 1, 1, P.wrapD); } // the ankle wraps' band
@@ -907,8 +1032,8 @@ function drawHeroFrame(g, cls, poseName, tick) {
     d.r(17, hY + 4, 4, 1, '#5a2410'); // brow
     eye(18, hY + 5);
     d.r(21, hY + 5, 1, 1, P.skin); d.r(21, hY + 6, 1, 1, P.skin); d.r(20, hY + 7, 1, 1, P.skinD); d.r(18, hY + 7, 2, 1, '#8a4020'); d.r(16, hY + 7, 1, 1, '#f0905c'); // nose, mouth, cheek
-    const [hx, hy] = shadedArm(P.skin, P.skinDD, P.wrap, P.wrapD);
-    monkHands(hx, hy, P.skin, P.skinL);
+    if (pose.pump) stiff(() => pumpNear(P.skin, P.skinDD, P.wrap, P.wrapD));
+    else { const [hx, hy] = shadedArm(P.skin, P.skinDD, P.wrap, P.wrapD); monkHands(hx, hy, P.skin, P.skinL); }
     upper(false);
   }
 
@@ -938,7 +1063,7 @@ function tiltFrame(c, pose) {
   g.clearRect(0, 0, HERO_FRAME, waist);
   g.drawImage(src, 0, 0, HERO_FRAME, neck, pose.tilt, 0, HERO_FRAME, neck);
   g.drawImage(src, 0, neck, HERO_FRAME, waist - neck, Math.ceil(pose.tilt / 2), neck, HERO_FRAME, waist - neck);
-  if (heroTip) heroTip = [heroTip[0] + (heroTip[1] + HERO_PAD < neck ? pose.tilt : heroTip[1] + HERO_PAD < waist ? Math.ceil(pose.tilt / 2) : 0), heroTip[1]];
+  if (heroTip) heroTip = [heroTip[0] + (pose.pump ? Math.ceil(pose.tilt / 2) : heroTip[1] + HERO_PAD < neck ? pose.tilt : heroTip[1] + HERO_PAD < waist ? Math.ceil(pose.tilt / 2) : 0), heroTip[1]];
 }
 function buildHeroSprites(cls) {
   if (HeroSprites[cls]) return HeroSprites[cls];

@@ -11,14 +11,22 @@ function wrapX(x, w, fn) {
   if (x < 0) fn(x + SW);
 }
 
-function ridge(d, rng, baseY, amp, col, colHi, freqs) {
+/** A line of rolling hills: the y of its top at each x. */
+function ridgeLine(rng, baseY, amp, freqs) {
   const ph = freqs.map(() => rng.range(0, Math.PI * 2));
   const amps = freqs.map((_, i) => amp / (i + 1));
-  let prevY = null;
+  const ys = [];
   for (let x = 0; x < SW; x++) {
     let y = baseY;
     freqs.forEach((k, i) => { y -= amps[i] * Math.sin((x / SW) * Math.PI * 2 * k + ph[i]); });
-    y = Math.round(y);
+    ys.push(Math.round(y));
+  }
+  return ys;
+}
+function drawRidge(d, ys, col, colHi) {
+  let prevY = null;
+  for (let x = 0; x < SW; x++) {
+    const y = ys[x];
     d.r(x, y, 1, 200 - y, col);
     if (colHi) {
       d.r(x, y, 1, 1, colHi);
@@ -26,6 +34,18 @@ function ridge(d, rng, baseY, amp, col, colHi, freqs) {
     }
     prevY = y;
   }
+}
+function ridge(d, rng, baseY, amp, col, colHi, freqs) {
+  const ys = ridgeLine(rng, baseY, amp, freqs);
+  drawRidge(d, ys, col, colHi);
+  return ys;
+}
+/** Where something that would stand at y, from x0 to x1, has to stand on those hills: no higher than their lowest point
+ *  under it (user report 2026-12-23: "trees floating in the title screen"; they stood at one height over hills that dip). */
+function seat(ys, x0, x1, y) {
+  let low = y;
+  for (let x = Math.floor(x0); x <= x1; x++) low = Math.max(low, ys[((x % SW) + SW) % SW] + 1);
+  return low;
 }
 
 function cloud(d, x, y, s, col, shadeCol) {
@@ -76,10 +96,13 @@ function buildLayers(biome) {
     for (let i = 0; i < 5; i++) cloud(fd, rng.int(0, SW), rng.int(16, 50), rng.int(1, 2), '#ffffff', '#d8ecf8');
     ridge(fd, rng, 100, 16, '#8ab8d8', '#b4d8f0', [2, 3, 7]);
     ridge(fd, rng, 116, 10, '#6aa0c8', null, [3, 5]);
-    ridge(md, rng, 128, 8, '#3a8a5a', '#5aaa6a', [2, 5]);
-    for (let x = 6; x < SW; x += rng.int(18, 34)) roundTree(md, x, 130 + rng.int(-4, 4), rng.int(7, 11), '#3a9a5a', '#2a7a4a', '#5aba6a');
-    for (let x = 0; x < SW; x += rng.int(26, 50)) pine(nd, x, 162 + rng.int(-6, 6), rng.int(34, 50), '#1e6a3e', '#175832');
-    ridge(nd, rng, 160, 4, '#1e6a3e', '#2e8a4a', [4, 9]);
+    const hills = ridge(md, rng, 128, 8, '#3a8a5a', '#5aaa6a', [2, 5]);
+    for (let x = 6; x < SW; x += rng.int(18, 34)) roundTree(md, x, seat(hills, x - 1, x + 1, 130 + rng.int(-4, 4)), rng.int(7, 11), '#3a9a5a', '#2a7a4a', '#5aba6a');
+    const pines = [];
+    for (let x = 0; x < SW; x += rng.int(26, 50)) pines.push([x, 162 + rng.int(-6, 6), rng.int(34, 50)]);
+    const front = ridgeLine(rng, 160, 4, [4, 9]); // (the pines stand behind it)
+    for (const [x, y, h] of pines) pine(nd, x, seat(front, x - 2, x + 2, y), h, '#1e6a3e', '#175832');
+    drawRidge(nd, front, '#1e6a3e', '#2e8a4a');
   } else if (biome === 'caves') {
     for (let x = 0; x < SW; x += rng.int(10, 24)) { const h = rng.int(10, 40); wrapX(x - 6, 12, (xx) => fd.tri(xx, -1, xx + 6, h, xx + 12, -1, '#241a36')); }
     ridge(fd, rng, 120, 14, '#241a36', '#2e2244', [3, 6]);
@@ -93,14 +116,14 @@ function buildLayers(biome) {
         md.r(xx + w / 2 - 1, top + 20, 3, 5, cc); md.r(xx + w / 2, top + 19, 1, 1, '#ffffff');
       });
     }
-    ridge(nd, rng, 158, 6, '#1a1428', '#2a2040', [5, 11]);
-    for (let x = 0; x < SW; x += rng.int(40, 80)) { const h = rng.int(20, 50); wrapX(x - 8, 16, (xx) => nd.tri(xx, 160, xx + 8, 160 - h, xx + 16, 160, '#1a1428')); }
+    const floor = ridge(nd, rng, 158, 6, '#1a1428', '#2a2040', [5, 11]);
+    for (let x = 0; x < SW; x += rng.int(40, 80)) { const h = rng.int(20, 50), b = seat(floor, x - 8, x + 8, 160); wrapX(x - 8, 16, (xx) => nd.tri(xx, b, xx + 8, 160 - h, xx + 16, b, '#1a1428')); }
   } else if (biome === 'desert') {
     for (let i = 0; i < 3; i++) cloud(fd, rng.int(0, SW), rng.int(16, 40), 1, '#fff8e8', null);
-    ridge(fd, rng, 112, 8, '#e8c890', '#f8e0b0', [2, 3]);
+    const dunes = ridge(fd, rng, 112, 8, '#e8c890', '#f8e0b0', [2, 3]);
     for (let i = 0; i < 3; i++) {
-      const x = rng.int(0, SW), s = rng.int(18, 30);
-      wrapX(x, s * 2, (xx) => { fd.tri(xx, 112, xx + s, 112 - s, xx + s * 2, 112, '#d8b070'); fd.tri(xx + s, 112 - s, xx + s * 2, 112, xx + s * 1.4, 112, '#b89050'); });
+      const x = rng.int(0, SW), s = rng.int(18, 30), b = seat(dunes, x, x + s * 2, 112);
+      wrapX(x, s * 2, (xx) => { fd.tri(xx, b, xx + s, b - s, xx + s * 2, b, '#d8b070'); fd.tri(xx + s, b - s, xx + s * 2, b, xx + s * 1.4, b, '#b89050'); });
     }
     for (let x = 0; x < SW; x += rng.int(60, 110)) {
       const w = rng.int(30, 60), top = rng.int(84, 104);
@@ -111,9 +134,9 @@ function buildLayers(biome) {
         for (let y = top + 10; y < 160; y += 9) md.r(xx - 3, y, w + 6, 1, '#b86a42');
       });
     }
-    ridge(nd, rng, 154, 7, '#e0b468', '#f0cc88', [3, 7]);
+    const sand = ridge(nd, rng, 154, 7, '#e0b468', '#f0cc88', [3, 7]);
     for (let x = 20; x < SW; x += rng.int(50, 90)) {
-      const h = rng.int(16, 26), b = 156;
+      const h = rng.int(16, 26), b = seat(sand, x, x + 4, 156);
       wrapX(x - 6, 18, (lx) => {
         const xx = lx + 6;
         nd.r(xx, b - h, 5, h, '#3a8a4a'); nd.r(xx, b - h, 2, h, '#5aaa5a');
@@ -124,37 +147,37 @@ function buildLayers(biome) {
   } else if (biome === 'snow') {
     for (let i = 0; i < 4; i++) cloud(fd, rng.int(0, SW), rng.int(14, 44), rng.int(1, 2), '#ffffff', '#e0ecf8');
     for (let x = 0; x < SW; x += rng.int(40, 70)) {
-      const h = rng.int(50, 90), w = rng.int(40, 60);
+      const h = rng.int(50, 90) + 6, w = rng.int(40, 60), b = 136; // (the hills before them dip to 134)
       wrapX(x, w * 2, (xx) => {
-        fd.tri(xx, 130, xx + w, 130 - h, xx + w * 2, 130, '#8aa8d0');
-        fd.tri(xx + w, 130 - h, xx + w * 2, 130, xx + w * 1.3, 130, '#6a88b8');
-        fd.tri(xx + w * 0.62, 130 - h * 0.62, xx + w, 130 - h, xx + w * 1.32, 130 - h * 0.64, '#ffffff');
+        fd.tri(xx, b, xx + w, b - h, xx + w * 2, b, '#8aa8d0');
+        fd.tri(xx + w, b - h, xx + w * 2, b, xx + w * 1.3, b, '#6a88b8');
+        fd.tri(xx + w * 0.62, b - h * 0.62, xx + w, b - h, xx + w * 1.32, b - h * 0.64, '#ffffff');
       });
     }
     ridge(fd, rng, 130, 4, '#8aa8d0', null, [3]);
-    ridge(md, rng, 140, 6, '#d8e8f8', '#ffffff', [2, 5]);
-    for (let x = 0; x < SW; x += rng.int(12, 22)) pine(md, x, 143 + rng.int(-3, 3), rng.int(20, 30), '#2e5a6a', '#244a5a', '#f4f8ff');
-    ridge(nd, rng, 162, 5, '#f4f8ff', '#ffffff', [3, 8]);
-    for (let x = 0; x < SW; x += rng.int(40, 80)) pine(nd, x, 166, rng.int(38, 52), '#1e4a5a', '#163a48', '#e8f0ff');
+    const slope = ridge(md, rng, 140, 6, '#d8e8f8', '#ffffff', [2, 5]);
+    for (let x = 0; x < SW; x += rng.int(12, 22)) pine(md, x, seat(slope, x - 2, x + 2, 143 + rng.int(-3, 3)), rng.int(20, 30), '#2e5a6a', '#244a5a', '#f4f8ff');
+    const drift = ridge(nd, rng, 162, 5, '#f4f8ff', '#ffffff', [3, 8]);
+    for (let x = 0; x < SW; x += rng.int(40, 80)) pine(nd, x, seat(drift, x - 2, x + 2, 166), rng.int(38, 52), '#1e4a5a', '#163a48', '#e8f0ff');
   } else if (biome === 'swamp') {
-    ridge(fd, rng, 118, 6, '#6a8a6e', null, [2, 4]);
+    const bank = ridge(fd, rng, 118, 6, '#6a8a6e', null, [2, 4]);
     for (let x = 0; x < SW; x += rng.int(30, 60)) {
-      const h = rng.int(40, 70), b = 120;
+      const h = rng.int(40, 70), b = seat(bank, x, x + 2, 120);
       wrapX(x - 14, 28, (lx) => {
         const xx = lx + 14;
         fd.r(xx, b - h, 3, h, '#5a7a5e'); fd.line(xx + 1, b - h + 10, xx - 10, b - h, '#5a7a5e');
         fd.line(xx + 1, b - h + 18, xx + 12, b - h + 6, '#5a7a5e'); fd.line(xx - 10, b - h, xx - 14, b - h + 4, '#5a7a5e');
       });
     }
-    ridge(md, rng, 136, 6, '#2e4a32', '#3e5e3e', [3, 7]);
+    const mud = ridge(md, rng, 136, 6, '#2e4a32', '#3e5e3e', [3, 7]);
     for (let x = 0; x < SW; x += rng.int(40, 70)) {
-      const r = rng.int(12, 18);
+      const r = rng.int(12, 18), b = seat(mud, x - 2, x + 2, 136);
       const moss = []; for (let k = -r + 2; k < r; k += 4) moss.push([k, rng.int(6, 14)]);
       wrapX(x - r - 8, r * 2 + 16, (lx) => {
         const xx = lx + r + 8;
-        md.r(xx - 2, 136 - r * 2, 4, r * 2, '#3a2e22'); md.line(xx - 2, 132, xx - 8, 140, '#3a2e22'); md.line(xx + 2, 132, xx + 8, 140, '#3a2e22');
-        md.ellipse(xx, 136 - r * 2 - 4, r, Math.round(r * 0.6), '#2e4a32'); md.ellipse(xx - 2, 136 - r * 2 - 6, r - 3, Math.round(r * 0.45), '#3e6a3e');
-        for (const [k, len] of moss) md.r(xx + k, 136 - r * 2, 1, len, '#6a8a4a');
+        md.r(xx - 2, b - r * 2, 4, r * 2, '#3a2e22'); md.line(xx - 2, b - 4, xx - 8, b + 4, '#3a2e22'); md.line(xx + 2, b - 4, xx + 8, b + 4, '#3a2e22');
+        md.ellipse(xx, b - r * 2 - 4, r, Math.round(r * 0.6), '#2e4a32'); md.ellipse(xx - 2, b - r * 2 - 6, r - 3, Math.round(r * 0.45), '#3e6a3e');
+        for (const [k, len] of moss) md.r(xx + k, b - r * 2, 1, len, '#6a8a4a');
       });
     }
     ridge(nd, rng, 160, 3, '#1e3222', null, [6]);
@@ -180,10 +203,10 @@ function buildLayers(biome) {
   } else if (biome === 'hell') {
     // far: the cavern ceiling, a row of cubicles in the red haze, distant ember specks
     for (let x = 0; x < SW; x += rng.int(10, 22)) { const h = rng.int(12, 44); wrapX(x - 6, 12, (xx) => fd.tri(xx, -1, xx + 6, h, xx + 12, -1, '#2a0c12')); }
-    ridge(fd, rng, 126, 10, '#2e0e12', '#4a1816', [3, 6]);
+    const rock = ridge(fd, rng, 126, 10, '#2e0e12', '#4a1816', [3, 6]);
     for (let x = 0; x < SW; x += rng.int(14, 22)) {
-      const w = rng.int(10, 16), h = rng.int(8, 12);
-      wrapX(x, w, (xx) => { fd.r(xx, 118 - h, w, h + 10, '#3a141a'); fd.r(xx, 118 - h, w, 1, '#5a2626'); fd.r(xx + w - 1, 118 - h, 1, h, '#2a0c12'); });
+      const w = rng.int(10, 16), h = rng.int(8, 12), b = seat(rock, x, x + w - 1, 128);
+      wrapX(x, w, (xx) => { fd.r(xx, 118 - h, w, b - 118 + h, '#3a141a'); fd.r(xx, 118 - h, w, 1, '#5a2626'); fd.r(xx + w - 1, 118 - h, 1, h, '#2a0c12'); });
     }
     for (let i = 0; i < 36; i++) fd.r(rng.int(0, SW), rng.int(30, 110), 1, 1, rng.chance(0.5) ? '#c8401a' : '#7a2a1a');
     // mid: fluorescent tubes hanging from the rock, filing cabinets and cubicle walls
@@ -235,7 +258,7 @@ function buildLayers(biome) {
         const xx = lx + 2, b = 140;
         for (let i = 0; i < n; i++) {
           const cx = xx + i * 16, h = i === n - 1 && broken ? lastH : 50;
-          md.r(cx, b - h, 8, h, '#a08a7a'); md.r(cx, b - h, 2, h, '#c0aa9a'); md.r(cx + 6, b - h, 2, h, '#806a5a');
+          md.r(cx, b - h, 8, h + 10, '#a08a7a'); md.r(cx, b - h, 2, h + 10, '#c0aa9a'); md.r(cx + 6, b - h, 2, h + 10, '#806a5a'); // (on down behind the hills)
           md.r(cx - 2, b - h - 3, 12, 3, '#b09a8a');
         }
         const lw = (broken ? n - 1 : n) * 16 - 4;

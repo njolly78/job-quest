@@ -9,7 +9,7 @@ const MAP_X0 = 52;          // first node
 const MAP_TOP = 16, MAP_BOT = 114; // map area (the info card sits below)
 const MAP_BIOME_NAME = { forest: 'Forest', caves: 'Caves', desert: 'Desert', snow: 'Snow peaks', swamp: 'Swamp', sky: 'Sky islands', autumn: 'Autumn ruins', hell: 'Unemployment Hell' };
 const MAP_KIND = { applied: 'Run', response: 'Hunt', interview: 'Boss keep', offer: 'Golden castle', rejected: 'Forge' };
-const CHALLENGE_SHORT = { nodamage: 'No damage', allcoins: 'Every coin', speed: 'Beat par' }; // the Level Complete tally
+const CHALLENGE_SHORT = { nodamage: 'No damage', allcoins: 'Every coin', allslots: 'Post them all', speed: 'Beat par' }; // the Level Complete tally
 
 function mapNodeY(i) { return Math.round(70 + Math.sin(i * 1.15 + 0.5) * 17 + Math.sin(i * 0.37) * 5); }
 
@@ -305,9 +305,9 @@ function drawMapLandmark(d, biome, x, y, rng) {
       if (v === 0) { d.r(x - 2, y - 8, 4, 8, '#a8988a'); d.r(x - 3, y - 9, 6, 2, '#c8b8a8'); }
       else { d.r(x, y - 3, 1, 3, '#5a3a20'); d.disk(x, y - 6, 3, '#d86a2a'); d.p(x - 1, y - 8, '#f0a030'); }
       break;
-    case 'hell': // office leftovers: a filing cabinet, a water cooler, a cubicle wall
+    case 'hell': // office leftovers: a filing cabinet, a dead plant, a cubicle wall
       if (v === 0) { d.r(x - 2, y - 7, 5, 7, '#6a6a78'); d.r(x - 2, y - 7, 1, 7, '#8a8a98'); d.r(x - 2, y - 4, 5, 1, '#3e3e4c'); d.p(x, y - 6, '#c8c8d4'); d.p(x, y - 2, '#c8c8d4'); }
-      else if (v === 1) { d.r(x - 1, y - 9, 3, 3, '#7ac8f0'); d.p(x - 1, y - 9, '#c8f0ff'); d.r(x - 2, y - 6, 5, 6, '#e8e4dc'); d.r(x - 2, y - 6, 1, 6, '#b8b4ac'); }
+      else if (v === 1) { d.r(x - 2, y - 4, 5, 4, '#a8603a'); d.r(x - 2, y - 4, 5, 1, '#c87a4a'); d.r(x, y - 8, 1, 4, '#6a5a3a'); d.p(x - 1, y - 8, '#8a7a4a'); d.p(x - 2, y - 7, '#8a7a4a'); d.p(x + 1, y - 9, '#8a7a4a'); d.p(x + 2, y - 8, '#8a7a4a'); }
       else { d.r(x - 6, y - 5, 13, 5, '#7a5a68'); d.r(x - 6, y - 5, 13, 1, '#a88a98'); d.r(x - 1, y - 5, 1, 5, '#5a3a48'); d.r(x + 2, y - 3, 2, 2, '#f0e8a0'); }
       break;
     default: break;
@@ -392,7 +392,7 @@ function drawMapHero(g, ox) {
   const m = G.map;
   const set = buildHeroSprites(G.heroInfo.cls || 'knight');
   const walking = !!m.walk;
-  const pose = walking ? 'run' + (Math.floor(G.t / 3) % RUN_FRAMES) : 'idle' + (Math.floor(G.t / 16) % 4);
+  const pose = walking ? 'run' + runFrame(Math.hypot(m.hx - m.walk.fx, m.hy - m.walk.fy), G.heroInfo.cls) : 'idle' + (Math.floor(G.t / 16) % 4);
   const fr = set[pose] || set.idle0;
   const spr = fr[Math.floor(G.t / 8) % 2][m.face > 0 ? 0 : 1];
   const x = Math.round(m.hx - ox - 15), y = Math.round(m.hy + 6);
@@ -545,7 +545,7 @@ function drawHeroPicker(g) {
     const x = x0 + i * slotW, sel = i === k.sel, cur = cls === G.heroInfo.cls;
     d.r(x + 2, y0, slotW - 4, slotH, sel ? '#fff0a0' : '#140c1c'); d.r(x + 3, y0 + 1, slotW - 6, slotH - 2, sel ? '#3a3050' : '#2a2440');
     const set = buildHeroSprites(cls), flut = Math.floor(k.t / 8) % 2;
-    const pose = sel ? 'run' + (Math.floor(k.t / 3) % RUN_FRAMES) : 'idle' + (Math.floor((k.t + i * 9) / 16) % 4);
+    const pose = sel ? 'run' + (Math.floor(k.t / 4) % RUN_FRAMES) : 'idle' + (Math.floor((k.t + i * 9) / 16) % 4);
     const fr = set[pose] || set.idle0;
     g.drawImage(fr[flut][0], x + Math.round(slotW / 2) - 16 - HERO_PAD, y0 + 2 - HERO_PAD);
     drawText(g, CLASS_DEFS[cls].name.toUpperCase(), x + Math.round(slotW / 2), y0 + 36, sel ? '#ffffff' : '#b8b0d8', { align: 'center' });

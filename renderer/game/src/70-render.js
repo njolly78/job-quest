@@ -119,7 +119,7 @@ const BLIGHT_FADE = 14 * TILE; // how far outside the clearing the grass has sta
  * waits. When the ghost is beaten the life comes back, from the middle outward.
  */
 function blightAt(entry, x) {
-  const z = entry.geo.hunt; if (!z) return 0;
+  const z = entry.geo.hunt; if (!z || entry.geo.map) return 0; // (no grass in a drawn level's mailroom)
   const mid = (z.x0 + z.x1) / 2, half = (z.x1 - z.x0) / 2, d = Math.abs(x - mid);
   const v = d < half ? 1 - 0.25 * (d / half) : 0.75 * Math.max(0, 1 - (d - half) / BLIGHT_FADE);
   const b = entry.rt.boss;
@@ -149,6 +149,7 @@ const ROOM_LOOKS = {
   office: { wall: '#2a2236', alt: '#30283e', trim: '#463c56', base: '#1c1626' },
   lost: { wall: '#33291f', alt: '#3b3026', trim: '#6a5438', base: '#201810' },
   gap: { wall: '#1a1524', alt: '#1a1524' }, // (through a floor: a hole, behind lava)
+  mail: { wall: '#22303a', alt: '#263742', trim: '#3f5a66', base: '#16222a' }, dead: { wall: '#241c26', alt: '#241c26', trim: '#4a3c46', base: '#171019' }, // (59-mailroom.js)
   top: { wall: '#262a40', alt: '#2c314a', trim: '#465078', base: '#191c2c' },
 };
 function drawRoomWall(g, dc, x, y) {
@@ -156,11 +157,17 @@ function drawRoomWall(g, dc, x, y) {
   if (x1 <= x0 || y < 0 || top > H) return;
   d.r(x0, top, x1 - x0, dc.h, L.wall);
   for (let q = Math.floor((x0 - x) / 32) * 32; x + q < x1; q += 32) { const a = Math.max(x0, x + q), b = Math.min(x1, x + q + 16); if (b > a) d.r(a, top, b - a, dc.h, L.alt); }
+  if (dc.look === 'dead') { const p = pigeonPattern(); g.save(); g.beginPath(); g.rect(x0, top + 6, x1 - x0, dc.h - 36); g.clip(); for (let q = Math.floor((x0 - x) / 96) * 96; x + q < x1; q += 96) for (let k = y - 78; k > top - 48; k -= 48) g.drawImage(p, x + q, k); g.restore(); }
+  if (dc.look === 'mail') { drawMailWall(g, dc, x, y, x0, x1, top); return; } // (59-mailroom-art.js)
+  if (dc.look === 'closet') { drawCloset(g, dc, x, y, x0, x1, top); return; } // (59-secrets.js)
   if (!L.trim) return;
   d.r(x0, top + 5, x1 - x0, 1, L.trim); d.r(x0, y - 30, x1 - x0, 1, L.trim); d.r(x0, y - 4, x1 - x0, 4, L.base);
-  if (dc.look === 'top' && dc.h > 120) for (let q = 40; q < dc.w - 30; q += 112) { // windows onto the next climb: a little daylight, far up
-    const wx = x + q; if (wx > W || wx < -40) continue;
-    d.r(wx - 1, y - 72, 34, 34, L.trim); d.r(wx, y - 71, 32, 32, '#4a5a8a'); d.r(wx, y - 71, 32, 9, '#7a90c0'); d.r(wx, y - 48, 32, 9, '#38406a'); d.r(wx + 15, y - 71, 2, 32, L.trim); d.r(wx, y - 56, 32, 1, L.trim);
+  if (dc.look === 'top' && dc.h > 120) for (let q = 56; q < dc.w - 40; q += 176) { // a poster of a beach, the same one every time: there are no windows in a basement
+    const wx = x + q, wy = y - 74; if (wx > W || wx < -44) continue;
+    d.r(wx, wy, 40, 28, '#b8b4a8'); d.r(wx + 2, wy + 2, 36, 24, '#5a86a8'); d.r(wx + 2, wy + 13, 36, 6, '#3a6a8a'); d.r(wx + 2, wy + 19, 36, 7, '#b09a6a'); d.r(wx + 2, wy + 13, 36, 1, '#7aa6c0');
+    d.disk(wx + 28, wy + 8, 3, '#d8c070'); d.r(wx + 10, wy + 9, 2, 11, '#5a4430'); d.r(wx + 5, wy + 7, 12, 2, '#3a6a4a'); d.r(wx + 7, wy + 5, 8, 2, '#4a7a56'); d.r(wx + 4, wy + 9, 2, 2, '#3a6a4a'); d.r(wx + 16, wy + 9, 2, 2, '#3a6a4a');
+    for (const [tx, ty] of [[-2, -1], [36, -1], [-2, 25]]) d.r(wx + tx, wy + ty, 6, 3, '#8a8464'); // tape, and one corner that has come away
+    d.tri(wx + 32, wy + 28, wx + 40, wy + 28, wx + 40, wy + 20, L.wall); d.tri(wx + 32, wy + 28, wx + 33, wy + 21, wx + 40, wy + 20, '#dcd8cc');
   }
   if (dc.label) { // a sign hung from the ceiling, dc.lx px in
     const w = textWidth(dc.label) + 14, sx = x + (dc.lx || 6), sy = y - 104; // (over the stands' gear, lifted: drawRack)
@@ -168,6 +175,14 @@ function drawRoomWall(g, dc, x, y) {
     d.r(sx, sy, w, 15, '#140c1c'); d.r(sx + 1, sy + 1, w - 2, 13, '#c8a04a'); d.r(sx + 1, sy + 1, w - 2, 1, '#f0d080'); d.r(sx + 1, sy + 13, w - 2, 1, '#8a6a2a');
     drawText(g, dc.label, sx + 7, sy + 5, '#2a1c0c');
   }
+}
+
+/** Somebody left you a cake: one candle, lit (GAME-PLAN.md: nobody mentions it, and it comes back at the end). x: its middle, y: the desk's top. */
+function drawSmallCake(g, x, y) {
+  const d = painter(g), f = Math.floor(G.t / 7) % 3;
+  g.globalAlpha = 0.09 + 0.02 * f; d.disk(x, y - 9, 9, '#ffd890'); d.disk(x, y - 9, 5, '#ffd890'); g.globalAlpha = 1;
+  d.r(x - 5, y - 1, 10, 1, '#e8e4dc'); d.r(x - 4, y - 5, 8, 4, '#e8c088'); d.r(x - 4, y - 3, 8, 1, '#ff9ab0'); d.r(x - 4, y - 6, 8, 2, '#fff4f0'); d.p(x - 3, y - 4, '#fff4f0'); d.p(x + 1, y - 4, '#fff4f0'); d.r(x + 3, y - 5, 1, 4, '#b88a58');
+  d.r(x - 1, y - 9, 1, 3, '#7ac8ff'); d.r(x - 1, y - 11 - (f === 1 ? 1 : 0), 1, f === 1 ? 2 : 1, '#ff9a3a'); d.p(x - 1, y - 10, '#fff0a0');
 }
 
 function drawDeco(g, dc, x, y) {
@@ -199,11 +214,6 @@ function drawDeco(g, dc, x, y) {
       d.r(x, y - 12, 2, 1, '#c8c8d4'); d.r(x, y - 8, 2, 1, '#c8c8d4'); d.r(x, y - 3, 2, 1, '#c8c8d4');
       if (v === 1) { d.r(x - 3, y - 9, 8, 3, '#4a4a58'); d.r(x - 2, y - 10, 2, 1, '#f0ece0'); d.r(x + 1, y - 10, 2, 1, '#e0dcc8'); } // a drawer left open
       break;
-    case 'waterCooler':
-      d.r(x - 2, y - 17, 5, 7, '#7ac8f0'); d.r(x - 1, y - 16, 1, 5, '#c8f0ff'); d.r(x - 1, y - 18, 3, 1, '#5aa8d8');
-      d.r(x - 3, y - 10, 7, 10, '#e8e4dc'); d.r(x - 3, y - 10, 1, 10, '#b8b4ac'); d.r(x + 3, y - 10, 1, 10, '#c8c4bc');
-      d.r(x + 1, y - 7, 2, 1, '#3a6ac8'); d.r(x - 1, y - 7, 1, 1, '#e03a3a'); d.r(x - 3, y - 1, 7, 1, '#8a8680');
-      break;
     case 'paperStack':
       d.r(x - 3, y - 4 - v, 7, 4 + v, '#f0ece0'); d.r(x - 3, y - 2, 7, 1, '#c8c0b0'); d.r(x - 3, y - 4, 7, 1, '#d8d0c0');
       d.r(x - 2, y - 5 - v, 6, 1, '#ffffff'); d.r(x - 1, y - 5 - v, 3, 1, '#c8c0b0');
@@ -223,12 +233,26 @@ function drawDeco(g, dc, x, y) {
       d.r(x + 7, y - 13, 3, 3, '#e8e4dc'); d.r(x + 10, y - 12, 1, 1, '#e8e4dc'); // a mug
       break;
     }
+    case 'samDesk': { // the one next to yours: screen off, chair pushed back, and the coffee still warm (GAME-PLAN, Level 1). Sam is at it until you leave: 77-scene.js
+      d.r(x - 12, y - 10, 25, 2, '#8a6a4a'); d.r(x - 12, y - 10, 25, 1, '#b08a60'); d.r(x - 11, y - 8, 2, 8, '#5a4430'); d.r(x + 10, y - 8, 2, 8, '#5a4430'); d.r(x + 4, y - 8, 6, 6, '#6e5238'); d.r(x + 6, y - 5, 2, 1, '#c8a878');
+      d.r(x - 9, y - 20, 12, 9, '#b8b09a'); d.r(x - 9, y - 20, 12, 1, '#dcd4bc'); d.r(x - 7, y - 18, 8, 5, '#16202a'); d.r(x - 6, y - 11, 6, 1, '#8a8470');
+      d.r(x + 6, y - 14, 4, 4, '#d86a4a'); d.r(x + 6, y - 14, 4, 1, '#3a2418'); d.r(x + 10, y - 13, 1, 2, '#d86a4a');
+      for (let q = 0; q < 3; q++) { const u = ((G.t + q * 26) % 78) / 78; g.globalAlpha = 0.55 * (1 - u); d.r(x + 7 + Math.round(Math.sin(u * 7 + q) * 1.5), y - 16 - Math.round(u * 13), 2, 2, '#f0ecff'); }
+      g.globalAlpha = 1;
+      break;
+    }
+    case 'posting': { // the one open job, by the stairs
+      const L = ['NOW HIRING', '1 POSITION', 'TOP FLOOR'], w = Math.max(...L.map((t) => textWidth(t))) + 10, px = x - (w >> 1), py = y - 66;
+      d.r(px + 1, py + 1, w, 36, 'rgba(0,0,0,0.35)'); d.r(px, py, w, 36, '#e8e2d0'); d.r(px, py, w, 10, '#a83a3a'); d.r(px + (w >> 1) - 1, py - 2, 3, 3, '#f0c040');
+      L.forEach((t, i) => drawText(g, t, x, py + 3 + i * 11, i ? '#2a2036' : '#ffffff', { align: 'center' }));
+      break;
+    }
     case 'ownDesk': // the hero's own: lower, papers and a dead monitor pushed aside (they sleep on it)
-      d.r(x - 10, y - 10, 27, 2, '#8a6a4a'); d.r(x - 10, y - 10, 27, 1, '#b08a60'); d.r(x - 8, y - 8, 2, 8, '#5a4430'); d.r(x + 14, y - 8, 2, 8, '#5a4430'); d.r(x + 8, y - 8, 6, 6, '#6e5238'); d.r(x + 10, y - 5, 2, 1, '#c8a878');
+      d.r(x - 10, y - 10, 38, 2, '#8a6a4a'); d.r(x - 10, y - 10, 38, 1, '#b08a60'); d.r(x - 8, y - 8, 2, 8, '#5a4430'); d.r(x + 25, y - 8, 2, 8, '#5a4430'); drawSmallCake(g, x + 22, y - 10); d.r(x + 8, y - 8, 6, 6, '#6e5238'); d.r(x + 10, y - 5, 2, 1, '#c8a878');
       d.r(x + 6, y - 19, 10, 8, '#b8b09a'); d.r(x + 6, y - 19, 10, 1, '#dcd4bc'); d.r(x + 8, y - 17, 6, 4, '#16302a'); d.r(x + 8, y - 11, 6, 1, '#8a8470');
       break;
     case 'tube': { // a strip light: some of them flicker
-      const on = v !== 1 || (G.t + x) % 97 > 9 && G.t % 211 > 6;
+      const on = (v !== 1 || (G.t + x) % 97 > 9 && G.t % 211 > 6) && !lightOut(dc.x);
       d.r(x - 11, y, 22, 2, '#5a566a'); d.r(x - 9, y + 2, 18, 2, on ? '#f4f0ff' : '#4a4658');
       if (on) { g.globalAlpha = 0.045; for (let q = 0; q < 36; q++) { g.globalAlpha = 0.07 * (1 - q / 36); d.r(x - 11 - Math.round(q * 0.7), y + 4 + q * 2, 22 + Math.round(q * 0.7) * 2, 2, '#e8e0ff'); } g.globalAlpha = 1; }
       break;
@@ -239,6 +263,8 @@ function drawDeco(g, dc, x, y) {
       if (talk) { d.r(x - 9, y + 3, 1, 5, '#f0e0b0'); d.r(x + 8, y + 3, 1, 5, '#f0e0b0'); }
       break;
     }
+    case 'sprinkler': drawSprinkler(g, dc, x, y); break;
+    case 'frostWindow': drawFrostWindow(g, dc, x, y); break;
     case 'room': drawRoomWall(g, dc, x, y); break;
     case 'cubicle':
       d.r(x - 22, y - 27, 44, 27, '#4a3e52'); d.r(x - 22, y - 27, 44, 2, '#7a6c84'); d.r(x - 22, y - 25, 1, 25, '#625670'); d.r(x + 21, y - 25, 1, 25, '#33293c'); d.r(x, y - 25, 1, 25, '#3c3246');
@@ -365,17 +391,9 @@ function drawProps(g, entry, cx, cy, front) {
         g.drawImage(Spr.waystone[p.on ? 1 : 0].r, x - 9, y - 34);
         if (p.on && G.t % 20 === 0) G.particles.push({ x: p.x + (Math.random() - 0.5) * 8, y: p.y - 18, vx: 0, vy: -0.4, life: 30, max: 30, c: '#7af8ff', s: 1, g: 0 });
         break;
-      case 'flag': {
-        if (front) break;
-        const d = painter(g);
-        d.r(x - 1, y - 34, 3, 34, '#140c1c'); d.r(x, y - 33, 1, 33, '#c8c0b0'); d.r(x - 1, y - 36, 3, 3, '#f0c040');
-        const r = p.on ? (p.raise == null ? 1 : p.raise) : 0;
-        const fy = Math.round(lerp(y - 12, y - 32, r));
-        const wav = Math.floor(G.t / 10) % 2;
-        d.r(x + 1, fy, 12, 8, '#140c1c'); d.r(x + 2, fy + 1, 10 - wav, 6, p.on ? seg.color || '#e03a3a' : '#6a6478');
-        d.r(x + 2, fy + 1, 10 - wav, 1, p.on ? shade(seg.color || '#e03a3a', 0.35) : '#8a84a0');
-        break;
-      }
+      case 'flag': if (!front) drawTimeClock(g, p, x, y); break; // (these three: 58-snacks.js)
+      case 'cooler': if (!front) drawCooler(g, p, x, y); break;
+      case 'machine': if (!front) drawMachine(g, p, x, y); break;
       case 'bannerPost': {
         if (front) break;
         const d = painter(g);
@@ -394,7 +412,7 @@ function drawProps(g, entry, cx, cy, front) {
         }
         break;
       }
-      case 'sign': if (!front) g.drawImage(Spr.sign.r, x - 10, y - 22); break;
+      case 'sign': if (p.look === 'hole') { if (!front) drawPigeonhole(g, x, y); } else if (!front) g.drawImage(Spr.sign.r, x - 10, y - 22); break;
       case 'startPost': if (!front) g.drawImage(Spr.startPost.r, x - 6, y - 26); break;
       case 'jobBoard':
         if (!front) { g.drawImage(Spr.jobBoard.r, x - 17, y - 34); drawText(g, 'JOB BOARD', x, y - 44, '#fff0a0', { align: 'center', outline: '#3a1a08' }); }
@@ -466,7 +484,7 @@ function drawHero(g, cx, cy) {
   if (h.asleep) { drawSleeper(g, Math.round(h.x + h.w / 2 - cx), Math.round(h.y + h.h - cy)); return; } // (77-scene.js)
   const who = h.bare ? 'bare' : h.cls; // (bare: the office worker before picking a class)
   const set = buildHeroSprites(who);
-  const pose = heroPose(h);
+  const pose = G.scene && G.entry.rt.sam && G.entry.rt.sam.gave ? 'drink0' : heroPose(h); // (Sam's thermos, just caught)
   const flut = Math.floor(G.t / 8) % 2;
   const fr = set[pose] || set.idle0;
   // (the rogue's third cut turns: its first frames are drawn facing away, the spin before the lunge)
@@ -589,12 +607,12 @@ function drawHero(g, cx, cy) {
     }
   }
   if (h.atkT > 0 && h.atkKind === 'cast') {
-    // the wizard's string: a flash at the gem as the shard leaves, an icy arc as the staff whips up for the lance, and a
+    // the wizard's string: a flash at the gem as the rock leaves, an icy arc as the staff whips up for the ice, and a
     // violet one as it is driven into the ground for the lightning
     const el = h.atkLen - h.atkT, gx = x + 16 + h.face * 18, gy = y + 18;
     if (h.combo < 3 && el <= 3) {
-      const r = 5 - el; d.disk(gx, gy, Math.max(1, r - 1), el < 2 ? '#ffffff' : '#9af0ff');
-      d.r(gx - r - 2, gy, r * 2 + 5, 1, '#9af0ff'); d.r(gx, gy - r - 2, 1, r * 2 + 5, '#9af0ff');
+      const r = 7 - el, c = h.combo === 1 ? '#ffd890' : '#9af0ff'; d.disk(gx, gy, Math.max(1, r - 2), el < 2 ? '#ffffff' : c);
+      d.r(gx - r - 3, gy, r * 2 + 7, 1, c); d.r(gx, gy - r - 3, 1, r * 2 + 7, c);
     }
     if (h.combo === 2 && el >= 1 && el <= 5) swingTrail(x + 16 + h.face * 4, y + 17, 17, 16, 1.1, -0.75, h.face, 5, el > 3, TRAIL_ICE);
     if (h.combo === 3 && el >= STAFF_SLAM && el <= STAFF_SLAM + 3) swingTrail(x + 14, y + 17, 17, 20, -1.9, 0.6, h.face, 6, el > STAFF_SLAM + 1, TRAIL_STORM);
@@ -651,9 +669,9 @@ function drawHero(g, cx, cy) {
       const up = k === 'ushoot', bx = x + 16 + h.face * 5, by = up ? y - 1 : y + 31, big = h.atkLen === 14;
       const w = (big ? 7 : 5) + el, s = up ? -1 : 1;
       if (el <= 3) for (let i = -w; i <= w; i++) { const q = Math.round((i * i) / w * 0.7); d.r(bx + i, by + s * (5 + el - q), 1, el < 2 && Math.abs(i) < w - 2 ? 2 : 1, el < 2 ? '#fff6d0' : '#d8b060'); }
-    } else if (k === 'dlance' && el <= 4) {
-      const r = 6 - el, gx = x + 16 + h.face * 5, gy = y + 32; // the frost off the gem as the lance leaves it
-      d.disk(gx, gy, Math.max(1, r - 2), el < 2 ? '#ffffff' : '#9af0ff'); d.r(gx - r - 2, gy, r * 2 + 5, 1, '#9af0ff');
+    } else if (k === 'drock' && el <= 4) {
+      const r = 6 - el, gx = x + 16 + h.face * 5, gy = y + 32; // the flash off the gem as the boulder leaves it
+      d.disk(gx, gy, Math.max(1, r - 2), el < 2 ? '#ffffff' : '#ffd890'); d.r(gx - r - 2, gy, r * 2 + 5, 1, '#ffd890');
     } else if ((k === 'gcast' || k === 'ucast' || k === 'dcast') && el <= 6) {
       // the great fireball's blast at the gem: a burst of flame, opening then thinning to a ring
       const gx = k === 'gcast' ? x + 16 + h.face * 16 : x + 16 + h.face * 4, gy = k === 'gcast' ? y + 19 : k === 'ucast' ? y - 6 : y + 33, r = 4 + el;
@@ -755,6 +773,7 @@ function drawParticles(g, cx, cy) {
       g.globalAlpha = a; g.strokeStyle = p.c; g.lineWidth = 1;
       g.beginPath(); g.arc(x + 0.5, y + 0.5, Math.max(1, p.r), 0, Math.PI * 2); g.stroke();
       g.globalAlpha = 1;
+    } else if (p.storm) { drawStormFx(g, p, x, y);
     } else if (p.zap) { // the lightning's jump to another foe (arcLine): as its bolt, a white and yellow core in a violet glow
       if (p.life < p.max * 0.5 && p.life % 3 === 0) continue;
       const [zx, zy] = p.zap, n = Math.max(2, Math.round(Math.hypot(zx, zy) / 6)), len = Math.hypot(zx, zy) || 1, pts = [];
@@ -762,7 +781,7 @@ function drawParticles(g, cx, cy) {
         const j = i === 0 || i === n ? 0 : ((hashStr(p.seed + ':' + i + ':' + Math.floor(p.life / 3)) >>> 0) % 9) - 4;
         pts.push([x + (zx * i) / n - (zy / len) * j, y + (zy * i) / n + (zx / len) * j]);
       }
-      for (const [wd, col] of [[4, () => '#9a6aff'], [2, (i) => (i % 2 ? '#ffffff' : '#fff07a')]]) for (let i = 1; i < pts.length; i++) {
+      for (const [wd, col] of [[p.small ? 3 : 6, () => '#9a6aff'], [p.small ? 1 : 3, (i) => (i % 2 ? '#ffffff' : '#fff07a')]]) for (let i = 1; i < pts.length; i++) {
         const [ax, ay] = pts[i - 1], [bx, by] = pts[i], m = Math.max(1, Math.round(Math.max(Math.abs(bx - ax), Math.abs(by - ay))));
         g.fillStyle = col(i);
         for (let s = 0; s <= m; s++) g.fillRect(Math.round(lerp(ax, bx, s / m)) - wd / 2, Math.round(lerp(ay, by, s / m)) - wd / 2, wd, wd);
@@ -778,8 +797,9 @@ function drawParticles(g, cx, cy) {
         px.push([x + rx, y + ry, ch]);
       }
       g.globalAlpha = a < 0.25 ? a / 0.25 : 1;
-      g.fillStyle = '#1a3a6a'; for (const [qx, qy] of px) g.fillRect(qx - 1, qy - 1, 3, 3);
-      for (const [qx, qy, ch] of px) { g.fillStyle = ch === 'H' ? '#ffffff' : (qx + qy) % 3 ? '#bfe8ff' : '#7ac8ff'; g.fillRect(qx, qy, 1, 1); }
+      const cc = p.hot ? ['#1a0806', '#ffe080', '#7a3420', '#ff7a1e'] : p.stone ? ['#1c120c', '#f0d0a0', '#b98a5c', '#8a6040'] : ['#1a3a6a', '#ffffff', '#bfe8ff', '#7ac8ff'];
+      g.fillStyle = cc[0]; for (const [qx, qy] of px) g.fillRect(qx - 1, qy - 1, 3, 3);
+      for (const [qx, qy, ch] of px) { g.fillStyle = ch === 'H' ? cc[1] : (qx + qy) % 3 ? cc[2] : cc[3]; g.fillRect(qx, qy, 1, 1); }
       g.globalAlpha = 1;
     } else if (p.ghost) {
       const set = buildHeroSprites(p.ghost.cls);
@@ -799,6 +819,7 @@ function updateParticles() {
   for (const p of G.particles) {
     p.x += p.vx; p.y += p.vy; p.vy += p.g || 0; p.life--;
     if (p.vr) p.r += p.vr;
+    if (p.storm) stormStep(p); // (51-storm.js)
     if (p.chunk) { // an ice chunk (iceShatter): tumbles in quarter turns, bounces once off the floor, then lies there
       if (p.spin && p.life % Math.abs(p.spin) === 0) p.rot += Math.sign(p.spin);
       if (p.vy > 0 && tileAtPx(p.x, p.y + 3) !== 0) { // (3: about half the largest shard)
@@ -841,12 +862,19 @@ function drawNight(g, cx, cy, amount) {
   if (G.fx.night > 0.3 && G.bg.cur !== 'caves' && G.bg.cur !== 'hell') light(250, 34, 18);
   for (const e of G.activeList || []) {
     for (const t of e.rt.torches) light(t.x - cx, t.y - 22 - cy, 44);
-    for (const p of e.rt.props) if (p.type === 'startPost' || p.type === 'forge' || p.type === 'pedestal' || (p.type === 'flag' && p.on)) light(p.x - cx, p.y - 20 - cy, p.type === 'forge' ? 50 : 30);
+    for (const p of e.rt.props) if (p.type === 'startPost' || p.type === 'forge' || p.type === 'pedestal' || p.type === 'cooler' || (p.type === 'flag' && p.on)) light(p.x - cx, p.y - 20 - cy, p.type === 'forge' ? 50 : 30);
+    for (const p of e.rt.props) if (p.type === 'machine') light(p.x - cx, p.y - 20 - cy, 36);
+    secretLights(e, light, cx, cy);
+    if (e.geo.mail && e.geo.mail.desk) light(e.geo.mail.desk.x + 14 - cx, e.geo.mail.desk.y - 20 - cy, 38); // (the clerk's lamp)
     for (const p of e.rt.props) if (p.type === 'rack') light(p.x - cx, p.y - 24 - (p.lift || 0) * 35 - cy, 28); // (the Lost & Found's stands)
     for (const p of e.rt.props) if (p.type === 'stairsUp') light(p.x + WELL.x + WELL.w / 2 - cx, p.y - WELL.h - 13 - cy, 34); // (a stairwell's sign is lit)
-    for (const z of e.rt.hazards || []) if (z.type === 'lava' || z.type === 'ember' || z.type === 'flamejet') light((z.x0 != null ? (z.x0 + z.x1) / 2 : z.x) - cx, z.y - 8 - cy, 30);
+    for (const z of e.rt.hazards || []) if (z.type === 'lava' || z.type === 'ember' || z.type === 'flamejet') light((z.x0 != null ? (z.x0 + z.x1) / 2 : z.x) - cx, (z.calm ? z.surf : z.y) - 8 - cy, 30);
   }
-  for (const p of G.projectiles) if (p.kind === 'fire' || p.kind === 'dfire' || p.kind === 'firepatch') light(p.x + (p.big || p.kind === 'firepatch' ? p.w / 2 - 4 : 0) - cx, p.y - cy, p.big ? 40 : 28);
+  for (const e of G.activeList || []) riseLight(d, e, cy); // (56-rising.js)
+  for (const p of G.projectiles) if (p.kind === 'fire' || p.kind === 'dfire' || p.kind === 'firepatch') light(p.x + (p.big || p.kind === 'firepatch' ? p.w / 2 - 4 : 0) - cx, p.y - cy, p.big ? 64 : 28);
+  for (const p of G.projectiles) if (p.kind === 'ice' || p.kind === 'stone' || p.kind === 'bolt') light(p.x + p.w / 2 - cx, p.y + (p.kind === 'bolt' ? p.h : p.h / 2) - cy, p.kind === 'bolt' ? 70 : p.kind === 'ice' ? 40 : 26);
+  for (const p of G.particles) if (p.storm === 'pillar' && !p.stone) light(p.x - cx, p.y - 14 - cy, 34);
+  for (const a of G.activeList || []) for (const en of a.rt.enemies) if (!en.dead && frozenSolid(en)) light(en.x + en.w / 2 - cx, en.y - cy, 42); // (ice shines)
   if (G.fight && G.fight.boss && !G.fight.boss.dead) light(G.fight.boss.x + G.fight.boss.w / 2 - cx, G.fight.boss.y + G.fight.boss.h / 2 - cy, 40);
   if (G.lightning > 0) { d.fillStyle = 'rgba(0,0,0,0.8)'; d.fillRect(0, 0, W, H); }
   d.globalCompositeOperation = 'source-over';
@@ -915,17 +943,19 @@ function renderWorld(g) {
   }
   for (const e of list) drawSegBack(g, e, cx, cy);
   for (const e of list) for (const dc of e.geo.decos) if (dc.back) { const x = Math.round(e.seg.x0 * TILE + dc.x - cx); if (x > -48 - (dc.w || 0) && x < W + 48) drawDeco(g, dc, x, Math.round(dc.y - cy)); }
-  for (const e of list) drawSegTiles(g, e, cx, cy);
+  for (const e of list) { drawTube(g, e, cx, cy); drawMailBack(g, e, cx, cy); }
+  for (const e of list) { drawSegTiles(g, e, cx, cy); drawSecrets(g, e, cx, cy); }
   for (const e of list) {
     const ox = e.seg.x0 * TILE;
-    for (const dc of e.geo.decos) { if (dc.back) continue; const x = Math.round(ox + dc.x - cx); if (x > -24 && x < W + 24) drawDeco(g, dc.type !== 'deadTree' && blightAt(e, dc.x) > 0.4 ? { type: 'witheredTuft', v: dc.v } : dc, x, Math.round(dc.y - cy)); }
+    for (const dc of e.geo.decos) { if (dc.back || overHole(e.rt, dc)) continue; const x = Math.round(ox + dc.x - cx); if (x > -24 && x < W + 24) drawDeco(g, dc.type !== 'deadTree' && blightAt(e, dc.x) > 0.4 ? { type: 'witheredTuft', v: dc.v } : dc, x, Math.round(dc.y - cy)); }
   }
   for (const e of list) drawHazardsBack(g, e, cx, cy);
   for (const e of list) drawProps(g, e, cx, cy, false);
+  for (const e of list) { drawShutter(g, e, cx, cy); drawHatch(g, e, cx, cy); drawSlots(g, e, cx, cy); drawHole(g, e, cx, cy); if (e.rt.wreck) drawWreck(g, e.rt.wreck, cx, cy); }
   for (const e of list) drawBreakables(g, e.rt, cx, cy, e.seg.biome);
   // moving platforms (lily pads are drawn with the hazards)
   for (const e of list) for (const m of e.rt.movers) {
-    if (m.type === 'lily') continue;
+    if (m.type === 'lily' || m.type === 'drawer') continue; // (the printer draws its own)
     const x = Math.round(m.x - cx), y = Math.round(m.y - cy);
     if (x < -40 || x > W + 10) continue;
     const ts = buildTileset(e.seg.biome);
@@ -941,9 +971,7 @@ function renderWorld(g) {
     if (c.taken) continue;
     const x = Math.round(c.x - cx), y = Math.round(c.y - cy + Math.sin((G.t + c.x) * 0.08));
     if (x < -8 || x > W + 8) continue;
-    if (c.banked) g.globalAlpha = 0.4; // already in the purse today: counts for the level only
     g.drawImage(Spr.coin[cf].r, x - 4, y - 4);
-    if (c.banked) g.globalAlpha = 1;
   }
   for (const e of list) drawDrops(g, e.rt, cx, cy);
   for (const e of list) drawTownNpcs(g, e.rt, cx, cy);
@@ -951,15 +979,19 @@ function renderWorld(g) {
   for (const e of list) if (e.rt.boss) {
     const b = e.rt.boss;
     drawBoss(g, b, cx, cy);
+    if (b.state !== 'hidden') for (const o of b.heads || [b]) drawQuills(g, o, cx, cy);
     // (the wizard's frost on a boss; not while it's faded out of reach, so the mark doesn't give it away)
     if (!b.dead && !b.dying && b.state !== 'hidden' && (b.alpha ?? 1) >= 0.5) drawFrostMark(g, b, b.x + b.w / 2, b.y - 12, cx, cy);
   }
+  drawArmorHits(g, cx, cy); // (54-armor.js)
   drawEnemyTags(g, list.flatMap((e) => e.rt.enemies), cx, cy);
   for (const e of list) drawTownBubbles(g, e.rt, cx, cy); // (behind the hero, so a bubble never covers them)
+  for (const e of list) drawSam(g, e.rt, cx, cy); // (77-scene.js)
   drawHero(g, cx, cy);
+  for (const e of list) drawPages(g, e, cx, cy);
   if (G.debugBoxes) drawDebugBoxes(g, cx, cy);
-  if (G.hero && G.hero.dead === 0) drawBuffFx(g, G.hero, Math.round(G.hero.x - 11 - cx), Math.round(G.hero.y - 13 - cy));
   for (const e of list) drawHazardsFront(g, e, cx, cy);
+  for (const e of list) { drawRise(g, e, cx, cy); drawMailFront(g, e, cx, cy); }
   for (const p of G.projectiles) drawProjectile(g, p, cx, cy);
   drawParticles(g, cx, cy);
   for (const e of list) drawProps(g, e, cx, cy, true);
@@ -973,7 +1005,7 @@ function renderWorld(g) {
   // interact prompt
   if (G.interactTarget && G.hero && G.hero.dead === 0 && G.state === 'play') {
     const t = G.interactTarget, x = Math.round(t.x - cx), top = G.hero.y - cy - promptLift(G.hero), y = Math.round((top < 4 ? G.hero.y - cy + G.hero.h + 5 : top) + Math.sin(G.t * 0.15) * 1.5); // (under the feet if there's no room over the head)
-    const label = { sign: 'READ', anvil: 'FORGE', smith: 'SHARPEN', merchant: 'TRADE' }[t.type] || t.label || 'USE';
+    const label = { sign: 'READ', anvil: 'FORGE', smith: 'SHARPEN', machine: 'SNACKS' }[t.type] || t.label || 'USE';
     const tw = textWidth('↑ ' + label, 'small') + 7; // (4 px before the text, 3 after)
     const px = clamp(Math.round(G.hero.x + G.hero.w / 2 - cx) - tw / 2, 2, W - tw - 2);
     const d = painter(g);
@@ -1068,6 +1100,7 @@ function renderHUD(g) {
   // hearts
   const full = Math.floor(h.hearts);
   for (let i = 0; i < h.maxHearts; i++) g.drawImage(Spr.heart[i < full ? 0 : 2].r, 5 + i * 10, 5);
+  for (let i = 0; i < h.temp; i++) g.drawImage(goldHeart(), 5 + (h.maxHearts + i) * 10, 5); // (a doughnut's: 58-snacks.js)
   let y = 16;
   const under = !moveCardFor(); // (the move card lies over the rows under the hearts, in the gate room)
   if (under) {
@@ -1079,6 +1112,7 @@ function renderHUD(g) {
       const ch = G.run.seg.challenge || {};
       let txt = '', ok = null;
       if (ch.type === 'nodamage') { ok = G.run.damage === 0; txt = 'NO DAMAGE ' + (ok ? '✓' : '✗'); }
+      else if (ch.type === 'allslots') { ok = G.run.slots >= G.run.slotsTotal; txt = 'POSTED ' + (ok ? '✓' : G.run.slots + '/' + G.run.slotsTotal); }
       else if (ch.type === 'allcoins') { ok = G.run.coins >= G.run.coinsTotal; txt = 'ALL COINS ' + (ok ? '✓' : G.run.coins + '/' + G.run.coinsTotal); }
       else if (ch.type === 'speed') { const s = G.run.frames / 60; ok = s <= (ch.par || 0); txt = 'PAR ' + fmtTime(ch.par || 0) + '  ' + fmtTime(s); }
       if (txt) { drawText(g, txt, 5, y, G.run.cleared ? '#a0ffa0' : ok === false ? '#ff9a9a' : '#d8d0ff', { outline: '#140c1c' }); y += 9; }
@@ -1149,7 +1183,7 @@ function renderHUD(g) {
   if (b && !b.dead && b.state !== 'hidden' && !(I && I.t < I.cardAt)) {
     const info = BOSS_INFO[b.id] || {};
     drawText(g, (info.name || '').toUpperCase(), bx, by - 8, '#ffe0e8', { outline: '#140c1c' });
-    if (G.fight.seg.round && b.id !== 'ghost') drawText(g, 'ROUND ' + G.fight.seg.round, bx + bw, by - 8, '#c8b8e0', { align: 'right', outline: '#140c1c' });
+    if (G.fight.seg.round && b.id !== 'ghost' && b.id !== 'printer') drawText(g, 'ROUND ' + G.fight.seg.round, bx + bw, by - 8, '#c8b8e0', { align: 'right', outline: '#140c1c' });
     const d = painter(g);
     d.r(bx - 1, by - 1, bw + 2, 7, '#140c1c'); d.r(bx, by, bw, 5, '#3a2030');
     const fw = Math.round((bw * b.hp * fill) / b.maxHp);
@@ -1165,9 +1199,8 @@ function renderHUD(g) {
     d.r(bx, by, fw, 5, k >= 1 ? '#e83a5a' : '#ff7a9a'); d.r(bx, by, fw, 1, '#ffd0d8');
   }
 
-  // purse (coins, scrap) and the 1-4 hotbar (58-economy.js)
-  // the shop menu shows its own purse and hotbar
-  if (!G.shop && !h.bare) { if (under) drawPurse(g); drawHotbar(g); }
+  // the purse (58-economy.js), the thermos and the snacks (58-snacks.js); a shop's window shows its own purse
+  if (!G.shop) { if (under && !h.bare) drawPurse(g); drawKit(g); } // (the thermos from the start: Sam's, 77-scene.js)
   // level name card
   if (G.card) {
     const c = G.card;
@@ -1218,29 +1251,31 @@ const CONTROLS_LINES = [
   ['X / J', 'Attack'],
   ['↑ / ↓ + X', 'Attack up / down (in the air: bounce off foes)'],
   ['C / K', 'Class special (your evade)'],
-  ['↑ / E', 'Use: signs, anvils, the merchant'],
-  ['1 - 4', 'Use a hotbar item'],
+  ['V / L', 'Drink from your thermos (stand still)'],
+  ['↑ / E', 'Use: signs, anvils, vending machines'],
   ['ESC / M / T', 'Pause / mute / TV look'],
 ];
 const CLASS_TIPS = {
   knight: 'KNIGHT: X three times for slash, sweep, chop; hold X and let go for a long stab. Hold C to raise your shield (each block uses a guard pip). Attack with the shield up to charge!',
-  ranger: 'RANGER: arrows hit from afar; they stick in a foe, and the third in it bursts the rest. Hold X and let go for a stagger arrow that knocks shields aside. C: flip volley - flip the way you hold, invulnerable, firing three arrows.',
+  ranger: 'RANGER: arrows stick in a foe, and the third bursts the rest. Hold X and let go for a stagger arrow that knocks shields aside. C: flip volley: flip the way you hold, invulnerable, firing three arrows.',
   rogue: 'ROGUE: quick dagger swings; a hit lets you slip past. Backstab from behind (x2). C dashes through foes. Hold X and let go to throw a dagger (hold Up: throw it up).',
-  wizard: 'WIZARD: X three times: frost chills, an ice lance freezes it solid, lightning from the sky shatters it and chains on. Hold X and let go for a great fireball that leaves fire on the ground. C blinks forward (invulnerable). Hold jump while falling to glide.',
+  wizard: 'WIZARD: X three times: rock staggers, ice freezes, lightning shatters it. Hold X and let go for a burning meteor. C: a gust of wind (invulnerable). Jump again in the air to rise on the wind; hold jump to glide.',
   monk: 'MONK: press X three times for a combo. Hold X until you glow: the next hit is countered, with an uppercut if you hold up. C is a dash kick, even mid-punch: invulnerable while dashing and a moment after.',
 };
 
-/** The pause screen's buttons: arrows and Enter, or a click; in a level also back to the map (Q / Backspace). */
+/** The pause screen's buttons: arrows and Enter, or a click; the page's own (mount's pauseMenu: the campaign's SAVES); in
+ *  a level also back to the map (Q / Backspace). */
 function pauseButtons() {
   const list = [['resume', 'RESUME (ESC)'], ['settings', 'SETTINGS']];
+  for (const m of G.pauseMenu) list.push([m.id, m.label.toUpperCase()]);
   if (G.level && G.state === 'play') list.push(['map', 'TO THE MAP (Q)']);
-  const w = 90, gap = 6, x0 = Math.round((W - list.length * w - (list.length - 1) * gap) / 2);
+  const w = list.length > 3 ? 72 : 90, gap = 6, x0 = Math.round((W - list.length * w - (list.length - 1) * gap) / 2);
   return list.map(([id, label], i) => ({ id, label, x: x0 + i * (w + gap), y: 142, w, h: 13 }));
 }
 
 function renderPause(g) {
   g.fillStyle = 'rgba(8,6,20,0.8)'; g.fillRect(0, 0, W, H);
-  drawText(g, 'PAUSED', W / 2, 5, '#ffffff', { align: 'center', font: 'big', scale: 2, outline: '#140c1c' });
+  drawText(g, 'PAUSED', W / 2, 5, '#ffffff', { align: 'center', font: 'big', scale: 2, outline: '#140c1c' }); drawFound(g);
   if (G.state === 'map') {
     const lines = [['← → / A D', 'Choose a level'], ['↑ ↓', 'Follow the path where it turns'], ['ENTER / Z / X', 'Play the level'], ['ESC', 'Pause'], ['M', 'Mute'], ['T', 'TV look: light, full, off']];
     lines.forEach(([k, v], i) => { drawText(g, k, 150, 40 + i * 11, '#fff0a0', { align: 'right' }); drawText(g, v, 160, 40 + i * 11, '#d8d0ff'); });
@@ -1263,7 +1298,7 @@ function renderPause(g) {
 }
 
 function renderTitle(g) {
-  const cx = G.t * 0.6;
+  const cx = G.t * 1.2;
   drawLayerSet(g, 'forest', cx, WORLD_H - H);
   // ground strip
   const ts = buildTileset('forest');
@@ -1272,7 +1307,7 @@ function renderTitle(g) {
   // hero running in place
   const cls = G.heroInfo.cls || 'knight';
   const set = buildHeroSprites(cls);
-  g.drawImage(set['run' + (Math.floor(G.t / 3) % RUN_FRAMES)][Math.floor(G.t / 8) % 2][0], 144 - HERO_PAD, 148 - 31 - HERO_PAD);
+  g.drawImage(set['run' + runFrame(cx, cls)][Math.floor(G.t / 8) % 2][0], 144 - HERO_PAD, 148 - 31 - HERO_PAD);
   // a slime chasing for fun
   g.drawImage(Spr.slime[[0, 1, 0, 2][Math.floor(G.t / 8) % 4]].r, 96 + Math.sin(G.t * 0.03) * 6, 148 - 16);
   // logo
@@ -1286,7 +1321,7 @@ function renderTitle(g) {
   }
   // controls hint
   g.fillStyle = 'rgba(10,8,24,0.7)'; g.fillRect(0, 166, W, 14);
-  drawText(g, '←→ MOVE  Z/SPACE JUMP  ↓+JUMP DROP  X ATTACK  C SPECIAL  ESC PAUSE  M MUTE', W / 2, 170, '#d8d0ff', { align: 'center' });
+  drawText(g, '←→ MOVE  Z/SPACE JUMP  ↓+JUMP DROP  X ATTACK  C SPECIAL  V DRINK  ESC PAUSE', W / 2, 170, '#d8d0ff', { align: 'center' });
 }
 
 function renderFade(g) {

@@ -1,12 +1,15 @@
 # Picking up Job Quest on another device
 
-State on 2026-12-20: `main` on GitHub has all local work. Two games share one engine:
+State on 2026-12-23: `main` on GitHub has all local work. Two games came from one engine, and **since 2026-12-23 they are two
+projects**. This one is the standalone game. The job search app has its own copy, history and rules in `C:\dev\job-quest-app` (local, not on GitHub yet).
+Its files (`main/`, `renderer/app.js` and the rest of its page, the installer) are still here too until the user says to take them out. A fix to the
+engine or `renderer/core.js` that both need goes in both by hand. (The game's engine has no hotbar or merchant any more, so the job tool's files here no longer match it: use the copy.)
 
 * **The job tool** (the Windows installer). Latest GitHub release: pre-release **v0.2.0**
   (`Job.Quest.Setup.0.2.0.exe`), built from the `v0.2.0` tag. Engine work since then (gear aside, which is campaign
   only) isn't in a release yet. Installing a new version over an old one keeps the player's saves and API key (they live
   in the app's user data, which the installer leaves alone).
-* **The standalone campaign** ("Climb out of unemployment hell", `renderer/standalone/`): 22 levels, 5 bosses, gear
+* **The standalone campaign** ("Climb out of unemployment hell", `renderer/standalone/`): 20 levels, 5 bosses, gear
   after each boss (live). The user is play testing it themself for now (2026-12-22). **Send a play test** below makes
   a zip anyone can run from nothing (no repo, no installer); rebuild it only when the user asks.
 
@@ -31,14 +34,16 @@ State on 2026-12-20: `main` on GitHub has all local work. Two games share one en
 
 * `SPEC.md`: the design. **§7 "Revision 2"** overrides the older sections; every change since has an entry there.
 * `renderer/game/README.md`: engine API, events, controls and rules, dev hooks, testing.
+* `GAME-PLAN.md`: the plan for the finished campaign (shorter, all drawn by hand): decided, proposed and open.
+* `LEVEL-PLANS.md`: one plan for each hand-drawn level, written before it is built (Level 2 so far; a rough version of it is playable, SPEC 7.21).
 * `BACKLOG.md`: ideas for later. `/backlog <idea>` in Claude Code adds one (`.claude/commands/backlog.md`).
 * `IDEAS.md`: raw ideas to grill first. `/idea <idea>` adds one; `/idea` alone grills the oldest with the user and
   then promotes it to the backlog, parks it or drops it (`.claude/commands/idea.md`).
 * `README.md`: the player's guide (install, API key, controls, saves).
-* `DESIGN-RULES.md`: the design rules drawn from play testing. `CLASS-ANSWERS.md`: each class's answer to each
-  recurring problem (rule §3.5), with the gaps still open. `LEVEL-DESIGN.md`: a review of how levels are built,
-  measured on the campaign's 22 levels, with lessons and ideas (draft, 2026-12-22).
-* `STANDALONE-PLAN.md` and `renderer/standalone/`: Job Quest as a standalone web game (no job search): a 22-level
+* `DESIGN-RULES.md`: the one set of design rules, for fights, levels, story and jokes, and what breaks them today. Read it before changing anything. `CLASS-ANSWERS.md`: each class's answer to each
+  recurring problem (rule §4.1), with the gaps still open. `LEVEL-DESIGN.md`: a review of how levels are built,
+  measured on the campaign's 22 levels of the time, with lessons and ideas (draft, 2026-12-22).
+* `STANDALONE-PLAN.md` and `renderer/standalone/`: Job Quest as a standalone web game (no job search): a 20-level
   campaign that climbs out of unemployment hell, sharing the one engine. `campaign-core.js` is the level list, saves
   and rules (tested by `scripts/test-campaign.js`); `campaign.js` is the page. It isn't part of the installer.
 
@@ -67,13 +72,13 @@ State on 2026-12-20: `main` on GitHub has all local work. Two games share one en
 ## Send a play test (standalone campaign)
 
 1. `npm test` must pass. Then `npm run playtest-zip`: it rebuilds the engine, builds `dist-web/` and zips it as
-   `exports/Job-Quest-Climb-playtest.zip` (about 200 KB) with one `Job Quest - Climb` folder inside.
+   `exports/Job-Quest-Climb-playtest.zip` (about 300 KB) with one `Job Quest - Climb` folder inside.
 2. Send that one file (email attachment, Drive, chat). The tester unzips it (right-click → Extract All) and
    double-clicks `index.html`. It runs in Chrome or Edge straight from the folder: no install, no server, no internet,
    no API key. `HOW-TO-PLAY.txt` in the folder (source: `renderer/standalone/HOW-TO-PLAY.txt`) has the controls, how
    saves work and what to report.
-3. The save lives in that browser's storage for local files. "Save to file" makes a `.json` backup the tester can
-   send back, and "Load from file" opens one: ask for it with a bug report to see their exact state.
+3. The save lives in that browser's storage for local files. Esc, Saves, "Save to a file" makes a `.json` backup the tester can
+   send back, and "Load from a file" opens one: ask for it with a bug report to see their exact state.
 4. Checked 2026-12-20 from a fresh unzip in a brand-new browser profile (Electron's Chromium over `file://`): the
    game loads with no console errors, a new game starts, level 1 plays, and the save survives a reload and a browser
    restart. The Claude desktop app's browser pane can't test this: it opens local files in a sandbox with no storage.
@@ -101,9 +106,10 @@ With the GitHub CLI installed, steps 4–6 can be one command instead:
 
 ## Open threads
 
-* The balance pass of 2026-12-19 is done (SPEC §7.18): enemy health capped at 3×, sharpening +25%, daily coin purse
-  and 2× prices, and the flip volley kept at 3 arrows. Enemy attacks and shots are 10% slower (§7.17). Still open:
-  gamepad support (there is none today, and no key rebinding).
+* The balance pass of 2026-12-19 is done (SPEC §7.18): sharpening +25%, daily coin purse and 2× prices, and the
+  flip volley kept at 3 arrows. Enemy attacks and shots are 10% slower (§7.17). Since 2026-12-23 enemy health no longer
+  grows with the level: later levels add new moves instead (`FOE_TRICKS` in 50-entities.js). Bosses still grow
+  (`hpScale`, about 2.2× at level 22); reviewing that is in `BACKLOG.md`, as are gamepad support and key rebinding.
 * Real Claude API calls (job search, resume, cover letter) have not been tested with a live key yet.
 * Everything in `BACKLOG.md` → Ideas, and the ideas waiting in `IDEAS.md`.
 * The standalone campaign: v1 and gear for all five classes are built and live (STANDALONE-PLAN.md, SPEC §7.20 and
@@ -118,6 +124,7 @@ With the GitHub CLI installed, steps 4–6 can be one command instead:
   copies of one move. The rogue's upward throw is the first; `CLASS-ANSWERS.md` is the draft table, with 4 gaps,
   waiting for the user's review.
 * Latest boss timings (bot, seconds to win; it never dodges): imp 4–6, hydra 6–8, golem 10–12, dragon 9–17,
-  lich 12–23. The golem and hydra take +1 from arrows and fireballs ("WEAK SPOT!").
+  lich 12–23. Bosses have no weak spots since 2026-12-23 (SPEC §7), so the ranger
+  now takes about 20 s on the golem.
 * The bot never strikes down or uses the knight's or wizard's special, so Shield Drop, the charge's damage and Blink
   Burst have no boss timings.

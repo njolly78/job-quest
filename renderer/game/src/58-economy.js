@@ -1,9 +1,8 @@
 /* ==========================================================================
  * Economy (user request 2026-12-18)
  * - Breakable props (vases, crates, boxes, barrels) that drop an item from DROP_TABLE.
- * - The stash the app saves: a coins wallet, scrap, the blacksmith's upgrades and the 1-4 hotbar.
+ * - The stash the page saves: a coins wallet, scrap, the blacksmith's upgrades, the snacks (58-snacks.js).
  *   setStash() puts it in, a 'stash' event reports every change.
- * - Consumable items for the hotbar (sold by town merchants) and their effects.
  * - Enemy and boss health that grows with the level number; the blacksmith's damage bonus.
  * ========================================================================== */
 
@@ -26,39 +25,19 @@ function smithCost(level) { return 10 + 5 * Math.max(0, level || 0); }
  *  and counted once per arrow in the flip volley). Damage can be fractional (quarters); enemy health is too. */
 const SMITH_PCT = 0.25;
 
-const HOTBAR_SLOTS = 4;
-const POTION_HEAL = 3; // hearts (was 2; user request 2026-12-18)
-// at most 5 of each item, in one slot (user request 2026-12-19; it was 9 a slot, and a 10th opened another slot, so
-// one item could fill the whole hotbar). main/saves.js keeps the same limit for the app's saves.
-const STACK_MAX = 5;
-
-/** Consumables. price is the standard price in coins; merchants may sell some for less. Prices doubled in the balance
- *  pass of 2026-12-19 (were 15, 40, 25, 30, 45, 20): a level holds about 54 coins, so a potion was a third of one. */
-const ITEMS = {
-  potion: { name: 'Health Potion', desc: 'Heal 3 hearts.', price: 30 },
-  elixir: { name: 'Grand Elixir', desc: 'Heal every heart.', price: 80 },
-  tonic: { name: 'Swift Tonic', desc: 'Run 35% faster for 15 s.', price: 50 },
-  whetstone: { name: 'Whetstone', desc: '+1 damage for 20 s.', price: 60 },
-  ward: { name: 'Iron Ward', desc: "Nothing can hurt you for 5 s.", price: 90 },
-  bomb: { name: 'Bomb', desc: 'Throw it: 4 damage in a blast.', price: 40 },
-  // used from the death screen, not with its key (62-death.js)
-  feather: { name: 'Angel Feather', desc: 'Revive where you fall. Once a level.', price: 150 },
-};
-const ITEM_IDS = Object.keys(ITEMS);
-const BUFF_LEN = { tonic: 900, whetstone: 1200, ward: 300 };
+// What the old hotbar's items cost: a save from before 2026-12-23 gets its coins back for them (cleanStash).
+const OLD_PRICES = { potion: 30, elixir: 80, tonic: 50, whetstone: 60, ward: 90, bomb: 40, feather: 150 };
 
 /* ---------------- the stash ---------------- */
-function emptyStash() { return { coins: 0, scrap: 0, smith: 0, hotbar: [null, null, null, null], looted: { day: '', z: {}, c: {} } }; }
+function emptyStash() { return { coins: 0, scrap: 0, smith: 0, snacks: {}, place: null, falls: null, found: [], looted: { day: '', z: {} } }; } // (found: 59-secrets.js)
 
 /* ---------------- daily restock (user request 2026-12-18) ----------------
  * A level's breakables restock once a day: the ones broken today stay broken (as debris) when the level is replayed,
  * so players can farm a little by replaying levels but not forever. looted = { day: 'YYYY-MM-DD' (local),
- * z: { zoneId: [indexes broken today] }, c: { zoneId: [coin indexes banked today] } }; a new day empties it.
- * Coins (balance pass 2026-12-19): a level's coins go in the purse once a day. Coins banked today still appear when
- * the level is replayed (faded) and still count for the level and its "every coin" challenge, but pay nothing. Before
- * this every replay paid all ~54 coins again, so the shop had no real prices. The Job Scam Mimic's coin burst still
- * pays every time (it is a handful of coins, and the mimic is a fight). */
-const LOOT_MAX_ZONES = 500, LOOT_MAX_IDX = 100, LOOT_MAX_COIN = 300;
+ * z: { zoneId: [indexes broken today] } }; a new day empties it.
+ * Coins have no such limit here: every play pays them all (user, 2026-12-23: "rule 3.7 with coins once a day doesn't really
+ * apply to the standalone game anymore"; they went in the purse once a day from 2026-12-19, made for the job search app). */
+const LOOT_MAX_ZONES = 500, LOOT_MAX_IDX = 100;
 function lootDay() {
   if (G.lootDay) return G.lootDay; // dev override
   const d = new Date();
@@ -76,49 +55,32 @@ function cleanIdxMap(m, max) {
   return o;
 }
 function cleanLooted(l) {
-  const o = { day: '', z: {}, c: {} };
+  const o = { day: '', z: {} };
   if (!l || typeof l !== 'object') return o;
   if (typeof l.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(l.day)) o.day = l.day;
   o.z = cleanIdxMap(l.z, LOOT_MAX_IDX);
-  o.c = cleanIdxMap(l.c, LOOT_MAX_COIN);
   return o;
 }
 /** Today's record, emptied first if the day has changed. */
 function lootedToday() {
   const s = G.stash, day = lootDay();
-  if (!s.looted || s.looted.day !== day) s.looted = { day, z: {}, c: {} };
-  if (!s.looted.c) s.looted.c = {};
+  if (!s.looted || s.looted.day !== day) s.looted = { day, z: {} };
   return s.looted;
 }
-/** Indexes of the level's coins already banked today. */
-function coinsBankedToday(zoneId) {
-  return new Set((zoneId && lootKeyOk(zoneId) && lootedToday().c[zoneId]) || []);
-}
-/** A level coin was picked up: true if it goes in the purse (the first time today), and remember it. */
-function bankCoin(rt, c) {
-  if (c.i == null) return true; // the mimic's burst: always pays
-  if (c.banked || !rt.zoneId || !lootKeyOk(rt.zoneId) || c.i >= LOOT_MAX_COIN) return !c.banked;
-  const L = lootedToday(), list = L.c[rt.zoneId] || (L.c[rt.zoneId] = []);
-  if (list.includes(c.i)) return false;
-  list.push(c.i);
-  return true;
-}
-
 function cleanStash(s) {
   const o = emptyStash();
   if (!s || typeof s !== 'object') return o;
   const n = (v) => Math.max(0, Math.min(999999, Math.floor(Number(v) || 0)));
   o.coins = n(s.coins); o.scrap = n(s.scrap); o.smith = Math.min(99, n(s.smith));
   o.looted = cleanLooted(s.looted);
-  if (Array.isArray(s.hotbar)) {
-    for (let i = 0; i < HOTBAR_SLOTS; i++) {
-      const it = s.hotbar[i];
-      if (!it || !ITEMS[it.id] || !(Number(it.n) >= 1)) continue;
-      const n = Math.floor(Number(it.n)), first = o.hotbar.find((x) => x && x.id === it.id);
-      if (first) first.n = Math.min(STACK_MAX, first.n + n); // an older save's second slot of the same item: merged
-      else o.hotbar[i] = { id: it.id, n: Math.min(STACK_MAX, n) };
-    }
-  }
+  if (Array.isArray(s.found)) o.found = FIND_IDS.filter((id) => s.found.includes(id));
+  if (Array.isArray(s.hotbar)) for (const it of s.hotbar.slice(0, 4)) if (it && OLD_PRICES[it.id]) o.coins = n(o.coins + OLD_PRICES[it.id] * Math.min(5, n(it.n)));
+  // (58-snacks.js: the snacks had in each level not beaten yet, the place kept at a water cooler, the losses to a boss)
+  const sn = s.snacks && typeof s.snacks === 'object' && !Array.isArray(s.snacks) ? s.snacks : {};
+  for (const z of Object.keys(sn).slice(0, 60)) if (lootKeyOk(z) && Array.isArray(sn[z])) o.snacks[z] = SNACK_IDS.filter((id) => sn[z].includes(id));
+  const p = s.place, f = s.falls;
+  if (p && typeof p === 'object' && lootKeyOk(p.z)) o.place = { z: p.z, taken: cleanIdxMap({ p: p.taken }, 999).p || [], coins: n(p.coins), damage: n(p.damage), frames: n(p.frames) };
+  if (f && typeof f === 'object' && lootKeyOk(f.z)) o.falls = { z: f.z, n: n(f.n), sent: f.sent === true };
   return o;
 }
 
@@ -127,90 +89,11 @@ function stashChanged() { emit({ type: 'stash', stash: JSON.parse(JSON.stringify
 
 function addCoins(n) { G.stash.coins += n; stashChanged(); }
 
-/** The damage a hero attack of `base` damage deals: +25% of base per blacksmith sharpening, plus 1 while a whetstone
- *  is active. Bases are whole numbers, so results are exact quarters. */
-function heroDmg(base) {
-  const h = G.hero, smith = G.stash ? G.stash.smith : 0;
-  return base * (1 + SMITH_PCT * smith) + (h && h.whetT > 0 ? 1 : 0);
-}
+/** The damage a hero attack of `base` damage deals: +25% of base per blacksmith sharpening, and as much again for jerky
+ *  (58-snacks.js). Bases are whole numbers, so results are exact quarters. */
+function heroDmg(base) { return base * (1 + SMITH_PCT * (G.stash ? G.stash.smith : 0) + (snackOn('jerky') ? JERKY_PCT : 0)); }
 /** A damage number as shown over a hit: whole numbers as they are, fractions to one decimal (1.25 -> 1.3). */
 function dmgLabel(d) { return Number.isInteger(d) ? String(d) : String(Math.round(d * 10) / 10); }
-
-/** Put an item in the hotbar: onto its stack (never a second slot of the same item), else into the first empty slot. */
-function hotbarAdd(id) {
-  const bar = G.stash.hotbar, have = bar.findIndex((s) => s && s.id === id);
-  if (have >= 0) { if (bar[have].n >= STACK_MAX) return -1; bar[have].n++; return have; }
-  for (let i = 0; i < HOTBAR_SLOTS; i++) if (!bar[i]) { bar[i] = { id, n: 1 }; return i; }
-  return -1;
-}
-/** '' if the item fits, else why not: 'max' (5 already) or 'full' (no free slot). */
-function hotbarNoRoom(id) {
-  const bar = G.stash.hotbar, s = bar.find((x) => x && x.id === id);
-  if (s) return s.n >= STACK_MAX ? 'max' : '';
-  return bar.some((x) => !x) ? '' : 'full';
-}
-
-/* ---------------- using items (keys 1-4) ---------------- */
-function useItem(slot) {
-  const h = G.hero, s = G.stash.hotbar[slot];
-  if (!h || h.dead > 0 || G.state !== 'play' || G.lockHero || G.shop) return;
-  if (G.fight && G.fight.intro) return;
-  if (!s) { Sound.sfx('clink'); return; }
-  const cx = h.x + h.w / 2;
-  let used = true;
-  switch (s.id) {
-    case 'potion':
-    case 'elixir': {
-      if (h.hearts >= h.maxHearts) { showMessage('Your hearts are already full.', 120); used = false; break; }
-      const before = h.hearts;
-      h.hearts = s.id === 'elixir' ? h.maxHearts : Math.min(h.maxHearts, h.hearts + POTION_HEAL + heroFx().potionPlus); // (Sturdy gear: 57-gear.js)
-      Sound.sfx('rest');
-      floatText(cx, h.y - 12, '+' + (h.hearts - before) + ' HEART' + (h.hearts - before > 1 ? 'S' : ''), '#ff9aaa');
-      for (let i = 0; i < 10; i++) G.particles.push({ x: cx + (Math.random() - 0.5) * 12, y: h.y + 14, vx: 0, vy: -0.6 - Math.random() * 0.6, life: 30, max: 30, c: i % 2 ? '#ff6a7a' : '#ffd0d8', s: 1, g: 0 });
-      break;
-    }
-    case 'tonic': h.speedT = BUFF_LEN.tonic; Sound.sfx('whoosh'); floatText(cx, h.y - 12, 'SWIFT!', '#8af0a0'); break;
-    case 'whetstone': h.whetT = BUFF_LEN.whetstone; Sound.sfx('sword'); floatText(cx, h.y - 12, '+1 DAMAGE', '#ffd060'); sparks(cx + h.face * 6, h.y + 6, 8, ['#ffffff', '#ffd060']); break;
-    case 'ward': h.wardT = BUFF_LEN.ward; Sound.sfx('block'); floatText(cx, h.y - 12, 'WARDED', '#9ad8ff'); break;
-    case 'bomb':
-      spawnProj({ friendly: true, kind: 'bomb', x: cx + h.face * 6, y: h.y + 4, w: 7, h: 7, vx: 1.7 * h.face + h.vx * 0.3, vy: -2.3, grav: 0.2, dmg: 4, life: 90 }); // a low lob: lands ~3 tiles out
-      Sound.sfx('throw');
-      break;
-    case 'feather':
-      // it works from the death screen, not from the hotbar
-      showMessage('The Angel Feather is used when you fall: pick it on the death screen.', 160);
-      used = false;
-      break;
-    default: used = false;
-  }
-  if (!used) return;
-  s.n--;
-  if (s.n <= 0) G.stash.hotbar[slot] = null;
-  stashChanged();
-}
-
-/** Timed buffs from items, ticked with the hero. */
-function tickBuffs(h) {
-  for (const k of ['speedT', 'whetT', 'wardT']) if (h[k] > 0) h[k]--;
-  const cx = h.x + h.w / 2;
-  if (h.speedT > 0 && h.onGround && Math.abs(h.vx) > 0.5 && G.t % 4 === 0) G.particles.push({ x: cx - h.face * 5, y: h.y + h.h - 2, vx: -h.face * 0.3, vy: -0.2, life: 14, max: 14, c: '#8af0a0', s: 1, g: 0 });
-  if (h.whetT > 0 && G.t % 10 === 0) G.particles.push({ x: cx + h.face * 8, y: h.y + 4 + Math.random() * 6, vx: 0, vy: -0.3, life: 12, max: 12, c: '#ffd060', s: 1, g: 0 });
-}
-
-/** A thrown bomb goes off: damage everything in the blast and break enemy shots in it. */
-function explodeBomb(x, y, dmg) {
-  const box = { x: x - 30, y: y - 26, w: 60, h: 44 }; // catches foes from just in front of the hero to ~5 tiles out
-  breakShots(box);
-  for (const t of hittables()) {
-    if (!rectsOverlap(box, t.box)) continue;
-    t.hit(heroDmg(dmg), Math.sign(t.box.x + t.box.w / 2 - x) || 1, 3, true, { fromAbove: false });
-  }
-  sparks(x, y, 22, ['#ffffff', '#fff0a0', '#ffa030', '#ff5a1a'], 3.2);
-  puff(x, y, 12, '#6a6470', 2.6, 1.2);
-  for (let i = 0; i < 3; i++) G.particles.push({ ring: true, x, y, vx: 0, vy: 0, r: 4 + i * 6, vr: 1.8, life: 14, max: 14, c: i % 2 ? '#ffd060' : '#ffffff' });
-  Sound.sfx('shock'); Sound.sfx('shatter');
-  shake(5); hitstop(3);
-}
 
 /* ---------------- breakable props ---------------- */
 const BREAKABLE_DEF = {
@@ -320,8 +203,8 @@ function updateDrops(rt) {
   for (const c of rt.drops) {
     if (c.taken) continue;
     c.t++;
-    const near = Math.hypot(hx - c.x, hy - c.y) < 56;
-    if (c.t > 26 && near && h.dead === 0) {
+    const near = Math.hypot(hx - c.x, hy - c.y) < 56, wait = c.kind === 'heart' && h.hearts >= h.maxHearts; // (a heart waits until it's needed)
+    if (c.t > 26 && near && h.dead === 0 && !wait && !c.set) {
       // drifts to the hero once it has landed and they're close
       const dx = hx - c.x, dy = hy - c.y, d = Math.hypot(dx, dy) || 1, sp = Math.min(5, 1 + (c.t - 26) * 0.1);
       c.x += (dx / d) * sp; c.y += (dy / d) * sp;
@@ -333,7 +216,7 @@ function updateDrops(rt) {
       if (c.vy > 0 && tileAtPx(c.x, c.y + 4) === 1) { c.y = Math.floor((c.y + 4) / TILE) * TILE - 4; c.vy = -c.vy * 0.4; c.vx *= 0.6; }
       if (c.y > WORLD_H + 20) { c.taken = true; continue; }
     }
-    if (h.dead === 0 && reaches(hx, hy, c.x, c.y)) collectDrop(c);
+    if (h.dead === 0 && !wait && c.t > 0 && reaches(hx, hy, c.x, c.y)) collectDrop(c);
   }
   rt.drops = rt.drops.filter((c) => !c.taken);
 }
@@ -348,13 +231,15 @@ function collectDrop(c) {
       sparks(c.x, c.y, 4, ['#c8d0e0', '#ffffff', '#8a94b0'], 1.1);
       break;
     case 'coin':
-      addCoins(1);
+      pocketCoins(1);
       Sound.sfx('coin'); sparks(c.x, c.y, 5, ['#fff4b0', '#f0c040', '#ffffff'], 1.2);
       break;
     case 'heart':
-      if (h.hearts < h.maxHearts) { h.hearts = Math.min(h.maxHearts, h.hearts + 1); floatText(c.x, c.y - 8, '+1 HEART', '#ff9aaa'); }
+      h.hearts = Math.min(h.maxHearts, h.hearts + 1); floatText(c.x, c.y - 8, '+1 HEART', '#ff9aaa');
+      if (c.set && G.run) G.run.heartsTaken.push(c); // (heartsBack)
       Sound.sfx('rest'); sparks(c.x, c.y, 5, ['#ff6a7a', '#ffd0d8', '#ffffff'], 1.1);
       break;
+    case 'capsule': giveSnack(G.level.zone.id, c.id); Sound.sfx('loot'); break; // (sendCapsule)
     default: break;
   }
 }
@@ -460,81 +345,22 @@ function drawDrops(g, rt, cx, cy) {
     if (x < -10 || x > W + 10) continue;
     if (c.kind === 'coin') g.drawImage(Spr.coin[Math.floor(G.t / 6) % 4].r, x - 4, y - 4);
     else if (c.kind === 'heart') g.drawImage(Spr.heart[0].r, x - 4, y - 4);
+    else if (c.kind === 'capsule') drawCapsule(g, c, x, y);
     else { const s = scrapIcon(); g.drawImage(s.c, x - 4, y - 4); if (G.t % 30 < 3) painter(g).p(x - 1, y - 3, '#ffffff'); }
-  }
-}
-
-/** 10x10 item icons for the hotbar and the merchant. */
-function itemIcon(id) {
-  return econSprite('item|' + id, 8, 9, (d, x, y) => {
-    const flask = (c, cl) => {
-      d.r(x + 3, y, 2, 1, '#c8a060'); d.r(x + 3, y + 1, 2, 2, '#c8d0e0');
-      d.r(x + 1, y + 3, 6, 6, c); d.r(x + 2, y + 2, 4, 1, c); d.r(x + 2, y + 4, 1, 2, cl); d.r(x + 1, y + 8, 6, 1, shade(c, -0.3));
-    };
-    switch (id) {
-      case 'potion': flask('#e83a4a', '#ff9aaa'); break;
-      case 'elixir': flask('#f0c040', '#fff4b0'); d.p(x + 5, y + 5, '#ffffff'); break;
-      case 'tonic': flask('#3ac86a', '#a0f0b8'); break;
-      case 'whetstone': d.r(x, y + 3, 8, 4, '#7a8090'); d.r(x + 1, y + 2, 6, 1, '#9aa0b0'); d.r(x + 1, y + 4, 5, 1, '#d8e0f0'); d.r(x, y + 7, 8, 1, '#4a5060'); break;
-      case 'ward': d.r(x + 1, y, 6, 6, '#4a8ad8'); d.r(x, y + 1, 8, 4, '#4a8ad8'); d.r(x + 2, y + 6, 4, 2, '#4a8ad8'); d.r(x + 3, y + 8, 2, 1, '#4a8ad8'); d.r(x + 3, y + 1, 2, 5, '#c8e0ff'); d.r(x + 2, y + 2, 4, 2, '#c8e0ff'); break;
-      case 'bomb': d.disk(x + 4, y + 5, 3, '#2a2a3a'); d.r(x + 2, y + 3, 2, 1, '#6a6a80'); d.r(x + 5, y, 1, 2, '#c8a060'); d.p(x + 6, y, '#ffd060'); d.p(x + 7, y, '#ff6a2a'); break;
-      case 'feather':
-        // a white feather leaning right, with a gold quill
-        for (let i = 0; i < 7; i++) { const cx = x + 1 + Math.round(i * 0.8); d.r(cx, y + 7 - i, 3, 1, i % 2 ? '#ffffff' : '#e8f0ff'); }
-        d.r(x + 2, y + 2, 2, 1, '#ffffff'); d.r(x + 5, y, 2, 1, '#ffffff');
-        for (let i = 0; i < 6; i++) d.p(x + 2 + Math.round(i * 0.8), y + 7 - i, '#c8d0e8');
-        d.r(x, y + 8, 2, 1, '#f0c040'); d.p(x + 1, y + 7, '#f0c040');
-        break;
-      default: d.r(x, y, 8, 9, '#ff00ff');
-    }
-  });
-}
-
-/** The 1-4 hotbar along the bottom-left, with item counts; timed buffs show above it. */
-function drawHotbar(g) {
-  const h = G.hero;
-  if (!h) return;
-  const d = painter(g), y = H - 17;
-  for (let i = 0; i < HOTBAR_SLOTS; i++) {
-    const x = 4 + i * 14, s = G.stash.hotbar[i];
-    d.r(x, y, 13, 13, '#140c1c'); d.r(x + 1, y + 1, 11, 11, s ? '#2a2440' : '#1e1a2c');
-    if (s) {
-      const ic = itemIcon(s.id);
-      g.drawImage(ic.c, x + 1, y + 1);
-      if (s.n > 1) drawText(g, String(s.n), x + 12, y + 7, '#ffffff', { align: 'right', outline: '#140c1c' });
-    }
-    drawText(g, String(i + 1), x + 2, y - 1, s ? '#c8b8e0' : '#5a5470', { outline: '#140c1c' });
-  }
-  // active buffs
-  let bx = 4;
-  for (const [k, id] of [['speedT', 'tonic'], ['whetT', 'whetstone'], ['wardT', 'ward']]) {
-    if (!(h[k] > 0)) continue;
-    const ic = itemIcon(id);
-    g.drawImage(ic.c, bx, y - 15);
-    drawRing(g, bx + 5, y - 10, 7, h[k] / BUFF_LEN[id], '#fff0a0');
-    bx += 14;
   }
 }
 
 /** Wallet and scrap, top right under the hero's name (also shown in towns). */
 function drawPurse(g) {
   const right = W - 5, y = 24;
-  const sc = String(G.stash.scrap), co = String(G.stash.coins);
-  const sw = textWidth(sc, 'small'), cw = textWidth(co, 'small');
+  const sc = String(G.stash.scrap), co = String(G.stash.coins), held = G.run && G.run.held ? '+' + G.run.held : ''; // (held: not banked yet, pocketCoins)
+  const sw = textWidth(sc, 'small'), hw = held ? textWidth(held, 'small') + 3 : 0, cw = textWidth(co, 'small') + hw;
   drawText(g, sc, right, y, '#d8e0f0', { align: 'right', outline: '#140c1c' });
   g.drawImage(scrapIcon().c, right - sw - 10, y - 1);
   const x2 = right - sw - 16;
-  drawText(g, co, x2, y, '#fff4b0', { align: 'right', outline: '#140c1c' });
+  drawText(g, co, x2 - hw, y, '#fff4b0', { align: 'right', outline: '#140c1c' });
+  if (held) drawText(g, held, x2, y, '#c8a860', { align: 'right', outline: '#140c1c' });
   g.drawImage(purseIcon().c, x2 - cw - 10, y - 1);
-}
-
-/** The hero's ward bubble and whetstone glint, drawn over the hero. */
-function drawBuffFx(g, h, x, y) {
-  if (h.wardT > 0 && (h.wardT > 60 || G.t % 8 < 5)) {
-    g.strokeStyle = 'rgba(150,210,255,0.75)'; g.lineWidth = 1;
-    g.beginPath(); g.ellipse(x + 16.5, y + 21.5, 13, 15, 0, 0, Math.PI * 2); g.stroke();
-    g.fillStyle = 'rgba(150,210,255,0.12)'; g.fill();
-  }
 }
 
 /** A small health bar over a hurt enemy (health grows with the level, so show how much is left). */

@@ -60,7 +60,7 @@ const BIOMES = {
     sky: [[0, '#12040a'], [0.4, '#2a0a10'], [0.75, '#561812'], [1, '#8a3216']],
     tile: { top: '#5e5a72', topL: '#8a86a0', topD: '#3e3a50', fill: '#4a1e1c', fillD: '#30100f', fillL: '#6a2e26', plat: '#9a9284', platD: '#625c52', platL: '#c4bca8' },
     enemies: [['bot', 3], ['slime', 2], ['goblin', 1], ['bat', 1]],
-    ambient: 'embers', deco: ['fileCabinet', 'waterCooler', 'paperStack', 'officeChair', 'deadPlant', 'paperStack'],
+    ambient: 'embers', deco: ['fileCabinet', 'deadPlant', 'paperStack', 'officeChair', 'deadPlant', 'paperStack'], // (no water coolers: one means a boss is next)
     mapLand: { top: '#7a2e22', topL: '#a84a2e', topD: '#4e1a16', fill: '#3a1210', fillD: '#240a08' }, // red rock on the World Map
   },
 };
@@ -151,6 +151,7 @@ const BOSS_INFO = {
   dragon: { name: 'Hiring Manager Dragon', sub: 'Guardian of the headcount.' },
   lich: { name: 'Final Round Lich', sub: 'The last round. Make it count.' },
   ghost: { name: 'Ghosting Ghost', sub: 'Seen 3 days ago. No reply.' },
+  printer: { name: 'The Printer', sub: '' },
 };
 
 /** Zone title from milestone/biome/boss (deterministic by seed). */
@@ -196,9 +197,10 @@ function enemyTitle(type, elite) { const i = ENEMY_INFO[type] || ENEMY_INFO.slim
 const HAZARD_INFO = {
   stalactite: 'Falling stalactites', crumble: 'Crumbling ledges', logs: 'Rolling logs', thorns: 'Thorn bushes',
   quicksand: 'Quicksand', devil: 'Dust devils', icicle: 'Falling icicles', ice: 'Slippery ice', snowball: 'Rolling snowballs',
+  crate: 'Sinking mail crates', vent: 'Gas vents', flood: 'Flood water', // (the mailroom's: 59-mailroom.js)
   geyser: 'Poison gas geysers', lily: 'Sinking lily pads', lightning: 'Lightning strikes', cloud: 'Crumbling clouds',
   rubble: 'Falling rubble', spikes: 'Spike traps', flamejet: 'Wall flame jets', blade: 'Swinging blades',
-  ember: 'Ember drips', lava: 'Lava trough',
+  ember: 'Ember drips', lava: 'Lava trough', rise: 'Rising lava',
 };
 const HAZARD_IDS = Object.keys(HAZARD_INFO);
 const BIOME_HAZARDS = {

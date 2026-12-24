@@ -1,5 +1,9 @@
 # Level design review (2026-12-22)
 
+*(This is a review of the old, generated levels, kept for its reasons. The rules for drawing a level are in `DESIGN-RULES.md`, section 6.)*
+
+*(Level numbers here are from before 2026-12-24, when three levels became one and the campaign went from 22 to 20.)*
+
 How the levels are built, what that does to play, and lessons to choose from. Measured on the standalone campaign's
 22 levels (generated in the dev build, `?dev`); the job tool's levels come from the same generator, so the findings
 apply to both.

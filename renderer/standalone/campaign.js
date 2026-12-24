@@ -8,11 +8,17 @@
   const engine = () => window.JQGame;
   const $ = (id) => document.getElementById(id);
   let save = null, mounted = false, cardOpen = false;
+  let saveFailed = false, failTold = false; // the browser wouldn't keep the game (told once: tellSaveFailed)
   const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
   // ------------------------------------------------------------------ saving in the browser
   function loadSave() {
-    try { return K.cleanSave(JSON.parse(localStorage.getItem(K.SAVE_KEY) || 'null')); } catch (err) { return null; }
+    try {
+      const text = localStorage.getItem(K.SAVE_KEY), raw = JSON.parse(text || 'null');
+      // (Levels 3 and 4 came out on 2026-12-24: a game that had them is kept as it was, once, beside the new one)
+      if (raw && raw.cleared && raw.cleared['sa-03'] && !localStorage.getItem(K.SAVE_KEY + '.22levels')) { try { localStorage.setItem(K.SAVE_KEY + '.22levels', text); } catch (err) { /* no room */ } }
+      return K.cleanSave(raw);
+    } catch (err) { return null; }
   }
   function persist() {
     if (!save) return;
@@ -21,14 +27,16 @@
       localStorage.setItem(K.SAVE_KEY, JSON.stringify(save));
     } catch (err) {
       console.warn('Job Quest: saving in the browser failed', err);
-      note('Saving in this browser failed. Use "Save to file" to keep your progress.');
+      saveFailed = true; // (told at the next stop, not in the middle of a fight)
     }
   }
 
-  function note(text) {
-    const el = $('note');
-    el.textContent = text; el.hidden = false;
-    clearTimeout(note.t); note.t = setTimeout(() => { el.hidden = true; }, 6000);
+  /** Something to know, in the game's own window. */
+  const tell = (title, text) => call('ask', { title, text, buttons: [{ id: 'ok', label: 'OK' }], cancel: 'ok', dark: !save });
+  async function tellSaveFailed(dark) {
+    if (!saveFailed || failTold) return;
+    failTold = true;
+    await call('ask', { title: 'Not saved', text: 'This browser won\'t keep your game. Before you close the page, press Esc and choose Saves, then Save to a file.', buttons: [{ id: 'ok', label: 'OK' }], cancel: 'ok', dark });
   }
 
   // ------------------------------------------------------------------ the engine
@@ -44,13 +52,13 @@
   // asks for a slot's choice on the map when one is earned and not chosen yet.
   const gearOn = () => K.GEAR_LIVE || /[?&]gear\b/.test(location.search);
   // the level hearts (+1 at hero levels 3, 5, 7) are sent whether gear is on or not (user request 2026-12-19)
-  const syncGear = () => { call('setLevelHearts', K.levelHearts(heroLevel())); call('setGear', gearOn() ? K.gearFor(save) : null); };
+  const syncGear = () => { call('setKit', K.kitFor(save)); call('setLevelHearts', K.levelHearts(heroLevel())); call('setGear', gearOn() ? K.gearFor(save) : null); };
 
   function mountEngine() {
     if (mounted) return true;
     const g = engine();
     if (!g || typeof g.mount !== 'function') { $('placeholder').hidden = false; return false; }
-    g.mount($('game'), { onEvent, text: K.GAME_TEXT });
+    g.mount($('game'), { onEvent, text: K.GAME_TEXT, pauseMenu: [{ id: 'saves', label: 'Saves' }] });
     mounted = true;
     return true;
   }
@@ -94,6 +102,9 @@
         case 'screen': // the picture's settings (T, or the settings menu)
           for (const k of ['tv', 'shake', 'flash', 'tips']) if (evt[k] !== undefined) save.settings[k] = evt[k];
           persist();
+          break;
+        case 'pauseMenu':
+          if (evt.id === 'saves') savesMenu();
           break;
         case 'zoneCleared':
           onCleared(evt);
@@ -156,7 +167,14 @@
     if (cardOpen || !save) return;
     cardOpen = true;
     try {
+      await tellSaveFailed(false);
       while (call('gearPickOpen')) await wait(600); // after the new gear is chosen
+      const tier = K.flaskTier(save);
+      if (tier > save.seen.flask) { // the thermos is upgraded
+        const s = save, a = await call('ask', { title: 'A bigger thermos', text: `It holds ${tier} drinks now, and each one heals ${tier} hearts. Press V to drink.`, buttons: [{ id: 'ok', label: 'Fill it up' }] });
+        if (!a || save !== s) return;
+        s.seen.flask = tier; persist();
+      }
       for (let p = K.pendingCard(save); p; p = K.pendingCard(save)) {
         const s = save, ending = p.kind === 'ending', ch = ending ? K.ENDING : K.CHAPTERS[p.index];
         const o = { title: ch.title, text: ch.text, ring: ch.ring, castle: ending || ch.castle, rest: ending, biome: ending ? 'sky' : K.LEVELS[ch.from - 1].biome };
@@ -182,27 +200,49 @@
   // request 2026-12-23)
   async function newGame() {
     if (!mountEngine()) return;
-    const a = await call('ask', {
-      title: 'Who are you?', text: 'It has been a long day at the office. You\'ll choose how to fight once you\'re in there.', dark: true,
-      input: { label: 'Your name', max: 16, placeholder: 'HERO' }, buttons: [{ id: 'go', label: 'Close your eyes for a minute' }],
-    });
-    if (!a) return;
-    save = K.newSave({ name: a.value });
+    let name = '';
+    for (;;) {
+      const a = await call('ask', {
+        title: 'Who are you?', text: 'It has been a long day at the office. You\'ll choose how to fight once you\'re in there.', dark: true,
+        input: { label: 'Your name', max: 16, placeholder: 'HERO', value: name },
+        buttons: [{ id: 'go', label: 'Close your eyes for a minute' }, { id: 'load', label: 'Load a save file' }],
+      });
+      if (!a) return;
+      name = a.value;
+      if (a.id === 'go') break;
+      pickFile(); // (the question comes back behind it: a good file starts the page over, no file leaves you here)
+    }
+    save = K.newSave({ name });
     persist();
+    await tellSaveFailed(true);
     mountGame();
     call('playZone', K.LEVELS[0].id);
   }
 
-  /** A yes or no in the game's own window; the browser's if the game didn't load. */
+  /** A yes or no in the game's own window. */
   async function sure(title, text, yes, no) {
-    if (!mounted) return window.confirm(text);
     const a = await call('ask', { title, text, buttons: [{ id: 'no', label: no }, { id: 'yes', label: yes }], cancel: 'no' });
     return !!a && a.id === 'yes';
   }
 
-  // ------------------------------------------------------------------ the menu: save file, load file, new game
+  // ------------------------------------------------------------------ SAVES on the pause screen: save file, load file,
+  // new game. Closing any of these windows leaves the player on the pause screen (user 2026-12-23: they were web buttons
+  // above the game)
+  async function savesMenu() {
+    if (!save) return;
+    const a = await call('ask', {
+      title: 'Saves', text: 'The game saves by itself, in this browser. A file is a backup, or a way to carry on in another browser or on another PC.',
+      list: true, cancel: 'back',
+      buttons: [{ id: 'save', label: 'Save to a file' }, { id: 'load', label: 'Load from a file' }, { id: 'new', label: 'Start a new game' }, { id: 'back', label: 'Back' }],
+    });
+    if (!a) return;
+    if (a.id === 'save') saveToFile();
+    else if (a.id === 'load') pickFile();
+    else if (a.id === 'new') startOver();
+  }
+  const pickFile = () => $('fileIn').click();
+
   function saveToFile() {
-    if (!save) { note('There is no game to save yet.'); return; }
     persist();
     const blob = new Blob([JSON.stringify(save, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
@@ -210,26 +250,26 @@
     a.download = 'job-quest-campaign-' + save.hero.name.replace(/[^A-Za-z0-9_-]+/g, '-').toLowerCase() + '.json';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    note('Saved to a file. Use "Load from file" to continue from it, in this browser or another.');
+    tell('Saved to a file', 'It is in your downloads: ' + a.download + '. Choose Load from a file, here or in another browser, to carry on from it.');
   }
 
   function loadFromFile(file) {
     if (!file) return;
-    if (file.size > 2e6) { note('That file is too big to be a Job Quest save.'); return; }
+    if (file.size > 2e6) { tell('Not a save', 'That file is too big to be a Job Quest save.'); return; }
     file.text().then(async (txt) => {
       let s = null;
       try { s = K.cleanSave(JSON.parse(txt)); } catch (err) { s = null; }
-      if (!s) { note('That file isn\'t a Job Quest campaign save.'); return; }
+      if (!s) { tell('Not a save', 'That file isn\'t a Job Quest campaign save.'); return; }
       const msg = `Load ${s.hero.name} (${K.clearedCount(s)} of ${K.LEVELS.length} levels beaten)? This replaces the game saved in this browser.`;
       if (save && !(await sure('Load this game?', msg, 'Load it', 'Keep mine'))) return;
+      try { localStorage.setItem(K.SAVE_KEY, JSON.stringify(s)); } catch (err) { tell('Not loaded', 'This browser won\'t keep a saved game, so it can\'t load one.'); return; }
       save = null; // or leaving the page (pagehide) would write the old game back over the loaded one
-      localStorage.setItem(K.SAVE_KEY, JSON.stringify(s));
       location.reload();
     });
   }
 
   async function startOver() {
-    if (save && !(await sure('Start a new game?', 'The game saved in this browser will be replaced. Use "Save to file" first if you want to keep it.', 'Start over', 'Keep playing'))) return;
+    if (save && !(await sure('Start a new game?', 'The game saved in this browser will be replaced. Save it to a file first if you want to keep it.', 'Start over', 'Keep playing'))) return;
     save = null; // or leaving the page (pagehide) would save the old game again
     localStorage.removeItem(K.SAVE_KEY);
     location.reload();
@@ -240,11 +280,7 @@
     if (!K || !C) { $('placeholder').hidden = false; return; }
     // the hero woke up in unemployment hell in office clothes: every class is the same office worker with its gear
     call('setHeroLook', 'office');
-    $('btnSettings').onclick = () => { if (save && mounted) call('openSettings'); };
-    $('btnSave').onclick = saveToFile;
-    $('btnLoad').onclick = () => $('fileIn').click();
     $('fileIn').onchange = (e) => { loadFromFile(e.target.files[0]); e.target.value = ''; };
-    $('btnNew').onclick = startOver;
     window.addEventListener('pagehide', persist);
     save = loadSave();
     if (save) mountGame();

@@ -4,6 +4,12 @@
  * ({ scene, pick }) and a drawn map starts with it:
  *   scene: the hero asleep at the desk, the lights coming on, and the loudspeaker's news (SCENE_WAKE). Z, X or Enter
  *          moves on, Esc skips it. { type: 'sceneSeen', id } when it ends, so the page can remember.
+ *          Then Sam, at the next desk, sees you're going to try it, and throws you his thermos (user 2026-12-24): the big
+ *          window for it (openItem, 78-window.js) says how it works, also when the scene is skipped. Then he walks off to
+ *          the right, and only when he is out of sight can the hero move (user 2026-12-24: "Sam just disappears"). His desk
+ *          is left empty, the coffee still warm.
+ *          The loudspeaker calls the hero by name, and the lights go down on everything else while it talks, because with Sam
+ *          at the next desk nobody could tell which of the two it meant (user 2026-12-24).
  *   pick:  the hero has no weapon yet (hero.bare). The Lost & Found's five stands each hand one over, as often as you
  *          like, with dummies to try them on; the gate stays shut until you leave with one, and asks first.
  *          { type: 'heroChanged', cls } on every stand, { type: 'classPicked', cls } at the gate.
@@ -12,25 +18,35 @@
 // [who, what, what happens as the line starts]
 const SCENE_WAKE = [
   ['', 'The clock on the wall stopped at 5:01. Nobody came to fix it.'],
-  ['LOUDSPEAKER', 'ATTENTION, FORMER EMPLOYEE. YOUR POSITION HAS BEEN ELIMINATED.', 'jolt'],
+  ['LOUDSPEAKER', 'ATTENTION, FORMER EMPLOYEE {NAME}. YOUR POSITION HAS BEEN ELIMINATED.', 'jolt'],
   ['LOUDSPEAKER', 'SO HAS YOUR FLOOR. WELCOME TO UNEMPLOYMENT HELL, BASEMENT 4.', 'turn'],
   ['hero', 'My badge... it doesn\'t open anything anymore.', 'turn'],
   ['LOUDSPEAKER', 'SOMEWHERE FAR ABOVE, SOMEONE IS HIRING. THE ONLY WAY IS UP.', 'turn'],
   ['LOUDSPEAKER', 'BELONGINGS OF PAST EMPLOYEES ARE IN THE LOST AND FOUND. TAKE ONE. THEY WON\'T BE BACK.'],
   ['hero', 'Up it is, then.'],
+  ['SAM', 'Wait. You\'re really going up there?', 'come'],
+  ['SAM', 'Then take my thermos. It\'s a long way, and you\'ll need it more than me.', 'hold'],
+  ['', '', 'toss'],
+  ['SAM', 'I\'m going to ask HR if there\'s a form for this. Good luck!', 'wave'],
+  ['', '', 'go'],
 ];
+const SAM_TOSS = 40; // frames from his hand to yours
+const SAM_WALK = 1.8; // px a frame as he leaves: about two seconds to the edge of the screen
 const SCENE_DARK = 130;                            // frames before the first line, while the lights come on
 const LIGHT_ON = [[34, 38], [58, 66], [92, 1e9]];  // when they are lit, in those frames
 
 function startIntro(seg, intro) {
   const h = G.hero;
   if (intro.pick) { h.bare = true; G.entry.rt.gateShut = !!G.entry.geo.gate; }
-  if (intro.scene) { h.asleep = true; h.face = 1; G.card = null; G.scene = { id: 'wake', t: 0, i: -1, lt: 0, bars: 0 }; }
+  if (intro.scene) { h.asleep = true; h.face = 1; G.card = null; G.scene = { id: 'wake', t: 0, i: -1, lt: 0, bars: 0 }; samAtDesk(); }
 }
 
 function introDone(o) { const z = G.level.zone; z.intro = Object.assign({}, z.intro, o); }
 function endScene() {
-  const h = G.hero;
+  const h = G.hero, sam = G.entry.rt.sam;
+  if (sam && !sam.gave) { giveThermos(); return; } // (skipped: the thermos all the same)
+  if (sam && !sam.going) { samLeaves(); return; }
+  G.entry.rt.sam = null;
   if (h.asleep) { h.asleep = false; puff(h.x + h.w / 2, h.y + h.h, 5, '#e8e0d0', 1.4, 0.3); }
   h.face = 1;
   emit({ type: 'sceneSeen', id: G.scene.id });
@@ -45,16 +61,27 @@ function nextSceneLine() {
   S.i++; S.lt = 0;
   const L = SCENE_WAKE[S.i];
   if (!L) { endScene(); return; }
+  if (L[2] === 'go') { endScene(); return; }
   if (L[0] === 'LOUDSPEAKER') Sound.sfx('ring');
   if (L[2] === 'jolt') { h.asleep = false; h.vy = -3.4; h.onGround = false; shake(2); Sound.sfx('jump'); floatText(h.x + h.w / 2, h.y - 14, '!', '#fff0a0', true); puff(h.x + h.w / 2, h.y + h.h, 6, '#e8e0d0', 1.6, 0.4); }
   if (L[2] === 'turn') h.face = -h.face;
+  const sam = G.entry.rt.sam;
+  if (!sam) return;
+  if (L[2] === 'jolt') sam.face = -1; // (he looks round at you: it isn't him)
+  if (L[2] === 'come') { h.face = 1; sam.face = -1; sam.to = h.x + h.w / 2 + 58; floatText(sam.x, sam.y - 36, '!', '#fff0a0', true); Sound.sfx('jump'); }
+  if (L[2] === 'hold') { if (sam.to != null) { sam.x = sam.to; sam.to = null; sam.face = -1; } sam.pose = 'drink0'; }
+  if (L[2] === 'toss') { sam.pose = ''; sam.toss = 1; Sound.sfx('fwip'); }
+  if (L[2] === 'wave') sam.pose = 'drink0';
 }
-const sceneText = (S) => (SCENE_WAKE[S.i] ? SCENE_WAKE[S.i][1] : '');
+const sceneText = (S) => (SCENE_WAKE[S.i] ? SCENE_WAKE[S.i][1].replace(' {NAME}', G.heroInfo.name ? ' ' + String(G.heroInfo.name).toUpperCase() : '') : '');
 const sceneChars = (S) => Math.floor(S.lt * 0.8); // letters shown so far
 function updateScene(P) {
   const S = G.scene, go = P.start || P.jump || P.attack || P.interact || P.right;
   S.t++; S.lt++;
+  const sam = G.entry.rt.sam;
   if (P.pause) { Sound.sfx('menuMove'); endScene(); return; }
+  if (S.leaving) { if (!sam) endScene(); return; } // (he is on his way out: only Esc cuts it short)
+  if (sam && sam.toss) { if (++sam.toss > SAM_TOSS) { sam.toss = 0; giveThermos(); } return; } // (it is in the air)
   if (LIGHT_ON.some(([a, b]) => S.t === a || S.t === b)) Sound.sfx('crackle');
   if (S.i < 0) { if (S.t >= SCENE_DARK || go) { S.t = Math.max(S.t, SCENE_DARK); nextSceneLine(); } return; }
   const done = sceneChars(S) >= sceneText(S).length;
@@ -69,14 +96,88 @@ function drawScene(g) {
   g.fillStyle = '#07050d'; g.fillRect(0, 0, W, bh); g.fillRect(0, H - bh, W, bh);
   drawText(g, 'ESC  SKIP', W - 8, H - 9, '#6a6480', { align: 'right' });
   const L = SCENE_WAKE[S.i];
-  if (!L) return;
+  if (!L || !L[1] || S.leaving) return;
+  if (L[0] === 'LOUDSPEAKER') drawSingledOut(g);
   const text = sceneText(S), lines = wrapText(text, 270, 'small'), n = sceneChars(S), y0 = 18; // (over the hero's head, under the loudspeaker's nose)
-  const who = L[0] === 'hero' ? (G.heroInfo.name || 'Hero').toUpperCase() : L[0], col = L[0] === 'hero' ? '#7af8ff' : '#ff9a8a';
+  const who = L[0] === 'hero' ? (G.heroInfo.name || 'Hero').toUpperCase() : L[0], col = L[0] === 'hero' ? '#7af8ff' : L[0] === 'SAM' ? '#ffc070' : '#ff9a8a';
   panel(g, 14, y0, W - 28, 34, '#1e1830', L[0] ? col : '#8a84a0');
   if (who) { const w = textWidth(who) + 8; d.r(20, y0 - 5, w, 10, '#140c1c'); drawText(g, who, 24, y0 - 3, col); }
   let left = n;
   lines.forEach((ln, i) => { if (left > 0) drawText(g, ln.slice(0, left), 24, y0 + 9 + i * 10, L[0] ? '#ffffff' : '#c8c0e0'); left -= ln.length + 1; });
   if (n >= text.length && G.t % 40 < 26) drawText(g, 'Z →', W - 20, y0 + 24, '#fff0a0', { align: 'right' });
+}
+
+/** While the loudspeaker talks, the only light left is the one over the hero, and the lamp on the box itself. */
+function drawSingledOut(g) {
+  const S = G.scene, h = G.hero, x = Math.round(h.x + h.w / 2 - G.cam.x), feet = Math.round(h.y + h.h - G.cam.y), k = Math.min(1, S.lt / 14);
+  for (let q = 0; q < W; q += 2) { // a cone from the ceiling, wider at the floor: column by column, dark outside it
+    const off = Math.abs(q + 1 - x), top = off <= 12 ? 0 : off >= 34 ? H : Math.round((off - 12) / 22 * feet);
+    g.fillStyle = 'rgba(4,2,10,' + (0.62 * k) + ')'; if (off >= 34) g.fillRect(q, 0, 2, H); else if (top > 0) g.fillRect(q, 0, 2, top);
+  }
+  for (const b of G.entry.geo.decos) if (b.type === 'speaker' && G.t % 8 < 4) { const d = painter(g), sx = Math.round(b.x - G.cam.x), sy = Math.round(b.y - G.cam.y); d.r(sx + 3, sy + 7, 3, 3, '#ff5a4a'); d.r(sx - 9, sy + 3, 1, 5, '#f0e0b0'); d.r(sx + 8, sy + 3, 1, 5, '#f0e0b0'); }
+}
+
+/* ---------------- Sam, from the next desk (GAME-PLAN.md, "The people") ---------------- */
+const SAM_PAL = { hair: '#b85a24', shirt: '#9cc4e4', shirtD: '#6e98c0', tie: '#3a7a4a', tieL: '#5aa468', slacks: '#8a7a5c', slacksD: '#6c5e46', slacksDD: '#4e4432', skin: '#f0b888', skinD: '#d09468' };
+let samArt = null;
+/** The office worker in his own clothes, with a beard: a few of the hero's poses, right and left. */
+function samSprites() {
+  if (samArt) return samArt;
+  const own = Object.assign({}, OFFICE_PAL), look = heroLook;
+  samArt = {};
+  Object.assign(OFFICE_PAL, SAM_PAL); heroLook = 'office';
+  for (const name of ['idle0', 'idle1', 'idle2', 'idle3', 'drink0'].concat(Array.from({ length: RUN_FRAMES }, (_, i) => 'run' + i))) {
+    const c = makeCanvas(HERO_FRAME, HERO_FRAME), q = ctx2d(c), d = painter(q), pose = HERO_CLASS_POSES.bare[name] || HERO_POSES[name] || HERO_POSES.idle0, by = 8 + (pose.by || 0) + (pose.sink || 0);
+    q.translate(HERO_PAD, HERO_PAD); drawHeroFrame(q, 'bare', name, 0);
+    d.r(14, by + 7, 7, 2, SAM_PAL.hair); d.r(13, by + 5, 2, 3, SAM_PAL.hair); d.r(15, by + 9, 5, 1, SAM_PAL.hair); d.r(18, by + 7, 2, 1, '#8a3a1a'); d.r(13, by - 1, 5, 1, SAM_PAL.hair); // the beard, and more hair than you
+    q.setTransform(1, 0, 0, 1, 0, 0); tiltFrame(c, pose); outlineCanvas(c, '#140c1c');
+    samArt[name] = [c, flipCanvas(c)];
+  }
+  Object.assign(OFFICE_PAL, own); heroLook = look;
+  return samArt;
+}
+function samAtDesk() {
+  const desk = G.entry.geo.decos.find((q) => q.type === 'samDesk');
+  if (desk) G.entry.rt.sam = { x: desk.x + 25, y: desk.y, face: 1, to: null, pose: '', toss: 0, gave: false };
+}
+/** It lands in your hands: the window for it, and he says goodbye. */
+function giveThermos() {
+  const sam = G.entry.rt.sam;
+  sam.gave = true; sam.toss = 0;
+  openItem({ item: 'thermos', title: 'Thermos received!', done: () => {
+    if (!G.scene) return;
+    const i = SCENE_WAKE.findIndex((q) => q[2] === 'toss');
+    if (G.scene.i >= i) nextSceneLine(); else samLeaves();
+  } });
+}
+/** Off to the right, to see HR. The scene is over when he is out of sight (updateScene). */
+function samLeaves() {
+  const S = G.scene, h = G.hero, sam = G.entry.rt.sam;
+  if (h.asleep) { h.asleep = false; puff(h.x + h.w / 2, h.y + h.h, 5, '#e8e0d0', 1.4, 0.3); }
+  h.face = 1; S.leaving = true; S.t = Math.max(S.t, SCENE_DARK); S.i = Math.max(S.i, 0);
+  sam.pose = ''; sam.toss = 0; sam.going = true; sam.to = G.cam.x + W + 26;
+}
+/** Every frame of the scene. */
+function updateSam(rt) {
+  const s = rt.sam;
+  if (!s) return;
+  if (s.to != null) {
+    const dx = s.to - s.x;
+    const v = s.going ? SAM_WALK : 1.2;
+    if (Math.abs(dx) <= v) { s.x = s.to; s.to = null; s.face = -1; if (s.going) rt.sam = null; } else { s.x += sign(dx) * v; s.face = sign(dx); }
+  }
+}
+function drawSam(g, rt, cx, cy) {
+  const s = rt.sam;
+  if (!s) return;
+  const set = samSprites(), pose = s.to != null ? 'run' + runFrame(s.face > 0 ? s.x : 9600 - s.x) : s.pose || 'idle' + (Math.floor(G.t / 16) % 4), x = Math.round(s.x - cx), y = Math.round(s.y - cy);
+  if (x < -30 || x > W + 30) return;
+  g.drawImage(set[s.pose === 'drink0' && s.gave ? 'idle0' : pose][s.face > 0 ? 0 : 1], x - 16 - HERO_PAD, y - 31 - HERO_PAD);
+  if (s.toss) { // over the desk to you, turning as it goes
+    const u = s.toss / SAM_TOSS, h = G.hero, x0 = x - 8, x1 = Math.round(h.x + h.w / 2 - cx) + 5, tx = Math.round(lerp(x0, x1, u)), ty = Math.round(y - 20 - Math.sin(u * Math.PI) * 30), d = painter(g), k = Math.floor(s.toss / 5) % 4;
+    if (k % 2 === 0) drawThermos(d, tx - 4, ty - 6, true);
+    else { d.r(tx - 6, ty - 4, 12, 8, '#140c1c'); d.r(tx - 5, ty - 3, 10, 6, '#a8b4c8'); d.r(tx - 5, ty - 3, 10, 1, '#f0f6ff'); d.r(tx - (k === 1 ? 2 : 1), ty - 3, 3, 6, '#d83a4a'); d.r(k === 1 ? tx + 4 : tx - 6, ty - 2, 2, 4, '#3a4458'); }
+  }
 }
 
 /* ---------------- the Lost & Found ---------------- */
@@ -226,7 +327,7 @@ const RACK_MOVES = {
   knight: [['X X X', 'Slash, sweep, chop'], ['HOLD X', 'Let go: charged stab'], ['HOLD C', 'Shield: blocks the front'], ['C + X', 'Shield bash: stuns'], ['↑ + X', 'Slash overhead'], ['↓ + X', 'In the air: down strike']],
   ranger: [['X X X', 'Arrows: every 3rd bursts'], ['HOLD X', 'Let go on gold: power shot'], ['C', 'Flip away, 3 arrows'], ['↑ + X', 'Shoot up'], ['↓ + X', 'In the air: shoot down'], ['HOLD ↑X', 'Power shot, straight up']],
   rogue: [['X X X', 'Cuts: double from behind'], ['HOLD X', 'Let go: throw it (↑: up)'], ['C', 'Dash through foes'], ['Z, Z', 'Double jump: dodges'], ['↑ + X', 'Stab up'], ['↓ + X', 'In the air: drop stab']],
-  wizard: [['X X X', 'Frost, ice, lightning'], ['HOLD X', 'Let go: big fire (↑: up)'], ['C', 'Blink ahead, past harm'], ['HOLD Z', 'Glide as you fall'], ['↑ + X', 'Lightning up'], ['↓ + X', 'In the air: ice down']],
+  wizard: [['X X X', 'Rock, ice, lightning'], ['HOLD X', 'Let go: a meteor (↑: up)'], ['C', 'Blink ahead, past harm'], ['Z Z', 'Wind lifts you; hold: glide'], ['↑ + X', 'Lightning up'], ['↓ + X', 'In the air: a boulder']],
   monk: [['X X X', 'Jab, jab, uppercut'], ['HOLD X', 'Counter the next hit'], ['C', 'Dash kick: untouchable'], ['↑ + X', 'Launch a foe, then X X X'], ['↓ + X', 'In the air: dive kick'], ['HOLD ↑X', 'Counter with an uppercut']],
 };
 /** The class whose moves the card shows, { cls, at: standing at its stand }, or null. */
@@ -329,6 +430,7 @@ function drawClimber(g, spr, x, y, cx, cy) {
 }
 /** Where the stairs lead: the next basement up, or out. */
 function stairsTo(seg) {
+  if (seg.zone.stairs) return seg.zone.stairs;
   const m = /Basement (\d)/.exec(seg.zone.title || seg.zone.name || '');
   return !m ? 'UP' : +m[1] > 1 ? 'B' + (m[1] - 1) : 'EXIT';
 }

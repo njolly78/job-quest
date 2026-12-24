@@ -80,7 +80,7 @@ Each scout also runs up to 6 web searches at $10 per 1,000 searches (about $0.01
 | Special move (also your dodge) | C or K |
 | Use a hotbar item | 1, 2, 3, 4 |
 | Shield charge (knight) | Hold C, then X |
-| Charged attack | Hold X until the hero glows gold, then let go (held 2 s, it goes off by itself): the knight's long stab, the ranger's stagger arrow, the rogue's dagger throw, the wizard's great fireball (hold ↑ too to aim the arrow, throw or fireball up). The monk's is a counter stance: while it glows, the next hit does no damage and the monk strikes back; let go unhit for a palm strike |
+| Charged attack | Hold X until the hero glows gold, then let go (held 2 s, it goes off by itself): the knight's long stab, the ranger's stagger arrow, the rogue's dagger throw, the wizard's meteor (hold ↑ too to aim the arrow, throw or fireball up). The monk's is a counter stance: while it glows, the next hit does no damage and the monk strikes back; let go unhit for a palm strike |
 | Throw the dagger (rogue) | Hold X, then let go (hold ↑ too to throw it up) |
 | Dash through enemies (rogue) | C |
 | Change your hero's class (on the World Map) | C, or click "C HERO" |
@@ -96,7 +96,7 @@ Each scout also runs up to 6 web searches at $10 per 1,000 searches (about $0.01
 
 Click the game picture to give it the keyboard. Typing in the side panels never moves your hero.
 
-Every class has a way to dodge damage: the knight raises a shield (it breaks after 3 blocks in 3 seconds), the ranger backflips while firing a volley, the rogue's double jump is a shadow flip (it dodges once a second), the wizard blinks, and the monk's dash kick can't be hit.
+Every class has a way to dodge damage: the knight raises a shield (it breaks after 3 blocks in 3 seconds), the ranger backflips while firing a volley, the rogue's double jump is a shadow flip (it dodges once a second), the wizard rides the wind up for a second jump and blinks, and the monk's dash kick can't be hit.
 
 ## 6. Saves and backups
 

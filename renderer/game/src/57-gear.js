@@ -5,7 +5,7 @@
  * (the class's own move gets better). The Rejection Amulet (the second forge) gives every class a Last Stand, once
  * a level, back again at a checkpoint respawn. Hero levels 3, 5 and 7 give a heart each (JQGame.setLevelHearts, sent
  * with gear off too). Off unless the page calls JQGame.setGear: the job tool never does, so it plays as before. Every
- * number and line is in the tables below (DESIGN-RULES 7.4). All five classes are built (2026-12-19).
+ * number and line is in the tables below (DESIGN-RULES 8.3). All five classes are built (2026-12-19).
  * ======================================================================== */
 
 const GEAR_PATHS = ['sturdy', 'swift', 'signature'];
@@ -20,7 +20,7 @@ const GEAR_SHARED = {
     { hearts: 1, line: '+1 heart' },
     { invPlus: 30, line: 'After a hit, untouchable 0.5 s longer' },
     { hearts: 1, line: '+1 heart' },
-    { potionPlus: 1, line: 'Potions heal 1 more heart' },
+    { flaskPlus: 1, line: 'Each drink heals 1 more heart' },
     { hearts: 1, line: '+1 heart' },
   ],
   swift: [
@@ -57,11 +57,11 @@ const GEAR_SIGNATURE = {
     { shadowstep: true, line: 'Shadowstep: special while a dagger flies takes you to it' },
   ],
   wizard: [
-    { burstMul: 1.33, line: "The fireball's burst is a third bigger" },
+    { burstMul: 1.33, line: "The meteor's burst is a third bigger" },
     { blinkBurst: true, line: 'Blinking leaves a fire burst where you stood' },
     { spCd: 0.8, line: 'The blink recharges in 1.1 s (was 1.4)' },
-    { fireBounce: 1, line: 'A fireball that hits a wall or floor bursts and bounces back once' },
-    { arc: true, line: "Arc: a fireball's hit jumps to one more enemy within 48 px" },
+    { fireBounce: 1, line: 'A piece of the meteor bounces on ahead and bursts again' },
+    { arc: true, line: "Arc: a meteor's hit jumps to one more enemy within 48 px" },
   ],
   monk: [
     { quickFinish: true, line: 'The finisher comes after 1 landed jab (was 2)' },
@@ -127,7 +127,7 @@ function gearPathsFor(cls) {
 }
 
 const GEAR_FX_NONE = {
-  hearts: 0, invPlus: 0, potionPlus: 0, speed: 0, spCd: 1, jump: 1, airJump: 0, // Sturdy and Swift
+  hearts: 0, invPlus: 0, flaskPlus: 0, speed: 0, spCd: 1, jump: 1, airJump: 0, // Sturdy and Swift
   burstR: 0, chargeDmg: 0, guard: 0, reflectDmg: 0, shieldDrop: false, // knight (reflectDmg: the monk's too)
   volleyN: 0, pierceN: 0, arrowSlow: 0, seek: 0, // ranger
   slipLen: 0, backstabMul: 0, twinDagger: false, shadowstep: false, // rogue
@@ -135,7 +135,7 @@ const GEAR_FX_NONE = {
   quickFinish: false, punchStun: 0, flurry: false, // monk
 };
 const GEAR_FX_MUL = new Set(['spCd', 'jump']); // these multiply; the counts below add; every other number takes the largest
-const GEAR_FX_ADD = new Set(['hearts', 'invPlus', 'potionPlus', 'speed', 'airJump', 'guard']);
+const GEAR_FX_ADD = new Set(['hearts', 'invPlus', 'flaskPlus', 'speed', 'airJump', 'guard']);
 let gearFxCache = {};
 /** Everything a class's chosen gear adds up to (GEAR_FX_NONE with no gear). An unchosen slot gives nothing. */
 function gearFx(cls) {
@@ -159,7 +159,7 @@ function gearFx(cls) {
 function heroFx() { return G.hero ? gearFx(G.hero.cls) : GEAR_FX_NONE; }
 function maxHeartsFor(cls) { return (CLASS_DEFS[cls] || CLASS_DEFS.knight).hearts + (G.levelHearts || 0) + gearFx(cls).hearts; }
 function guardMax(h) { return GUARD_MAX + (h && h.cls === 'knight' ? gearFx('knight').guard : 0); }
-function specialCd(cls) { return Math.round((SPECIAL_CD[cls] || 0) * gearFx(cls).spCd); }
+function specialCd(cls) { return Math.round((SPECIAL_CD[cls] || 0) * gearFx(cls).spCd * (snackOn('energy') ? ENERGY_CD : 1)); } // (58-snacks.js)
 
 /**
  * JQGame.setGear(o): o = { byClass: { knight: ['sturdy', null, ...], ... }, tier: 0-5, amulet, refitCost } or null

@@ -22,10 +22,9 @@ function buildExtraSprites() {
 
   /* ---- Gatekeeper: armoured guard behind a tower shield ---- */
   const keeper = (pose) => makeSprite(20, 22, (d) => {
-    const lift = pose === 'walk1' ? 1 : 0;
-    // legs
-    d.r(5, 17, 3, 4 - lift, '#4a4458'); d.r(9, 17 + lift, 3, 4 - lift, '#4a4458');
-    d.r(4, 20, 4, 1, '#2a2436'); d.r(9, 20, 4, 1, '#2a2436');
+    const st = pose.startsWith('step') ? FOE_STEP[+pose[4]] : FOE_STAND, leg = (x, lift, c, foot) => { d.r(x, 16, 3, 5 - lift, c); d.r(x, 20 - lift, 4, 1, foot); };
+    leg(9 + st.far, st.farUp, '#363042', '#1c1826'); leg(5 + st.near, st.nearUp, '#544e64', '#2a2436');
+    if (st.dip) { const D = d; d = { r: (x, y, w, h, c) => D.r(x, y + 1, w, h, c), line: (x0, y0, x1, y1, c) => D.line(x0, y0 + 1, x1, y1 + 1, c) }; }
     // body: tabard
     d.r(4, 9, 9, 9, '#8a2a3a'); d.r(4, 9, 9, 1, '#b04a5a'); d.r(8, 10, 1, 7, '#f0c040');
     // helmet with visor slit
@@ -39,7 +38,7 @@ function buildExtraSprites() {
     d.line(14, sy + 2, 17, sy + 7, '#e03a3a'); d.line(14, sy + 3, 17, sy + 8, '#e03a3a');
     if (pose === 'recover') { d.r(2, 10, 2, 1, '#8ad0ff'); }
   });
-  Spr.keeper = { walk0: keeper('walk0'), walk1: keeper('walk1'), raise: keeper('raise'), strike: keeper('strike'), recover: keeper('recover') };
+  Spr.keeper = { walk0: keeper('walk0'), step0: keeper('step0'), step1: keeper('step1'), step2: keeper('step2'), step3: keeper('step3'), raise: keeper('raise'), strike: keeper('strike'), recover: keeper('recover') };
 
   /* ---- Unpaid Intern Imp: a red imp in a white collar with a lanyard badge, fetching someone's coffee
    *      (2026-12-19, user request: bigger, to show off its props). 16x16 art over the same 8x8 hitbox: the body is
@@ -118,7 +117,7 @@ function buildExtraSprites() {
   }, '#1a1028'));
 
   /* ---- projectiles ---- */
-  Spr.gunk = [0, 1].map((f) => makeSprite(9, 9, (d) => { d.disk(4, 4, 3, '#4ac86a'); d.r(2, 2 + f, 2, 1, '#b4f4c0'); d.p(6, 6 - f, '#2a8a4a'); }, '#0a3a1a'));
+  Spr.gunk = [0, 1].map((f) => makeSprite(9, 9, (d) => { d.disk(4, 4, 3, '#f0683a'); d.r(2, 2 + f, 2, 1, '#ffd8b0'); d.p(6, 6 - f, '#a8341a'); }, '#3a0e08')); // (not green, which means safe; not yellow, which is a coin)
   Spr.jargon = makeSprite(10, 10, (d) => { d.disk(5, 4, 4, '#3a2a4a'); d.tri(2, 7, 4, 7, 2, 9, '#3a2a4a'); d.r(3, 3, 1, 2, '#ffe040'); d.r(5, 3, 1, 2, '#ff6a6a'); d.p(5, 6, '#ff6a6a'); d.p(3, 6, '#ffe040'); d.r(7, 3, 1, 1, '#ffffff'); }, '#140c1c');
   Spr.receipt = [0, 1].map((f) => makeSprite(10, 10, (d) => {
     d.disk(5, 5, 4, f ? '#5aa2f5' : '#3a8af0');
@@ -153,7 +152,7 @@ function buildExtraSprites() {
     d.ellipse(8, 10, 7, 2, '#1e3a16'); d.ellipse(8, 9, 6, 2, '#2e4a1e');
     d.line(2, 10, 7, 8, '#5a1a2a'); d.line(8, 8, 13, 10, '#5a1a2a'); d.p(5, 10, '#8a1a2a'); d.p(11, 10, '#8a1a2a');
   }, '#2a0610');
-  Spr.vent = makeSprite(16, 6, (d) => { d.r(1, 1, 14, 5, '#4a5a3a'); d.r(3, 0, 10, 2, '#6a7a4a'); d.r(5, 1, 6, 1, '#1a2010'); }, '#140c1c');
+  Spr.vent = makeSprite(16, 6, (d) => { d.r(1, 1, 14, 5, '#5e4e2a'); d.r(3, 0, 10, 2, '#8e783c'); d.r(5, 1, 6, 1, '#201808'); }, '#140c1c');
   Spr.nozzle = makeSprite(6, 10, (d) => { d.r(0, 1, 6, 8, '#5a5468'); d.r(0, 1, 6, 1, '#8a84a0'); d.r(0, 4, 2, 3, '#140c1c'); d.r(4, 0, 2, 10, '#3a3448'); }, '#140c1c');
   Spr.blade = makeSprite(18, 12, (d) => { d.ellipse(9, 6, 8, 5, '#c8d0e0'); d.ellipse(9, 6, 6, 3, '#e8eef8'); d.r(8, 0, 2, 4, '#5a5468'); d.r(2, 6, 14, 1, '#8a94a8'); }, '#140c1c');
   Spr.lily = makeSprite(26, 6, (d) => { d.ellipse(13, 3, 12, 2, '#3a8a4a'); d.ellipse(13, 2, 11, 1, '#5aaa5a'); d.tri(13, 3, 17, 1, 17, 4, '#2a5a2a'); d.r(5, 1, 2, 1, '#f8a8c8'); }, '#0a2010');

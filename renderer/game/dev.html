@@ -42,7 +42,7 @@
     <div id="stage"><canvas id="game" width="960" height="540"></canvas></div>
     <p class="help">
       <kbd>←</kbd><kbd>→</kbd>/<kbd>A</kbd><kbd>D</kbd> move · <kbd>Z</kbd>/<kbd>Space</kbd> jump · <kbd>X</kbd>/<kbd>J</kbd> attack (<kbd>↑</kbd><kbd>↓</kbd>/<kbd>W</kbd><kbd>S</kbd> to aim) ·
-      <kbd>C</kbd>/<kbd>K</kbd> special · hold <kbd>X</kbd>, let go: charged attack · <kbd>↓</kbd> duck · <kbd>↓</kbd>+<kbd>Z</kbd> drop through · <kbd>↑</kbd>/<kbd>E</kbd> use · <kbd>Esc</kbd> pause (<kbd>Q</kbd> back to map) · <kbd>M</kbd> mute
+      <kbd>C</kbd>/<kbd>K</kbd> special · <kbd>V</kbd>/<kbd>L</kbd> drink · hold <kbd>X</kbd>, let go: charged attack · <kbd>↓</kbd> duck · <kbd>↓</kbd>+<kbd>Z</kbd> drop through · <kbd>↑</kbd>/<kbd>E</kbd> use · <kbd>Esc</kbd> pause (<kbd>Q</kbd> back to map) · <kbd>M</kbd> mute
     </p>
   </section>
   <aside>
@@ -58,7 +58,7 @@
       <h2>Training room (keyboard only)</h2>
       <div class="help" style="font:12px/1.6 system-ui,sans-serif">
         <kbd>Y</kbd> enter the room (again) · <kbd>B</kbd> next biome · <kbd>5</kbd>–<kbd>9</kbd> knight, ranger, rogue, wizard, monk<br>
-        <kbd>F</kbd>/<kbd>G</kbd> previous / next foe · <kbd>N</kbd> how many · <kbd>V</kbd> stands still / fights back · <kbd>L</kbd> elite<br>
+        <kbd>F</kbd>/<kbd>G</kbd> previous / next foe · <kbd>N</kbd> how many · <kbd>1</kbd> stands still / fights back · <kbd>2</kbd> elite<br>
         <kbd>-</kbd>/<kbd>=</kbd> foe health: as in the game (dummies 99), or 1x to 4x the base (the game's is 2x)<br>
         <kbd>P</kbd> put the foes in · <kbd>R</kbd> bring them all back · <kbd>O</kbd> clear the foes · <kbd>0</kbd> reset the numbers<br>
         <kbd>H</kbd> show hit areas · <kbd>U</kbd> killed foes come back · <kbd>I</kbd> hero can't be hurt · <kbd>/</kbd> key list in the game
@@ -74,7 +74,7 @@
           <option value="bosses">Interview bosses, rounds 1–6</option>
           <option value="modifiers">Every modifier</option>
           <option value="biomes">Every biome</option>
-          <option value="campaign">standalone campaign (all 22 levels)</option>
+          <option value="campaign">standalone campaign (all 20 levels)</option>
           <option value="empty">Empty world (gate only)</option>
           <optgroup label="One level per hazard" id="optHazards"></optgroup>
           <optgroup label="One level per new enemy" id="optFoes"></optgroup>
@@ -113,19 +113,19 @@
       <div class="row">
         <button id="giveScrap">+10 scrap</button>
         <button id="giveCoins">+50 coins</button>
-        <button id="fillBar">Fill hotbar</button>
+        <button id="flask">Bigger thermos</button>
         <button id="resetStash">Reset stash</button>
       </div>
       <div class="row">
         <select id="townSel"></select>
         <button id="goTown">Go to town</button>
         <button id="openSmith">Open smith</button>
-        <button id="openMerchant">Open merchant</button>
+        <button id="openMachine">Open vending machine</button>
       </div>
       <div class="row">
-        <select id="itemSel"></select>
-        <select id="slotSel"><option value="0">slot 1</option><option value="1">slot 2</option><option value="2">slot 3</option><option value="3">slot 4</option></select>
-        <button id="setItem">Put in slot</button>
+        <select id="snackSel"></select>
+        <button id="eatSnack">Eat it</button>
+        <button id="noSnack">Take it away</button>
       </div>
       <div class="row" id="stashOut" style="font-size:12px;color:#c8c0e8"></div>
     </div>
@@ -272,9 +272,11 @@
       if (evt.type === 'gateInteract') log({ app: 'would open the Job Board now' });
     },
   });
+  JQGame.setHeroLook('office'); // as the game has it: the hero before picking a class is drawn in this look only
   JQGame.setHero(hero);
   JQGame.setAudio({ muted: false, musicVolume: 0.5, sfxVolume: 0.7 });
   try { JQGame.setScreen(JSON.parse(localStorage.getItem('jq-dev-screen')) || { crt: localStorage.getItem('jq-dev-crt') }); } catch { /* no storage: the engine's own default */ }
+  { const w = new URLSearchParams(location.search).get('world'); if (w && PRESETS[w]) $('preset').value = w; } // dev.html?world=campaign opens on it
   loadPreset();
   JQGame.start();
   canvas.focus();
@@ -309,7 +311,7 @@
   // ---- economy and towns (58-economy.js, 66-town.js)
   function showStash() {
     const s = JQGame.getStash();
-    $('stashOut').textContent = 'Purse ' + s.coins + ' coins · ' + s.scrap + ' scrap · smith +' + s.smith * 25 + '% damage (next: ' + JQGameDev.smithCost(s.smith) + ' scrap) · hotbar: ' + s.hotbar.map((it, i) => (i + 1) + ' ' + (it ? it.id + ' x' + it.n : '-')).join(', ');
+    $('stashOut').textContent = 'Purse ' + s.coins + ' coins · ' + s.scrap + ' scrap · smith +' + s.smith * 25 + '% damage (next: ' + JQGameDev.smithCost(s.smith) + ' scrap) · snacks: ' + (Object.entries(s.snacks).map(([z, l]) => z + ' ' + l.join(' ')).join(', ') || 'none');
   }
   function syncTownSelect() {
     const towns = JQGameDev.towns();
@@ -317,15 +319,18 @@
     towns.forEach((t, i) => { const o = document.createElement('option'); o.value = i; o.textContent = t.name + ' (' + t.kind + ', after level ' + t.afterLevel + ')'; $('townSel').appendChild(o); });
     if (!towns.length) { const o = document.createElement('option'); o.textContent = 'no towns: a world needs 5+ levels'; $('townSel').appendChild(o); }
   }
-  Object.keys(JQGameDev.ITEMS).forEach((id) => { const o = document.createElement('option'); o.value = id; o.textContent = JQGameDev.ITEMS[id].name; $('itemSel').appendChild(o); });
+  Object.keys(JQGameDev.SNACKS).forEach((id) => { const o = document.createElement('option'); o.value = id; o.textContent = JQGameDev.SNACKS[id].name; $('snackSel').appendChild(o); });
+  JQGame.setKit({ snacks: Object.keys(JQGameDev.SNACKS) }); // (every snack in the machines here)
   $('giveScrap').onclick = () => { JQGameDev.give({ scrap: 10 }); showStash(); JQGame.focus(); };
   $('giveCoins').onclick = () => { JQGameDev.give({ coins: 50 }); showStash(); JQGame.focus(); };
-  $('fillBar').onclick = () => { JQGameDev.fillHotbar(); showStash(); JQGame.focus(); };
+  let tier = 1;
+  $('flask').onclick = () => { tier = (tier % 3) + 1; JQGameDev.flask(tier); showStash(); JQGame.focus(); };
   $('resetStash').onclick = () => { JQGameDev.resetStash(); showStash(); JQGame.focus(); };
-  $('setItem').onclick = () => { JQGameDev.setItem(Number($('slotSel').value), $('itemSel').value, 3); showStash(); JQGame.focus(); };
+  $('eatSnack').onclick = () => { JQGameDev.snack($('snackSel').value); showStash(); JQGame.focus(); };
+  $('noSnack').onclick = () => { JQGameDev.snack($('snackSel').value, false); showStash(); JQGame.focus(); };
   $('goTown').onclick = () => { if (!JQGameDev.gotoTown(Number($('townSel').value) || 0)) log({ dev: 'no town in this world (one comes after every 5th level)' }); JQGame.focus(); };
   $('openSmith').onclick = () => { if (!JQGameDev.openShop('smith')) log({ dev: 'go to a town first' }); JQGame.focus(); };
-  $('openMerchant').onclick = () => { if (!JQGameDev.openShop('merchant')) log({ dev: 'go to a town first' }); JQGame.focus(); };
+  $('openMachine').onclick = () => { if (!JQGameDev.openShop('machine')) log({ dev: 'go to a level first' }); JQGame.focus(); };
   setInterval(() => { if (document.visibilityState === 'visible') { showStash(); } }, 1000);
 
   // ---- the training room (63-training.js): a flat walled room for trying moves on dummies or live foes, run from the
@@ -363,8 +368,8 @@
     else if (/^Digit[5-9]$/.test(k)) { hero.cls = CLASSES[Number(k.slice(5)) - 5]; JQGame.setHero(hero); syncClassButtons(); }
     else if (k === 'KeyF' || k === 'KeyG') tr.foe = (tr.foe + (k === 'KeyG' ? 1 : TR_FOES.length - 1)) % TR_FOES.length;
     else if (k === 'KeyN') tr.count = (tr.count + 1) % TR_COUNTS.length;
-    else if (k === 'KeyV') tr.still = !tr.still;
-    else if (k === 'KeyL') tr.elite = !tr.elite;
+    else if (k === 'Digit1') tr.still = !tr.still;
+    else if (k === 'Digit2') tr.elite = !tr.elite;
     else if (k === 'Minus' || k === 'Equal') { tr.hp = Math.max(0, Math.min(TR_HP.length - 1, tr.hp + (k === 'Equal' ? 1 : -1))); log({ training: hpName(TR_HP[tr.hp]) }); }
     else if (k === 'KeyH') tr.boxes = !tr.boxes;
     else if (k === 'KeyU') tr.auto = !tr.auto;

@@ -18,21 +18,28 @@ It renders at 320×180 and is integer-scaled with letterboxing onto the app's `<
 | `src/23-sprites2.js` | Revision 2 sprites: the new enemies, hazard parts, World Map icons (flag, tower, castle, anvil, gate, sign), stars, medal, boss faces, modifier icons, shield icons. |
 | `src/30-biomes.js` | 7 biomes (forest, caves, desert, snow, swamp, sky, autumn) plus Unemployment Hell (`hell`, the standalone campaign's only, never rolled): palettes, enemy weights, ambient particles, decorations; tilesets; boss names; zone titles. |
 | `src/31-layers.js` | Dithered skies and 3 parallax layers per biome, the golden-castle backdrop, ambient particles. |
-| `src/40-plan.js` | `planZone` and the deterministic level generator (one level per zone, hazard sections, stacked platforms, the checkpoint flag outside each boss arena), plus `verifyJumpPhysics` and `verifyLevelGeo`. |
+| `src/40-plan.js` | `planZone` and the deterministic level generator (one level per zone, hazard sections, stacked platforms, the water cooler and vending machine outside each boss arena), plus `verifyJumpPhysics` and `verifyLevelGeo`. |
 | `src/41-maps.js` | Levels drawn by hand (the standalone campaign's, `renderer/standalone/maps.js`): the letters, a map turned into a level's geometry, and the check that the slowest class can finish it. A map can be taller than 14 rows; the world is as tall as its map (`setWorldRows`). |
 | `src/50-entities.js` | Hero movement and class kits, damage/respawn rules, projectiles, enemy AI and drawing. |
+| `src/54-armor.js` | Hits bouncing off armor: the flash, the ring, the hero thrown back, arrows tumbling away. An armored target's `hit()` returns `armorCue(...)`. |
 | `src/55-bosses.js` | Boss state machines (Imp, Hydra, Golem, Dragon, Lich, hunt Ghost). |
-| `src/58-economy.js` | The economy: breakable vases, crates, boxes and barrels with a drop table (scrap 50%, coin 30%, heart 20%), the saved stash (purse coins, scrap, blacksmith upgrades, the 1–4 hotbar), consumable items and their effects (potion, elixir, swift tonic, whetstone, iron ward, bomb), the daily coin purse and breakable restock, hero damage with the smith's +25% (`heroDmg`), enemy health scaling (`hpScale`, up to 3×), enemy health bars. |
-| `src/66-town.js` | Rest stops after every 5th level (town, inn, farm, camp): layout and buildings, 2–5 villagers with up to 8 speech-bubble lines each, 5 blacksmiths and 5 merchants, the shop menus, the map's town node and card. |
+| `src/58-economy.js` | The economy: breakable vases, crates, boxes and barrels with a drop table (scrap 50%, coin 30%, heart 20%), the saved stash (purse coins, scrap, blacksmith upgrades, snacks), the daily breakable restock, hero damage with the smith's +25% (`heroDmg`), enemy health scaling (`hpScale`, up to 3×), enemy health bars. |
+| `src/58-snacks.js` | The company thermos (drinking, its upgrades), the water cooler and the time clocks, the vending machines and their four snacks, coins in hand until they are banked, the place kept at a cooler, the capsule after five losses to a boss; and how all of it is drawn. |
+| `src/66-town.js` | Rest stops after every 5th level (town, inn, farm, camp): layout and buildings, 2–5 villagers with up to 8 speech-bubble lines each, 5 blacksmiths, a vending machine, the smith's menu, the map's town node and card. |
 | `src/56-hazards.js` | Biome hazards (stalactites, crumbling ledges, rolling logs, quicksand, ice, geysers, lily pads, lightning, blades, lava…): placement, update, collision, drawing. |
+| `src/56-rising.js` | Lava that climbs after the hero in a drawn map (`rise`), and the hatch that shuts on it. |
+| `src/59-printer.js` | The printer, Level 2's mini boss (map letter `P`): waking it, its attacks, its case, the wreck, the roller shutter. Rough art. |
+| `src/59-slots.js` | Level 2's mail slots and tube: posting, the pages in flight, the stack. |
+| `src/59-mailroom.js` | Level 3's flooded mailroom: crates, flood water, vents, the clerk, the lights, the ghost's ticks, the pigeonholes. Rough art. |
 | `src/60-world.js` | Levels: zones → levels (`buildSegs`), entering and leaving a level, runtime state, fights (boss full reset when the hero tries again after a death), clears, interactions, `setWorld` handling. |
-| `src/62-death.js` | The death screen (try again, Angel Feather, return to map) and the feather's revive. |
+| `src/62-death.js` | The death screen (try again, restart the level, return to map). |
 | `src/63-training.js` | The training room (dev harness only, `G.training`): the level being played turned into a flat walled room, dummies that stand still, live foes, respawning, the damage readout and the on-screen key list. |
 | `src/65-map.js` | The World Map: terrain, path, level nodes, info card, hero walking between nodes, "New level unlocked!", the gate to the Job Board. |
 | `src/70-render.js` | All drawing inside a level: parallax, tiles, props, hazards, night lighting, rain, the Reorg Warlock's spell, HUD, name cards, pause and title screens. |
 | `src/75-results.js` | The Level Complete screen: tallies, the rewards panel (from `showRewards`), relic reveal, level up. |
 | `src/76-settings.js` | The settings menu (pause screen, or `openSettings`): TV look, sound, screen shake, flashes, tips, full screen. |
 | `src/77-scene.js` | The campaign's opening: the hero waking up, the Lost & Found's class stands, the card of each class's moves (`RACK_MOVES`: keep it true when a move changes) and the gate that commits. |
+| `src/78-window.js` | The windows a page asks for, drawn by the game: story scenes over the map (`showStory`), questions, a name field and menus (`ask`). |
 | `src/80-api.js` | Keyboard input, fixed 60 Hz loop and state machine (title → map → level → results), camera, music choice, and the public `window.JQGame` API. |
 | `dev.html` | Stand-alone test harness (see below). |
 
@@ -47,10 +54,12 @@ planZone({ milestone, round, company, seq, seed, prevZones, biome })
   //    bottom: it is never in the rotation, so only a host that asks for it gets it)
 parTime(milestone, seed)          // speed-challenge par in seconds, from the level's current length (2x since 2026-12-18)
 drawHeroPreview(canvas, cls, t)   // idle animation; t = integer frame counter, or seconds (fractional)
-mount(canvas, { onEvent, text })  // engine owns the loop, keyboard (only while the canvas has focus) and audio.
+mount(canvas, { onEvent, text, pauseMenu })  // engine owns the loop, keyboard (only while the canvas has focus) and audio.
                                   // text (optional): { subtitle, gateMessage, gateLine, gateHint, gateAction } replace
                                   // the title's "A JOB SEARCH ADVENTURE" and the locked gate's job-board lines
                                   // ('' hides gateAction). The job tool passes none.
+                                  // pauseMenu (optional): [{ id, label }], one button of the page's own on the pause
+                                  // screen (the campaign's SAVES); choosing it sends { type: 'pauseMenu', id }
 setText(text)                     // the same texts, changed later (only the keys given)
 setHeroLook(look)                 // 'classic' (default) or 'office': every class as the same office worker (white
                                   // shirt, black tie, slacks) with its class gear on top (the standalone campaign).
@@ -68,8 +77,12 @@ playZone(zoneId)                  // enter that level from anywhere; false for a
 setAudio({ muted, musicVolume, sfxVolume })   // volumes 0..1
 setScreen({ tv, shake, flash, tips })   // the picture: TV look 0..100 (40 the standard), shake 0..100, flash 'full' | 'soft', tips true | false; each optional (the old { crt: 'off' | 'light' | 'full' } still works)
 openSettings()                    // the settings menu, over whatever is showing
+ask({ title, text, buttons, cancel, input, list, dark })   // a question in a window of the game's (78-window.js); a promise
+                                  // of { id, value }. list: the buttons one under the other, as a menu
+showStory({ title, text, lines, biome, castle, ring, rest })   // a story scene over the World Map; a promise of true when read
 checkMap(map)                     // what's wrong with a hand-drawn map (41-maps.js); problems: [] if nothing
-setStash({ coins, scrap, smith, hotbar })     // the economy from the save (hotbar: 4 × null | { id, n }); call after load
+setStash({ coins, scrap, smith, snacks, place, falls }) // the economy from the save; call after load. An old save's hotbar comes back as coins
+setKit({ flask: 1-3, snacks: [ids] })         // how far the thermos is upgraded, and what the machines hold (58-snacks.js)
 getStash()                                    // a copy of the current stash
 focus()                           // give keyboard focus back to the canvas
 destroy()                         // stops the loop and audio, removes every listener, resets all state
@@ -88,12 +101,13 @@ destroy()                         // stops the loop and audio, removes every lis
 { type: 'zoneEntered', zoneId }
 { type: 'townEntered', townId, name, kind }   // a rest stop ('town'|'inn'|'farm'|'camp'); leaving sends levelExited
 { type: 'heroChanged', cls }           // the player picked another class on the World Map (C): save it; the engine already swapped
-{ type: 'stash', stash }                // coins, scrap, smith upgrades, the hotbar or today's broken breakables changed: save it (setStash shape)
+{ type: 'stash', stash }                // coins, scrap, smith upgrades, snacks, the place kept at a cooler or today's broken breakables changed: save it (setStash shape)
 { type: 'levelExited', zoneId, reason } // reason: 'map' (left early) or 'complete'
 { type: 'zoneCleared', zoneId, firstClear, time, coins, coinsTotal, damageTaken, challengeMet, newBestTime }
 { type: 'resultsClosed', zoneId }       // the player closed the Level Complete screen
 { type: 'bossDefeated', zoneId, boss }  // boss: 'imp'|'hydra'|'golem'|'dragon'|'lich', or 'ghost' for a hunt
 { type: 'menu' }                        // Esc: the game is now paused
+{ type: 'pauseMenu', id }               // the page's own button on the pause screen (mount's pauseMenu)
 { type: 'audio', muted, musicVolume, sfxVolume }   // optional: player pressed M
 { type: 'screen', tv, shake, flash, tips }   // a picture setting changed (T, or the settings menu): save it
 { type: 'sceneSeen', id }               // a zone with intro: { scene: true } finished (or skipped) its opening scene
@@ -115,31 +129,33 @@ Enter/Space/Z/X/E/click closes it (`levelExited` reason `'complete'`, then `resu
   scrap (50%), a coin (30%) or a heart (20%), rolled when it breaks. Drops pop out and drift to the hero.
   **Daily restock:** a level's breakables refill once a day (local time). The ones broken today stay broken, as a low
   pile of shards, when the level is replayed, so players can farm a little by replaying levels but not forever.
-  Recorded in `stash.looted = { day: 'YYYY-MM-DD', z: { zoneId: [breakable indexes] }, c: { zoneId: [coin indexes] } }`;
+  Recorded in `stash.looted = { day: 'YYYY-MM-DD', z: { zoneId: [breakable indexes] } }`;
   a new day empties it. Dev: set `JQGameDev.G.lootDay = 'YYYY-MM-DD'` to pretend it's another day.
-- **Coins**: a level's coins go into the purse (`stash.coins`) the first time each day. Coins banked today still appear
-  on a replay, drawn faded, and still count for the level and its "every coin" challenge, but pay nothing (a message
-  says so once per run). The Job Scam Mimic's coin burst always pays.
+- **Coins**: a level pays its coins every time it is played. They are in hand (`run.held`, shown as +n) until the exit or its water cooler banks them (`stash.coins`): a death keeps them, leaving or starting over doesn't. A first clear pays 100 more (`CLEAR_BONUS`).
 - **Scrap** buys blacksmith sharpening: +25% of each attack's own damage per sharpening (melee and shots; damage can be
   a fraction, shown to one decimal), costing 10 scrap, then 15, 20, ...
-- **Hotbar** keys 1–4 use items (stacks of up to 9): Health Potion (+3 hearts), Grand Elixir (all hearts), Swift Tonic
-  (+35% speed for 15 s), Whetstone (+1 damage for 20 s), Iron Ward (5 s, nothing hurts you), Bomb (thrown, 4 damage in a
-  blast, breaks enemy shots). Potions do nothing at full hearts.
+- **The thermos** (V or L): as many drinks as its tier (1 to 3), each healing as many hearts. The hero stands still for 40 frames: the hearts come at frame 30 (`DRINK_AT`), and a press or a
+  held key then takes the next drink 20 frames later. A hit stops a drink and keeps it. Full at a level's start and at a water cooler; a time clock fills nothing, and a retry has the drinks it was
+  reached with. At full hearts it only says so.
+- **Water cooler** (prop `cooler`, one a level, before its boss): fills hearts and thermos each time the hero steps up, but not during a fight; banks the coins; and in a level not beaten yet
+  keeps the place (`stash.place`), so leaving and coming back starts there. RESTART THE LEVEL forgets it.
+- **Vending machines** (prop `machine`; from Level 2, at the start and by the cooler; one in each rest stop, for the next level to beat): 100 coins a snack, one of each a level, lasting until that
+  level is beaten, deaths and all (`stash.snacks`). Doughnut: 2 extra hearts, lost first, back after a death. Coffee: speed x1.1, jump height x1.1. Jerky: +25% of an attack's own damage, as one
+  sharpening. Energy drink: specials, the shield charge and the guard come back in 75% of the time.
+- **Stuck:** after five losses to the same boss (`stash.falls`), the next retry drops a mail capsule with a free snack, once.
+- **Set hearts** (`geo.hearts`, a map's `+`; one past each clock in generated basements): they wait while the hero's hearts are full, and a death brings back the ones taken since the checkpoint.
 - **Enemy and boss health** is multiplied by `hpScale(seq)`: +10% a level up to level 10 (2×), then +2% a level, at
   most 3× (from level 60). Rounded. Hurt enemies show a health bar. Regular foes also have twice their listed health
   (FOE_HP_MUL, 50-entities.js), so most take a string to kill; bosses and the Lich's summoned slimes don't.
 - **Standing balance rule: one-hit enemies.** Bats and interns (ONE_HIT) die to the first hit of every class, every
   time: their health never goes past the hero's weakest hit as it is now (weakestHit(): a 1-damage attack with the
-  blacksmith's sharpening, so 1, then 1.25, 1.5, ...; not the whetstone's +1, which wears off). Their health grows with
+  blacksmith's sharpening, so 1, then 1.25, 1.5, ..., and jerky's, which lasts the level). Their health grows with
   the level like any foe's, but is capped there, and the training room's health keys leave it alone. Elites are a
   different case: an elite bat or intern keeps its own, tougher health. Every other foe's health counts weakest hits
   (a first-level slime is 4). Any change to hero damage or foe health must keep this true.
-- **Prices** (coins; some merchants sell some items for less): potion 30, elixir 80, tonic 50, whetstone 60, ward 90,
-  bomb 40, Angel Feather 150 (Pip the Peddler; Madame Orla sells it for 140). The feather sits in the hotbar but is
-  used from the death screen; pressing its key only says so.
 - **Rest stops**: one after every 5th level on the map (town, inn, farm, camp in turn). 2–5 villagers walk about and say one
-  of their lines when you come near (not interactive). Use ↑/E at the anvil for the blacksmith and at the stall for the
-  merchant (5 variants each, different names, looks, lines and stock/prices). Walk off the east edge to return to the map.
+  of their lines when you come near (not interactive). Use ↑/E at the anvil for the blacksmith
+  (5 variants: names, looks and lines) and at the vending machine. Walk off the east edge to return to the map.
   Towns are not zones: they are built from the level list (`id` `__town_<k>`) and are never cleared or saved.
 
 ### Zone fields the engine reads
@@ -181,19 +197,17 @@ Cleared zones can be replayed freely (the keep doesn't lock); rewards are the ap
 
 ## Controls and rules
 
-Hollow Knight-style keys (2026-12-22): 1–4 use hotbar items · ←/→ or A/D move · ↑/↓ or W/S up and down · Z/Space jump (hold for higher; ↑ and W don't jump) · hold ↓ on the ground to duck · ↓ + Jump drop through a
+Hollow Knight-style keys (2026-12-22): V or L drink · ←/→ or A/D move · ↑/↓ or W/S up and down · Z/Space jump (hold for higher; ↑ and W don't jump) · hold ↓ on the ground to duck · ↓ + Jump drop through a
 thin or moving platform (the only way to drop) · X/J attack (hold ↑ or, in the air, ↓ to aim) · C/K special · ↑/E use (signs, the anvil) · Esc pause (also sends `menu`);
 paused in a level, Q/Backspace or the button returns to the map · M mute. On the map: ←/→ choose, Enter/Space/Z/X
 play, C (or clicking "C HERO" in the top bar) opens the hero picker: ←/→ choose, Enter/X pick, Esc/C back; picking
 swaps the class at once and sends `heroChanged`. Losing keyboard focus freezes the game with "click the game to continue"; that is not an explicit pause,
 so `isPaused()` stays false.
 
-Forgiving rules: unlimited lives; a pit costs one heart and returns you to the last safe ground; flags refill hearts.
+Forgiving rules: unlimited lives; a pit costs one heart and returns you to the last safe ground; a water cooler refills hearts and drinks.
 Losing all hearts fades the hero out (50 frames), freezes the level and opens the death screen (`src/62-death.js`;
-keys are ignored for its first 24 frames): **Try again** (back to the last flag with full hearts; a boss fight starts
-over), **Use Angel Feather** (full hearts where you fell, or on the last safe ground after a pit; 2 s invulnerable;
-enemy shots cleared; a boss keeps its damage; uses one feather from the hotbar, once per visit to a level) or
-**Return to map**. ↑/↓ choose, X/Z/Enter/Space confirm, Q map, or click an option. The speed challenge's clock stops
+keys are ignored for its first 24 frames): **Try again** (back to the last checkpoint with full hearts; a boss fight starts over),
+**Restart the level** (from its start, as if just entered) or **Return to map**. ↑/↓ choose, X/Z/Enter/Space confirm, Q map, or click an option. The speed challenge's clock stops
 while the menu is open.
 
 | Class | Hearts | Speed (px/frame) | Attack | Special (C) |
@@ -235,7 +249,8 @@ pit (landing one tile higher): 50 px normal, 38 px into a wind gust, 95 px under
 ## Testing
 
 * **Plain browser:** open `renderer/game/dev.html` (works from `file://`). If a browser blocks local scripts,
-  serve the renderer folder with `node scripts/preview.js` and open `http://127.0.0.1:5178/game/dev.html`.
+  serve the renderer folder with `node scripts/preview.js` and open `http://127.0.0.1:5178/game/dev.html`
+  (add `?world=campaign` to open on the campaign's 20 levels). Heroes have the campaign's office look.
 * The harness mounts the engine exactly like the app, logs every event, and has: a class picker with live
   `drawHeroPreview` canvases, world presets (every milestone; interview rounds 1–6; every modifier; every biome;
   empty world; one level per hazard; one level per new enemy), an "Elite enemies" toggle,
@@ -244,10 +259,10 @@ pit (landing one tile higher): 50 px normal, 38 px into a wind gust, 95 px under
   biome check, and the jump-physics table. It answers `zoneCleared` the way the app does (marks the zone cleared,
   calls `setWorld`, then `showRewards` with a sample breakdown, sometimes a relic or a level up; untick "Send
   showRewards" or tick "3 s late" to test the waiting screen). The "Economy and towns" panel adds scrap and coins,
-  fills the hotbar, puts any item in a slot, resets the stash, and jumps to a rest stop or opens its smith or merchant.
+  makes the thermos bigger, gives or takes any snack, resets the stash, and jumps to a rest stop or opens its smith or a vending machine.
 * **Training room** (keyboard only; the game uses none of these keys): `Y` turns a fresh level into a flat room walled
-  at both ends with nothing in it (`B` next biome), `5`–`9` change class, `F`/`G` pick a foe, `N` how many, `V`
-  standing still (a dummy with 99 health that never attacks; ghosts and warlocks always act) or fighting back, `L`
+  at both ends with nothing in it (`B` next biome), `5`–`9` change class, `F`/`G` pick a foe, `N` how many, `1`
+  standing still (a dummy with 99 health that never attacks; ghosts and warlocks always act) or fighting back, `2`
   elite, `-`/`=` foe health (as in the game, dummies 99; or 1x to 4x the base for every foe, the game's being 2x;
   the foes in the room come back with it), `P` puts them in, `R` brings them all back, `O` clears them, `0` resets the numbers, `H` draws hit areas
   (red: what the hero hits with, orange: foes' bodies, green: the hero's hurt box), `U` killed foes come back after
@@ -257,6 +272,6 @@ pit (landing one tile higher): 50 px normal, 38 px into a wind gust, 95 px under
   boss and enemy shot with the game's own sprites. The text is in `scripts/enemy-guide-data.js`; update it when
   enemies change (`--html` also keeps the page, for checking the layout).
 * Dev hooks exist only when `window.JQ_DEV = true` is set before `index.js` loads (`window.JQGameDev`:
-  `step(n)`, `gotoZone(i)`, `gotoX(px)`, `toExit()`, `toArena()`, `god()`, `die()`, `deathChoose('retry' | 'feather' | 'map')`, `clearNow()`, `damageBoss()`,
+  `step(n)`, `gotoZone(i)`, `gotoX(px)`, `toExit()`, `toArena()`, `god()`, `die()`, `deathChoose('retry' | 'restart' | 'map')`, `clearNow()`, `damageBoss()`,
   `hurtBoss()`, `skipIntro()`, `spawnEnemy(type, dx)`, `castSpell()`, `hold()`, `state()`, `tileAt()`, …). The app never sets it; the browser preview of the
   whole app sets it when opened as `http://127.0.0.1:5178/?dev`.

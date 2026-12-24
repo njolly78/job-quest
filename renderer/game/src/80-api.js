@@ -12,8 +12,7 @@ const KEYMAP = {
   KeyX: 'attack', KeyJ: 'attack', KeyC: 'special', KeyK: 'special',
   KeyE: 'interact', Escape: 'pause', KeyM: 'mute', KeyT: 'crt', Enter: 'start', NumpadEnter: 'start',
   KeyQ: 'quit', Backspace: 'quit',
-  // the 1-4 hotbar (user request 2026-12-18)
-  Digit1: 'item1', Digit2: 'item2', Digit3: 'item3', Digit4: 'item4', Numpad1: 'item1', Numpad2: 'item2', Numpad3: 'item3', Numpad4: 'item4',
+  KeyV: 'drink', KeyL: 'drink', // the thermos: next to C, and next to K for the left-hand set (58-snacks.js)
 };
 const KEY_FALLBACK = { ' ': 'Space', Spacebar: 'Space', Esc: 'Escape', Left: 'ArrowLeft', Right: 'ArrowRight', Up: 'ArrowUp', Down: 'ArrowDown' };
 
@@ -150,6 +149,7 @@ function beginGame() {
 function choosePause(id) {
   if (id === 'settings') openSettings();
   else if (id === 'map') toMapImpl();
+  else if (G.pauseMenu.some((m) => m.id === id)) emit({ type: 'pauseMenu', id }); // (the page answers, with a window: 78-window.js)
   else { resume(); Sound.sfx('pause'); }
 }
 
@@ -235,10 +235,10 @@ function update() {
     tickCards();
     return done();
   }
-  // the blacksmith's or merchant's menu: it takes the keys (Esc closes it); the town keeps moving
+  // the blacksmith's or a vending machine's menu: it takes the keys (Esc closes it); a town keeps moving, a level waits
   if (G.shop && G.state === 'play') {
     updateShop(P);
-    stepLevel(NO_INPUT);
+    if (isTown(G.level)) stepLevel(NO_INPUT);
     return done();
   }
   if (G.scene) { updateScene(P); stepLevel(NO_INPUT); return done(); } // (77-scene.js: Esc skips it)
@@ -271,8 +271,6 @@ function stepLevel(inp) {
     doInteract(G.interactTarget);
     inp.pressed.up = false; inp.pressed.interact = false;
   }
-  // the 1-4 hotbar
-  if (live) for (let i = 0; i < HOTBAR_SLOTS; i++) if (inp.pressed['item' + (i + 1)]) useItem(i);
   if (G.run && G.run.climb) updateClimb(); else updateHero(inp); // (up the stairs out of a basement: 77-scene.js)
   if (!G.entry) return; // the hero's step can end the level (never today, but stay safe)
   updateEntry(entry);
@@ -325,10 +323,13 @@ function updateCamera() {
   let tx;
   const b = G.fight && G.fight.boss;
   const rt = G.fight && G.fight.entry.rt;
-  const hx = h.x + h.w / 2;
+  const hx = h.x + h.w / 2, R = G.entry && G.entry.rt, Q = R && (R.wreck || (R.hole && !R.hole.open && R.hole)), wx = Q ? (Q.z ? (Q.x0 + Q.x1) / 2 : Q.x) : 0;
   if (b && b.id !== 'ghost' && rt && rt.arena && hx > rt.arena.ax0 - 8 && hx < rt.arena.ax1 + 8) tx = rt.arena.ax0 - TILE;
+  else if (b && b.id === 'printer') tx = clamp((hx + b.x + b.w / 2) / 2 - W / 2, hx - W + 60, hx - 60); // both of them in view, the hero always
+  else if (Q && Math.abs(hx - wx) < W - 60) tx = clamp((hx + wx) / 2 - W / 2, hx - W + 60, hx - 60); // (and its end, 59-printer.js)
   else {
-    c.look = lerp(c.look, h.face * 34, 0.03);
+    const s = R && R.spill; // (lava over the floor behind them: it stays in view, 56-rising.js)
+    c.look = lerp(c.look, s && s.z.state === 'spill' ? (hx > s.mid ? -28 : 28) : h.face * 34, s ? 0.06 : 0.03);
     tx = hx - W / 2 + c.look;
   }
   tx = clamp(tx, 0, G.world.totalPx - W);
@@ -382,12 +383,16 @@ function drawVignette(g) {
   g.drawImage(vignetteArt, 0, 0);
 }
 
-function resizeBacking() {
+/** The canvas gets exactly the screen pixels it is shown on. px: that size, when the browser says (device-pixel-content-box).
+ *  Worked out from the page's size it can be one off, as the browser snaps the box to whole pixels its own way; the picture
+ *  was then squeezed or stretched by that one row, and a single scan line in it came out wrong (user report 2026-12-23: "1
+ *  scan line is bugged in the middle"). */
+function resizeBacking(px) {
   const c = G.canvas;
   if (!c) return;
   const r = c.getBoundingClientRect();
   const dpr = window.devicePixelRatio || 1;
-  let w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+  let w = px ? px.inlineSize : Math.round(r.width * dpr), h = px ? px.blockSize : Math.round(r.height * dpr);
   if (!w || !h) { w = c.width || W; h = c.height || H; }
   if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
   G.ctx.imageSmoothingEnabled = false;
@@ -482,6 +487,7 @@ function mount(canvas, opts) {
   gameTextNow = Object.assign({}, GAME_TEXT);
   const tx = opts && opts.text && typeof opts.text === 'object' ? opts.text : {};
   for (const k of Object.keys(GAME_TEXT)) if (typeof tx[k] === 'string') gameTextNow[k] = tx[k].slice(0, 80);
+  G.pauseMenu = (opts && Array.isArray(opts.pauseMenu) ? opts.pauseMenu : []).slice(0, 1).map((m) => ({ id: String(m.id), label: String(m.label) }));
   G.canvas = canvas;
   G.ctx = canvas.getContext('2d');
   G.onEvent = opts && typeof opts.onEvent === 'function' ? opts.onEvent : null;
@@ -501,8 +507,11 @@ function mount(canvas, opts) {
   // released meanwhile stays held and the hero keeps walking (user report 2026-12-18)
   H_.vis = () => { if (document.hidden) onBlur(); };
   document.addEventListener('visibilitychange', H_.vis);
-  if (typeof ResizeObserver !== 'undefined') { G.ro = new ResizeObserver(() => resizeBacking()); G.ro.observe(canvas); }
-  else { H_.rs = resizeBacking; window.addEventListener('resize', H_.rs); }
+  if (typeof ResizeObserver !== 'undefined') {
+    G.ro = new ResizeObserver((es) => { const e = es[es.length - 1], px = e && e.devicePixelContentBoxSize; resizeBacking(px && px[0]); });
+    try { G.ro.observe(canvas, { box: 'device-pixel-content-box' }); } catch (err) { G.ro.observe(canvas); } // (Safari can't say)
+  }
+  else { H_.rs = () => resizeBacking(); window.addEventListener('resize', H_.rs); }
   resizeBacking();
   if (!G.worldSet) applyWorld(G.zones);
   G.mounted = true; G.last = null; G.acc = 0;
@@ -536,7 +545,7 @@ function setHero(o) {
   if (G.hero) {
     if (G.hero.cls !== cls) {
       const h = G.hero, nh = makeHero(cls, h.x + h.w / 2, h.y + h.h);
-      nh.face = h.face; nh.safe = h.safe; G.hero = nh;
+      nh.face = h.face; nh.safe = h.safe; nh.drinks = h.drinks; nh.temp = h.temp; G.hero = nh;
       puff(nh.x + nh.w / 2, nh.y + 8, 12, '#ffffff', 2, 1);
     }
     // inside a level (not on the results screen, which shows its own LEVEL UP)
@@ -617,7 +626,7 @@ function freshState() {
     hitstop: 0, particles: [], projectiles: [], ambient: [], rain: [],
     state: 'title', armed: false, started: false, paused: false, autoPaused: false, focused: false,
     message: null, card: null, bossCard: null, fightBanner: null, fade: null,
-    events: [], scene: null, settings: null, windows: [], pauseSel: 0, run: null, fight: null, checkpoint: null, gearPick: null, // (G.gear and G.levelHearts stay: the page sets them)
+    events: [], scene: null, settings: null, windows: [], pauseMenu: [], pauseSel: 0, run: null, fight: null, checkpoint: null, gearPick: null, // (G.gear and G.levelHearts stay: the page sets them)
     mods: { night: false, rain: false, wind: false, movers: false, lowgrav: false },
     spell: null, ripple: null, bossRefill: null, lockHero: false,
     windPush: 0, fx: { night: 0, rain: 0, wind: 0, cave: 0, spell: 0 }, lightning: 0,
@@ -666,6 +675,7 @@ window.JQGame = {
   setGear: (o) => setGearImpl(o), // the campaign's gear (57-gear.js); null turns it off
   /** A hand-drawn map's problems (none: []), and its size, for the campaign's tests (41-maps.js). */
   checkMap: (map) => { const g = checkedMap(map); return { len: g.len, coins: g.coins.length, foes: g.enemies.length, problems: g.problems }; },
+  setKit: (o) => setKitImpl(o), // { flask: 1-3, snacks: [ids] }: the thermos's upgrades, the machines' snacks (58-snacks.js)
   setLevelHearts: (n) => setLevelHeartsImpl(n), // the campaign's +1 heart at hero levels 3, 5, 7 (0-3), gear or not
   getGear: () => (G.gear ? JSON.parse(JSON.stringify(G.gear)) : null),
   gearPickOpen: () => !!G.gearPick || !!(G.gear && G.state === 'map' && missingGearSlot(G.heroInfo.cls) >= 0), // open, or about to
@@ -689,20 +699,20 @@ if (window.JQ_DEV) {
     heroFrame(cls, pose) { const c = makeCanvas(32, 32); drawHeroFrame(ctx2d(c), cls, pose, 0); return c; },
     hurtBox: () => (G.hero ? heroHurtBox(G.hero) : null),
     // economy and towns
-    ITEMS, SMITHS, MERCHANTS, smithCost,
+    SNACKS, SMITHS, smithCost,
     // the sprite sheet (for docs such as the enemy guide)
-    Spr, ENEMY_DEFS, PROJ_SIZE, REFLECTABLE, BREAKABLE, itemIcon, breakableSprite,
+    Spr, ENEMY_DEFS, PROJ_SIZE, REFLECTABLE, BREAKABLE, snackIcon, breakableSprite,
     textWidth, wrapText, fitText, VILLAGERS, TOWN_NAMES,
     // charge attacks (50-entities.js): a test can put a move in CHARGE_MOVES before the class moves are built
     CHARGE_TIME, CHARGE_MOVES,
     give(o) { o = o || {}; if (o.scrap) G.stash.scrap += o.scrap; if (o.coins) G.stash.coins += o.coins; stashChanged(); return JSON.parse(JSON.stringify(G.stash)); },
-    fillHotbar() { G.stash.hotbar = [{ id: 'potion', n: 3 }, { id: 'bomb', n: 5 }, { id: 'tonic', n: 2 }, { id: 'ward', n: 2 }]; stashChanged(); },
-    setItem(slot, id, n) { G.stash.hotbar[slot] = id ? { id, n: n || 1 } : null; stashChanged(); },
+    // a snack for nothing in the level being played, or taken away again
+    snack(id, on) { if (!G.level || !SNACKS[id]) return; const z = G.level.zone.id; if (on === false) { G.stash.snacks[z] = snacksIn(z).filter((s) => s !== id); if (id === 'doughnut') G.hero.temp = 0; stashChanged(); } else if (!snacksIn(z).includes(id)) giveSnack(z, id); },
+    flask(n) { setKitImpl({ flask: n }); if (G.hero) G.hero.drinks = flaskTier(); },
     resetStash() { G.stash = emptyStash(); stashChanged(); },
-    towns: () => G.towns.map((t) => ({ id: t.zone.id, name: t.town.name, kind: t.town.kind, afterLevel: t.idx + 1, smith: SMITHS[t.town.smith].name, merchant: MERCHANTS[t.town.merchant].name, villagers: t.town.villagers.slice() })),
+    towns: () => G.towns.map((t) => ({ id: t.zone.id, name: t.town.name, kind: t.town.kind, afterLevel: t.idx + 1, smith: SMITHS[t.town.smith].name, villagers: t.town.villagers.slice() })),
     gotoTown(k) { const t = G.towns[k || 0]; if (t) playZoneImpl(t.zone.id); return !!t; },
-    openShop(kind) { if (G.level && G.level.town) { openShop(kind); return true; } return false; },
-    useItem: (slot) => useItem(slot),
+    openShop(kind) { if (kind === 'machine' && G.level) { openMachine(); return true; } if (G.level && G.level.town) { openShop(kind); return true; } return false; },
     gotoZone(i) { const seg = G.segs[i]; if (seg) playZoneImpl(seg.zone.id); },
     // run n fixed updates immediately and draw once (lets tests run while the page is throttled)
     step(n) { for (let i = 0; i < (n || 1); i++) { update(); Sound.tick(); } render(); return G.t; },
@@ -712,7 +722,7 @@ if (window.JQ_DEV) {
     heal() { if (G.hero) G.hero.hearts = G.hero.maxHearts; },
     god(on) { G.god = on !== false; },
     die() { const h = G.hero; if (h && h.dead === 0 && G.state === 'play') { h.hearts = 0; if (G.run) G.run.damage++; heroDown(); } },
-    // the death screen: pick 'retry', 'feather' or 'map' (as if chosen with the keys)
+    // the death screen: pick 'retry', 'restart' or 'map' (as if chosen with the keys)
     deathChoose(id) { if (G.death) chooseDeath(id); return G.death ? { note: G.death.note } : null; },
     clearNow(how) { if (G.level && G.state === 'play') clearZone(G.level, how || 'exit'); },
     press(action, frames) { IN.pressed[action] = true; IN.held[action] = true; setTimeout(() => { IN.held[action] = false; }, (frames || 6) * STEP_MS); },
@@ -747,14 +757,14 @@ if (window.JQ_DEV) {
       return {
         state: G.state, paused: isPaused(),
         level: seg ? { id: seg.zone.id, idx: seg.idx, biome: seg.biome, milestone: seg.milestone, mods: [...seg.mods], len: seg.len, hazards: (G.entry.rt.hazards || []).map((z) => z.type), enemies: G.entry.rt.enemies.filter((e) => !e.dead).map((e) => e.type + (e.elite ? '*' : '')) } : null,
-        hero: h ? { x: Math.round(h.x), y: Math.round(h.y), hearts: h.hearts, cls: h.cls, onGround: h.onGround, dead: h.dead } : null,
+        hero: h ? { x: Math.round(h.x), y: Math.round(h.y), hearts: h.hearts, temp: h.temp, drinks: h.drinks, cls: h.cls, onGround: h.onGround, dead: h.dead } : null,
         fight: G.fight ? { boss: G.fight.boss.id, hp: G.fight.boss.hp, maxHp: G.fight.boss.maxHp, state: G.fight.boss.state, intro: G.fight.intro ? G.fight.intro.t + '/' + G.fight.intro.len : null } : null,
         boss: G.entry && G.entry.rt.boss ? { id: G.entry.rt.boss.id, hp: G.entry.rt.boss.hp, maxHp: G.entry.rt.boss.maxHp, state: G.entry.rt.boss.state, dead: G.entry.rt.boss.dead } : null,
         run: G.run ? { coins: G.run.coins, total: G.run.coinsTotal, dmg: G.run.damage, frames: G.run.frames, cleared: G.run.cleared } : null,
         map: G.map && G.state === 'map' ? { sel: G.map.sel, nodes: G.map.nodes.length, selId: G.map.nodes[G.map.sel].id, walking: !!G.map.walk } : null,
         results: G.results ? { phase: G.results.phase, canClose: G.results.canClose, rewards: !!G.results.rewards, noPanel: G.results.noPanel } : null,
         spell: G.spell ? G.spell.t : 0,
-        death: G.death ? { t: G.death.t, sel: G.death.sel, inFight: G.death.inFight, feathers: featherCount(), blocked: featherBlock() } : null,
+        death: G.death ? { t: G.death.t, sel: G.death.sel, inFight: G.death.inFight } : null,
       };
     },
   };

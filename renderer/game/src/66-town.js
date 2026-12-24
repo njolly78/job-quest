@@ -1,8 +1,8 @@
 /* ==========================================================================
  * Towns (user request 2026-12-18): a rest stop on the map after every 5th level. Four kinds cycle
  * (town, inn, farm, camp). Each has 2-5 villagers who chat in speech bubbles (up to 8 lines each, not
- * interactive), a blacksmith (scrap -> +25% damage) and a merchant (coins -> hotbar items).
- * Blacksmiths and merchants come in five variants each.
+ * interactive), a blacksmith (scrap -> +25% damage) and a vending machine that sells
+ * for the next level (58-snacks.js; a merchant with potions and bombs until 2026-12-23). Blacksmiths come in five variants.
  * ========================================================================== */
 
 const TOWN_EVERY = 5;
@@ -29,23 +29,6 @@ const SMITHS = [
   { name: 'Rook', look: { skin: '#c89070', hair: '#2a2a34', style: 'short', hat: 'hood', hatC: '#2a2a34', top: '#3a3a44', bottom: '#2a2a30', apron: '#4a3020', item: 'hammer' },
     lines: ['...Scrap. Then we talk.', 'I don\'t ask where the scrap comes from.', 'Sharp enough to cut a contract.', 'Make it count.'] },
 ];
-const MERCHANTS = [
-  { name: 'Pip the Peddler', awning: '#c83a3a', stock: [['potion'], ['bomb'], ['tonic'], ['elixir'], ['feather']],
-    look: { skin: '#f0c098', hair: '#6a4a2a', style: 'short', hat: 'cap', hatC: '#3a8a4a', top: '#c8a060', bottom: '#4a5a7a', item: 'pack' },
-    lines: ['Potions! Bombs! Tonics! Step right up!', 'Everything must go! Well, some things.', 'Coins for comfort, friend!', 'Best prices this side of the gate!'] },
-  { name: 'Madame Orla', awning: '#8a3ab8', stock: [['potion', 24], ['elixir', 70], ['tonic'], ['ward'], ['feather', 140]],
-    look: { skin: '#c88a6a', hair: '#2a1a2a', style: 'long', hat: 'headwrap', hatC: '#8a3ab8', top: '#5a2a6a', bottom: '#3a2a4a' },
-    lines: ['My brews mend body and spirit.', 'A potion a day keeps the Ghost away.', 'Brewed fresh this morning.', 'Careful, the green one fizzes.'] },
-  { name: 'Gus Gearbottom', awning: '#4a7a9a', stock: [['bomb', 32], ['whetstone', 52], ['ward'], ['potion']],
-    look: { skin: '#e8b080', hair: '#a0a0a8', style: 'short', hat: 'cap', hatC: '#6a5a4a', beard: '#a0a0a8', top: '#7a6a4a', bottom: '#4a4a54', apron: '#4a4a54' },
-    lines: ['Bombs! Handle with care. Or don\'t!', 'Whetstones, good for one sharpening.', 'Tinkering is my trade.', 'Boom sells. Boom always sells.'] },
-  { name: 'Zara Sandstrider', awning: '#e0a030', stock: [['tonic', 40], ['potion'], ['whetstone'], ['bomb'], ['elixir']],
-    look: { skin: '#a8704a', hair: '#2a1a14', style: 'long', hat: 'headwrap', hatC: '#e0c080', top: '#c8743c', bottom: '#6a4a2a', item: 'staff' },
-    lines: ['Goods from every corner of the map.', 'The desert taught me to travel light.', 'Tonics for the long road.', 'Coin talks. I listen.'] },
-  { name: 'Old Moss', awning: '#4a8a4a', stock: [['potion'], ['elixir'], ['tonic'], ['whetstone'], ['ward'], ['bomb']],
-    look: { skin: '#d0a080', hair: '#d8d8c8', style: 'bald', hat: 'hood', hatC: '#4a6a3a', beard: '#d8d8c8', top: '#5a6a4a', bottom: '#3a4a30', item: 'staff' },
-    lines: ['Hm? Oh, a customer.', 'Moss grows on rolling stones too, you know.', 'Take what you need.', 'I have a little of everything.'] },
-];
 const VILLAGERS = {
   farmer: { name: 'Farmer', look: { skin: '#e0a878', hair: '#8a5a2a', style: 'short', hat: 'straw', top: '#c8b070', bottom: '#4a6aa0', item: 'pitchfork' },
     lines: ['Planted forty applications this spring. Three sprouted.', 'Rejections are good for the soul, they say. So is rain.', 'My cousin got hired through networking. At a barn dance.', 'Follow up after a week. Same as checking the tomatoes.',
@@ -67,10 +50,10 @@ const VILLAGERS = {
       'Breakfast at dawn. Coffee is always on.', 'Mind the cellar stairs.', 'There is a corkboard of jobs by the door.', 'Come back anytime, hear?'] },
   scholar: { name: 'Scholar', look: { skin: '#e0b090', hair: '#5a3a2a', style: 'long', top: '#3a4a8a', bottom: '#3a4a8a', item: 'book' },
     lines: ['Tailor your skills to the posting. Mirror the keywords.', 'Quantify your impact. Slew 40 slimes beats slew slimes.', 'I am writing a treatise on the Lowball Goblin.', 'Statistically, persistence wins.',
-      'A good question at the end of an interview is gold.', 'The Reorg Warlock bends the very laws of gravity.', 'Read up on a company before its boss fight.', 'Knowledge is power. So are bombs.'] },
+      'A good question at the end of an interview is gold.', 'The Reorg Warlock bends the very laws of gravity.', 'Read up on a company before its boss fight.', 'Knowledge is power. So is coffee.'] },
   traveler: { name: 'Traveler', look: { skin: '#c89070', hair: '#4a3a2a', style: 'short', hat: 'hood', hatC: '#7a5a3a', top: '#6a7a4a', bottom: '#4a4a3a', item: 'pack' },
-    lines: ['Came down from the Snow Peaks. Cold out there.', 'The sky islands float on pure optimism.', 'Heard there is work in the desert. Hot work.', 'Never travel without a potion.',
-      'The merchant here has fair prices. Mostly.', 'I have been between quests a while. It happens.', 'Every map ends at a locked gate. Then it grows.', 'Safe travels, friend.'] },
+    lines: ['Came down from the Snow Peaks. Cold out there.', 'The sky islands float on pure optimism.', 'Heard there is work in the desert. Hot work.', 'Fill your thermos at every water cooler.',
+      'The machine here has fair prices. Mostly.', 'I have been between quests a while. It happens.', 'Every map ends at a locked gate. Then it grows.', 'Safe travels, friend.'] },
 };
 const VILLAGER_IDS = Object.keys(VILLAGERS);
 
@@ -90,7 +73,7 @@ function buildTowns(segs) {
     const n = rng.int(2, 5);
     const villagers = kind === 'inn' ? ['innkeeper'] : [];
     while (villagers.length < n && pool.length) villagers.push(pool.splice(Math.floor(rng.next() * pool.length), 1)[0]);
-    const T = { k, kind, name, smith: (k - 1) % SMITHS.length, merchant: (k + 1) % MERCHANTS.length, villagers };
+    const T = { k, kind, name, smith: (k - 1) % SMITHS.length, villagers };
     towns.push({
       kind: 'town', town: T, zone: { id, cleared: true }, idx: prev.idx, x0: 0, len: TOWN_LEN, biome: prev.biome,
       milestone: 'town', seed, mods: new Set(), boss: null, round: 1, company: name, seq: prev.seq, color: '#c8a060',
@@ -115,7 +98,7 @@ function generateTownGeo(seg) {
   prop('townGate', 0, { side: -1, open: false }); // the village's edges (2026-12-19): closed to the west
   prop('townGate', len - 2, { side: 1, open: true }); // open to the east, where you walk out
   prop('startPost', 2);
-  prop('sign', 5, { town: false, text: 'Welcome to ' + T.name + '. Rest, trade at the stalls, sharpen your weapon. The road goes on to the east.' });
+  prop('sign', 5, { town: false, text: 'Welcome to ' + T.name + '. Rest, buy a snack, sharpen your weapon. The road goes on to the east.' });
 
   // buildings for the kind of rest stop
   const b = (type, c, v) => prop(type, c, { v: v || 0 });
@@ -126,18 +109,17 @@ function generateTownGeo(seg) {
     case 'camp': b('tent', 10, 0); b('campfire', 15); b('logseat', 18); b('tent', 24, 1); b('campfire', 64); b('tent', 68, 2); break;
     default: break;
   }
-  // the smithy and the market stall
+  // the smithy and the vending machine
   b('smithy', 35, T.smith);
   prop('smithAnvil', 39);
-  b('stall', 52, T.merchant);
+  prop('machine', 52, { town: false });
   // lamp posts (lights in the dark)
   for (const c of [8, 30, 46, 58]) { prop('lamp', c); }
   prop('sign', len - 4, { town: false, text: 'The road onward. Walk east to return to the world map.' });
   geo.exitX = (len - 2) * TILE;
 
-  // people: the smith by the anvil, the merchant behind the stall, villagers about town
+  // people: the smith by the anvil, villagers about town
   geo.npcs.push({ role: 'smith', v: T.smith, x: X(40) + 4, fixed: true });
-  geo.npcs.push({ role: 'merchant', v: T.merchant, x: X(52), fixed: true });
   const spots = [16, 21, 28, 44, 48, 60, 63];
   for (let i = spots.length - 1; i > 0; i--) { const j = Math.floor(rng.next() * (i + 1)); [spots[i], spots[j]] = [spots[j], spots[i]]; }
   T.villagers.forEach((id, i) => geo.npcs.push({ role: 'villager', id, x: X(spots[i % spots.length]), range: 10 + rng.int(0, 18) }));
@@ -149,7 +131,7 @@ function generateTownGeo(seg) {
 
 function makeTownNpcs(geo) {
   return (geo.npcs || []).map((n) => {
-    const def = n.role === 'smith' ? SMITHS[n.v] : n.role === 'merchant' ? MERCHANTS[n.v] : VILLAGERS[n.id];
+    const def = n.role === 'smith' ? SMITHS[n.v] : VILLAGERS[n.id];
     return { role: n.role, v: n.v, id: n.id, def, x: n.x, home: n.x, range: n.range || 0, fixed: !!n.fixed, face: -1, tx: null, wait: 60 + Math.floor(Math.random() * 120), walk: false, t: Math.floor(Math.random() * 100), li: Math.floor(Math.random() * def.lines.length), bubble: null, quiet: 0 };
   });
 }
@@ -187,11 +169,11 @@ function updateTown(entry) {
   }
 }
 
-/* ---------------- blacksmith and merchant menus ---------------- */
+/* ---------------- the blacksmith's menu (and the vending machine's: 58-snacks.js) ---------------- */
 function openShop(kind) {
   const T = G.level && G.level.town;
   if (!T) return;
-  G.shop = { kind, sel: 0, t: 0, note: '', noteT: 0, noteGood: true, who: kind === 'smith' ? SMITHS[T.smith] : MERCHANTS[T.merchant] };
+  G.shop = { kind, sel: 0, t: 0, note: '', noteT: 0, noteGood: true, who: SMITHS[T.smith] };
   if (G.hero) G.hero.vx = 0;
   Sound.sfx('menuSelect');
 }
@@ -199,11 +181,9 @@ function closeShop() { G.shop = null; Sound.sfx('menuMove'); }
 
 function shopRows() {
   const s = G.shop;
-  if (s.kind === 'smith') return G.gear && G.gear.tier > 0 ? ['upgrade', 'refit', 'leave'] : ['upgrade', 'leave']; // refit: 57-gear.js
-  return s.who.stock.map((e) => e[0]).concat(['leave']);
+  if (s.kind === 'machine') return snacksOpen().concat(['leave']); // (58-snacks.js)
+  return G.gear && G.gear.tier > 0 ? ['upgrade', 'refit', 'leave'] : ['upgrade', 'leave']; // refit: 57-gear.js
 }
-function shopPrice(e) { return e[1] || ITEMS[e[0]].price; }
-
 function shopNote(text, good) { const s = G.shop; s.note = text; s.noteT = 150; s.noteGood = good; }
 
 function updateShop(P) {
@@ -220,6 +200,7 @@ function shopChoose(row) {
   const s = G.shop, st = G.stash;
   if (row === 'leave') { closeShop(); return; }
   if (row === 'refit') { G.shop = null; openGearPick('refit', 0); return; } // change a gear choice for coins
+  if (s.kind === 'machine') { buySnack(row); return; }
   if (s.kind === 'smith') {
     const cost = smithCost(st.smith);
     if (st.scrap < cost) { shopNote('You need ' + cost + ' scrap. You have ' + st.scrap + '.', false); Sound.sfx('clink'); return; }
@@ -231,17 +212,6 @@ function shopChoose(row) {
     if (a) { sparks(a.x, a.y - 14, 18, ['#ffffff', '#ffd060', '#ff8a2a'], 3); G.entry.rt.smithT = 40; }
     return;
   }
-  const e = s.who.stock.find((x) => x[0] === row);
-  if (!e) return;
-  const price = shopPrice(e), it = ITEMS[row];
-  if (st.coins < price) { shopNote('Not enough coins: ' + it.name + ' costs ' + price + '.', false); Sound.sfx('clink'); return; }
-  const why = hotbarNoRoom(row);
-  if (why) { shopNote(why === 'max' ? 'You can carry ' + STACK_MAX + ' ' + it.name + ' at most.' : 'Hotbar full. Use something first.', false); Sound.sfx('clink'); return; }
-  st.coins -= price;
-  const slot = hotbarAdd(row);
-  stashChanged();
-  shopNote('Bought ' + it.name + '. It is on key ' + (slot + 1) + '.', true);
-  Sound.sfx('coin');
 }
 
 /* ---------------- drawing: people ---------------- */
@@ -421,14 +391,6 @@ function drawTownProp(g, p, x, y, rt) {
       drawText(g, 'SMITH', L + 31, B - 49, '#ffd0a0', { align: 'center', outline: OL });
       break;
     }
-    case 'stall': {
-      const M = MERCHANTS[v % MERCHANTS.length], L = x - 22, B = y;
-      d.r(L + 2, B - 36, 3, 36, '#5a3a20'); d.r(L + 39, B - 36, 3, 36, '#5a3a20');
-      for (let i = 0; i < 44; i += 4) { d.r(L + i, B - 40, 4, 9, OL); d.r(L + i, B - 39, 4, 7, (i / 4) % 2 ? '#f0e8d8' : M.awning); d.r(L + i + 1, B - 32, 2, 1, (i / 4) % 2 ? '#f0e8d8' : M.awning); }
-      d.r(L + 1, B - 15, 42, 15, OL); d.r(L + 2, B - 14, 40, 14, '#a8743a'); d.r(L + 2, B - 14, 40, 2, '#d8a868');
-      for (let i = 0; i < 5; i++) { const ic = itemIcon(M.stock[i % M.stock.length][0]); g.drawImage(ic.c, L + 4 + i * 8, B - 24); }
-      break;
-    }
     case 'smithAnvil': {
       g.drawImage(Spr.anvil.r, x - 14, y - 16);
       if (rt && rt.smithT > 0) { const up = rt.smithT % 10 < 5; d.r(x + 2, y - (up ? 30 : 22), 2, 10, '#6a4422'); d.r(x - 2, y - (up ? 32 : 24), 10, 4, '#7a7a8a'); }
@@ -484,6 +446,7 @@ function drawTownProp(g, p, x, y, rt) {
 function drawShop(g) {
   const s = G.shop;
   if (!s) return;
+  if (s.kind === 'machine') { drawMachineMenu(g); return; }
   g.fillStyle = 'rgba(10,6,20,0.55)'; g.fillRect(0, 0, W, H);
   const pw = 256, ph = 150, px = (W - pw) / 2, py = 14;
   panel(g, px, py, pw, ph, '#1e1830', '#c8a060');
@@ -493,9 +456,8 @@ function drawShop(g) {
   d.r(px + 6, py + 6, 46, 74, '#140c1c'); d.r(px + 7, py + 7, 44, 72, '#2a2440');
   g.imageSmoothingEnabled = false;
   g.drawImage(spr.r, 0, 0, 22, 36, px + 7, py + 8, 44, 72);
-  const role = s.kind === 'smith' ? 'BLACKSMITH' : 'MERCHANT';
   const L = px + 58, R = px + pw - 6;
-  drawText(g, role, L, py + 6, '#c8a060');
+  drawText(g, 'BLACKSMITH', L, py + 6, '#c8a060');
   drawText(g, fitText(s.who.name, pw - 66, 'big'), L, py + 13, '#ffffff', { font: 'big' });
   const greet = s.who.lines[Math.floor(s.t / 260) % s.who.lines.length];
   wrapText('"' + greet + '"', pw - 66, 'small').slice(0, 2).forEach((l, i) => drawText(g, l, L, py + 24 + i * 7, '#d8d0ff'));
@@ -515,34 +477,8 @@ function drawShop(g) {
     const w1 = btn('SHARPEN (' + cost + ' SCRAP)', 0, L);
     if (rows.includes('refit')) { const w2 = btn('REFIT GEAR', 1, L + w1 + 6); btn('LEAVE', 2, L + w1 + w2 + 12); }
     else btn('LEAVE', 1, L + w1 + 6);
-  } else {
-    drawText(g, 'Your coins: ' + st.coins, R, py + 6, '#fff4b0', { align: 'right' });
-    let y = py + 40;
-    rows.forEach((row, i) => {
-      const sel = s.sel === i;
-      if (sel) { d.r(L - 2, y - 2, R - L + 4, 11, '#3a3050'); d.r(L - 2, y - 2, 1, 11, '#fff0a0'); }
-      if (row === 'leave') { drawText(g, 'LEAVE', L + 2, y + 1, sel ? '#fff0a0' : '#b8b0d8'); y += 11; return; }
-      const e = s.who.stock.find((x) => x[0] === row), it = ITEMS[row], price = shopPrice(e);
-      g.drawImage(itemIcon(row).c, L, y - 1);
-      drawText(g, it.name, L + 12, y + 1, sel ? '#ffffff' : '#d8d0ff');
-      const have = st.hotbar.reduce((n, x) => n + (x && x.id === row ? x.n : 0), 0);
-      if (have) drawText(g, 'x' + have, L + 14 + textWidth(it.name, 'small') + 4, y + 1, '#8a84a0');
-      drawText(g, String(price), R - 8, y + 1, st.coins >= price ? '#fff4b0' : '#a87070', { align: 'right' });
-      g.drawImage(purseIcon().c, R - 7, y);
-      y += 11;
-    });
-    // what the chosen item does, on its own line under the list
-    const cur = rows[s.sel];
-    if (cur && cur !== 'leave') drawText(g, fitText(ITEMS[cur].name + ': ' + ITEMS[cur].desc, R - L, 'small'), L, py + ph - 33, '#c8c0e0');
   }
-  // the hotbar, as it stands
   const hy = py + ph - 22;
-  drawText(g, 'HOTBAR', px + 8, hy + 4, '#8a84a0');
-  for (let i = 0; i < HOTBAR_SLOTS; i++) {
-    const x = px + 40 + i * 14, it = st.hotbar[i];
-    d.r(x, hy, 13, 13, '#140c1c'); d.r(x + 1, hy + 1, 11, 11, it ? '#2a2440' : '#1e1a2c');
-    if (it) { g.drawImage(itemIcon(it.id).c, x + 1, hy + 1); if (it.n > 1) drawText(g, String(it.n), x + 12, hy + 7, '#ffffff', { align: 'right', outline: '#140c1c' }); }
-  }
   if (s.noteT > 0) drawText(g, fitText(s.note, pw - 104, 'small'), px + 100, hy + 4, s.noteGood ? '#a0ffa0' : '#ff9a9a');
   else drawText(g, s.kind === 'smith' ? '< > choose   C confirm   ESC leave' : 'UP/DOWN choose   C buy   ESC leave', px + 100, hy + 4, '#6a6488');
 }
@@ -566,7 +502,7 @@ function drawMapTownIcon(g, kind, x, y) {
 /**
  * The rest stop's card, laid out like a level's (user request 2026-12-19: "fix the rest stop card too", after the
  * level card's "it's a wall of text"): the name, a row of tags (the kind of stop and its area, the blacksmith with an
- * anvil, the merchant with a bag), the merchant's wares as icons with prices; on the right the purse and the damage
+ * anvil), the snacks its machine sells as icons; on the right the purse and the damage
  * the blacksmith has added, each beside its icon.
  */
 function drawMapTownCard(g, seg) {
@@ -587,22 +523,14 @@ function drawMapTownCard(g, seg) {
     drawText(g, t, x + (draw ? 15 : 4), by + 26, c);
     x += w + 3;
   };
-  const M = MERCHANTS[T.merchant];
   tag(TOWN_KIND_NAME[T.kind] + ' · ' + (MAP_BIOME_NAME[seg.biome] || seg.biome), '#fff0a0');
-  // first names: the anvil and the bag say who is who, and full names were cut off
+  // the first name: the anvil says who it is, and full names were cut off
   tag(SMITHS[T.smith].name.split(' ')[0], '#ffd0a0', (ix, iy) => g.drawImage(Spr.anvil.r, ix, iy + 2, 12, 7)); // the blacksmith
-  tag(M.name.split(' ')[0], '#a8e8c8', (ix, iy) => g.drawImage(purseIcon().c, ix + 1, iy)); // the merchant
-  // the merchant's wares as icons with their prices
-  x = L;
-  drawText(g, 'SELLS', L, by + 41, '#8a84a0');
-  x = L + textWidth('SELLS', 'small') + 5;
-  for (const e of M.stock) {
-    const p = String(shopPrice(e)), w = 12 + textWidth(p, 'small');
-    if (x + w > colR) break;
-    g.drawImage(itemIcon(e[0]).c, x, by + 38);
-    drawText(g, p, x + 12, by + 41, '#fff4b0');
-    x += w + 7;
-  }
+  // the snacks its machine sells for the next level (58-snacks.js)
+  const next = machineZone(), had = snacksIn(next);
+  drawText(g, 'SNACKS', L, by + 41, '#8a84a0');
+  x = L + textWidth('SNACKS', 'small') + 5;
+  for (const id of snacksOpen()) { g.globalAlpha = next && !had.includes(id) ? 1 : 0.35; g.drawImage(snackIcon(id).c, x, by + 38); g.globalAlpha = 1; x += 13; }
   // right block: the purse and the blacksmith's work so far
   d.r(DIV, by + 5, 1, bh - 10, shade(col, -0.45));
   const RL = DIV + 7;

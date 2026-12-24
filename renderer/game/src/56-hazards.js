@@ -167,9 +167,10 @@ function hazardOnFloor(x, feet) {
   }
   return false;
 }
-/** Would a foe on its own feet step into a hazard? (One already in it walks on out.) */
+/** Would a foe on its own feet step into a hazard, or up to a checkpoint (calmAt)? (One already in it walks on out.) */
 function hazardAhead(e) {
   const feet = e.y + e.h;
+  if (!(e.madT > 0) && calmAt(e.face > 0 ? e.x + e.w + 2 : e.x - 2, feet) && !calmAt(e.x + e.w / 2, feet)) return true;
   return hazardOnFloor(e.face > 0 ? e.x + e.w + 2 : e.x - 2, feet) && !hazardOnFloor(e.x + e.w / 2, feet);
 }
 
@@ -261,7 +262,7 @@ function updateHazards(entry) {
           for (let c = z.c0; c < z.c0 + z.n; c++) rt.platShake.add(idx(c));
           if (z.st % 4 === 0) G.particles.push({ x: x0 + Math.random() * (x1 - x0), y: top + 8, vx: 0, vy: 0.6, life: 26, max: 26, c: z.look === 'cloud' ? '#ffffff' : '#7a7a90', s: 1, g: 0.05 });
           if (--z.st <= 0) {
-            z.state = 'gone'; z.st = 240;
+            z.state = 'gone'; z.st = rt.hazards.some((q) => q.type === 'rise') ? RISE_CRUMBLE : 240;
             for (let c = z.c0; c < z.c0 + z.n; c++) rt.platOff.add(idx(c));
             for (let i = 0; i < 10; i++) G.particles.push({ x: x0 + Math.random() * (x1 - x0), y: top + Math.random() * 8, vx: (Math.random() - 0.5) * 0.6, vy: 0.5 + Math.random(), life: 40, max: 40, c: z.look === 'cloud' ? '#f4f8ff' : '#5a5a70', s: 2, g: 0.12 });
           }
@@ -302,19 +303,20 @@ function updateHazards(entry) {
       case 'geyser': {
         const p = (G.t + z.phase) % 200;
         if (p === 80 && onScreen(z.x)) Sound.sfx('hiss');
-        if (p >= 80 && p < 145 && p % 6 === 0) G.particles.push({ x: z.x + (Math.random() - 0.5) * 8, y: z.y - 3, vx: 0, vy: -0.6, life: 20, max: 20, c: '#8ae06a', s: 2, g: 0 });
+        if (p >= 80 && p < 145 && p % 6 === 0) G.particles.push({ x: z.x + (Math.random() - 0.5) * 8, y: z.y - 3, vx: 0, vy: -0.6, life: 20, max: 20, c: '#e8d44a', s: 2, g: 0 });
         if (p === 145 && onScreen(z.x)) Sound.sfx('gas');
         if (p >= 145) {
           hurtBox({ x: z.x - 7, y: z.y - 64, w: 14, h: 64 }, z.x, false);
-          if (p % 3 === 0) G.particles.push({ x: z.x + (Math.random() - 0.5) * 14, y: z.y - 8 - Math.random() * 56, vx: (Math.random() - 0.5) * 0.4, vy: -0.7, life: 24, max: 24, c: Math.random() < 0.5 ? '#9af07a' : '#6ac85a', s: 3, g: 0 });
+          if (p % 3 === 0) G.particles.push({ x: z.x + (Math.random() - 0.5) * 14, y: z.y - 8 - Math.random() * 56, vx: (Math.random() - 0.5) * 0.4, vy: -0.7, life: 24, max: 24, c: Math.random() < 0.5 ? '#f4e67a' : '#c8a828', s: 3, g: 0 });
         }
         break;
       }
+      case 'pour': if (live) underPour(z, h); break; // (59-mailroom.js)
       case 'lily': {
         const m = z.pad;
         const prevY = m.y;
         if (m.sunk) {
-          if (--m.back <= 0) { m.sunk = false; m.y = m.to = m.by; m.load = 0; puff(m.x + m.w / 2, m.by, 6, '#8ac8a0', 2, 0.4); }
+          if (--m.back <= 0) { m.sunk = false; m.y = m.to = m.by; m.load = 0; puff(m.x + m.w / 2, m.by, 6, '#c8b480', 2, 0.4); }
         } else {
           // each landing commits it to dropping PAD_DROP px more, even if the hero is off again at once (user 2026-12-23:
           // "the lily pad should still drop even if only stepped on briefly ... to prevent people from just hopping on them
@@ -323,7 +325,8 @@ function updateHazards(entry) {
           if (on && !m.on) m.to = m.y + PAD_DROP;
           m.on = on; m.off = on ? 0 : (m.off || 0) + 1;
           if (on || m.y < m.to) m.load++;
-          if (m.load > PAD_HOLD && (on || m.y < m.to)) { m.y += 0.5; if (m.load % 8 === 0) puff(m.x + Math.random() * m.w, m.y + 2, 1, '#bfe0d0', 0.6, 0.4); if (m.load === PAD_HOLD + 1) Sound.sfx('blub'); }
+          const box = z.look === 'crate', hold = box ? CRATE_HOLD : PAD_HOLD; // (a mail crate goes down slower: 59-mailroom.js)
+          if (m.load > hold && (on || m.y < m.to)) { m.y += box ? CRATE_SINK : 0.5; if (m.load % 8 === 0) puff(m.x + Math.random() * m.w, m.y + 2, 1, '#bfe0d0', 0.6, 0.4); if (m.load === hold + 1) Sound.sfx('blub'); }
           else if (!on && m.off > PAD_REST) { m.to = m.y = Math.max(m.by, m.y - 0.3); if (m.y === m.by) m.load = 0; }
         }
         if (!m.sunk && m.y > m.by + 26) { m.sunk = true; m.back = 150; if (h.onMover === m) { h.onMover = null; h.onGround = false; } }
@@ -366,7 +369,7 @@ function updateHazards(entry) {
         break;
       }
       case 'lava': {
-        const p = (G.t + z.phase) % 150;
+        const p = z.calm ? 0 : (G.t + z.phase) % 150; // (calm: it never erupts; 59-printer.js draws it)
         if ((p === 50 || p === 85) && onScreen(z.x0) && Math.abs(z.surf - G.cam.y - H / 2) < H) Sound.sfx('blub');
         if (p >= 50 && p < 110 && p % Math.max(2, 9 - Math.floor((p - 50) / 10)) === 0 && onScreen(z.x0))
           G.particles.push({ x: z.x0 + 4 + Math.random() * (z.x1 - z.x0 - 8), y: z.surf - 1, vx: (Math.random() - 0.5) * 0.3, vy: -0.6 - Math.random() * 0.6, life: 22, max: 22, c: Math.random() < 0.5 ? '#ffd060' : '#ff8a2a', s: 1, g: 0 });
@@ -385,6 +388,7 @@ function updateHazards(entry) {
         }
         break;
       }
+      case 'rise': updateRise(entry, z, foes); break; // (56-rising.js)
       default: break;
     }
   }
@@ -416,6 +420,7 @@ function drawHazardsBack(g, entry, cx, cy) {
   const d = painter(g);
   for (const z of rt.hazards) {
     switch (z.type) {
+      case 'pour': drawPour(g, z, rt, cx, cy); break; // (59-mailroom-art.js)
       case 'dropper': {
         const x = Math.round(z.x - cx);
         if (x < -30 || x > W + 30) break;
@@ -523,22 +528,24 @@ function drawHazardsBack(g, entry, cx, cy) {
         if (x < -20 || x > W + 20) break;
         const p = (G.t + z.phase) % 200;
         const warn = p >= 80 && p < 145;
+        // (sickly yellow, warning and gas: green means safe, DESIGN-RULES 2.6; user 2026-12-24: "we still have green hazards")
         // the vent rattles as the pressure builds; the last moments show a faint column where the gas will rise
-        g.drawImage(Spr.vent.r, x - 8 + (warn && p >= 110 && p % 4 < 2 ? 1 : 0), y - 5);
-        if (warn && p % 10 < 5) d.r(x - 3, y - 6, 6, 1, '#9af07a');
+        if (z.look === 'vent') drawVentPipe(g, x, y, p, z.wet); // (59-mailroom-art.js)
+        else { g.drawImage(Spr.vent.r, x - 8 + (warn && p >= 110 && p % 4 < 2 ? 1 : 0), y - 5); if (warn && p % 10 < 5) d.r(x - 3, y - 6, 6, 1, '#f4e67a'); }
         if (p >= 118 && p < 145) {
-          g.globalAlpha = p % 8 < 4 ? 0.28 : 0.14; d.r(x - 6, y - 64, 12, 59, '#9af07a'); g.globalAlpha = 1;
+          g.globalAlpha = p % 8 < 4 ? 0.28 : 0.14; d.r(x - 6, y - 64, 12, 59, '#f4e67a'); g.globalAlpha = 1;
           if (p >= 125 && p % 10 < 5) drawText(g, '!', x, y - 74, '#fff0a0', { align: 'center', outline: '#140c1c' });
         }
         break;
       }
       case 'lily': case 'pool': { // a pool is swamp water with no pad (2026-12-19)
+        if (z.look === 'crate') break;
         const [a, b] = z.water;
         const x0 = Math.round(a * TILE - cx), y = Math.round(z.y - cy) + 4;
         if (x0 < -40 || x0 > W + 10) break;
-        g.globalAlpha = 0.8; d.r(x0, y, (b - a + 1) * TILE, H - y + 4, '#2e5a4a'); g.globalAlpha = 1;
-        d.r(x0, y, (b - a + 1) * TILE, 1, '#6aa88a');
-        for (let i = 0; i < (b - a + 1) * TILE; i += 7) d.p(x0 + ((i + Math.floor(G.t / 8)) % ((b - a + 1) * TILE)), y + 1, '#8ac8a8');
+        g.globalAlpha = 0.8; d.r(x0, y, (b - a + 1) * TILE, H - y + 4, '#4a3a26'); g.globalAlpha = 1; // (mud brown: the pads are the green, safe part)
+        d.r(x0, y, (b - a + 1) * TILE, 1, '#a08a5a');
+        for (let i = 0; i < (b - a + 1) * TILE; i += 7) d.p(x0 + ((i + Math.floor(G.t / 8)) % ((b - a + 1) * TILE)), y + 1, '#c8b480');
         break;
       }
       case 'lightning': {
@@ -593,6 +600,7 @@ function drawHazardsBack(g, entry, cx, cy) {
         break;
       }
       case 'lava': {
+        if (z.calm) break;
         const x0 = Math.round(z.x0 - cx), y = Math.round(z.surf - cy);
         if (x0 > W + 10 || x0 + 40 < 0) break;
         const w = z.x1 - z.x0, depth = Math.round(z.y - z.surf);
@@ -647,9 +655,10 @@ function drawHazardsFront(g, entry, cx, cy) {
         if (m.sunk) break;
         const x = Math.round(m.x - cx), y = Math.round(m.y - cy);
         if (x < -30 || x > W + 10) break;
-        g.drawImage(Spr.lily.r, x, y - 2);
+        if (z.look === 'crate') drawMailCrate(g, m, x, y); else g.drawImage(Spr.lily.r, x, y - 2);
         break;
       }
+      case 'flood': drawFlood(g, z, cx, cy); break;
       case 'devil': {
         const x = Math.round(z.cx - cx), y = Math.round(z.y - cy);
         if (x < -30 || x > W + 30) break;
@@ -664,12 +673,7 @@ function drawHazardsFront(g, entry, cx, cy) {
       case 'geyser': {
         const p = (G.t + z.phase) % 200;
         if (p < 145) break;
-        const x = Math.round(z.x - cx), y = Math.round(z.y - cy);
-        const k = Math.min(1, (p - 145) / 8, (200 - p) / 8);
-        const hgt = Math.round(64 * k);
-        g.globalAlpha = 0.75;
-        d.r(x - 6, y - hgt, 12, hgt, '#6ac85a'); d.r(x - 4, y - hgt, 8, hgt, '#9af07a');
-        g.globalAlpha = 1;
+        const x = Math.round(z.x - cx); if (x > -20 && x < W + 20) drawGas(g, x, Math.round(z.y - cy), p); // (59-mailroom-art.js)
         break;
       }
       case 'lightning': {
@@ -704,7 +708,7 @@ function drawHazardsFront(g, entry, cx, cy) {
       }
       case 'lava': {
         const p = (G.t + z.phase) % 150;
-        if (p < 110) break;
+        if (p < 110 || z.calm) break;
         const hgt = Math.min(40, (p - 110) * 4, (150 - p) * 4);
         const x0 = Math.round(z.x0 - cx), y = Math.round(z.surf - cy);
         d.r(x0 + 5, y - hgt, z.x1 - z.x0 - 10, hgt, '#e8501a'); d.r(x0 + 8, y - hgt, z.x1 - z.x0 - 16, hgt, '#ffb040');

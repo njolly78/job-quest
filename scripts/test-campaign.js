@@ -12,12 +12,12 @@ const K = require('../renderer/standalone/campaign-core.js');
 let n = 0;
 function ok(name, fn) { fn(); n++; console.log('  ok  ' + name); }
 
-ok('22 levels: all five bosses in order, the castle last, unique ids', () => {
-  assert.strictEqual(K.LEVELS.length, 22);
+ok('20 levels: all five bosses in order, the castle last, unique ids', () => {
+  assert.strictEqual(K.LEVELS.length, 20);
   const rounds = K.LEVELS.filter((L) => L.milestone === 'interview').map((L) => L.round);
   assert.deepStrictEqual(rounds, [1, 2, 3, 4, 5]);
-  assert.strictEqual(K.LEVELS[21].milestone, 'offer');
-  assert.strictEqual(new Set(K.LEVELS.map((L) => L.id)).size, 22);
+  assert.strictEqual(K.LEVELS[19].milestone, 'offer');
+  assert.strictEqual(new Set(K.LEVELS.map((L) => L.id)).size, 20);
 });
 
 ok('the climb only goes up: hell, swamp, forest, desert, autumn, snow, sky', () => {
@@ -41,7 +41,7 @@ ok('Unemployment Hell is only for the campaign: the job tool\'s levels never rol
 
 ok('every chapter card starts on a level, the first at level 1', () => {
   assert.strictEqual(K.CHAPTERS[0].from, 1);
-  for (const c of K.CHAPTERS) assert(c.from >= 1 && c.from <= 22 && c.title && c.text);
+  for (const c of K.CHAPTERS) assert(c.from >= 1 && c.from <= 20 && c.title && c.text);
 });
 
 ok('a new game shows level 1 only; the zones use the set areas and the engine', () => {
@@ -59,7 +59,7 @@ ok('the campaign is the same every time (same levels for every player)', () => {
   const a = JSON.stringify(K.zonesFor(s, planZone)), b = JSON.stringify(K.zonesFor(s, planZone));
   assert.strictEqual(a, b);
   const z = JSON.parse(a);
-  assert.strictEqual(z.length, 22);
+  assert.strictEqual(z.length, 20);
   z.forEach((x, i) => assert.strictEqual(x.biome, K.LEVELS[i].biome));
   assert.deepStrictEqual(z.filter((x) => x.boss && x.boss !== 'ghost').map((x) => x.boss), ['imp', 'hydra', 'golem', 'dragon', 'lich']);
 });
@@ -96,7 +96,8 @@ ok('the opening plays once: a new hero wakes up and picks a class; a save that b
 
 ok('levels open in order: a locked level can\'t be recorded; beating one opens the next', () => {
   const s = K.newSave({ name: 'A', cls: 'knight' });
-  assert.strictEqual(K.recordClear(s, 'sa-03', { time: 10 }), null);
+  assert.strictEqual(K.recordClear(s, 'sa-05', { time: 10 }), null);
+  assert.strictEqual(K.recordClear(s, 'sa-03', { time: 10 }), null, 'a level that came out');
   assert.strictEqual(K.recordClear(s, 'nope', { time: 10 }), null);
   const r = K.recordClear(s, 'sa-01', { time: 42.37, coins: 12, coinsTotal: 30, challengeMet: true });
   assert.strictEqual(r.firstClear, true);
@@ -110,13 +111,13 @@ ok('levels open in order: a locked level can\'t be recorded; beating one opens t
 
 ok('first-clear XP matches the job tool: 20 + coins (max 50) + boss 40 + challenge 25', () => {
   assert.strictEqual(K.firstClearXp(K.LEVELS[0], { coins: 80, challengeMet: false }).xp, 70);
-  assert.strictEqual(K.firstClearXp(K.LEVELS[6], { coins: 10, challengeMet: true }).xp, 95);
+  assert.strictEqual(K.firstClearXp(K.LEVELS[4], { coins: 10, challengeMet: true }).xp, 95);
 });
 
 ok('story cards: a chapter when its first level opens, the ending once, nothing after it', () => {
   const s = K.newSave({ name: 'A', cls: 'knight' });
   assert.strictEqual(K.pendingCard(s), null);
-  for (let i = 0; i < 4; i++) K.recordClear(s, K.LEVELS[i].id, { time: 9 });
+  for (let i = 0; i < 3; i++) K.recordClear(s, K.LEVELS[i].id, { time: 9 });
   assert.deepStrictEqual(K.pendingCard(s), { kind: 'chapter', index: 1 });
   s.seen.chapters.push(1);
   for (const L of K.LEVELS) K.recordClear(s, L.id, { time: 9 });
@@ -134,6 +135,15 @@ ok('cleanSave keeps a good save and rejects junk', () => {
   for (const bad of [null, 5, 'x', [], {}, { v: 2, hero: {} }, { v: 1 }]) assert.strictEqual(K.cleanSave(bad), null);
 });
 
+ok('a save from the 22 levels: what it beat still counts, and it goes on from there', () => {
+  const ids = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => ['sa-' + String(i + 1).padStart(2, '0'), { at: 1, bestTime: 30 }])), left = (n) => { const s = K.cleanSave({ v: 1, hero: { name: 'A', cls: 'monk' }, cleared: ids(n) }); return K.zonesFor(s, planZone).pop().id; };
+  assert.strictEqual(left(2), 'sa-05'); // (the mailroom)
+  assert.strictEqual(left(4), 'sa-05');
+  assert.strictEqual(left(5), 'sa-06'); // (it beat the ghost already)
+  assert.strictEqual(left(9), 'sa-10');
+  assert.strictEqual(Object.keys(K.cleanSave({ v: 1, hero: { name: 'A' }, cleared: ids(22) }).cleared).length, 20);
+});
+
 ok('cleanSave trims bad fields and drops levels beaten out of order', () => {
   const raw = {
     v: 1, hero: { name: '  A very long hero name indeed  ', cls: 'dragon' }, xp: -50, relics: ['quill', 7, '<b>', 'owl'],
@@ -149,7 +159,37 @@ ok('cleanSave trims bad fields and drops levels beaten out of order', () => {
   assert.deepStrictEqual(s.settings, { muted: false, musicVolume: 1, sfxVolume: 0.7, tv: 40, shake: 100, flash: 'full', tips: true });
   assert.strictEqual(K.cleanSave({ ...raw, settings: { crt: 'full' } }).settings.tv, 100); // (a save from before the slider)
   assert.deepStrictEqual(K.cleanSave({ ...raw, settings: { tv: 65, shake: 25, flash: 'soft', tips: false } }).settings, { muted: false, musicVolume: 0.5, sfxVolume: 0.7, tv: 65, shake: 25, flash: 'soft', tips: false });
-  assert.deepStrictEqual(s.seen, { chapters: [0, 3], ending: false, wake: true, picked: true });
+  assert.deepStrictEqual(s.seen, { chapters: [0, 3], ending: false, wake: true, picked: true, flask: 1 });
+});
+
+ok('the thermos: one more drink and one more heart a drink, twice; the machines hold two snacks, then three, then four', () => {
+  const s = K.newSave({ name: 'A', cls: 'knight' }), at = (n) => { for (const L of K.LEVELS.slice(0, n)) K.recordClear(s, L.id, { time: 9 }); return K.kitFor(s); };
+  assert.deepStrictEqual(at(0), { flask: 1, snacks: ['doughnut', 'coffee'] });
+  assert.strictEqual(at(2).flask, 1);
+  assert.strictEqual(at(3).flask, 2);
+  assert.deepStrictEqual(at(5).snacks, ['doughnut', 'coffee', 'jerky']);
+  assert.deepStrictEqual(at(10).snacks, ['doughnut', 'coffee', 'jerky', 'energy']);
+  assert.strictEqual(at(13).flask, 2);
+  assert.strictEqual(at(14).flask, 3);
+  assert.strictEqual(at(20).flask, 3);
+});
+
+ok('the purse: an old save\'s potions and bombs come back as coins, once; snacks, the kept place and the losses are cleaned', () => {
+  const J = window.JQGame, was = J.getStash();
+  J.setStash({ coins: 10, scrap: 3, smith: 1, hotbar: [{ id: 'potion', n: 2 }, null, { id: 'feather', n: 1 }, { id: 'nope', n: 9 }] });
+  const a = J.getStash();
+  assert.strictEqual(a.coins, 10 + 60 + 150);
+  assert(!('hotbar' in a));
+  J.setStash(a);
+  assert.strictEqual(J.getStash().coins, a.coins);
+  J.setStash({ snacks: { 'sa-02': ['jerky', 'jerky', 'pie'], '__proto__x!': ['coffee'], 'sa-03': 7 }, place: { z: 'sa-02', taken: [1, 1, 'x', 3], coins: 2, damage: -4, frames: 90.5 }, falls: { z: 'sa-02', n: 3 } });
+  const b = J.getStash();
+  assert.deepStrictEqual(b.snacks, { 'sa-02': ['jerky'] });
+  assert.deepStrictEqual(b.place, { z: 'sa-02', taken: [1, 3], coins: 2, damage: 0, frames: 90 });
+  assert.deepStrictEqual(b.falls, { z: 'sa-02', n: 3, sent: false });
+  J.setStash({ place: 'x', falls: [], snacks: [] });
+  assert.deepStrictEqual([J.getStash().place, J.getStash().falls, J.getStash().snacks], [null, null, {}]);
+  J.setStash(was);
 });
 
 ok('gear: a slot for each boss beaten, the amulet from the second forge, hearts at hero levels 3, 5 and 7', () => {
@@ -157,10 +197,10 @@ ok('gear: a slot for each boss beaten, the amulet from the second forge, hearts 
   assert.strictEqual(K.gearTier(s), 0);
   assert.strictEqual(K.BOSS_LEVEL_IDS.length, 5);
   assert.strictEqual(K.AMULET_LEVEL_ID, 'sa-14');
-  for (const L of K.LEVELS.slice(0, 12)) K.recordClear(s, L.id, { time: 9 });
-  assert.strictEqual(K.gearTier(s), 2, 'levels 7 and 12 are bosses');
+  for (const L of K.LEVELS.slice(0, 10)) K.recordClear(s, L.id, { time: 9 });
+  assert.strictEqual(K.gearTier(s), 2, 'levels 5 and 10 are bosses');
   assert.strictEqual(K.hasAmulet(s), false);
-  for (const L of K.LEVELS.slice(12, 14)) K.recordClear(s, L.id, { time: 9 });
+  for (const L of K.LEVELS.slice(10, 12)) K.recordClear(s, L.id, { time: 9 });
   assert.strictEqual(K.hasAmulet(s), true);
   assert.deepStrictEqual([1, 2, 3, 4, 5, 6, 7, 9].map(K.levelHearts), [0, 0, 1, 1, 2, 2, 3, 3]);
   const g = K.gearFor(s);
@@ -192,6 +232,17 @@ ok('gear choices are kept per class and cleaned; an older save without gear gets
 ok('the job tool never gets gear: the engine starts with none; the campaign has it on', () => {
   assert.strictEqual(window.JQGame.getGear(), null);
   assert.strictEqual(K.GEAR_LIVE, true, 'gear is live in the campaign (user decision 2026-12-19)');
+});
+
+ok('the memos: one for each level, short enough for two lines, the weeks and the applications only ever going up', () => {
+  assert.strictEqual(K.MEMOS.length, K.LEVELS.length);
+  K.MEMOS.forEach((m, i) => {
+    const was = K.MEMOS[i - 1] || { week: 0, sent: 0, back: 0 };
+    assert(m.week > was.week && m.sent >= was.sent && m.back >= was.back && m.back <= m.sent, 'memo ' + (i + 1));
+    assert(m.text.length <= (m.hand ? 58 : 120), 'memo ' + (i + 1) + ' is ' + m.text.length + ' letters');
+  });
+  const z = K.zonesFor(K.newSave({ name: 'A', cls: 'knight' }), window.JQGame.planZone)[0];
+  assert.deepStrictEqual(z.memo, K.MEMOS[0]);
 });
 
 console.log(n + ' campaign checks passed.');

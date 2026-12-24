@@ -34,14 +34,23 @@ passing (high), for each leg.
 | 5-8 | the same, legs swapped | | |
 
 - Bend the knees. Straight legs sliding apart and together look like scissors.
-- Arms swing against the legs. Weapons and staffs held in front should stay nearly still, or they cross the face.
+- Arms swing against the legs, bent at the elbow, and what they hold goes with them. One arm pose held through the cycle
+  makes the top half float along on busy legs, however good the legs are. Keep tall things (a staff's gem, a bow) ahead of
+  the face: swing the foot of a staff, not its head.
+- For a fighter, keep the ready stance through the run: hands up, weapon where it stands at rest, and a few pixels of movement
+  round that. A full sprinter's swing looks frantic, most of all with a shield or a long blade. Hold the biggest,
+  brightest thing (a shield) stillest of all.
+- Show where every arm ends. A sleeve going behind the body with no hand on it reads as something trailing. Bring the hand out
+  where it shows, or hide the whole arm.
+- Move the rest of the top half a little as well: the chest turns a pixel with the shoulders, the head settles a pixel as the
+  weight comes down, and plumes and tails drag as the body rises.
 - Lean the upper body 1 or 2 pixels into a run, and shift the hips with it. If only the chest moves, the legs look unhooked.
   Robed or armoured characters often look better upright.
 - Keep feet inside a robe's hem, at about half the normal stride.
 - Legs that looked fine together look like sticks once they part. Thicken them by a pixel, enlarge the boots, set the hips
   close together, and lift the feet less than you would expect.
 - The head should not trace a smooth wave. A sharper up and down has more life. One pixel is enough at 16 tall, one or two at 32.
-- A run leans further, strides longer and has a frame with both feet off the ground.
+- A run leans further, strides longer and has a frame with both feet off the ground: contact, down, push, air.
 - **Advance the walk by distance covered, not by a clock.** Otherwise the feet slide whenever speed changes. Reset to the
   first step when the character stops.
 

@@ -24,14 +24,27 @@ Give each leg a table over the cycle, and run the other leg half a cycle later:
 
 ```js
 // [knee, foot, lift, tilt] in pixels ahead of the hip; tilt 1 = toe up (landing), -1 = heel up (pushing off)
-const LEG = [[2, 5, 0, 1], [2, 2, 0, 0], [1, -1, 0, 0], [0, -4, 0, -1], [-1, -5, 1, -1], [1, -3, 3, -1], [3, 1, 3, 0], [4, 5, 1, 1]];
+const LEG = [[3, 5, 0, 1], [3, -1, 0, 0], [-2, -7, 0, -1], [-3, -8, 2, -1], [-3, -7, 4, -1], [3, -3, 3, -1], [5, 3, 3, 0], [5, 7, 2, 1]];
 const near = LEG[i], far = LEG[(i + 4) % 8];
 ```
+
+While a foot is down (lift 0) it must go back exactly as far each frame as the ground does: here 5, -1, -7, so 6 px a frame,
+with the frame picked every 6 px of travel. Any other spacing skates. The fourth frame has both feet lifted: that is what
+makes it a run. Draw a well-lifted leg thin, thigh and then shin, with light between the legs, or it reads as baggy trousers.
+Shade the far leg down and light the front edge of the near one.
 
 Draw thigh and shin row by row, sliding from hip to knee to foot. Tell the near and far leg apart by the order they are
 drawn, not by comparing positions: the feet pass through the same spot.
 
 Step the cycle by distance: `stride += Math.abs(vx)`, `frame = Math.floor(stride / 6) % 8`, and set `stride = 0` when still.
+
+## Arms in a run
+
+Give the arms a table too, five steps from back to front, `[elbow x, y, hand x, y]`, and pick the step from the leg cycle:
+`SWING = [0, 0, 1, 3, 4, 4, 3, 1]`, the far arm half a cycle later. Holding the end steps for two frames gives the ease. On the back swing the elbow goes furthest back and the hand stays
+forward of it, near the hip: with the hand furthest back the arm is one stiff line. What
+the hands carry has its own five steps (the blade's angle, the shield's reach, the staff's foot). If the body leans by
+sliding rows, draw arms and weapons with the slide taken back out, so a sword stays in one piece.
 
 ## Attacking while moving
 

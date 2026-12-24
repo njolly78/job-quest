@@ -1,7 +1,7 @@
 # Plan: Job Quest as a standalone game
 
 Status: **v1 built 2026-12-19** (`renderer/standalone/`, SPEC §7.20), with the recommended answers to decisions 1–3
-and 5: a web page, the Job Quest name and joke, 22 levels, the caves as the bottom of the climb for now. Tested with
+and 5: a web page, the Job Quest name and joke, 22 levels (20 since 2026-12-24), the caves as the bottom of the climb for now. Tested with
 the dev hooks and `scripts/test-campaign.js`; not yet played end to end by hand. Differences from the plan below:
 the hero picked a class on a setup screen after the opening card (since 2026-12-23: a wake-up scene and class stands inside Level 1, SPEC §7.20), and the engine also takes
 a level `title` so the first four levels are the basements of unemployment hell. Added the same day: the
@@ -147,13 +147,13 @@ one of three versions of it. Hero levels add small steps in between.
 - **You choose when you earn a piece.** The reward screen after a boss shows the three options, each drawn on your
   hero.
   - **The first time you play a class at a tier,** the same picker asks for its choices, free, so trying a class
-    still costs nothing (DESIGN-RULES 3.4). It asks when you switch to the class, or at the next rest stop if you
+    still costs nothing (DESIGN-RULES 1.8). It asks when you switch to the class, or at the next rest stop if you
     skip it; until then that class uses Signature.
   - **Changing a choice you've made costs 40 coins a slot at a rest stop's blacksmith** (user decision: coins, not
-    scrap). That's a little more than a potion, so a choice carries weight but is never a trap.
+    scrap). That's less than half a snack, so a choice carries weight but is never a trap.
 - **Gear never raises damage across the board.** Sharpening at the blacksmith stays the one way to do that. A
   Signature option may change one move's numbers (the knight's charge hitting for 2), never every attack.
-- **Each option is felt in the first fight after you take it** (DESIGN-RULES 3.2). Its line on the reward screen
+- **Each option is felt in the first fight after you take it** (DESIGN-RULES 4.3). Its line on the reward screen
   says what it does, with a number.
 
 ### Sturdy and Swift (the same for every class)
@@ -162,8 +162,8 @@ one of three versions of it. Hero levels add small steps in between.
 |---|---|---|
 | 1 body | +1 heart | runs 8% faster |
 | 2 hands | after a hit, untouchable 0.5 s longer | the special recharges 15% faster |
-| 3 legs | +1 heart | jumps 8% higher (a bonus only: nothing required needs it, DESIGN-RULES 2.4) |
-| 4 item | potions heal 1 more heart | runs 8% faster |
+| 3 legs | +1 heart | jumps 8% higher (a bonus only: nothing required needs it, DESIGN-RULES 1.6) |
+| 4 item | each drink from the thermos heals 1 more heart | runs 8% faster |
 | 5 back | +1 heart | one extra jump in the air |
 
 All Sturdy gives +3 hearts. With the level hearts that's +6 (the knight 6 → 12); the cost is giving up every Swift
@@ -200,7 +200,7 @@ As built (2026-12-19):
 - `JQGame.setLevelHearts(n)`: the hearts from hero levels 3, 5 and 7, separate from gear, so they work while gear
   is off (user request 2026-12-19). The campaign always sends them.
 - Last Stand is once a level, and comes back at a checkpoint respawn (TRY AGAIN), a fresh start from the flag (user
-  request 2026-12-19). The feather revives in place and doesn't reset it.
+  request 2026-12-19).
 - The picker: the three versions side by side, each drawn on your hero, with its name and line; left/right and C.
   It opens on the map whenever an earned slot has no choice for the current class (after a boss, or after switching
   to a class not played since), free; story cards wait for it. At a rest stop the blacksmith has a "Refit gear"
