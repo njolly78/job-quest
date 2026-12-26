@@ -151,6 +151,7 @@ const ROOM_LOOKS = {
   gap: { wall: '#1a1524', alt: '#1a1524' }, // (through a floor: a hole, behind lava)
   mail: { wall: '#22303a', alt: '#263742', trim: '#3f5a66', base: '#16222a' }, dead: { wall: '#241c26', alt: '#241c26', trim: '#4a3c46', base: '#171019' }, // (59-mailroom.js)
   rubble: { wall: '#1c1726', alt: '#1f1a2a' }, // (left of your desk, in Level 1)
+  lines: { wall: '#1e2630', alt: '#222c38', trim: '#3a4a58', base: '#141a22' }, // (59-lines.js)
   break: { wall: '#3a2c2a', alt: '#423230', trim: '#6e5444', base: '#241a18' },
   top: { wall: '#262a40', alt: '#2c314a', trim: '#465078', base: '#191c2c' },
 };
@@ -161,6 +162,7 @@ function drawRoomWall(g, dc, x, y) {
   for (let q = Math.floor((x0 - x) / 32) * 32; x + q < x1; q += 32) { const a = Math.max(x0, x + q), b = Math.min(x1, x + q + 16); if (b > a) d.r(a, top, b - a, dc.h, L.alt); }
   if (dc.look === 'dead') { const p = pigeonPattern(); g.save(); g.beginPath(); g.rect(x0, top + 6, x1 - x0, dc.h - 36); g.clip(); for (let q = Math.floor((x0 - x) / 96) * 96; x + q < x1; q += 96) for (let k = y - 78; k > top - 48; k -= 48) g.drawImage(p, x + q, k); g.restore(); }
   if (dc.look === 'mail') { drawMailWall(g, dc, x, y, x0, x1, top); return; } // (59-mailroom-art.js)
+  if (dc.look === 'lines') drawSwitchWall(g, dc, x, y, x0, x1, top); // (59-lines.js)
   if (dc.look === 'closet') { drawCloset(g, dc, x, y, x0, x1, top); return; } // (59-secrets.js)
   if (!L.trim) return;
   d.r(x0, top + 5, x1 - x0, 1, L.trim); d.r(x0, y - 30, x1 - x0, 1, L.trim); d.r(x0, y - 4, x1 - x0, 4, L.base);
@@ -292,7 +294,7 @@ function drawDeco(g, dc, x, y) {
 
 /* ---------------- tiles ---------------- */
 function tileKey(seg, geo, c) {
-  if (geo.arena && c >= geo.arena.wallL - 1 && c <= geo.arena.wallR + 1) return 'castle';
+  if (geo.arena && !geo.map && c >= geo.arena.wallL - 1 && c <= geo.arena.wallR + 1) return 'castle';
   if (geo.castleFrom != null && c * TILE >= geo.castleFrom) return 'gold';
   if (seg.milestone === 'rejected' && c >= geo.len - 16) return 'forge';
   return seg.biome;
@@ -350,7 +352,7 @@ function drawSegBack(g, entry, cx, cy) {
   const seg = entry.seg, geo = entry.geo, rt = entry.rt;
   if (seg.kind !== 'zone') return;
   const ox = seg.x0 * TILE;
-  if (geo.arena) {
+  if (geo.arena && !geo.map) {
     // keep interior: back wall bricks, banners and torches
     const kw = keepWallTile();
     const x0 = ox + geo.arena.wallL * TILE - cx, x1 = ox + (geo.arena.wallR + 1) * TILE - cx;
@@ -396,6 +398,7 @@ function drawProps(g, entry, cx, cy, front) {
         if (p.on && G.t % 20 === 0) G.particles.push({ x: p.x + (Math.random() - 0.5) * 8, y: p.y - 18, vx: 0, vy: -0.4, life: 30, max: 30, c: '#7af8ff', s: 1, g: 0 });
         break;
       case 'cooler': if (!front) drawCooler(g, p, x, y); break; // (these three: 58-snacks.js)
+      case 'phone': if (!front) drawPhone(g, p, x, y); break; // (59-lines.js)
       case 'bench': if (!front) drawBench(g, p, x, y); break;
       case 'guardCap': if (!front) drawGuardCap(painter(g), x, y, 1); break;
       case 'machine': if (!front) drawMachine(g, p, x, y); break;
@@ -417,7 +420,7 @@ function drawProps(g, entry, cx, cy, front) {
         }
         break;
       }
-      case 'sign': if (p.look === 'hole') { if (!front) drawPigeonhole(g, x, y); } else if (!front) g.drawImage(Spr.sign.r, x - 10, y - 22); break;
+      case 'sign': if (p.look === 'hole') { if (!front) drawPigeonhole(g, x, y); } else if (p.look === 'list') { if (!front) drawPinned(g, x, y); } else if (!front) g.drawImage(Spr.sign.r, x - 10, y - 22); break;
       case 'startPost': if (!front) g.drawImage(Spr.startPost.r, x - 6, y - 26); break;
       case 'jobBoard':
         if (!front) { g.drawImage(Spr.jobBoard.r, x - 17, y - 34); drawText(g, 'JOB BOARD', x, y - 44, '#fff0a0', { align: 'center', outline: '#3a1a08' }); }

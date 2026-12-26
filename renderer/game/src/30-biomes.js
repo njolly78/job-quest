@@ -201,7 +201,7 @@ const HAZARD_INFO = {
   crate: 'Sinking mail crates', vent: 'Gas vents', flood: 'Flood water', // (the mailroom's: 59-mailroom.js)
   geyser: 'Poison gas geysers', lily: 'Sinking lily pads', lightning: 'Lightning strikes', cloud: 'Crumbling clouds',
   rubble: 'Falling rubble', spikes: 'Spike traps', flamejet: 'Wall flame jets', blade: 'Swinging blades',
-  ember: 'Ember drips', lava: 'Lava trough', rise: 'Rising lava',
+  ember: 'Ember drips', lava: 'Lava trough', rise: 'Rising lava', live: 'Live phone lines',
 };
 const HAZARD_IDS = Object.keys(HAZARD_INFO);
 const BIOME_HAZARDS = {

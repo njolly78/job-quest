@@ -28,6 +28,8 @@
  * X, ?, and secret: a cracked wall, and the hidden room behind it (59-secrets.js).
  * slots, tube: mail slots, and the glass tube they empty into (59-slots.js).
  *
+ * - : j, ring, arena: the phone lines, the phone, and a boss's room (59-lines.js).
+ *
  * rise: lava that comes up after the hero (56-rising.js): [{ from, to, at, say? }], heights. It wakes when they stand at
  * height `at` or above, and climbs from `from` to `to`; `say` is the Loudspeaker's line. Put the lowest first.
  *
@@ -58,7 +60,7 @@ function readMap(map) {
 /** The hazards a map holds, for the world map's card. */
 function mapHazards(map) {
   const all = map.chunks.map((ch) => ch.rows.join('')).join('');
-  return [['L', 'lava'], ['!', 'ember'], ['~', 'crumble'], ['K', 'crate'], ['V', 'vent']].filter(([t]) => all.includes(t)).map(([, k]) => k).concat(map.rise ? ['rise'] : []);
+  return [['L', 'lava'], ['!', 'ember'], ['~', 'crumble'], ['K', 'crate'], ['V', 'vent'], ['-', 'live']].filter(([t]) => all.includes(t)).map(([, k]) => k).concat(map.rise ? ['rise'] : []);
 }
 
 /** A map as a level's geometry (generateGeo's shape). The world must already be as tall as the map (setWorldRows). */
@@ -76,7 +78,7 @@ function mapGeo(map) {
   for (let c = 0; c < M.len; c++) for (let k = 1; k <= ROWS; k++) {
     const t = M.at(c, k), row = ROWS - k, x = c * TILE + 8, foot = (row + 1) * TILE;
     if (t === ' ' || t === '#') continue;
-    const on = M.at(c, k - 1), held = on === '#' || on === '=' || on === '~' || on === '_';
+    const on = M.at(c, k - 1), held = '#=~_-:'.includes(on);
     if (t === 'I') { geo.plat[row * M.len + c] = 3; (geo.glass = geo.glass || new Set()).add(row * M.len + c); continue; }
     if (t === 'X') (geo.cracks = geo.cracks || []).push({ c, k }); // (drawn open: sealSecrets shuts it)
     else if (t === '=' || t === '~' || t === '_') {
@@ -89,6 +91,9 @@ function mapGeo(map) {
     } else if (t === '!') {
       let kk = k - 1; while (kk > 0 && !['#', '=', '~'].includes(M.at(c, kk))) kk--; // (it lands on the first shelf under it)
       geo.hazards.push({ type: 'ember', x, top: row * TILE, y: surfY(kk), phase: (c * 37) % 240 });
+    } else if (t === '-' || t === ':') { // a cable tray (59-lines.js)
+      geo.plat[row * M.len + c] = 1;
+      if (M.at(c - 1, k) !== t) { let n = 1; while (M.at(c + n, k) === t) n++; geo.hazards.push(liveTray(c, n, row, t === ':' ? 2 : 1)); }
     } else if (t === 'o') geo.coins.push({ x, y: row * TILE + 6 });
     else if (t === '+') geo.hearts.push({ x, y: row * TILE + 6 });
     else if (t === '^') geo.decos.push({ type: 'tube', x, y: row * TILE, v: c % 4, back: true });
@@ -113,6 +118,7 @@ function mapGeo(map) {
       if (!held) problems.push('"' + t + '" over nothing at col ' + c + ', height ' + k);
       if (t === 'S') { geo.props.push({ type: 'startPost', x, y: foot }); geo.checkpoints.push({ x, y: foot, kind: 'start' }); }
       else if (t === 'W') { geo.props.push({ type: 'cooler', x, y: foot }); geo.checkpoints.push({ x, y: foot, kind: 'cooler' }); }
+      else if (t === 'j') geo.props.push({ type: 'phone', x, y: foot });
       else if (t === 'N') geo.props.push({ type: 'bench', x, y: foot });
       else if (t === 'M') geo.props.push({ type: 'machine', x, y: foot });
       else if (t === 'B') geo.props.push({ type: 'bannerPost', x, y: foot });
@@ -152,6 +158,7 @@ function mapGeo(map) {
   });
   geo.decos = walls.concat(geo.decos); // (behind the furniture)
   mapMailroom(geo, map, M.len); // (59-mailroom.js)
+  mapPieces(geo, map, M); // (59-lines.js)
   if (map.slots) { Object.assign(geo, mapSlots(map)); for (const s of geo.slots) if (s.seg < 0) problems.push('the slot ' + s.name + ' has no way to the tube'); } // (59-slots.js)
   geo.problems = problems; mapSecrets(geo, map, M.starts); // (59-secrets.js)
   if (!geo.checkpoints.some((p) => p.kind === 'start')) problems.push('no start (S)');

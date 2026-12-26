@@ -34,7 +34,7 @@ The story is from `GAME-PLAN.md`. What is marked *mine* is proposed here for the
 
 ## The five levels
 
-### 4. Basement 1: the phone screen
+### 4. Basement 1: the phone screen (built, rough)
 
 - **In one line:** a phone is ringing at the top of the old switchboard, and you climb to answer it.
 - **Feels like:** somebody is calling me. Then: how long have I been on hold?

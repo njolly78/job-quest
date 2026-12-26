@@ -21,7 +21,7 @@
     ['sa-01', 'applied', 0, 'hell', 'Dead End Staffing'],
     ['sa-02', 'applied', 0, 'hell', 'Cubicle Kingdom Inc.'],
     ['sa-05', 'response', 0, 'hell', 'Read Receipt Ltd.'],
-    ['sa-07', 'interview', 1, 'forest', 'Hold Music Corp.'],
+    ['sa-07', 'interview', 1, 'hell', 'Hold Music Corp.'],
     ['sa-09', 'applied', 0, 'forest', 'Synergy Grove'],
     ['sa-12', 'interview', 2, 'desert', 'Panel & Panel LLP'],
     ['sa-13', 'rejected', 0, 'autumn', 'Legacy Ruins Group'],

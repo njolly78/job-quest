@@ -138,6 +138,7 @@ function updateBoss(b) {
 
   switch (b.id) {
     case 'imp': {
+      if (b.state === 'idle' && !b.begun) { b.begun = true; b.st = -60; } // (a second more before his first move: DESIGN-RULES 5.7)
       b.st++;
       if (b.state === 'idle') {
         b.face = hx > bx ? 1 : -1;

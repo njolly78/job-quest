@@ -133,6 +133,7 @@ function pickMusic() {
   if (seg.milestone === 'offer' && G.entry && G.hero && G.hero.x > G.entry.geo.castleFrom) return 'finale';
   if (seg.milestone === 'rejected') return 'forge';
   if (isTown(seg)) return 'map';
+  if (G.entry && G.entry.rt.lines && G.entry.rt.lines.two) return G.entry.rt.lines.quiet ? null : 'office'; // (on hold, and then not: 59-lines.js)
   return seg.biome || 'forest';
 }
 

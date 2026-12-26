@@ -388,6 +388,7 @@ function updateHazards(entry) {
         }
         break;
       }
+      case 'live': updateLive(entry, z, hurtBox); break; // (59-lines.js)
       case 'rise': updateRise(entry, z, foes); break; // (56-rising.js)
       default: break;
     }
@@ -420,6 +421,7 @@ function drawHazardsBack(g, entry, cx, cy) {
   const d = painter(g);
   for (const z of rt.hazards) {
     switch (z.type) {
+      case 'live': drawLive(g, entry, z, cx, cy); break; // (59-lines.js)
       case 'pour': drawPour(g, z, rt, cx, cy); break; // (59-mailroom-art.js)
       case 'dropper': {
         const x = Math.round(z.x - cx);
