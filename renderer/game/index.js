@@ -1,7 +1,7 @@
 /*!
  * Job Quest game engine (window.JQGame)
  * GENERATED FILE - edit renderer/game/src/*.js and run `node renderer/game/build.js`.
- * Parts: 00-core.js, 01-font.js, 10-audio.js, 20-heroes.js, 21-monsters.js, 22-props.js, 23-sprites2.js, 30-biomes.js, 31-layers.js, 40-plan.js, 41-maps.js, 50-entities.js, 51-storm.js, 54-armor.js, 55-bosses.js, 56-hazards.js, 56-rising.js, 57-gear.js, 58-economy.js, 58-snacks.js, 59-mailroom-art.js, 59-mailroom.js, 59-printer-art.js, 59-printer.js, 59-secrets.js, 59-slots.js, 60-world.js, 62-death.js, 63-training.js, 65-map.js, 66-town.js, 70-render.js, 75-results.js, 76-settings.js, 77-scene.js, 78-window.js, 80-api.js
+ * Parts: 00-core.js, 01-font.js, 10-audio.js, 20-heroes.js, 21-monsters.js, 22-props.js, 23-sprites2.js, 30-biomes.js, 31-layers.js, 40-plan.js, 41-maps.js, 50-entities.js, 51-storm.js, 54-armor.js, 55-bosses.js, 56-hazards.js, 56-rising.js, 57-gear.js, 57-hungry.js, 57-promotions.js, 57-security.js, 58-economy.js, 58-snacks.js, 59-mailroom-art.js, 59-mailroom.js, 59-printer-art.js, 59-printer.js, 59-secrets.js, 59-slots.js, 60-world.js, 62-death.js, 63-training.js, 65-map.js, 66-town.js, 70-render.js, 75-results.js, 76-settings.js, 77-letgo.js, 77-scene.js, 78-window.js, 80-api.js
  */
 (function () {
 'use strict';
@@ -249,14 +249,9 @@ function bannerColor(company) {
   return BANNER_COLORS[hashStr(String(company || '').toLowerCase().trim()) % BANNER_COLORS.length];
 }
 
-function fmtTime(sec) {
-  sec = Math.max(0, Math.floor(sec));
-  return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
-}
-
 // ---------------------------------------------------------------- 01-font.js
 /* ==========================================================================
- * 01-font.js \u2014 two bitmap fonts (5x7 "big" and 3x5 "small"), cached text
+ * 01-font.js \u2014 bitmap fonts (5x7 "big" and 3x5 "small", capitals only; "talk" is big with small letters too), cached text
  * ======================================================================== */
 
 const FONT_BIG = { h: 7, w: 5, space: 3, glyphs: {
@@ -308,11 +303,23 @@ const FONT_SMALL = { h: 5, w: 3, space: 2, glyphs: {
 } };
 
 /** Normalise text to the glyphs we have (uppercase, accents stripped). */
-function normText(str) {
+// big, and small letters with it: for a voice that can be kind or shout (the loudspeaker in the opening, 77-letgo.js)
+const FONT_TALK = { h: 9, w: 5, space: 3, mixed: true, glyphs: Object.assign({}, FONT_BIG.glyphs, {
+  a: [0, 0, 14, 1, 15, 17, 15], b: [16, 16, 30, 17, 17, 17, 30], c: [0, 0, 14, 16, 16, 16, 14], d: [1, 1, 15, 17, 17, 17, 15],
+  e: [0, 0, 14, 17, 31, 16, 14], f: [6, 8, 28, 8, 8, 8, 8], g: [0, 0, 15, 17, 17, 17, 15, 1, 14], h: [16, 16, 30, 17, 17, 17, 17],
+  i: [4, 0, 4, 4, 4, 4, 4], j: [2, 0, 2, 2, 2, 2, 2, 2, 12], k: [16, 16, 18, 20, 24, 20, 18], l: [8, 8, 8, 8, 8, 8, 4],
+  m: [0, 0, 26, 21, 21, 21, 21], n: [0, 0, 30, 17, 17, 17, 17], o: [0, 0, 14, 17, 17, 17, 14], p: [0, 0, 30, 17, 17, 17, 30, 16, 16],
+  q: [0, 0, 15, 17, 17, 17, 15, 1, 1], r: [0, 0, 22, 24, 16, 16, 16], s: [0, 0, 15, 16, 14, 1, 30], t: [8, 8, 28, 8, 8, 8, 6],
+  u: [0, 0, 17, 17, 17, 17, 15], v: [0, 0, 17, 17, 17, 10, 4], w: [0, 0, 17, 17, 21, 21, 10], x: [0, 0, 17, 10, 4, 10, 17],
+  y: [0, 0, 17, 17, 17, 17, 15, 1, 14], z: [0, 0, 31, 2, 4, 8, 31],
+}) };
+const fontOf = (name) => (name === 'big' ? FONT_BIG : name === 'talk' ? FONT_TALK : FONT_SMALL);
+
+function normText(str, mixed) {
   let s = String(str == null ? '' : str);
   try { s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch (e) { /* old engines */ }
   s = s.replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/\u2013/g, '-');
-  return s.toUpperCase();
+  return mixed ? s : s.toUpperCase();
 }
 
 function glyphInfo(font, ch) {
@@ -331,8 +338,8 @@ function glyphInfo(font, ch) {
 }
 
 function textWidth(str, fontName) {
-  const font = fontName === 'big' ? FONT_BIG : FONT_SMALL;
-  const s = normText(str);
+  const font = fontOf(fontName);
+  const s = normText(str, font.mixed);
   let w = 0;
   for (let i = 0; i < s.length; i++) {
     const gi = glyphInfo(font, s[i]);
@@ -346,8 +353,8 @@ function textCanvas(str, fontName, color, outline) {
   const key = fontName + '|' + color + '|' + (outline || '') + '|' + str;
   let c = textCache.get(key);
   if (c) return c;
-  const font = fontName === 'big' ? FONT_BIG : FONT_SMALL;
-  const s = normText(str);
+  const font = fontOf(fontName);
+  const s = normText(str, font.mixed);
   const pad = outline ? 1 : 0;
   const tw = textWidth(s, fontName);
   c = makeCanvas(tw + pad * 2, font.h + pad * 2);
@@ -554,6 +561,7 @@ const Sound = (function () {
     blink(t, b) { osc('p25', 300, t, 0.2, 0.16, b, { slide: 1800, vib: 0.03, vibRate: 30 }); },
     dash(t, b) { noise(t, 0.22, 0.25, b, { filter: 'bandpass', freq: 400, sweep: 3000, q: 1.2 }); },
     stamp(t, b) { osc('square', 180, t, 0.06, 0.18, b, { slide: 90 }); noise(t, 0.06, 0.2, b, { filter: 'lowpass', freq: 700 }); },
+    gulp(t, b) { osc('p25', 260, t, 0.07, 0.13, b, { slide: 120 }); osc('p25', 170, t + 0.08, 0.09, 0.13, b, { slide: 420 }); }, // (57-hungry.js)
     spit(t, b) { osc('p25', 700, t, 0.1, 0.12, b, { slide: 300 }); },
     coinThrow(t, b) { osc('p50', 1200, t, 0.05, 0.1, b); osc('p50', 900, t + 0.04, 0.05, 0.1, b); },
     checkpoint(t, b) { [72, 76, 79, 84].forEach((m, i) => osc('p25', mtof(m), t + i * 0.06, 0.12, 0.15, b)); },
@@ -592,6 +600,13 @@ const Sound = (function () {
       for (let i = 0; i < 6; i++) noise(t + i * 0.12, 0.35, 0.3 - i * 0.03, b, { filter: 'lowpass', freq: 2400 - i * 300, sweep: 120 });
       osc('sawtooth', 400, t, 1.2, 0.12, b, { slide: 40 });
     },
+    // the opening (77-letgo.js): the loudspeaker while it is still kind, coffee into a mug, somebody's shoes on the carpet
+    chime(t, b) { osc('triangle', 784, t, 0.32, 0.2, b); osc('triangle', 1047, t + 0.17, 0.5, 0.2, b); osc('sine', 1568, t + 0.17, 0.4, 0.05, b); },
+    pour(t, b) { noise(t, 0.8, 0.09, b, { filter: 'bandpass', freq: 700, sweep: 1700, q: 3 }); for (let i = 0; i < 7; i++) osc('sine', 380 + i * 45, t + 0.05 + i * 0.1, 0.06, 0.06, b, { slide: 520 + i * 60 }); },
+    clap(t, b) { noise(t, 0.03, 0.06 + 0.05 * Math.random(), b, { filter: 'bandpass', freq: 1300 + 900 * Math.random(), q: 2 }); }, // one pair of hands
+    murmur(t, b) { osc('triangle', 300 + (Math.floor(t * 9) % 4) * 28, t, 0.07, 0.11, b); }, // a letter of it, kind and then not
+    bark(t, b) { osc('square', 196, t, 0.05, 0.05, b); noise(t, 0.03, 0.03, b, { filter: 'bandpass', freq: 1800, q: 3 }); },
+    step(t, b) { noise(t, 0.05, 0.12, b, { filter: 'lowpass', freq: 420 }); osc('sine', 110, t, 0.05, 0.1, b, { slide: 70 }); },
     ring(t, b) { for (let i = 0; i < 6; i++) osc('p50', i % 2 ? 1480 : 1760, t + i * 0.045, 0.045, 0.08, b); },
     boo(t, b) { osc('triangle', 520, t, 0.6, 0.2, b, { slide: 300, vib: 0.05, vibRate: 6 }); },
     thunder(t, b) { noise(t, 1.4, 0.35, b, { filter: 'lowpass', freq: 600, sweep: 60 }); },
@@ -684,6 +699,10 @@ const Sound = (function () {
     boss: { seed: 97, bpm: 152, root: 57, scale: 'harmonic', prog: [0, 0, 5, 4, 0, 0, 5, 4], lead: 'p50', bass: 'boss', drums: 'boss', arp: true },
     finale: { seed: 105, bpm: 126, root: 60, scale: 'major', prog: [0, 3, 4, 0, 5, 3, 4, 0], lead: 'p25', bass: 'eighths', drums: 'march', arp: true, harmony: true },
     map: { seed: 127, bpm: 110, root: 62, scale: 'mixo', prog: [0, 3, 4, 0, 5, 3, 6, 4], lead: 'p25', bass: 'walk', drums: 'march', arp: true },
+    // an ordinary office, before all of it (77-letgo.js): one little tune, and fewer to play it as the desks empty
+    office: { seed: 159, bpm: 108, root: 60, scale: 'major', prog: [0, 5, 1, 4, 0, 5, 1, 4], lead: 'triangle', bass: 'walk', drums: 'shuffle', swing: 0.16, arp: true },
+    office2: { seed: 159, bpm: 92, root: 60, scale: 'major', prog: [0, 5, 1, 4, 0, 5, 1, 4], lead: 'triangle', bass: 'pulse', drums: 'none', swing: 0.16 },
+    office3: { seed: 159, bpm: 72, root: 57, scale: 'minor', prog: [0, 5, 1, 4, 0, 5, 1, 4], lead: 'triangle', bass: 'none', drums: 'none', echo: true },
     forge: { seed: 113, bpm: 100, root: 57, scale: 'mixo', prog: [0, 6, 3, 0, 0, 6, 4, 0], lead: 'p50', bass: 'pulse', drums: 'anvil' },
   };
 
@@ -824,8 +843,9 @@ const Sound = (function () {
     nextT = ac.currentTime + 0.06;
   }
 
-  /** Request a song. If it's a one-shot (fanfare), resumes `wanted` afterwards. */
+  /** Request a song, or silence (null). If it's a one-shot (fanfare), resumes `wanted` afterwards. */
   function music(id) {
+    if (!id) { wanted = songId = song = null; return; }
     if (id === 'fanfare') {
       resumeAfter = wanted && wanted !== 'fanfare' ? wanted : resumeAfter;
       wanted = 'fanfare';
@@ -989,7 +1009,9 @@ const HERO_POSES = {
   // drinking from the company thermos (58-snacks.js), standing still: brought up, tipped at the mouth, tipped further with
   // the head back. The weapon waits in the far hand
   drink0: { by: 0, lb: [0, 0], lf: [0, 0], ab: 'down', af: 'fwd', w: 'rest', drink: 1 },
-  clock0: { by: 0, lb: [0, 0], lf: [1, 0], ab: 'down', af: 'fwd', w: 'rest', drink: 4 }, // (clocking in, the arm out: 58-snacks.js draws the card)
+  // on a bench (58-snacks.js): the seat is 4 px up, the thighs along it and the shins down; sit1 with the eyes shut
+  sit0: { by: 2, lb: [0, 0], lf: [0, 0], ab: 'down', af: 'fwd', w: 'rest', duck: true, sit: true },
+  sit1: { by: 2, lb: [0, 0], lf: [0, 0], ab: 'down', af: 'fwd', w: 'rest', duck: true, sit: true, blink: true },
   drink1: { by: 0, lb: [0, 0], lf: [0, 0], ab: 'down', af: 'rise', w: 'rest', drink: 2 },
   drink2: { by: 0, lb: [0, 0], lf: [0, 0], ab: 'down', af: 'rise', w: 'rest', drink: 3, tilt: -1, blink: true },
   // charging a charge attack (user request 2026-12-22, "add the pose"): a low, wide stance held until you let go, as
@@ -1316,6 +1338,7 @@ function drawHeroFrame(g, cls, poseName, tick) {
   const arm = (sx, sy, kind, col, hand) => {
     // returns hand position
     switch (kind) {
+      case 'none': return [sx, sy]; // (77-letgo.js draws its own)
       case 'fwd': d.r(sx, sy, 2, 2, col); d.r(sx + 1, sy + 2, 2, 2, col); d.r(sx + 2, sy + 4, 2, 1, hand); return [sx + 3, sy + 4];
       case 'back': d.r(sx, sy, 2, 2, col); d.r(sx - 1, sy + 2, 2, 2, col); d.r(sx - 2, sy + 4, 2, 1, hand); return [sx - 2, sy + 4];
       case 'out': d.r(sx, sy, 5, 2, col); d.r(sx + 5, sy, 2, 2, hand); return [sx + 6, sy];
@@ -1383,6 +1406,11 @@ function drawHeroFrame(g, cls, poseName, tick) {
     if (kick) { // horizontal kick
       d.r(x - 1, legTop - 2, 6, 5, col); d.r(x + 4, legTop - 2, 6, 4, col); d.r(x - 1, legTop + 2, 6, 1, colD); d.r(x + 5, legTop + 1, 5, 1, colD);
       d.r(x + 10, legTop - 4, 3, 7, boot); d.r(x + 9, legTop - 2, 2, 4, boot); d.r(x + 12, legTop - 4, 1, 7, bootD);
+      return;
+    }
+    if (pose.sit) { // along the seat, over its edge, and down
+      const far = x > 14, X = far ? 18 : 16; if (far) { col = shade(col, -0.3); boot = shade(boot, -0.35); }
+      d.r(13, 26, X - 10, 2, col); d.r(13, 27, X - 12, 1, colD); d.r(X, 27, 3, 2, col); d.r(X, 29, 5, 1, boot); d.r(X, 30, 5, 1, bootD);
       return;
     }
     if (pose.duck) {
@@ -2784,7 +2812,7 @@ const BIOMES = {
     sky: [[0, '#12040a'], [0.4, '#2a0a10'], [0.75, '#561812'], [1, '#8a3216']],
     tile: { top: '#5e5a72', topL: '#8a86a0', topD: '#3e3a50', fill: '#4a1e1c', fillD: '#30100f', fillL: '#6a2e26', plat: '#9a9284', platD: '#625c52', platL: '#c4bca8' },
     enemies: [['bot', 3], ['slime', 2], ['goblin', 1], ['bat', 1]],
-    ambient: 'embers', deco: ['fileCabinet', 'deadPlant', 'paperStack', 'officeChair', 'deadPlant', 'paperStack'], // (no water coolers: one means a boss is next)
+    ambient: 'embers', deco: ['fileCabinet', 'deadPlant', 'paperStack', 'officeChair', 'deadPlant', 'paperStack'], // (no water coolers: one is always a checkpoint)
     mapLand: { top: '#7a2e22', topL: '#a84a2e', topD: '#4e1a16', fill: '#3a1210', fillD: '#240a08' }, // red rock on the World Map
   },
 };
@@ -2915,6 +2943,7 @@ const ENEMY_INFO = {
   spider: { name: 'Red Tape Spider', elite: 'Senior' },
   mimic: { name: 'Job Scam Mimic', elite: 'Premium' },
   warlock: { name: 'Reorg Warlock', elite: 'Chief' },
+  security: { name: 'Security', elite: 'Head of' },
 };
 function enemyTitle(type, elite) { const i = ENEMY_INFO[type] || ENEMY_INFO.slime; return elite ? i.elite + ' ' + i.name : i.name; }
 
@@ -2936,15 +2965,15 @@ const BIOME_HAZARDS = {
 const BIOME_FOES = {
   forest: [['intern', 3], ['wisp', 2], ['mimic', 1]],
   caves: [['spider', 3], ['mimic', 2], ['intern', 1]],
-  desert: [['wisp', 2], ['keeper', 2], ['mimic', 1], ['intern', 1]],
-  snow: [['wisp', 2], ['keeper', 2], ['intern', 1]],
+  desert: [['wisp', 2], ['keeper', 2], ['mimic', 1], ['intern', 1], ['security', 1]],
+  snow: [['wisp', 2], ['keeper', 2], ['intern', 1], ['security', 1]],
   swamp: [['intern', 2], ['wisp', 2], ['mimic', 1]],
   sky: [['wisp', 3], ['intern', 1]],
-  autumn: [['spider', 2], ['keeper', 2], ['mimic', 1]],
+  autumn: [['spider', 2], ['keeper', 2], ['mimic', 1], ['security', 1]],
   hell: [['intern', 3], ['spider', 1], ['mimic', 1]],
 };
-const FOE_MIN_SEQ = { intern: 1, wisp: 2, mimic: 2, spider: 2, keeper: 3 };
-const NEW_FOES = ['wisp', 'keeper', 'intern', 'spider', 'mimic'];
+const FOE_MIN_SEQ = { intern: 1, wisp: 2, mimic: 2, spider: 2, keeper: 3, security: 4 };
+const NEW_FOES = ['wisp', 'keeper', 'intern', 'spider', 'mimic', 'security'];
 
 /**
  * Hazards, featured new enemies, elite share and warlock count for a level.
@@ -3314,7 +3343,7 @@ function bossForRound(round) {
 
 /** Zone length in tiles: 80..140, deterministic from milestone + seed. */
 /** Every level is this many times its original length (user request 2026-12-18: levels 2x as long).
- *  Enemies scale with length on their own; hazard sections and checkpoint flags are scaled in generateGeo. */
+ *  Enemies scale with length on their own; hazard sections are scaled in generateGeo. */
 const LEVEL_SCALE = 2;
 
 function zoneLengthFor(milestone, seed) {
@@ -3328,13 +3357,6 @@ function zoneLengthFor(milestone, seed) {
     default: base = r.int(96, 140);
   }
   return base * LEVEL_SCALE;
-}
-
-/** Par time (s) for the speed challenge: generous for the slowest class. */
-function parFor(milestone, lenTiles) {
-  const run = (lenTiles * TILE) / (1.4 * 60); // knight running non-stop
-  const extra = { applied: 15, response: 45, interview: 70, offer: 20, rejected: 20 }[milestone] || 15;
-  return Math.ceil((run * 1.6 + extra) / 5) * 5;
 }
 
 function seqOf(z, i) { return Number.isFinite(z && z.seq) ? z.seq : i; }
@@ -3387,13 +3409,9 @@ function planZoneImpl(opts) {
     modifiers.sort((a, b) => MODIFIER_IDS.indexOf(a) - MODIFIER_IDS.indexOf(b));
   } else rng.next(); // keep the RNG stream aligned
 
-  // --- challenge
-  let types = milestone === 'rejected' ? ['allcoins', 'speed'] : ['nodamage', 'allcoins', 'speed'];
-  const prevCh = prev && prev.challenge && prev.challenge.type;
-  if (prevCh && types.length > 1) { const t2 = types.filter((t) => t !== prevCh); if (t2.length) types = t2; }
-  const type = types[Math.floor(rng.next() * types.length)];
-  const challenge = { type };
-  if (type === 'speed') challenge.par = parFor(milestone, zoneLengthFor(milestone, seed));
+  // --- challenge: looking everywhere, never speed or taking no damage (user 2026-12-26: "I want players to follow the story
+  // and clear not try to speed run this game. We want to reward exploration and immersion")
+  const challenge = { type: 'allcoins' };
 
   const boss = milestone === 'interview' ? bossForRound(round) : milestone === 'response' ? 'ghost' : null;
   return { biome, modifiers, challenge, boss, seed, name: zoneTitle(milestone, biome, seed, boss) };
@@ -3440,13 +3458,13 @@ function generateGeo(seg) {
   const coin = (x, y) => geo.coins.push({ x, y });
   const platform = (c0, n, row) => { for (let i = c0; i < c0 + n && i < len; i++) geo.plat[row * len + i] = 1; };
   const markCols = (a, b) => { for (let i = a; i <= b; i++) geo.hzCols.add(i); };
-  const flag = (col) => {
-    geo.props.push({ type: 'flag', x: col * TILE + 8, y: surfY(H[col]) });
-    geo.checkpoints.push({ x: col * TILE + 8, y: surfY(H[col]), kind: 'flag' });
-    if (seg.biome === 'hell') geo.hearts.push({ x: (col + 2) * TILE + 8, y: surfY(H[col]) - 10 }); // (clocks fill nothing: 58-snacks.js)
+  // a water cooler, the only checkpoint there is (58-snacks.js); and the safe area at a boss's door: a cooler, a vending machine
+  // and a bench, always all three (user 2026-12-26)
+  const cooler = (col) => {
+    geo.props.push({ type: 'cooler', x: col * TILE + 8, y: surfY(H[col]) });
+    geo.checkpoints.push({ x: col * TILE + 8, y: surfY(H[col]), kind: 'cooler' });
   };
-  // a boss's door: the last checkpoint before it is a water cooler, with a vending machine beside it (58-snacks.js)
-  const cooler = (at) => { const p = geo.props.filter((q) => q.type === 'flag').pop(); p.type = 'cooler'; geo.props.push({ type: 'machine', x: at * TILE + 8, y: surfY(3) }); return geo.props[geo.props.length - 1]; };
+  const safeArea = (at, machine, bench) => { cooler(at); for (const [type, col] of [['machine', machine], ['bench', bench]]) geo.props.push({ type, x: col * TILE + 8, y: surfY(H[col]) }); };
 
   // ---- start: the level's own start point + company banner post (no waystones: the map replaces them)
   setFlat(10);
@@ -3455,13 +3473,13 @@ function generateGeo(seg) {
   if (seg.seq > 0 && ms !== 'rejected') geo.props.push({ type: 'machine', x: 5 * TILE + 8, y: surfY(3) }); // (none in the first level: nobody has a coin yet)
   geo.checkpoints.push({ x: 2 * TILE + 8, y: surfY(3), kind: 'start' });
 
-  const endLen = ms === 'interview' ? 32 : ms === 'offer' ? 18 : ms === 'rejected' ? 18 : 10;
+  const endLen = ms === 'interview' ? 34 : ms === 'offer' ? 18 : ms === 'rejected' ? 18 : 10;
   const bodyEnd = len - endLen;
   const midCol = Math.floor((10 + bodyEnd) / 2);
-  // checkpoint flags evenly through the body: one per original level length (two in a doubled level, at the thirds)
-  const flagCols = [];
-  for (let k = 1; k <= LEVEL_SCALE; k++) flagCols.push(Math.floor(10 + ((bodyEnd - 10) * k) / (LEVEL_SCALE + 1)));
-  let flagsPlaced = 0;
+  // one water cooler about halfway, besides the safe area at a boss's door (user 2026-12-26: fewer of them, and earned). A level
+  // with the hunt in the middle has its safe area there instead
+  const coolerCols = ms === 'response' ? [] : [Math.floor(10 + (bodyEnd - 10) / 2)];
+  let coolersPlaced = 0;
 
   const kinds = (() => {
     if (ms === 'rejected') return [['flat', 3], ['step', 3], ['plat', 3], ['hill', 2], ['dummy', 4]];
@@ -3489,7 +3507,7 @@ function generateGeo(seg) {
   });
   const HARD_STAGES = new Set(['guard', 'double', 'finale']);
   const guardCols = [], calm = new Set(); // where a twist's foe waits; stretches kept free of foes
-  // the columns a section takes (with a waiting flag's 3), so the finale's spot can be kept for it
+  // the columns a section takes (with a waiting cooler's 3), so the finale's spot can be kept for it
   const needOf = (q) => {
     const two = q.stage === 'double' || q.stage === 'finale', guarded = q.stage === 'guard' || q.stage === 'finale';
     return (HAZARD_ROOM[q.type] || 12) * (two ? 2 : 1) + 2 + (guarded ? 4 : 0) + (q.stage === 'teach' ? 4 : q.stage === 'finale' ? 6 : 0) + 3;
@@ -3638,22 +3656,19 @@ function generateGeo(seg) {
     }
   };
 
-  // a flag due within FLAG_PULL tiles of a twist or the finale waits and goes right before it, so a death there
+  // a cooler due within COOLER_PULL tiles of a twist or the finale waits and goes right before it, so a death there
   // costs a quick retry, not a walk back (LEVEL-DESIGN.md)
-  const FLAG_PULL = 24;
-  const flagDue = () => flagsPlaced < flagCols.length && c >= flagCols[flagsPlaced];
+  const COOLER_PULL = 24;
+  const coolerDue = () => coolersPlaced < coolerCols.length && c >= coolerCols[coolersPlaced];
   /* The hunt's clearing: the Ghosting Ghost's own open stretch (user 2026-12-23: "i think the ghosting ghost boss feels unfair
    * because there are so many enemies around it. It should have its own "room" or stage without new enemies and with
    * platforms", "it doesnt have to be a room since it's more of a mini boss, just a designated area"). It hid at a random
    * spot of the ordinary level. HUNT_W flat tiles, no walls, a torch at either end: two low platforms and a higher one
-   * between them, each a jump from the last, a flag just before, and no enemy placed within HUNT_CALM tiles of it. */
+   * between them, each a jump from the last, the safe area just before, and no enemy placed within HUNT_CALM tiles of it. */
   const HUNT_W = 26, HUNT_CALM = 12, huntAt = ms === 'response' ? Math.min(Math.floor(len * 0.5), bodyEnd - HUNT_W - 8) : Infinity;
   const huntClearing = () => {
     while (h > 4) { h -= Math.min(2, h - 4); setFlat(3); }
-    setFlat(2);
-    if (!geo.checkpoints.length || c * TILE - geo.checkpoints[geo.checkpoints.length - 1].x > 10 * TILE) { flag(c - 1); if (flagDue()) flagsPlaced++; }
-    cooler(c + 1).y = surfY(h);
-    setFlat(4);
+    setFlat(9); safeArea(c - 7, c - 5, c - 3);
     const a = c, row = ROWS - h - 3;
     setFlat(HUNT_W);
     platform(a + 4, 4, row); platform(a + 10, 6, row - 2); platform(a + 18, 4, row);
@@ -3665,15 +3680,15 @@ function generateGeo(seg) {
   };
   while (c < bodyEnd) {
     if (!geo.hunt && c >= huntAt) { huntClearing(); continue; }
-    // checkpoint flag on flat ground at each third
-    if (flagDue()) {
+    // the water cooler, on flat ground
+    if (coolerDue()) {
       const nx = hzQueue[0];
-      const wait = nx && HARD_STAGES.has(nx.stage) && nx.col - c <= FLAG_PULL && c < flagCols[flagsPlaced] + FLAG_PULL;
+      const wait = nx && HARD_STAGES.has(nx.stage) && nx.col - c <= COOLER_PULL && c < coolerCols[coolersPlaced] + COOLER_PULL;
       if (!wait) {
         setFlat(2);
-        flag(c - 1);
+        cooler(c - 1);
         setFlat(3);
-        flagsPlaced++;
+        coolersPlaced++;
         continue;
       }
     }
@@ -3689,7 +3704,7 @@ function generateGeo(seg) {
       const need = needOf(q), fin = hzQueue.find((x) => x.stage === 'finale');
       if (fin && c + need > fin.col) continue; // it would run into the finale's spot: skip it
       if (room >= need) {
-        if (flagDue()) { setFlat(2); flag(c - 1); setFlat(1); flagsPlaced++; } // the waiting flag
+        if (coolerDue()) { setFlat(2); cooler(c - 1); setFlat(1); coolersPlaced++; } // the waiting cooler
         (geo.sections = geo.sections || []).push({ col: c, type: q.type, stage: q.stage }); // for the dev tools
         hazardSection(q.type, q.stage);
         if (two) hazardSection(q.type, 'test');
@@ -3803,8 +3818,8 @@ function generateGeo(seg) {
     while (c < len) H[c++] = 3;
     const A = len - 26, B = len - 7;
     geo.arena = { wallL: A, wallR: B, floorY: surfY(3), x0: A * TILE, x1: (B + 1) * TILE };
-    // checkpoint right outside the arena door (SPEC 7.10): a death costs a short walk, not a re-run
-    flag(A - 2); cooler(A - 4);
+    // the safe area right outside the arena door (SPEC 7.10): a death costs a short walk, not a re-run
+    safeArea(A - 2, A - 4, A - 6);
     geo.exitX = (len - 4) * TILE + 8;
     geo.props.push({ type: 'arch', x: geo.exitX, y: surfY(3) });
     if (mods.has('movers')) {
@@ -4048,17 +4063,19 @@ function verifyLevelGeo(seg, geo) {
  * by side, left to right. A map can be as tall as it likes: the world is as high as its tallest chunk (14 rows at least),
  * and floors can sit above floors. v goes up when a level is redrawn, so old best times don't count.
  *
- *   #  solid ground or wall                   S  start          F  time clock (a checkpoint)   E  the exit's arch
- *   W  water cooler, one a map: before its boss, and only there          M  vending machine      +  a heart, lying there (none are, since 2026-12-24)
+ *   #  solid ground or wall                   S  start          W  water cooler (the checkpoint)   E  the exit's arch
+ *   M  vending machine      N  bench (W, M and N together: the safe area before a boss)      +  a heart, lying there (none are, since 2026-12-24)
+ *   I  an office partition: a solid wall made of glass, to see through
  *   =  shelf (jump up through, Down+Z drops)  B  company banner 1-9  a sign: signs[n], shown as the hero passes
  *   ~  crumbling shelf                        o  coin           c v q p  crate, vase, barrel, box
  *   L  lava, in place of a floor's top tile   !  ember drip, from here down
- *   s slime  r auto-reject bot  g goblin  b bat  i intern pack  w wisp  k gatekeeper  x spider  m mimic  h ghost
+ *   s slime  r auto-reject bot  g goblin  b bat  i intern pack  w wisp  k gatekeeper  x spider  m mimic  h ghost  u Security
+ *   z  a slime that swallows the coins on the floor beside it, once it is on the screen (57-hungry.js)
  *   H  a class's stand (the first is the knight's, then CLASS_IDS' order)  T  practice dummy   G  the opening's gate
  *   ^  strip light on a ceiling               *  loudspeaker on a wall
  *   U  the exit as stairs up, in place of E: leave 4 tiles of floor from here on, and 5 of room above it
  *   P  the printer (59-printer.js), asleep: `fight: [from, to]` is the stretch of columns it keeps to
- *   R  a roller shutter, from here up to the ceiling: down until the printer is beaten
+ *   R  a roller shutter, from here up to the ceiling: down until the printer is beaten (or Security, in a map that has it)
  *   _  a hatch: jump up through it as through a shelf, and it slams shut under you
  *
  * K V % " Z A, and flood, mail, hunt, shade, runoff: the flooded mailroom's (59-mailroom.js). A sign can be { text, look: 'hole' }.
@@ -4073,9 +4090,9 @@ function verifyLevelGeo(seg, geo) {
  * wide, in a shaft, from ground height `from` to `to`. A letter for another hazard goes in here when a map needs it.
  * ======================================================================== */
 
-const MAP_FOES = { s: 'slime', r: 'bot', g: 'goblin', b: 'bat', i: 'intern', w: 'wisp', k: 'keeper', x: 'spider', m: 'mimic', h: 'ghost' };
+const MAP_FOES = { s: 'slime', r: 'bot', g: 'goblin', b: 'bat', i: 'intern', w: 'wisp', k: 'keeper', x: 'spider', m: 'mimic', h: 'ghost', u: 'security' };
 const MAP_BREAKS = { c: 'crate', v: 'vase', q: 'barrel', p: 'box' };
-const MAP_DECO = { f: 'fileCabinet', p: 'paperStack', c: 'officeChair', d: 'deadPlant', D: 'desk', O: 'ownDesk', C: 'cubicle', N: 'samDesk', J: 'posting', W: 'frostWindow' };
+const MAP_DECO = { f: 'fileCabinet', p: 'paperStack', c: 'officeChair', d: 'deadPlant', D: 'desk', O: 'ownDesk', C: 'cubicle', N: 'samDesk', J: 'posting', W: 'frostWindow', T: 'breakTable', G: 'guardChair', K: 'wallClock', Q: 'rubble', Y: 'fallenPlant' };
 const LIFT_SPEED = 0.016;
 
 /** The chunks side by side: { len, rows, at(c, k) } (k: 1 is the bottom row of tiles), and what's wrong with the drawing. */
@@ -4114,6 +4131,7 @@ function mapGeo(map) {
     const t = M.at(c, k), row = ROWS - k, x = c * TILE + 8, foot = (row + 1) * TILE;
     if (t === ' ' || t === '#') continue;
     const on = M.at(c, k - 1), held = on === '#' || on === '=' || on === '~' || on === '_';
+    if (t === 'I') { geo.plat[row * M.len + c] = 3; (geo.glass = geo.glass || new Set()).add(row * M.len + c); continue; }
     if (t === 'X') (geo.cracks = geo.cracks || []).push({ c, k }); // (drawn open: sealSecrets shuts it)
     else if (t === '=' || t === '~' || t === '_') {
       geo.plat[row * M.len + c] = 1;
@@ -4137,6 +4155,7 @@ function mapGeo(map) {
     }
     else if (t === 'A') geo.hunt = { x, y: row * TILE, x0: (map.hunt || [0, M.len])[0] * TILE, x1: (map.hunt || [0, M.len])[1] * TILE };
     else if (t === 'Z') geo.enemies.push({ type: 'bot', x, y: foot, elite: false, ground: foot, busy: true });
+    else if (t === 'z') geo.enemies.push({ type: 'slime', x, y: foot, elite: false, ground: foot, hungry: true }); // (57-hungry.js)
     else if (t === '*') geo.decos.push({ type: 'speaker', x, y: row * TILE, v: 0, back: true });
     else if (MAP_FOES[t]) {
       const type = MAP_FOES[t], fly = flying.has(type);
@@ -4147,8 +4166,8 @@ function mapGeo(map) {
     } else {
       if (!held) problems.push('"' + t + '" over nothing at col ' + c + ', height ' + k);
       if (t === 'S') { geo.props.push({ type: 'startPost', x, y: foot }); geo.checkpoints.push({ x, y: foot, kind: 'start' }); }
-      else if (t === 'F') { geo.props.push({ type: 'flag', x, y: foot }); geo.checkpoints.push({ x, y: foot, kind: 'flag' }); }
-      else if (t === 'W') { geo.props.push({ type: 'cooler', x, y: foot }); geo.checkpoints.push({ x, y: foot, kind: 'flag' }); }
+      else if (t === 'W') { geo.props.push({ type: 'cooler', x, y: foot }); geo.checkpoints.push({ x, y: foot, kind: 'cooler' }); }
+      else if (t === 'N') geo.props.push({ type: 'bench', x, y: foot });
       else if (t === 'M') geo.props.push({ type: 'machine', x, y: foot });
       else if (t === 'B') geo.props.push({ type: 'bannerPost', x, y: foot });
       else if (t === 'T') geo.props.push({ type: 'dummy', x, y: foot });
@@ -4166,6 +4185,7 @@ function mapGeo(map) {
       else problems.push('unknown letter "' + t + '" at col ' + c);
     }
   }
+  geo.guard = !!geo.shutter && geo.enemies.some((e) => e.type === 'security'); // (57-security.js)
   for (const z of map.rise || []) geo.hazards.push({ type: 'rise', x0: 0, x1: M.len * TILE, y: WORLD_H, from: z.from, to: z.to, at: z.at, say: z.say || '' });
   const walls = [];
   map.chunks.forEach((ch, i) => {
@@ -4176,7 +4196,7 @@ function mapGeo(map) {
       const type = MAP_DECO[t], c = c0 + x;
       if (!type) { problems.push('unknown deco "' + t + '" at col ' + c); return; }
       if (M.at(c, +k) !== '#' && M.at(c, +k) !== '=') problems.push(type + ' over nothing at col ' + c + ', height ' + k);
-      geo.decos.push({ type, x: c * TILE + 8, y: surfY(+k), v: (c * 7) % 4, back: type === 'cubicle' });
+      geo.decos.push({ type, x: c * TILE + 8, y: surfY(+k), v: (c * 7) % 4, back: type === 'cubicle' || type === 'wallClock' });
     });
     if (ch.lift) {
       const L = ch.lift, x = (c0 + L.x) * TILE, y0 = surfY(L.from) - 8;
@@ -4444,7 +4464,7 @@ function shieldBurst(h, frames) {
   }
 }
 function stunEnemy(e, frames) {
-  if (!frames || e.dead || (e.elite && e.type !== 'keeper')) return;
+  if (!frames || e.dead || standsFirm(e)) return; // (57-security.js)
   if (e.type === 'ghost') {
     // a little Ghosting Ghost bashed by the shield stays solid and hittable through the stun, then goes
     // back to its clock when it wears off (user request 2026-12-19: "ghosting ghost should remain tangible when shield bashed",
@@ -4638,7 +4658,7 @@ const RELEASE_BUF = 20; // (frames a let-go-early attack waits for the last atta
  * dropped, and one during the pause after the second hit, just when the third is pressed, was never read at all). */
 const ATK_BUF = 10;
 function updateCharge(h, inp, ctrl) {
-  if (!CHARGE_MOVES[h.cls] || h.bare || inp === NO_INPUT || inp.frozen || !ctrl || h.chargeT > 0 || h.dashT > 0 || h.backflip > 0 || h.blocking || inp.pressed.special) { cancelCharge(h); return; }
+  if (!CHARGE_MOVES[h.cls] || heroRank() < 1 || h.bare || inp === NO_INPUT || inp.frozen || !ctrl || h.chargeT > 0 || h.dashT > 0 || h.backflip > 0 || h.blocking || inp.pressed.special) { cancelCharge(h); return; }
   if (inp.pressed.attack) { h.pwrT = 1; h.pwrReady = false; h.holdT = 1; return; }
   if (h.pwrT === 0) return;
   if (inp.held.attack && ++h.holdT < CHARGE_MAX_HOLD) {
@@ -4712,6 +4732,7 @@ function updateHero(inp) {
   // the hole, but a jump pressed during it counts at once (user report 2026-12-22: "after falling into a pit and
   // respawning, I cannot immediately jump, but I can move" - the press was thrown away, and holding didn't count)
   h.aimHeld = inp.held.up ? 'up' : inp.held.down && !h.onGround ? 'down' : ''; // (monkCounter: a hit lands outside the hero's step)
+  crackStep(h); flingStep(h); // (57-promotions.js)
   if (h.freezeT > 0) { h.freezeT--; inp = { held: { jump: inp.held.jump }, pressed: { jump: inp.pressed.jump }, frozen: true }; }
   if (h.dead > 0) {
     // the hero fades out, then the death screen opens (62-death.js); h.dead stays at 1 until an option is picked
@@ -4719,7 +4740,7 @@ function updateHero(inp) {
     else if (!G.death) openDeath();
     return;
   }
-  inp = drinkStep(h, inp); drinkTip(h); // (58-snacks.js)
+  inp = drinkStep(h, inp); drinkTip(h); benchStep(h, inp); // (58-snacks.js)
   const def = CLASS_DEFS[h.cls];
   const grav = gravityNow();
   // (the rogue's slip holds while it's still inside a foe, ROGUE_SLIP_MORE frames at most)
@@ -4774,6 +4795,8 @@ function updateHero(inp) {
     moveY(h, 0.01, true);
     return finishHero(h, inp);
   }
+
+  if (rushStep(h, inp, ctrl)) return finishHero(h, inp); // (the knight's fourth press: 57-promotions.js)
 
   // ---- monk dash kick and the rogue's dash-through stab (override movement)
   if (h.dashT > 0) {
@@ -5126,7 +5149,7 @@ function isFlier(e) { return !WALKERS.has(e.type) && e.type !== 'spider' && e.ty
 const RELAUNCH_FREE = 60;
 /** The dragon palm lifts a foe: true if it went up (and the air combo is on). */
 function launchFoe(e, h) {
-  if (e.dead || e.elite) return false;
+  if (e.dead || standsFirm(e) || e.elite) return false;
   if (e.launched && !(e.freeT >= RELAUNCH_FREE)) return false;
   e.launched = true;
   if (LIFTABLE.has(e.type)) { e.vy = -LAUNCH_VY; e.vx = h.face * 0.3; e.st = 0; }
@@ -5144,7 +5167,7 @@ function juggleHit(e, h) {
 }
 /** The axe kick slams the foe down. */
 function slamFoe(e, h) {
-  if (e.dead) return;
+  if (e.dead || e.type === 'security') return;
   if (LIFTABLE.has(e.type)) { e.vy = AXE_SLAM_VY; e.vx = h.face * 0.5; }
   else if (isFlier(e)) { e.kvx = h.face * 0.3; e.kvy = 3; e.jugVy = undefined; }
   stunEnemy(e, AXE_STUN);
@@ -5250,7 +5273,7 @@ function stormHit(t, kind, dir, cx, cy) {
   if (h && o && !o.dead) { h.stormRef = t.ref; h.stormAt = G.t; } // (the lightning's target: lightningTarget)
   if (kind !== 'ice') return;
   if (!o || o.dead) { icePillar(t, false); return; }
-  const held = !!t.enemy && !(o.elite && o.type !== 'keeper'); // (an elite can't be held still: stunEnemy)
+  const held = !!t.enemy && !standsFirm(o); // (an elite can't be held still: stunEnemy)
   if (!frozenSolid(o)) icePillar(t, held);
   o.frozenUntil = G.t + FREEZE_FRAMES;
   if (t.enemy) { t.enemy.slowT = 0; stunEnemy(t.enemy, FREEZE_FRAMES); }
@@ -5500,8 +5523,9 @@ function handleAttack(h, inp) {
     else switch (h.cls) {
       case 'knight': {
         // the three-swing combo (KNIGHT_COMBO): slash, sweep, overhead chop, hit or miss; a pause starts it over
-        h.combo = h.comboT > 0 && h.combo < 3 ? h.combo + 1 : 1;
-        const s = KNIGHT_COMBO[h.combo - 1];
+        h.combo = h.comboT > 0 && h.combo < 3 ? h.combo + 1 : h.comboT > 0 && h.combo === 3 && knightRank(h) >= 2 && h.onGround ? 4 : 1;
+        if (h.combo === 4) { startRush(h); break; } // (promotions: 57-promotions.js)
+        const s = knightSwing(h, h.combo);
         h.atkT = h.atkLen = s.len; h.atkKind = s.kind; h.atkCd = s.cd; h.comboT = s.cd + KNIGHT_COMBO_GAP; Sound.sfx('sword');
         swingStep(h); // (melee push: a step into the swing)
         break;
@@ -5540,7 +5564,7 @@ function handleAttack(h, inp) {
     }
   }
   // the rogue's Shadowstep: while a thrown dagger flies, special goes to it (instead of throwing another)
-  if (inp.pressed.special && h.cls === 'rogue' && heroFx().shadowstep && h.backflip === 0 && shadowstep(h)) inp.pressed.special = false;
+  if (inp.pressed.special && h.cls === 'rogue' && (heroFx().shadowstep || heroRank() >= 2) && h.backflip === 0 && shadowstep(h)) inp.pressed.special = false;
   if (inp.pressed.special && h.spCd === 0 && h.backflip === 0) { // (it cuts any swing short: cutString)
     switch (h.cls) {
       case 'ranger':
@@ -5607,13 +5631,15 @@ function handleAttack(h, inp) {
       // to the flash on the ground in front, and out to the arc's far edge, CHOP_REACH px from the hero's middle
       const cx = h.x + h.w / 2;
       meleeHit({ x: h.face > 0 ? cx - 3 : cx - CHOP_REACH, y: h.y - CHOP_ARC_R - 1, w: CHOP_REACH + 3, h: h.h + CHOP_ARC_R + 4 }, 3, 4, true);
+      if (el === 10) groundBreak(h, cx + h.face * (CHOP_ARC_R - 4)); // (promotions)
       if (el === 8) { h.vx = h.face * 1.0; shake(2); } // (shake was 1: the finisher lands harder)
       if (el === 10 && h.onGround) puff(cx + h.face * (CHOP_ARC_R - 6), h.y + h.h - 1, 6, '#d8ccb0', 1.8, 0.6); // (the blade meets the ground: dust)
     } else if (h.atkKind === 'cstab' && el >= 4 && el <= 9) {
       // the knight's charged stab: the lunge drives the knight forward; the hit area is the blade (KNIGHT_STAB_*)
       if (el < 4 + KNIGHT_LUNGE_LEN) h.vx = h.face * KNIGHT_LUNGE_V;
       // (+ h.vx: the knight moves after this, so the blade is drawn where the knight is about to be)
-      meleeHit({ x: (h.face > 0 ? h.x + h.w - 2 : h.x - KNIGHT_STAB_BLADE) + h.vx, y: h.y + 3, w: KNIGHT_STAB_BLADE + 2, h: 10 }, KNIGHT_STAB_DMG, KNIGHT_STAB_KB, true);
+      // (its reach and damage grow at rank 4, and it launches what it hits: stabHit, 57-promotions.js)
+      stabHit(h, { x: (h.face > 0 ? h.x + h.w - 2 : h.x - stabReach(h)) + h.vx, y: h.y + 3, w: stabReach(h) + 2, h: 10 });
     } else if (h.atkKind === 'stab' && el >= 2 && el <= 6) {
       // the rogue's swing: a small arc from chest height down and out to the side, so it also catches enemies at
       // the rogue's feet (user request 2026-12-18). Reach 18 px (10% longer than the old 16 px stab).
@@ -5810,6 +5836,7 @@ function shoveStep(e) {
   if (e.shove) { e.shove -= s; if (Math.abs(e.shove) < 0.05) e.shove = 0; }
 }
 function shoveFoe(e, h) {
+  if (e.type === 'security') return;
   // (away from the hero, whichever side it's on)
   const dir = Math.sign(e.x + e.w / 2 - (h.x + h.w / 2)) || h.face;
   e.shove = dir * (FINISHERS.has(h.atkKind) ? FINISH_SHOVE[h.cls] : SHOVE[h.cls]);
@@ -5865,10 +5892,10 @@ function shotTier(p) {
   if (p.stagger) return 'medium';
   return p.third ? 'light' : 'quick';
 }
-function hitWeight(t, tier) {
+function hitWeight(t, tier, more = 0) { // (more: a promoted knight's chop)
   if (!tier) return;
   const [stop, screen] = HIT_TIERS[tier];
-  hitstop(stop); if (screen) shake(screen);
+  hitstop(stop + more); if (screen) shake(screen + more / 2);
   if (t && t.enemy && G.stopAt === G.t) { t.enemy.shookAt = G.t; t.enemy.shookLen = G.hitstop; } // (the pause ran: hitstop)
 }
 const BACKHAND_REACH = 24; // the second hit's reach past the body, as the slash's
@@ -5892,7 +5919,7 @@ function meleeHit(box, dmg, kb, heavy) {
     const hp0 = t.enemy ? t.enemy.hp : 0;
     const sx = clamp(h.face > 0 ? box.x + box.w - 4 : box.x + 4, t.box.x, t.box.x + t.box.w);
     G.hitAt = { x: sx, y: box.y + box.h / 2 };
-    const res = t.hit(heroDmg(dmg) * (back ? heroFx().backstabMul || BACKSTAB_MUL : 1), h.face, kb, heavy, { melee: true, back, fromAbove: h.y + h.h <= t.box.y + 6, stun: h.chargeT > 0 ? chargeStun(h) : punchStun(h, t) });
+    const res = t.hit(heroDmg(dmg) * (back ? heroFx().backstabMul || BACKSTAB_MUL : 1), h.face, kb, heavy, { melee: true, back, fling: launching(h) && !!t.enemy && flies(t.enemy), fromAbove: h.y + h.h <= t.box.y + 6, stun: h.chargeT > 0 ? chargeStun(h) : punchStun(h, t) });
     G.hitAt = null;
     if (res === 'armor') { // it bounced off (54-armor.js, which has shown it): no weight, no push, and the hero is thrown back
       any = armored = true;
@@ -5921,7 +5948,7 @@ function meleeHit(box, dmg, kb, heavy) {
       // impossible for the rogue, whose short swing has to touch a head to hit it)
       if (h.cls === 'rogue') { h.slipT = heroFx().slipLen || ROGUE_SLIP; h.slipMore = ROGUE_SLIP_MORE; }
       sparks(sx, box.y + box.h / 2, heavy ? 8 : 5);
-      hitWeight(t, back ? 'heavy' : meleeTier(h, heavy)); // (the pause, the foe's shake, the screen's: HIT_TIERS)
+      hitWeight(t, back ? 'heavy' : meleeTier(h, heavy), rankWeight(h)); // (the pause, the foe's shake, the screen's: HIT_TIERS)
     }
   }
   if (armored) armorRecoil(h);
@@ -5945,7 +5972,7 @@ function heroPoseBase(h) {
   if (h.dead > 0) return 'hurt';
   if (h.hurtT > 8 || h.stagger > 0) return 'hurt';
   if (h.drinkT > 0) return drinkPose(h); // (58-snacks.js)
-  if (h.punchT > G.t && h.onGround && Math.abs(h.vx) < 0.4 && h.atkT === 0 && h.dashT === 0 && !h.blocking && h.hurtT === 0) return 'clock0'; // (only standing at it: it never stops anybody)
+  if (sitting(h)) return h.sitT % 260 > 252 || h.sitT > BENCH_WAIT + 900 ? 'sit1' : 'sit0'; // (on a bench: 58-snacks.js; left there long enough, they nod off)
   if (h.dashT > 0) return h.cls === 'rogue' ? 'atk1' : 'kick';
   if (h.chargeT > 0) return h.cls === 'knight' ? 'krush' : 'sp0';
   if (h.backflip > 0) return 'flip0';
@@ -5967,6 +5994,7 @@ function heroPoseBase(h) {
       case 'volley': return el < 5 ? 'atk0' : 'sp1';
       case 'stab': return h.combo === 2 ? (el < 2 ? 'rcut0' : 'rcut1') : h.combo === 3 ? (el < 2 ? 'atk0' : 'rlunge') : el < 1 ? 'rwind' : 'atk1';
       case 'cstab': return el < 4 ? 'charge0' : 'lunge'; // coiled, then driven out
+      case 'rush': return h.rushT > 0 ? 'krush' : 'sp0'; // (behind the shield, then settling on it)
       case 'throw': return (el < 3 ? 'rfling' : 'rflung') + (h.throwUp ? 'u' : ''); // the arm flung out, empty: the dagger leaves on frame 0
       // (the wizard's: the staff thrusts as the shard leaves it, then drops low; whips up as the lance leaves; is raised and
       // driven down. The shots leave on frame 0, and the staff used to thrust at frame 5, after they had gone)
@@ -6125,7 +6153,7 @@ function respawnAtCheckpoint() {
   endFight(false, true);
   if (G.entry) heartsBack(G.entry.rt);
   if (wasFight && G.entry) sendCapsule();
-  respawnFoesPast(G.entry, cp.x, cp.y); // the stretch ahead is fresh again
+  respawnFoesPast(G.entry, cp.x, cp.y, cp.gone); // the stretch ahead is fresh again
   if (G.entry) { resetRise(G.entry.rt, cp.y); resetHatch(G.entry, cp.y); } // (56-rising.js: the lava waits for the climb again)
   if (G.run) G.run.lastStand = false; // and the Rejection Amulet's Last Stand comes back (user request 2026-12-19)
   G.projectiles = G.projectiles.filter((p) => p.friendly);
@@ -6574,10 +6602,11 @@ const ENEMY_DEFS = {
   spider: { w: 12, h: 10, hp: 2, fly: true },
   mimic: { w: 16, h: 12, hp: 3 },
   warlock: { w: 14, h: 20, hp: 3, fly: true },
+  security: { w: 18, h: 24, hp: 6 }, // (57-security.js)
 };
 const FLIER_KB = 0.75, FLIER_KB_DECAY = 0.75; // a flier's knockback: first-frame speed per kb, then it eases off
 const MELEE_MIN_KB = 1.8; // knockback floor for melee hits: walkers slide ~11 px, fliers shift ~5 px
-const WALKERS = new Set(['slime', 'bot', 'goblin', 'keeper', 'intern', 'mimic']);
+const WALKERS = new Set(['slime', 'bot', 'goblin', 'keeper', 'intern', 'mimic', 'security']);
 // the Buzzword Bat's vocabulary (more of it, user request 2026-12-19); picked at random, never the same twice in a row
 const BUZZWORDS = [
   'SYNERGY!', 'ROCKSTAR!', 'NINJA!', 'LEVERAGE!', 'DISRUPT!', 'CIRCLE BACK!', 'BANDWIDTH!', 'PIVOT!', 'GO-GETTER!', '10X!',
@@ -6618,6 +6647,7 @@ function enemyHarmful(e) {
   if (e.type === 'ghost') return e.alpha > 0.6;
   if (e.type === 'mimic') return e.state === 'bite';
   if (e.type === 'warlock') return e.state !== 'blink';
+  if (e.type === 'security') return securityHarmful(e);
   return true;
 }
 
@@ -6636,26 +6666,32 @@ function enemyHit(e, dmg, dir, kb, heavy, info) {
     e.vx = dir * 0.6; e.st = 6;
     return armorCue(e, e, dir, info); // (54-armor.js)
   }
+  if (e.type === 'security') { if (!securityOpen(e)) return armorCue(e, e, dir, info); kb = 0; } // (a steel drum, till it is stuck)
   if (info.stun) stunEnemy(e, info.stun);
   if (e.type === 'mimic' && (e.state === 'closed' || e.state === 'idle')) { e.state = 'twitch'; e.st = 14; }
   if (info.melee) kb = Math.max(kb, MELEE_MIN_KB); // every melee hit pushes a little (user request 2026-12-18)
   e.hp -= dmg; e.flash = 8;
   if (G.training) trainingHit(dmg); // (the dev harness's training room counts it)
   floatText(e.x + e.w / 2, e.y - 2, dmg, info.back ? '#ff4a4a' : info.burst ? '#ffe070' : info.zap ? '#d8b8ff' : '#ffffff', info.big); // (a backstab's in red, the ranger's arrows bursting gold, the wizard's lightning through water violet)
-  if (WALKERS.has(e.type)) { e.vx = dir * kb * 0.8; e.vy = e.type === 'mimic' ? 0 : -1.2; e.st = 10; }
+  if (e.type === 'security') e.vx = 0;
+  else if (WALKERS.has(e.type)) { e.vx = dir * kb * 0.8; e.vy = e.type === 'mimic' ? 0 : -1.2; e.st = 10; }
   // fliers slide back over a few frames (about 3 x kb in all) instead of jumping there at once (user report 2026-12-18)
   else if (e.type !== 'spider' && e.type !== 'warlock') e.kvx = (e.kvx || 0) + dir * kb * FLIER_KB;
   Sound.sfx('hit');
-  if (e.hp <= 0) {
-    e.dead = true;
-    Sound.sfx('kill');
-    sparks(e.x + e.w / 2, e.y + e.h / 2, 12, ['#ffffff', '#fff0a0', '#b0f0ff'], 2.2);
-    puff(e.x + e.w / 2, e.y + e.h / 2, 8, '#ffffff', 2, 1);
-    hitstop(3);
-    if (e.type === 'mimic') coinBurst(e);
-    if (e.type === 'warlock' && G.spell && G.spell.src === e) endSpell(true);
-  } else if (e.type === 'warlock') warlockBlink(e);
+  if (e.hp <= 0 && info.fling) { e.hp = 0.25; e.doomed = true; } // (sent flying: it dies where it lands, flingStep)
+  else if (e.hp <= 0) foeDies(e);
+  else if (e.type === 'warlock') warlockBlink(e);
   return true;
+}
+function foeDies(e) {
+  e.dead = true;
+  Sound.sfx('kill');
+  sparks(e.x + e.w / 2, e.y + e.h / 2, 12, ['#ffffff', '#fff0a0', '#b0f0ff'], 2.2);
+  puff(e.x + e.w / 2, e.y + e.h / 2, 8, '#ffffff', 2, 1);
+  hitstop(3);
+  if (e.type === 'mimic') coinBurst(e);
+  if (e.type === 'security') securityDown(e);
+  if (e.type === 'warlock' && G.spell && G.spell.src === e) endSpell(true);
 }
 
 /**
@@ -6674,7 +6710,7 @@ function ghostAlpha(ph) {
 
 /* A checkpoint is safe (DESIGN-RULES 6.4, drawn levels only): nobody hunts a hero who stands by one, and nobody walks up to
  * it. A foe that was hit in the last CALM_MAD frames is the exception, so it is no place to shoot from for nothing. Level 3's
- * wisps used to hit a hero who had only stopped to punch the clock, every four seconds. */
+ * wisps used to hit a hero who had only stopped at the checkpoint, every four seconds. */
 const CALM_REACH = 56, CALM_MAD = 240;      // px each side of the checkpoint; frames a foe stays angry
 const WISP_SIGHT = 120, WISP_ROAM = 56;     // px from a drawn level's wisp's own spot: where it sees the hero, how far it drifts (it was 220 from wherever it was, and 160)
 /** The checkpoint that x and `feet` are by, if any. */
@@ -6804,6 +6840,7 @@ function updateEnemyBody(e) {
   // (an elite's title now shows as its name tag, drawEnemyTags in 58-economy.js)
   switch (e.type) {
     case 'slime': {
+      if (e.def && e.def.hungry && hungryStep(e)) break; // (57-hungry.js)
       if (e.lungeCd > 0) e.lungeCd--;
       if (e.state === 'coil') {
         e.face = dx > 0 ? 1 : -1;
@@ -7131,12 +7168,14 @@ function updateEnemyBody(e) {
       }
       break;
     }
+    case 'security': updateSecurity(e, h, dx, dy); break; // (57-security.js)
     default: break;
   }
   // contact damage
   if (enemyHarmful(e) && h.dead === 0 && h.slipT === 0 && h.chargeT === 0 && rectsOverlap(e, heroHurtBox(h))) {
     const r = hurtHero(1, ex);
-    if (r === 'blocked') {
+    if (r === 'blocked' && e.type === 'security') securityBlocked(e);
+    else if (r === 'blocked') {
       e.vx = -Math.sign(dx) * 2.5; e.st = 12;
       if (!WALKERS.has(e.type) && e.type !== 'spider' && e.type !== 'warlock') e.x -= Math.sign(dx) * 10;
     }
@@ -7161,6 +7200,7 @@ function drawEnemy(g, e, ox, oy) {
   };
   switch (e.type) {
     case 'slime': {
+      if (e.belly) { drawFatSlime(g, e, x, y, pick); break; } // (57-hungry.js)
       const spit = e.state === 'spit';
       if (e.state === 'coil') { g.drawImage(pick(Spr.slime[2]), x - 2 + (G.t % 4 < 2 ? 1 : 0), y + e.h - 11 - el, 18, 11); break; } // squashed flat, about to spring
       const f = spit ? (e.st2 % 8 < 4 ? 2 : 0) : e.st > 0 ? 1 : [0, 1, 0, 2][Math.floor(e.t / 8) % 4];
@@ -7223,6 +7263,7 @@ function drawEnemy(g, e, ox, oy) {
       }
       break;
     }
+    case 'security': drawSecurity(g, e, x, y, pick); break;
     default: break;
   }
   // telegraph: blinking "!" over enemies about to attack
@@ -7274,7 +7315,7 @@ function drawKeeperClub(g, e, x, y, stun) {
  *  second. An elite can't be held still (stunEnemy), so it carries the mark, as a boss does. */
 function drawSpellState(g, e, ox, oy) {
   if (e.dead || !frozenSolid(e) || (e.frozenUntil - G.t < 30 && G.t % 6 < 3)) return;
-  if (e.elite && e.type !== 'keeper') drawFrostMark(g, e, e.x + e.w + 5, e.y + 2, ox, oy); else drawFrozen(g, e, ox, oy);
+  if (standsFirm(e)) drawFrostMark(g, e, e.x + e.w + 5, e.y + 2, ox, oy); else drawFrozen(g, e, ox, oy);
 }
 /** The frost mark (user request 2026-12-22, of bosses: "make sure the mark appears visually too"): a snowflake, white and
  *  pulsing in a blue glow (what the lightning shatters), centred on (wx, wy) in the world; a boss carries it over its head,
@@ -7522,7 +7563,7 @@ function blinkGust(ax, bx, y, face) {
 function windShove(x, y, rx, ry, side) {
   for (const e of (G.entry && G.entry.rt.enemies) || []) {
     const dx = e.x + e.w / 2 - x;
-    if (e.dead || e.still || e.elite || e.type === 'keeper' || Math.abs(dx) > rx || Math.abs(e.y + e.h / 2 - y) > ry || frozenSolid(e)) continue;
+    if (e.dead || e.still || e.elite || e.type === 'security' || e.type === 'keeper' || Math.abs(dx) > rx || Math.abs(e.y + e.h / 2 - y) > ry || frozenSolid(e)) continue;
     const away = Math.sign(dx) || side;
     if (WALKERS.has(e.type)) { e.vx = away * GUST_KB; e.vy = -1.2; e.st = Math.max(e.st || 0, 10); } else if (e.type !== 'spider' && e.type !== 'warlock') e.kvx = (e.kvx || 0) + away * GUST_KB * FLIER_KB;
   }
@@ -8450,7 +8491,7 @@ function hazardHitFoe(e, fromX, launch) {
   const dir = e.x + e.w / 2 < fromX ? -1 : 1;
   if (!enemyHit(e, Math.max(2 * weakestHit(), Math.ceil(e.maxHp * HAZARD_FOE_PART)), dir, HAZARD_FOE_KB, false, { under: true })) return false;
   e.hazT = G.t + HAZARD_FOE_GAP;
-  if (launch && !e.dead && WALKERS.has(e.type)) { e.vx = dir * Math.abs(launch.vx); e.vy = launch.vy; e.st = Math.max(e.st, 40); e.onGround = false; }
+  if (launch && !e.dead && WALKERS.has(e.type) && e.type !== 'security') { e.vx = dir * Math.abs(launch.vx); e.vy = launch.vy; e.st = Math.max(e.st, 40); e.onGround = false; }
   return true;
 }
 /** Is there a hazard at x on the floor at height `feet`? (Falling and rolling ones, lightning and lava aren't on it; a
@@ -9071,7 +9112,7 @@ function updateRise(entry, z, foes) {
     if (live && spillReady(entry, z, h)) { startSpill(entry, z); return; }
     if (live && h.onGround && feet <= surfY(z.at) + 1) {
       z.state = 'warn'; z.st = 0; Sound.sfx('rumble'); shake(4);
-      if (z.say) showMessage(z.say, 210);
+      if (z.say) { showMessage(z.say, 210); G.message.loud = true; } // (from the loudspeakers: 77-scene.js)
       if (entry.rt.wreck) wreckFalls(entry.rt);
     }
     return;
@@ -9141,7 +9182,7 @@ function startSpill(entry, z) {
   rt.hazards = rt.hazards.filter((q) => q !== o.z); // (the hole is part of it now)
   z.state = 'spill'; z.st = 0; z.surf = o.y - SPILL_DEEP; o.z.surf = o.y - 3;
   Sound.sfx('boom'); Sound.sfx('rumble'); shake(6);
-  if (z.say) showMessage(z.say, 210);
+  if (z.say) { showMessage(z.say, 210); G.message.loud = true; }
 }
 /** How far it stands over the floor at x, in px: a dome over the hole, where it keeps coming, and a fat rounded front. */
 function spillDeep(s, x) {
@@ -9269,6 +9310,11 @@ function resetHatch(entry, cpY) {
   const cells = entry.geo.hatch;
   entry.rt.hatchBlown = false;
   if (cells && cpY > cells[0].row * TILE + 1) entry.rt.hatchShut = null;
+}
+/** Coming back to a place above it: shut already, and nobody hears it. */
+function shutHatch(entry, y) {
+  const cells = entry.geo.hatch;
+  if (cells && y <= cells[0].row * TILE + 1) { entry.rt.hatchShut = new Set(cells.map((q) => q.row * entry.geo.len + q.c)); entry.rt.hatchAt = G.t - 600; }
 }
 function drawHatch(g, entry, cx, cy) {
   const cells = entry.geo.hatch;
@@ -9625,6 +9671,526 @@ function drawGearPick(g) {
   }
 }
 
+// ---------------------------------------------------------------- 57-hungry.js
+/* ==================== The hungry slime (a rough version, one of them: Level 1's first slime) ====================
+ * (user 2026-12-26: "we don't currently have a reason for killing all the enemies in a level", then "we could just have a cut
+ * scene showing a slime eating a coin off the ground", then "Yes, in play".) It waits until it and the coins by it are all on
+ * the screen, slides over them and swallows them one by one, a little bigger for each, and they float about inside it. Beat it
+ * and they pop out and fly to the hero. They are the level's own coins (they count for "collect every coin"), so however it goes,
+ * lava or a pit too, they come back. In a map it is the letter z, with its coins on the same floor beside it. */
+const HUNGRY_REACH = 7 * TILE, HUNGRY_WAIT = 14; // px to a coin it wants; frames it has been on the screen before it goes
+const HUNGRY_SPEED = 1, HUNGRY_GULP = 16;        // px a frame on its way to one; frames it stops to swallow it
+const HUNGRY_NEAR = 44, HUNGRY_LONG = 420;       // px: a hero this close sets it off; frames before it gives up
+/** The coins it can get at, the nearest first. */
+function hungryMeal(e, rt) {
+  const x = e.x + e.w / 2, foot = e.y + e.h, d = (c) => Math.abs(c.x - x);
+  return rt.coins.filter((c) => !c.taken && !(c.in && coinInside(c, rt)) && c.vx == null && d(c) < HUNGRY_REACH && c.y < foot && c.y > foot - TILE).sort((a, b) => d(a) - d(b));
+}
+/** One frame of its meal. False when there is nothing (left) to eat: it is a slime like the others. */
+function hungryStep(e) {
+  if (e.meal === 'done') return false;
+  const rt = G.entry.rt, h = G.hero, x = e.x + e.w / 2;
+  if (e.gulp > 0) { e.gulp--; walkerPhysics(e, 0); return true; }
+  const left = hungryMeal(e, rt), c = left[0];
+  e.mealT = (e.mealT || 0) + 1;
+  if (!c || e.mealT > HUNGRY_LONG) { e.meal = 'done'; return false; }
+  if (e.st === 0) e.face = c.x > x ? 1 : -1;
+  if (e.meal !== 'eat') {
+    const on = (l, r) => l > G.cam.x + 2 && r < G.cam.x + W - 2, seen = !G.card && on(e.x, e.x + e.w) && left.every((q) => on(q.x - 4, q.x + 4));
+    walkerPhysics(e, 0);
+    e.seen = seen ? (e.seen || 0) + 1 : 0; e.mealT = 0;
+    if (e.seen > HUNGRY_WAIT || e.flash > 0 || Math.abs(h.x + h.w / 2 - x) < HUNGRY_NEAR) e.meal = 'eat';
+    return true;
+  }
+  walkerPhysics(e, HUNGRY_SPEED);
+  if (Math.abs(e.x + e.w / 2 - c.x) <= 3 && e.onGround) {
+    c.in = e; (e.belly = e.belly || []).push(c); e.gulp = HUNGRY_GULP;
+    e.x -= 1; e.w += 2; e.y -= 2; e.h += 2; // (as big as it looks)
+    Sound.sfx('gulp');
+  }
+  return true;
+}
+/** Is this coin still inside? Beaten or fallen, its slime lets go of it, and it flies to the hero (updateCoins). A slime that is there
+ *  afresh after a death hasn't eaten yet: the coin is where it lay. */
+function coinInside(c, rt) {
+  const e = c.in;
+  if (!e.dead && rt.enemies.includes(e)) return true;
+  c.in = null;
+  if (e.dead) {
+    const i = e.belly.indexOf(c), n = e.belly.length;
+    c.x = e.x + e.w / 2; c.y = e.y + 4; c.magnet = 0; c.vx = (i - (n - 1) / 2) * 1.3; c.vy = -3.4 - (i % 2) * 0.6;
+    if (i === 0) Sound.sfx('loot');
+  }
+  return false;
+}
+/** Placeholder art: the slime with one, two or three coins' worth of room, standing, squashed and stretched. */
+function fatSlime(n, pose) {
+  const S = (Spr.fatSlime = Spr.fatSlime || {}), key = n + ':' + pose;
+  return S[key] || (S[key] = makeSprite(28, 24, (d) => {
+    const rx = [7, 9, 10][n - 1] + [0, 1, -1][pose], top = 22 - [12, 14, 16][n - 1] + [0, 2, -1][pose], ry = 6, cx = 14, cy = top + ry;
+    d.ellipse(cx, cy, rx, ry, '#36b89a'); d.r(cx - rx, cy, rx * 2 + 1, 23 - cy, '#36b89a');
+    d.r(cx - rx + 1, top + 5, rx * 2 - 1, 17 - top, '#7fe6cc'); // clear, so the coins show
+    d.r(cx - rx, 22, rx * 2 + 1, 1, '#22806a'); d.r(cx + rx, cy, 1, 22 - cy, '#28927a');
+    d.r(cx - rx + 3, top + 1, 3, 1, '#b4f4e0');
+    d.r(cx - rx + 1, top + 3, rx * 2 - 1, 2, '#26304a'); d.r(cx - rx + 1, top + 3, rx * 2 - 1, 1, '#3a4868');
+  }));
+}
+function drawFatSlime(g, e, x, y, pick) {
+  const n = Math.min(3, e.belly.length), pose = e.gulp > 0 ? (e.gulp > HUNGRY_GULP / 2 ? 1 : 2) : e.st > 0 ? 1 : [0, 1, 0, 2][Math.floor(e.t / 8) % 4];
+  const cx = x + e.w / 2, foot = y + e.h, top = foot - 1 - [12, 14, 16][n - 1] + [0, 2, -1][pose], span = [7, 9, 10][n - 1] - 2;
+  g.drawImage(pick(fatSlime(n, pose)), Math.round(cx - 14), foot - 23);
+  if (e.flash > 0 && e.flash % 2) return;
+  const at = [[0], [-4, 4], [-6, 0, 6]][n - 1];
+  at.forEach((dx, i) => g.drawImage(Spr.coin[(Math.floor(e.t / 9) + i) % 4].r, Math.round(cx + dx - 4), foot - 10 - (n === 3 && i === 1 ? 2 : 0) + Math.round(Math.sin(e.t * 0.09 + i * 2))));
+  const led = Math.floor(e.t / 3) % (span * 2); // its light, going to and fro
+  g.fillStyle = '#ff3a3a'; g.fillRect(Math.round(cx - span + (led < span ? led : span * 2 - led) * 2), top + 3, 2, 1);
+}
+
+// ---------------------------------------------------------------- 57-promotions.js
+/* ==========================================================================
+ * 57-promotions.js \u2014 the hero's rank, 0 to 5 (GAME-PLAN.md, "Promotions"; user, 2026-12-24: "Promotions should make the
+ * combos look and feel more dangerous. We can add more color, make things move faster, create bigger impacts", "1st boss
+ * could pick up charge attacks, then extending combos?"). To try out, not in the campaign yet: G.rank is set only by the
+ * dev harness (keys 3 and 4). Unset, everything is as rank 1: the charge attack, and the looks and timings from before.
+ *   0  no charge attack, plain gray steel          3  Ground Breaker: the chop cracks the floor ahead
+ *   1  the charge attack (every class)             4  the charged stab reaches further and sends foes flying; X held
+ *                                                     through the rush goes straight into it
+ *   2  the knight's fourth press, Shield Rush;     5  the crack runs both ways and twice as far; blue fire on the blade
+ *      the rogue's Shadowstep (57-gear.js had it)
+ * ======================================================================== */
+
+const RANK_NAMES = ['NOT HIRED YET', 'APPLICANT', 'CANDIDATE', 'SHORTLISTED', 'FINALIST', 'PREFERRED CANDIDATE'];
+const RANK_MOVES = {
+  knight: ['X X X', 'HOLD X: STAB', 'X X X X: RUSH', 'CHOP CRACKS FLOOR', 'STAB LAUNCHES', 'CRACK BOTH WAYS'],
+  rogue: ['X X X', 'HOLD X: DAGGER', 'C: GO TO DAGGER', '', '', ''],
+};
+function heroRank() { return G.rank == null ? 1 : G.rank; }
+function knightRank(h) { return h.cls === 'knight' ? heroRank() : 1; }
+/** The dev harness's keys. n: 0 to 5, or null for the game as it is. */
+function setRank(n) {
+  G.rank = n == null ? null : clamp(Math.round(n), 0, 5);
+  const h = G.hero;
+  if (!h || G.rank == null) return G.rank;
+  cancelCharge(h); h.combo = 0; h.comboT = 0;
+  floatText(h.x + h.w / 2, h.y - 14, RANK_NAMES[G.rank], '#bfe8ff', true);
+  return G.rank;
+}
+function rankLine() { const c = G.hero ? G.hero.cls : 'knight', m = (RANK_MOVES[c] || [])[heroRank()]; return heroRank() + ' ' + RANK_NAMES[heroRank()] + (m ? ', ' + m : ''); }
+
+/* ---- the knight's string by rank: frames until the next press. The time comes out of the recoveries, never a wind-up (the
+ * slash cuts on frame 5, the chop on 8). From rank 2 the string's long recovery is the rush's, so the chop's is shorter. */
+const RANK_SWINGS = { slash: [18, 18, 18, 17, 17, 16], slash2: [14, 14, 14, 14, 13, 12], chop: [30, 30, 20, 20, 19, 18], rush: [0, 0, 36, 34, 32, 30] };
+const RANK_CHOP_WEIGHT = [0, 0, 0, 1, 1, 2]; // (frames on top of the chop's pause, HIT_TIERS)
+function knightSwing(h, n) {
+  const s = KNIGHT_COMBO[n - 1], cd = RANK_SWINGS[s.kind][knightRank(h)];
+  return { kind: s.kind, cd, len: s.kind === 'slash' ? cd : s.kind === 'chop' && knightRank(h) > 2 ? Math.max(20, 28 - knightRank(h)) : Math.min(s.len, s.kind === 'chop' ? 26 : cd) };
+}
+function rankWeight(h) { return h.atkKind === 'chop' ? RANK_CHOP_WEIGHT[knightRank(h)] : h.atkKind === 'cstab' && knightRank(h) >= 4 ? 2 : 0; }
+
+/* ---- Shield Rush, the fourth press: RUSH_LEN frames at RUSH_SPEED (about 3 tiles) behind the shield. Small foes are carried
+ * along on it and stunned at the end; a boss, an elite or a Gatekeeper stops it, and so do a wall and an edge. A jump gets
+ * out of it (DESIGN-RULES 4.5). Rank 4: X still held as it ends goes straight into the charged stab. */
+const RUSH_LEN = 14, RUSH_SPEED = 3.6, RUSH_SETTLE = 9, RUSH_DMG = 2, RUSH_HOLD = 4, RUSH_STAB_CD = 32;
+function startRush(h) {
+  h.atkKind = 'rush'; h.atkT = h.atkLen = RUSH_LEN + RUSH_SETTLE; h.atkCd = RANK_SWINGS.rush[knightRank(h)]; h.comboT = h.atkCd;
+  h.rushT = RUSH_LEN; h.carry = [];
+  Sound.sfx('dash'); puff(h.x + h.w / 2 - h.face * 6, h.y + h.h, 7, '#e8e0d0', 2, 0.4);
+}
+const rushCarries = (e) => !e.dead && !e.elite && !e.dummy && e.type !== 'keeper' && e.type !== 'security';
+/** One frame of the rush, in place of the hero's own movement; false once it is over. */
+function rushStep(h, inp, ctrl) {
+  if (h.atkKind !== 'rush' || h.atkT === 0 || !(h.rushT > 0)) return false;
+  if (!ctrl || inp.pressed.jump || !h.onGround) { endRush(h, 'out', inp); return false; }
+  h.rushT--; h.blocking = true; h.duck = false; h.slipT = Math.max(h.slipT, 2);
+  h.vx = RUSH_SPEED * h.face; h.vy = 0;
+  if (h.animT % 3 === 0) G.particles.push({ x: h.x + h.w / 2, y: h.y + 8, vx: 0, vy: 0, life: 10, max: 10, ghost: { cls: h.cls, pose: 'krush', face: h.face }, gx: h.x, gy: h.y });
+  if (h.animT % 2 === 0) puff(h.x + h.w / 2 - h.face * 5, h.y + h.h, 1, '#e8e0d0', 1.2, 0.3);
+  const box = { x: h.face > 0 ? h.x + h.w - 2 : h.x - 10, y: h.y + 1, w: 12, h: h.h - 2 };
+  smashBreakables(box, h.face);
+  const had = new Set(h.hitIds), met = hittables().filter((t) => !had.has(t.ref) && rectsOverlap(box, t.box));
+  let stop = false;
+  meleeHit(box, RUSH_DMG, 4, true);
+  for (const t of met) {
+    if (!h.hitIds.has(t.ref)) continue;
+    if (!t.enemy) stop = stop || !!(G.fight && G.fight.boss); // (a boss; a crate or a pot doesn't stop him)
+    else if (rushCarries(t.enemy)) h.carry.push(t.enemy);
+    else if (!t.enemy.dead) stop = true;
+  }
+  const foot = h.y + h.h + 2, lead = (h.face > 0 ? h.x + h.w : h.x) + h.vx;
+  if (tileAtPx(lead, foot) === 0 && !activeMovers().some((m) => !m.sunk && lead > m.x && lead < m.x + m.w && Math.abs(m.y - h.y - h.h) < 3)) stop = true;
+  else if (moveX(h, h.vx)) stop = true;
+  moveY(h, 0.01, true);
+  h.carry = h.carry.filter(rushCarries);
+  h.carry.forEach((e, i) => {
+    const at = h.face > 0 ? h.x + h.w + RUSH_HOLD + i * 6 : h.x - RUSH_HOLD - e.w - i * 6, dx = at - e.x;
+    e.vx = 0; e.kvx = 0; e.shove = 0; stunEnemy(e, 6);
+    if (dx * h.face > 0 && moveX(e, dx)) stop = true; // (against a wall: it is pinned there)
+  });
+  if (stop || h.rushT === 0) endRush(h, stop ? 'hit' : 'end', inp);
+  return true;
+}
+function endRush(h, how, inp) {
+  const carried = h.carry || [];
+  h.rushT = 0; h.carry = [];
+  if (how === 'out') { h.atkT = 0; h.atkCd = Math.min(h.atkCd, 12); return; }
+  h.atkT = RUSH_SETTLE; h.vx = how === 'hit' ? -h.face * 0.8 : h.face * 0.5; h.slipT = Math.max(h.slipT, ROGUE_SLIP);
+  shieldBurst(h, chargeStun(h));
+  const x = h.x + h.w / 2 + h.face * 12, y = h.y + h.h / 2;
+  G.particles.push({ ring: true, x, y, vx: 0, vy: 0, r: 4, vr: 2.4, life: 9, max: 9, c: '#ffffff' });
+  if (knightRank(h) >= 3) sparks(x, y, 8, ['#ffe9a0', '#ffffff'], 2.4);
+  shake(2.5); Sound.sfx('clink');
+  if (knightRank(h) >= 4 && inp.held.attack) { cancelCharge(h); knightStab(h); h.atkCd = RUSH_STAB_CD; h.flashT = 6; return; } // (what it carried is still on the shield)
+  for (const e of carried) if (!e.dead) { shoveFoe(e, h); stunEnemy(e, chargeStun(h)); }
+}
+
+/* ---- rank 4, the launch (user 2026-12-26: "rank 4 seems minimal compared to the other promotions"; it was only the held
+ * fourth press, and a slime, a goblin, a bot, a mimic, an intern or a bat was dead before it came, 6 times in 6). Now every charged stab, out of
+ * the rush or on its own, is a lance of light STAB_LANCE px long that does STAB_LAUNCH_DMG and sends small foes flying: what
+ * they hit takes FLING_DMG and flies on too, slower, and a wall costs them CRASH_DMG. One the stab would have killed dies
+ * where it lands instead (doomed); it can't hurt anybody on the way. Elites, Gatekeepers and bosses only take the hit. */
+const STAB_LANCE = 34, STAB_LAUNCH_DMG = 4, FLING_V = 7, FLING_AIR = 0.965, FLING_SLIDE = 0.86, FLING_LEN = 55, FLING_DMG = 2, CRASH_DMG = 1;
+function stabReach(h) { return knightRank(h) >= 4 ? STAB_LANCE : KNIGHT_STAB_BLADE; }
+function stabDmg(h) { return knightRank(h) >= 4 ? STAB_LAUNCH_DMG : KNIGHT_STAB_DMG; }
+const flies = (e) => rushCarries(e) && e.type !== 'warlock' && e.type !== 'spider';
+function launching(h) { return h.atkKind === 'cstab' && h.atkT > 0 && knightRank(h) >= 4; }
+/** The stab's hit (handleAttack), and what it launches. */
+function stabHit(h, box) {
+  const had = new Set(h.hitIds), hit = meleeHit(box, stabDmg(h), KNIGHT_STAB_KB, true);
+  if (!hit || !launching(h)) return;
+  for (const t of hittables()) if (t.enemy && h.hitIds.has(t.ref) && !had.has(t.ref) && flies(t.enemy)) fling(h, t.enemy, FLING_V, h.hitIds);
+  const x = h.face > 0 ? box.x + box.w : box.x, y = box.y + 5;
+  G.particles.push({ ring: true, x, y, vx: 0, vy: 0, r: 4, vr: 3.4, life: 8, max: 8, c: '#bfe8ff' });
+  for (let i = -4; i <= 4; i++) G.particles.push({ x, y: y + i, vx: h.face * (5.5 - Math.abs(i) * 0.7), vy: i * 0.55, life: 11, max: 11, c: i % 2 ? '#ffffff' : '#6ab8ff', s: 2, g: 0 });
+  shake(3); Sound.sfx('boom');
+}
+function fling(h, e, v, hit) {
+  e.vx = 0; e.kvx = 0; e.shove = 0; if (WALKERS.has(e.type)) e.vy = -2.6;
+  stunEnemy(e, 12); (h.flung = h.flung || []).push({ e, dir: h.face, v, t: 0, hit });
+}
+function flingStep(h) {
+  if (!h.flung || !h.flung.length) return;
+  for (const f of h.flung.slice()) {
+    const e = f.e;
+    if (e.dead) { f.over = true; continue; }
+    f.t++; e.vx = 0; e.kvx = 0; e.shove = 0; stunEnemy(e, 12);
+    const cy = e.y + e.h / 2, wall = moveX(e, f.dir * f.v);
+    f.v *= e.onGround && f.t > 6 ? FLING_SLIDE : FLING_AIR;
+    for (let i = 0; i < 3; i++) G.particles.push({ x: e.x + e.w / 2 - f.dir * i * 3, y: cy + (i - 1) * 4, vx: -f.dir * 0.4, vy: 0, life: 9, max: 9, c: ['#6ab8ff', '#ffffff', '#2f7ae0'][i], s: 2, g: 0 });
+    for (const t of hittables()) {
+      if (f.hit.has(t.ref) || t.ref === e.ref || !rectsOverlap(e, t.box)) continue;
+      f.hit.add(t.ref);
+      if (t.hit(heroDmg(FLING_DMG), f.dir, 2, true, { fling: !!t.enemy && flies(t.enemy) }) === false) continue;
+      sparks(t.box.x + t.box.w / 2, cy, 9, ['#ffffff', '#bfe8ff'], 2.4); shake(2.5); hitstop(4); Sound.sfx('punch');
+      if (t.enemy && flies(t.enemy)) fling(h, t.enemy, Math.max(4, f.v * 0.85), f.hit);
+      f.v *= 0.75;
+    }
+    if (wall) {
+      f.over = true; shake(4); hitstop(4); Sound.sfx('boom');
+      G.particles.push({ ring: true, x: f.dir > 0 ? e.x + e.w : e.x, y: cy, vx: 0, vy: 0, r: 3, vr: 3, life: 9, max: 9, c: '#ffffff' });
+      puff(f.dir > 0 ? e.x + e.w : e.x, cy, 12, '#d8d0c4', 2.6, 0.8);
+      if (!e.doomed) enemyHit(e, heroDmg(CRASH_DMG), -f.dir, 2, true, {});
+    } else if (f.t >= FLING_LEN || (f.t > 8 && f.v < 1.2)) f.over = true;
+    if (f.over && e.doomed && !e.dead) foeDies(e);
+  }
+  h.flung = h.flung.filter((f) => !f.over);
+}
+
+/* ---- Ground Breaker: where the chop's blade meets the floor a crack runs on along it, CRACK_TILES by rank, and stops at a
+ * wall or an edge. 1 damage to what stands on it, once, and not to what the chop itself hits; small foes hop. */
+const CRACK_TILES = [0, 0, 0, 3, 3, 6], CRACK_STEP = 6, CRACK_DMG = 1, CRACK_LIFE = 100;
+function groundBreak(h, x) {
+  const n = CRACK_TILES[knightRank(h)];
+  if (!n || !h.onGround || h.onMover) return;
+  h.cracks = (h.cracks || []).filter((k) => k.t < CRACK_LIFE);
+  for (const dir of knightRank(h) >= 5 ? [h.face, -h.face] : [h.face]) h.cracks.push({ x, y: h.y + h.h, dir, left: n * TILE, hit: h.hitIds, t: 0, pts: [x] });
+  sparks(x, h.y + h.h - 3, 8, ['#ffe9a0', '#ffffff'], 2.4); Sound.sfx('stoneCast');
+}
+function crackStep(h) {
+  if (!h.cracks || !h.cracks.length) return;
+  for (const k of h.cracks) {
+    k.t++;
+    if (k.left <= 0) continue;
+    const x0 = k.x;
+    for (let i = 0; i < CRACK_STEP && k.left > 0; i++) {
+      const nx = k.x + k.dir;
+      if (tileAtPx(nx, k.y + 2) === 0 || tileAtPx(nx, k.y - 3) === 1) { k.left = 0; break; }
+      k.x = nx; k.left--;
+    }
+    k.pts.push(k.x);
+    puff(k.x, k.y - 1, 2, '#c8d0e0', 1.4, 0.8);
+    const box = { x: Math.min(x0, k.x) - 2, y: k.y - 13, w: Math.abs(k.x - x0) + 4, h: 13 };
+    if (G.debugBoxes) G.debugBoxes.push({ x: box.x, y: box.y, w: box.w, h: box.h, t: G.t, kind: 'crack' });
+    for (const t of hittables()) {
+      if (k.hit.has(t.ref) || !rectsOverlap(box, t.box)) continue;
+      k.hit.add(t.ref);
+      if (t.hit(heroDmg(CRACK_DMG), k.dir, 2, false, {}) !== false && t.enemy && rushCarries(t.enemy) && WALKERS.has(t.enemy.type)) t.enemy.vy = -2.4;
+    }
+  }
+  h.cracks = h.cracks.filter((k) => k.t < CRACK_LIFE);
+}
+/** The crack: slabs of floor tipped up at its head, a blue light in it while it is new, then a dark mark that closes. */
+function drawCracks(g, h, cx, cy) {
+  for (const k of h.cracks || []) {
+    const y = Math.round(k.y - cy), old = k.t > 16, n = k.pts.length;
+    for (let i = 1; i < n; i++) {
+      if (k.t > CRACK_LIFE - 30 && (i * 7 + 3) % 30 > CRACK_LIFE - k.t) continue; // (it closes in pieces)
+      const a = Math.round(Math.min(k.pts[i - 1], k.pts[i]) - cx), w = Math.max(1, Math.round(Math.abs(k.pts[i] - k.pts[i - 1]))), j = (i * 5) % 3;
+      g.fillStyle = '#140c1c'; g.fillRect(a, y + (j ? 0 : 1), w, 2); g.fillRect(a + (w >> 1), y + 2, 1, 1 + j);
+      if (!old) { g.fillStyle = k.t < 8 ? '#ffffff' : '#7ac8ff'; g.fillRect(a, y + (j ? 0 : 1), w, 1); }
+      const age = k.t - i, up = age < 0 ? 0 : age < 4 ? 3 + j * 2 : age < 9 ? 2 + j : 0; // (each slab jumps as the crack passes it)
+      for (let c = 0; c < 6 && up; c++) { // a shard, leaning the way the crack runs
+        const hi = Math.round((up + 3) * (c < 4 ? (c + 1) / 4 : (6 - c) / 3)), px = k.dir > 0 ? a + c : a + 5 - c;
+        g.fillStyle = '#140c1c'; g.fillRect(px, y - hi - 1, 1, hi + 1);
+        if (c > 0 && c < 5 && hi > 1) { g.fillStyle = c < 3 ? '#c8d8ec' : '#7c86a0'; g.fillRect(px, y - hi, 1, hi); }
+      }
+    }
+  }
+}
+
+/* ---- the look of the knight's swings by rank. Everything stays inside blue: red and amber are the foes' warnings
+ * (DESIGN-RULES 2.6), and gold is only ever a spark. [body, edge as it fades, inner edge, middle] */
+const RANK_TRAILS = [
+  ['#a8aebc', '#8c92a2', '#666c7c', '#dcdfe6'], null, ['#a8dcff', '#6ab8ff', '#2f7ae0', '#ffffff'], ['#a8dcff', '#6ab8ff', '#2f7ae0', '#ffffff'],
+  ['#98d4ff', '#4a9cf8', '#2464d0', '#ffffff'], ['#8ad8ff', '#3a90ff', '#1c50c8', '#ffffff'],
+];
+const RANK_THICK = [-3, 0, 1, 2, 3, 3], RANK_TAIL = [0.5, 0, -0.35, -0.35, -0.5, -0.5]; // (px of thickness; how much further back the crescent starts. Never further out: it is the hit area)
+function rankTrail(h) { return RANK_TRAILS[knightRank(h)] || undefined; }
+/** The charged stab from rank 2: a sheath of blue light round the blade, longer lines behind him, and at 5 fire along it. */
+function stabLook(d, h, el, edge, y0) {
+  const r = knightRank(h), P = rankTrail(h);
+  if (r < 2 || el > 9) return;
+  const fade = el > 7, len = KNIGHT_STAB_BLADE - 1, thick = fade ? 1 : [0, 0, 2, 3, 6, 6][r];
+  for (let i = len - 5; r >= 4 && i < STAB_LANCE; i++) { // (rank 4: the light runs on past the steel, to the end of its hit area)
+    const u = (STAB_LANCE - i) / (STAB_LANCE - len + 5), w = Math.round((fade ? 1 : 4) * u), px = edge + h.face * i;
+    d.r(px, y0 - w, 1, w * 2 + 1, P[fade ? 2 : 1]); if (!fade) d.r(px, y0 - (w >> 1), 1, (w >> 1) * 2 + 1, '#ffffff');
+  }
+  for (let i = 1; i < len; i++) { // (a lance: thick at the hand, closing on the blade's point)
+    const px = edge + h.face * i, w = Math.round(thick * Math.pow(1 - i / len, 0.6));
+    for (let k = 0; k < w; k++) { const c = fade || k === w - 1 ? P[2] : k === 0 ? P[0] : P[1]; d.p(px, y0 - 3 - k, c); d.p(px, y0 + 3 + k, c); }
+  }
+  for (let i = 0; i < (r >= 4 ? 4 : 2); i++) d.r(edge - h.face * (24 + i * 3) - 5, y0 - 7 + i * 5, 11, 1, P[i % 2 ? 2 : 1]);
+  if (r >= 5) for (let i = 0; i < 5; i++) blueFlame(d, edge + h.face * (3 + i * 4), y0 - 3 - Math.round(thick * Math.pow(1 - (3 + i * 4) / len, 0.6)), i, fade);
+}
+/** One lick of blue fire, its foot at x, y: wide and light at the foot, a dark tip. */
+function blueFlame(d, x, y, i, faint) {
+  const tall = (faint ? 2 : 4) + ((i * 7 + (G.t >> 1) * 3) % 4);
+  for (let k = 0; k < tall; k++) { const u = k / tall, w = u < 0.4 ? 3 : u < 0.75 ? 2 : 1; d.r(x - (w >> 1), y - k, w, 1, u < 0.3 && !faint ? '#e8f8ff' : u < 0.65 ? '#7ad4ff' : '#2f7ae8'); }
+}
+/** One of his crescents, on frames from to to of the swing and fading after fadeAt. trail and d: drawHero's. */
+function knightTrail(trail, d, h, el, from, to, fadeAt, cx, cy, rx, ry, a0, a1, thick) {
+  const r = knightRank(h), start = a0 + RANK_TAIL[r] * Math.sign(a1 - a0);
+  if (r >= 4 && el >= from && el <= to + 2) trail(cx, cy, rx - 2, ry - 2, a0 + (a1 - a0) * (el > to ? 0.45 : 0.15), a1, h.face, (el > to ? thick - 2 : thick + 3) * 2, true, ['', '#2f6ad8', '#1c3f98']); // (its afterimage: a dark band inside it, which goes last)
+  if (el < from || el > to) return;
+  trail(cx, cy, rx, ry, start, a1, h.face, Math.max(2, thick + RANK_THICK[r]), el > fadeAt, rankTrail(h));
+  if (r < 5) return;
+  for (let i = 0; i < 7; i++) { // blue fire off its outer edge, licking up
+    const a = start + (a1 - start) * (0.35 + i * 0.1);
+    blueFlame(d, Math.round(cx + Math.cos(a) * rx * h.face), Math.round(cy + Math.sin(a) * ry), i, el > fadeAt);
+  }
+}
+
+// ---------------------------------------------------------------- 57-security.js
+/* ==========================================================================
+ * 57-security.js \u2014 Security (user, 2026-12-26: "Maybe give a more challenging enemy and add a break area"). A machine on
+ * wheels in the cap of the guard who walked Walt out in the opening. It has his job now, and nobody says so.
+ *
+ * It keeps the staff elevator in Level 1, behind a glass partition (`I` in a drawn map), so the hero sees it at work before it
+ * sees them. Later it is an ordinary foe.
+ *
+ * It is a steel drum, so hits bounce off (54-armor.js) until one of its own attacks leaves it open. It has two, picked by how
+ * far off the hero is, and one answer does for both: get out of the way, then hit it while it's stuck.
+ *   close by   the baton goes up, waits, and comes down: the end sticks in the floor
+ *   far off    it backs up, revs, and charges till it hits a wall: it sits there dizzy
+ * It never turns once it has started either, and nothing stops it, pushes it or holds it still (standsFirm). A blocked charge
+ * leaves it dizzy too, for less long. Its one lens says what it is doing: white looking, amber about to, red now.
+ * ======================================================================== */
+
+const SEC_CLOSE = 42, SEC_FAR = 62;           // px from the hero's middle to its own: nearer than this the baton, further than this the charge
+const SEC_HIGH = 80;                          // how far up or down it still sees the hero
+const SEC_TELL = 36, SEC_SLAM = 8, SEC_STUCK = 84, SEC_REACH = 25; // frames up, coming down, stuck; px it reaches in front
+const SEC_REV = 48, SEC_SPEED = 3.1, SEC_RUN = 22 * TILE;          // frames of revving; px a frame; how far it goes with nothing to hit
+const SEC_DIZZY = 112, SEC_BLOCKED = 78, SEC_SPENT = 70;           // frames open: hit a wall, was blocked, ran out of floor
+const SEC_UP = 26, SEC_REST = 34;             // frames getting back up (it can't hurt anybody yet), and before it starts the next one
+const SEC_ROLL = 0.5, SEC_ROUND = 0.6;        // px a frame: after the hero, and on its rounds
+
+/** Nothing holds this foe still or moves it: an elite (but not the Gatekeeper), or Security. */
+const standsFirm = (e) => (e.elite && e.type !== 'keeper') || e.type === 'security';
+/** Can it be hurt? From the moment the baton comes down, or it hits the wall, until it has pulled itself together. */
+const securityOpen = (e) => e.state === 'slam' || e.state === 'stuck' || e.state === 'dizzy';
+const securityHarmful = (e) => !securityOpen(e) && e.state !== 'up';
+
+function securityDaze(e, frames) {
+  e.state = 'dizzy'; e.st = foeT(frames); e.warn = 0;
+  Sound.sfx('boom'); shake(4); hitstop(3);
+  const x = e.face > 0 ? e.x + e.w : e.x;
+  sparks(x, e.y + 8, 12, ['#ffffff', '#fff0a0', '#c8d0e0'], 2.6); puff(x, e.y + e.h, 6, '#c8b8a0', 2, 0.6);
+}
+
+function updateSecurity(e, h, dx, dy) {
+  const ex = e.x + e.w / 2, far = Math.abs(dx);
+  e.vy = Math.min(e.vy + gravityNow(), 5);
+  const sees = h.dead === 0 && far < 20 * TILE && Math.abs(dy) < SEC_HIGH && clearLine(ex, e.y + 6, h.x + h.w / 2, h.y + 6);
+  switch (e.state) {
+    case 'raise':
+      e.vx = 0; e.warn = e.st;
+      if (--e.st <= 0) { e.state = 'slam'; e.st = SEC_SLAM; e.strikeT = 0; e.move = {}; Sound.sfx('sword'); }
+      break;
+    case 'slam': {
+      e.vx = 0; e.strikeT++;
+      const box = { x: e.face > 0 ? e.x + e.w - 2 : e.x - SEC_REACH + 2, y: e.y - 4, w: SEC_REACH, h: e.h + 4 };
+      if (h.dead === 0 && rectsOverlap(box, heroHurtBox(h))) hurtHero(1, ex, { move: e.move });
+      if (e.strikeT === 3) { Sound.sfx('clink'); Sound.sfx('land'); shake(3); const tx = ex + e.face * 24; sparks(tx, e.y + e.h - 1, 7, ['#ffffff', '#fff0a0'], 1.8); puff(tx, e.y + e.h, 5, '#c8b8a0', 1.8, 0.5); }
+      if (--e.st <= 0) { e.state = 'stuck'; e.st = foeT(SEC_STUCK); }
+      break;
+    }
+    case 'stuck': // tugging at it
+      e.vx = 0;
+      if (e.st % 22 === 0) { Sound.sfx('rattle'); puff(ex + e.face * 24, e.y + e.h, 2, '#c8b8a0', 1, 0.4); }
+      if (--e.st <= 0) { e.state = 'up'; e.st = SEC_UP; Sound.sfx('fwip'); }
+      break;
+    case 'rev':
+      e.vx = -e.face * 0.22; e.warn = e.st;
+      if (e.st % 9 === 0) { puff(ex + e.face * 6, e.y + e.h, 2, '#c8b8a0', 1.6, 0.5); Sound.sfx('rattle'); }
+      if (--e.st <= 0) { e.state = 'rush'; e.x0 = e.x; Sound.sfx('dash'); }
+      break;
+    case 'rush':
+      e.vx = e.face * SEC_SPEED * FOE_SLOW;
+      if (e.t % 3 === 0) puff(ex - e.face * 7, e.y + e.h, 1, '#e8e0d0', 1.2, 0.3);
+      if (e.onGround && (groundYAt(ex + e.face * 14) == null || hazardOnFloor(ex + e.face * 14, e.y + e.h))) { e.vx = 0; securityDaze(e, SEC_SPENT); } // (an edge: it brakes, and rocks there)
+      else if (Math.abs(e.x - e.x0) > SEC_RUN) { e.vx = 0; securityDaze(e, SEC_SPENT); }
+      break;
+    case 'dizzy':
+      e.vx *= 0.9;
+      if (--e.st <= 0) { e.state = 'up'; e.st = SEC_UP; Sound.sfx('fwip'); }
+      break;
+    case 'up':
+      e.vx = 0;
+      if (--e.st <= 0) { e.state = 'walk'; e.st = 0; e.cd = Math.round(SEC_REST * e.cdMul); }
+      break;
+    default:
+      e.st = 0;
+      if (!sees) { // on its rounds
+        e.vx = SEC_ROUND * e.face; e.cd = Math.max(e.cd, 24); e.seen = false;
+        break;
+      }
+      if (!e.seen) { e.seen = true; e.cd = Math.max(e.cd, 46); Sound.sfx('click'); floatText(ex, e.y - 12, '!', '#ffffff', true); } // it has noticed: a moment before it does anything
+      if (sign(dx) && sign(dx) !== e.face) { if (++e.turnT > 10) { e.face = -e.face; e.turnT = 0; } } else e.turnT = 0;
+      const shown = onScreen(ex, -6); // (nothing starts where the player can't see it)
+      e.vx = (far > SEC_CLOSE - 8 && far < SEC_FAR) || !shown ? SEC_ROLL * e.face : 0; // (it closes the last of the way, or waits to be further off)
+      if (--e.cd > 0 || !e.onGround || e.turnT) break;
+      if (far <= SEC_CLOSE && Math.abs(dy) < 34) { e.state = 'raise'; e.st = e.raiseLen = foeT(SEC_TELL); e.vx = 0; Sound.sfx('fwip'); }
+      else if (far >= SEC_FAR && shown) { e.state = 'rev'; e.st = foeT(SEC_REV); e.vx = 0; Sound.sfx('rumble'); }
+  }
+  const was = e.vx, hit = moveX(e, e.vx);
+  moveY(e, e.vy, false);
+  if (e.state === 'rush' && hit) { e.vx = -e.face * 1.3; securityDaze(e, SEC_DIZZY); }
+  else if (e.onGround && !sees && (e.state === 'walk' || e.state === 'idle')) {
+    const fx = e.face > 0 ? e.x + e.w + 2 : e.x - 2;
+    if (hit || tileAtPx(fx, e.y + e.h + 4) === 0 || hazardAhead(e)) e.face = -e.face;
+  } else if (e.onGround && was && e.state !== 'rush' && tileAtPx(was > 0 ? e.x + e.w + 1 : e.x - 1, e.y + e.h + 4) === 0) e.x -= was; // (never off an edge by itself)
+  if (e.y > WORLD_H + 20) e.dead = true;
+}
+/** The hero's shield, or the monk's counter, met the charge. */
+function securityBlocked(e) { if (e.state === 'rush') { e.vx = -e.face * 1.8; securityDaze(e, SEC_BLOCKED); } }
+
+/** Beaten: it comes apart, and the cap is left lying there. */
+function securityDown(e) {
+  const rt = G.entry && G.entry.rt, x = e.x + e.w / 2;
+  for (let i = 0; i < 16; i++) G.particles.push({ x: x + (Math.random() - 0.5) * 12, y: e.y + 6 + Math.random() * 12, vx: (Math.random() - 0.5) * 3.4, vy: -1.4 - Math.random() * 2, life: 40 + Math.random() * 20, max: 60, c: ['#8a94a8', '#5a6478', '#c8d0e0', '#2a2a36'][i % 4], s: i % 3 ? 2 : 3, g: 0.14 });
+  Sound.sfx('shatter'); shake(4);
+  if (rt && e.def) rt.props.push({ type: 'guardCap', x, y: e.y + e.h, def: e.def, t: 0, ref: {} });
+}
+
+/* ---------------- drawing ---------------- */
+/** His cap: navy, a gold badge, the peak to the front. x: its middle, y: the bottom of the band. */
+function drawGuardCap(d, x, y, f) {
+  const at = (a, w) => (f > 0 ? x + a : x - a - w + 1);
+  d.r(at(-6, 13), y - 5, 13, 3, '#1f2a48'); d.r(at(-5, 11), y - 6, 11, 1, '#33456e'); d.r(at(-5, 11), y - 2, 11, 2, '#0e1424');
+  d.r(at(5, 6), y - 1, 6, 1, '#0c101c'); d.r(at(5, 5), y - 2, 5, 1, '#33456e'); d.r(at(1, 2), y - 5, 2, 3, '#f0c040'); d.r(at(1, 1), y - 5, 1, 1, '#fff0a0');
+}
+const SEC_LENS = { white: ['#e8f4ff', '#8ab8d8'], amber: ['#ffc040', '#a86a10'], red: ['#ff4a3a', '#8a1a14'], off: ['#4a5264', '#2a3040'] };
+/** 26 x 32, its wheels on the bottom row but one; the arm and the baton are drawn live. */
+function securitySprites() {
+  const body = (lens, wheel, cap) => makeSprite(26, 32, (d) => {
+    const [L, LD] = SEC_LENS[lens];
+    for (const x of [6, 15]) { d.disk(x + 2, 28, 3, '#23232e'); d.disk(x + 2, 28, 1, '#7a8298'); const [px, py] = [[2, 26], [4, 28], [2, 30], [0, 28]][wheel]; d.p(x + px, py, '#c8d0e0'); }
+    d.r(5, 24, 16, 3, '#3a4252'); d.r(5, 24, 16, 1, '#5a6478');
+    d.r(5, 12, 16, 12, '#8a94a8'); d.r(5, 12, 3, 12, '#b8c2d4'); d.r(5, 12, 1, 12, '#dce4f0'); d.r(18, 12, 3, 12, '#5a6478'); d.r(5, 23, 16, 1, '#4a5264'); // the drum
+    d.r(6, 9, 14, 3, '#a8b2c4'); d.r(7, 8, 12, 1, '#c8d0e0'); d.r(17, 9, 3, 3, '#6a7488'); // its head
+    d.r(9, 12, 12, 4, '#14141e'); d.r(15, 12, 4, 4, LD); d.r(16, 12, 3, 3, L); if (lens !== 'off') d.p(16, 12, '#ffffff'); // the lens
+    d.r(8, 18, 6, 4, '#1f2a48'); d.r(8, 18, 6, 1, '#33456e'); d.r(10, 19, 2, 2, '#f0c040'); // his badge, stuck on
+    d.r(15, 19, 4, 1, '#4a5264'); d.r(15, 21, 4, 1, '#4a5264'); d.p(6, 14, '#5a6478'); d.p(6, 21, '#5a6478');
+    if (cap === 'on') drawGuardCap(d, 13, 9, 1); else drawGuardCap(d, 15, 12, 1); // (knocked down over its eye)
+  });
+  const set = {};
+  for (const lens of ['white', 'amber', 'red']) set[lens] = [0, 1, 2, 3].map((w) => body(lens, w, 'on'));
+  set.off = [body('off', 0, 'on')]; set.dizzy = [body('off', 0, 'down')];
+  return set;
+}
+
+function drawSecurity(g, e, x, y, pick) {
+  if (!Spr.security) Spr.security = securitySprites();
+  const st = e.state, open = st === 'stuck' || st === 'dizzy', el = e.elite ? 1 : 0;
+  const lens = st === 'raise' || st === 'rev' ? (e.t % 8 < 5 ? 'amber' : 'white') : st === 'rush' || st === 'slam' ? 'red' : st === 'dizzy' ? 'dizzy' : st === 'stuck' ? 'off' : st === 'up' ? (e.t % 6 < 3 ? 'off' : 'white') : 'white';
+  const set = Spr.security[lens], spin = st === 'rev' ? e.t >> 1 : Math.floor((e.x * e.face) / 3), wheel = set.length > 1 ? ((spin % 4) + 4) % 4 : 0;
+  const jx = st === 'rev' ? (G.t % 4 < 2 ? 1 : 0) - e.face : st === 'stuck' ? (e.st % 22 > 15 ? (G.t % 4 < 2 ? 1 : 0) : 0) : 0, lean = st === 'rush' ? e.face : 0;
+  const X = x + (e.w >> 1) - 13 + jx, Y = y + e.h - 31 - el * 2;
+  if (st === 'rush') { g.globalAlpha = 0.35; g.drawImage(pick(set[wheel]), X - e.face * 7, Y); g.globalAlpha = 1; }
+  drawBaton(g, e, x + (e.w >> 1) + jx, y - el, true);
+  g.drawImage(pick(set[wheel]), X + lean, Y + (st === 'dizzy' && e.st > 100 ? 1 : 0));
+  drawBaton(g, e, x + (e.w >> 1) + jx, y - el, false);
+  if (st === 'dizzy') drawStunStars(g, { x: e.x, y: e.y - 6, w: e.w, stunT: e.st }, e.x - x, e.y - y);
+  if (open && G.t % 20 < 12) drawText(g, 'VULNERABLE!', x + e.w / 2, y - (st === 'dizzy' ? 32 : 18), '#a0ffa0', { align: 'center', outline: '#140c1c' });
+}
+/** Its arm and the baton: held low on its rounds, up behind the cap for the blow, down in the floor after it. far: the part
+ *  that goes behind the drum. */
+function drawBaton(g, e, cx, y, far) {
+  const st = e.state, f = e.face || 1, d = painter(g), O = '#140c1c';
+  let a = 2.5; // from straight up, toward the way it faces
+  if (st === 'raise') { const p = clamp(1 - e.st / Math.max(1, e.raiseLen || 36), 0, 1), u = Math.min(1, p * 1.7); a = 2.5 - 3.2 * (1 - (1 - u) * (1 - u)); if (p > 0.6) a += Math.sin(G.t * 1.7) * 0.05; }
+  else if (st === 'slam') a = -0.7 + 2.75 * clamp(e.strikeT / 3, 0, 1);
+  else if (st === 'stuck') a = 2.05 + (e.st % 22 > 15 ? Math.sin(G.t * 1.6) * 0.05 : 0);
+  else if (st === 'rush') a = 1.5; else if (st === 'dizzy') a = 2.9 + Math.sin(G.t * 0.1) * 0.1;
+  const back = Math.sin(a) < 0; // (behind the cap at the top of its swing)
+  if (back !== far) return;
+  const sx = cx + f * 7, sy = y + 10, dx = Math.sin(a) * f, dy = -Math.cos(a), hx = sx + dx * 6, hy = sy + dy * 6;
+  if (st === 'slam') { // the arc of the blow
+    g.globalAlpha = 0.8 * (1 - clamp((e.strikeT - 3) / 6, 0, 1));
+    for (let q = -0.7; q <= Math.min(a, 2.05); q += 0.07) d.r(Math.round(sx + Math.sin(q) * f * 21), Math.round(sy - Math.cos(q) * 21), 2, 2, q > a - 0.6 ? '#ffffff' : '#ffb0a0');
+    g.globalAlpha = 1;
+  }
+  const rod = (r0, r1, w, c) => { for (let r = r0; r <= r1; r += 0.5) d.r(Math.round(sx + dx * r - (w - 1) / 2), Math.round(sy + dy * r - (w - 1) / 2), w, w, c); };
+  rod(0, 6, 5, O); rod(6, 20, 5, O); rod(0, 6, 3, '#6a7488'); rod(7, 20, 3, st === 'raise' && G.t % 8 < 4 ? '#7a4a18' : '#33333f');
+  for (let r = 8; r <= 19; r++) d.p(Math.round(sx + dx * r - dy * f), Math.round(sy + dy * r + dx * f), '#6a6a7a'); // the light along it
+  d.r(Math.round(hx) - 2, Math.round(hy) - 2, 5, 5, O); d.r(Math.round(hx) - 1, Math.round(hy) - 1, 3, 3, '#b8c2d4'); // the grip
+  if (st === 'stuck') { const tx = Math.round(sx + dx * 21), ty = Math.round(sy + dy * 21); d.r(tx - 5, ty + 2, 4, 1, '#140c1c'); d.r(tx + 2, ty + 2, 5, 1, '#140c1c'); d.r(tx - 3, ty + 3, 2, 1, '#140c1c'); d.r(tx + 4, ty + 3, 1, 2, '#140c1c'); } // cracks in the floor
+}
+
+/** One tile of an office partition (`I`): glass in a metal frame. top, foot: its ends. */
+function drawGlass(g, x, y, top, foot) {
+  const d = painter(g);
+  g.globalAlpha = 0.16; d.r(x + 3, y, 10, 16, '#a8dcf0'); g.globalAlpha = 0.5;
+  for (let q = 0; q < 5; q++) d.r(x + 10 - q, y + 2 + q * 2, 1, 2, '#e8faff'); for (let q = 0; q < 3; q++) d.r(x + 6 - q, y + 8 + q * 2, 1, 2, '#e8faff');
+  g.globalAlpha = 1;
+  for (const q of [1, 12]) { d.r(x + q, y, 3, 16, '#140c1c'); d.r(x + q + 1, y, 1, 16, '#8a94a8'); }
+  if (top) { d.r(x, y, 16, 4, '#140c1c'); d.r(x + 1, y + 1, 14, 2, '#a8b2c4'); d.r(x + 1, y + 1, 14, 1, '#dce4f0'); } else { d.r(x + 2, y, 12, 1, '#5a6478'); }
+  if (foot) { d.r(x, y + 12, 16, 4, '#140c1c'); d.r(x + 1, y + 13, 14, 2, '#6a7488'); }
+}
+/** The break area by the elevator: a small table, and the chair the guard had, his jacket still over it and his coffee
+ *  gone cold. */
+function drawBreakTable(d, x, y) {
+  const O = '#140c1c';
+  d.r(x - 12, y - 13, 25, 4, O); d.r(x - 11, y - 12, 23, 2, '#b8b0a0'); d.r(x - 11, y - 12, 23, 1, '#e0dacc'); d.r(x - 1, y - 9, 3, 8, O); d.r(x, y - 9, 1, 8, '#7a8298'); d.r(x - 6, y - 2, 13, 2, O); d.r(x - 5, y - 2, 11, 1, '#7a8298');
+  d.r(x + 3, y - 19, 7, 7, O); d.r(x + 4, y - 18, 5, 6, '#e8e4dc'); d.r(x + 4, y - 18, 5, 1, '#2e1c12'); d.r(x + 10, y - 17, 2, 4, O); d.p(x + 10, y - 16, '#e8e4dc'); d.r(x + 5, y - 15, 3, 2, '#33456e'); // the mug: no steam
+  d.r(x - 9, y - 14, 8, 2, '#d8d0b8'); d.r(x - 9, y - 14, 8, 1, '#f4f0e0'); d.r(x - 8, y - 14, 5, 1, '#8a8470'); // a newspaper, folded
+}
+function drawGuardChair(d, x, y) {
+  const O = '#140c1c';
+  d.r(x + 3, y - 21, 5, 15, O); d.r(x + 4, y - 20, 3, 13, '#2a2a36'); d.r(x - 6, y - 9, 13, 4, O); d.r(x - 5, y - 8, 11, 2, '#44445a'); d.r(x - 5, y - 8, 11, 1, '#5c5c76');
+  d.r(x - 1, y - 5, 3, 4, O); d.r(x, y - 5, 1, 3, '#7a8298'); d.r(x - 6, y - 2, 13, 2, O); d.r(x - 5, y - 2, 11, 1, '#7a8298');
+  d.r(x + 1, y - 22, 9, 14, O); d.r(x + 2, y - 21, 7, 12, '#33456e'); d.r(x + 2, y - 21, 7, 2, '#4a5e8c'); d.r(x + 2, y - 21, 1, 12, '#4a5e8c'); d.r(x + 7, y - 19, 2, 10, '#24324f'); d.r(x + 4, y - 17, 2, 2, '#f0c040'); d.r(x + 1, y - 10, 2, 3, '#33456e'); // the jacket
+}
+
 // ---------------------------------------------------------------- 58-economy.js
 /* ==========================================================================
  * Economy (user request 2026-12-18)
@@ -9701,13 +10267,13 @@ function cleanStash(s) {
   const n = (v) => Math.max(0, Math.min(999999, Math.floor(Number(v) || 0)));
   o.coins = n(s.coins); o.scrap = n(s.scrap); o.smith = Math.min(99, n(s.smith));
   o.looted = cleanLooted(s.looted);
-  if (Array.isArray(s.found)) o.found = FIND_IDS.filter((id) => s.found.includes(id));
+  if (Array.isArray(s.found)) o.found = FIND_IDS.filter((id) => s.found.includes(id)).concat([...new Set(s.found)].filter((k) => typeof k === 'string' && TREATS[k.split('@')[0]] && lootKeyOk(k.split('@')[1])).slice(0, 60));
   if (Array.isArray(s.hotbar)) for (const it of s.hotbar.slice(0, 4)) if (it && OLD_PRICES[it.id]) o.coins = n(o.coins + OLD_PRICES[it.id] * Math.min(5, n(it.n)));
   // (58-snacks.js: the snacks had in each level not beaten yet, the place kept at a water cooler, the losses to a boss)
   const sn = s.snacks && typeof s.snacks === 'object' && !Array.isArray(s.snacks) ? s.snacks : {};
   for (const z of Object.keys(sn).slice(0, 60)) if (lootKeyOk(z) && Array.isArray(sn[z])) o.snacks[z] = SNACK_IDS.filter((id) => sn[z].includes(id));
   const p = s.place, f = s.falls;
-  if (p && typeof p === 'object' && lootKeyOk(p.z)) o.place = { z: p.z, taken: cleanIdxMap({ p: p.taken }, 999).p || [], coins: n(p.coins), damage: n(p.damage), frames: n(p.frames) };
+  if (p && typeof p === 'object' && lootKeyOk(p.z)) o.place = { z: p.z, at: p.at == null ? -1 : n(p.at), gone: cleanIdxMap({ p: p.gone }, 999).p || [], posted: cleanIdxMap({ p: p.posted }, 99).p || [], boss: p.boss === true, taken: cleanIdxMap({ p: p.taken }, 999).p || [], coins: n(p.coins), damage: n(p.damage), frames: n(p.frames) };
   if (f && typeof f === 'object' && lootKeyOk(f.z)) o.falls = { z: f.z, n: n(f.n), sent: f.sent === true };
   return o;
 }
@@ -10048,8 +10614,10 @@ function drawEnemyTags(g, enemies, ox, oy) {
  *  - THE THERMOS (the company's own: "You can use the company thermos as the flask") is health in a fight: 1 drink of 1 heart, and each upgrade adds 1 to both ("Each flask starts with 1 charge
  *    and heals 1 heart. Each time it is upgraded, it increases the number of hearts and charges by 1"). The hero
  *    stands still to drink; a hit stops it, and the drink is kept. The page says how far it is upgraded (JQGame.setKit).
- *  - THE WATER COOLER stands before a boss: it fills the hearts and the thermos, banks the coins picked up, and remembers
- *    the place if the player leaves. A TIME CLOCK is an ordinary checkpoint: it saves the place and fills nothing.
+ *  - THE WATER COOLER is the checkpoint, the only kind there is, and it stands where the hero has earned a rest: past a hard
+ *    fight, a mini boss or a long climb (user 2026-12-26: "watercoolers are our souls-like bonfires", "We're essentially building
+ *    safe areas"). It fills the hearts and the thermos, banks the coins picked up, and remembers the place if the player leaves.
+ *    Before a boss it is a SAFE AREA: the cooler, a vending machine and a bench, always all three and only there.
  *  - THE VENDING MACHINE stands at a level's start and beside its water cooler. A snack costs coins and lasts until that
  *    level is beaten, through every death: one of each a level, from either machine ("I want to ensure players have tools
  *    to beat bosses they get stuck on"). After FALLS_FREE losses to a boss, one comes down the mail tube for nothing.
@@ -10177,27 +10745,43 @@ function bankCoins(x, y) {
 }
 
 /* ---------------- the water cooler ---------------- */
+const coolersIn = (rt) => rt.props.filter((q) => q.type === 'cooler');
 /** The hero steps up to it (not while a boss is after it: that would make every fight endless). */
 function useCooler(p, seg) {
-  const h = G.hero, thirsty = h.hearts < h.maxHearts || h.drinks < flaskTier();
+  const h = G.hero, thirsty = h.hearts < h.maxHearts || h.drinks < flaskTier(), rt = G.entry.rt;
   h.hearts = h.maxHearts; h.drinks = Math.max(h.drinks, flaskTier());
   if (thirsty) { Sound.sfx('gulp'); Sound.sfx('rest'); floatText(p.x, p.y - 44, 'REFILLED', '#a8e0ff'); p.glug = 60; }
   bankCoins(p.x, p.y - 34);
   if (!G.run || G.run.cleared || zoneIsCleared(seg)) return; // (a level already beaten is always played from its start)
-  G.stash.place = { z: seg.zone.id, taken: G.entry.rt.coins.filter((c) => c.taken && c.i != null).map((c) => c.i), coins: G.run.coins, damage: G.run.damage, frames: G.run.frames };
+  G.stash.place = { z: seg.zone.id, at: coolersIn(rt).indexOf(p), gone: G.entry.geo.enemies.map((d, i) => (p.gone && p.gone.has(d) ? i : -1)).filter((i) => i >= 0), posted: [...rt.posted], boss: !!(rt.boss && rt.boss.dead),
+    taken: rt.coins.filter((c) => c.taken && c.i != null).map((c) => c.i), coins: G.run.coins, damage: G.run.damage, frames: G.run.frames };
   stashChanged();
 }
+/** What is beaten already when the hero first gets to a cooler: it stays beaten. What they beat after it is back after a death. */
+function foesGone(entry) { return new Set(entry.rt.enemies.filter((e) => e.dead && e.def).map((e) => e.def).concat(entry.geo.enemies.filter((d) => !entry.rt.enemies.some((e) => e.def === d)))); }
 
-/** Entering a level the player left from its water cooler: start there, with what they had done. */
+/** Entering a level the player left from a water cooler: start there, with what they had done. (A place kept before there were
+ *  several to a level doesn't say which: start over.) */
 function backToPlace(entry, seg) {
-  const P = G.stash.place;
-  if (!P || P.z !== seg.zone.id || zoneIsCleared(seg)) return null;
-  const p = entry.rt.props.find((q) => q.type === 'cooler');
+  const P = G.stash.place, rt = entry.rt;
+  if (!P || P.z !== seg.zone.id || zoneIsCleared(seg) || !(P.at >= 0)) return null;
+  const p = coolersIn(rt)[P.at];
   if (!p) return null;
-  p.on = true; p.near = true;
-  for (const c of entry.rt.coins) if (P.taken.includes(c.i)) c.taken = true;
-  Object.assign(G.run, { coins: P.coins, damage: P.damage, frames: P.frames });
-  return { x: p.x, y: p.y };
+  p.on = true; p.near = true; p.gone = new Set((P.gone || []).map((i) => entry.geo.enemies[i]).filter(Boolean));
+  for (const e of rt.enemies) if (p.gone.has(e.def)) e.dead = true;
+  for (const c of rt.coins) if (P.taken.includes(c.i)) c.taken = true;
+  for (const i of P.posted || []) if (entry.geo.slots && entry.geo.slots[i]) rt.posted.add(i);
+  if (P.boss) bossGone(entry);
+  resetRise(rt, p.y); shutHatch(entry, p.y);
+  Object.assign(G.run, { coins: P.coins, damage: P.damage, frames: P.frames, slots: rt.posted.size });
+  return { x: p.x, y: p.y, gone: p.gone };
+}
+/** The boss was beaten before the player left, so it is still beaten (a mini boss, or the mailroom's ghost). */
+function bossGone(entry) {
+  const rt = entry.rt;
+  if (!rt.boss) return;
+  rt.boss.dead = true; rt.objectiveDone = true;
+  if (rt.boss.id === 'printer') printerGone(entry); // (59-printer.js)
 }
 
 /** Coins a map leaves lying in set places, and a death past them puts back: hearts ('+' in a drawn map). */
@@ -10301,13 +10885,24 @@ function snackIcon(id) {
     }
   });
 }
-/** A doughnut's heart: the ordinary one in gold. */
-let goldHeartC = null;
-function goldHeart() {
-  if (goldHeartC) return goldHeartC;
-  const s = Spr.heart[0].r, c = goldHeartC = makeCanvas(s.width, s.height), g = ctx2d(c);
-  g.drawImage(s, 0, 0); g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(255,196,40,0.72)'; g.fillRect(1, 1, s.width - 2, s.height - 2); g.globalCompositeOperation = 'source-over';
+/** A doughnut's heart: iced pink, sprinkles and all (user 2026-12-26). Pale, so that it can't be taken for a red one. */
+let icedHeartC = null;
+function icedHeart() {
+  if (icedHeartC) return icedHeartC;
+  const s = Spr.heart[0].r, c = icedHeartC = makeCanvas(s.width, s.height), g = ctx2d(c), d = painter(g);
+  g.drawImage(s, 0, 0);
+  const im = g.getImageData(0, 0, s.width, s.height), p = im.data;
+  for (let i = 0; i < p.length; i += 4) if (p[i + 3] && p[i] > 120) { const lit = p[i + 1] > 120; p[i] = 255; p[i + 1] = lit ? 255 : 156; p[i + 2] = lit ? 255 : 208; }
+  g.putImageData(im, 0, 0);
+  d.p(4, 3, '#fff0a0'); d.p(6, 2, '#5ac8f0'); d.p(3, 4, '#ff5a9a'); d.p(5, 5, '#ffffff');
   return c;
+}
+/** The doughnut, close up. 46 x 40, x and y its middle. */
+function drawBigDoughnut(g, x, y) {
+  const d = painter(g), O = '#140c1c', ring = (rx, ry, c, dy) => d.ellipse(x, y + (dy || 0), rx, ry, c);
+  ring(23, 19, O); ring(22, 18, '#a86428'); ring(22, 16, '#d8954a', -1); ring(20, 14, '#ff8ab8', -3); ring(19, 11, '#ffa8cc', -5);
+  ring(8, 6, O, -2); ring(7, 5, '#6a3a18', -2); ring(7, 4, '#1e1830', -1);
+  [[-15, -5, '#fff0a0'], [-11, -11, '#5ac8f0'], [-3, -14, '#ffffff'], [6, -13, '#8af0a8'], [13, -8, '#fff0a0'], [15, -1, '#ffffff'], [10, 5, '#5ac8f0'], [1, 7, '#fff0a0'], [-8, 5, '#ffffff'], [-14, 1, '#8af0a8']].forEach(([a, b, c], i) => d.r(x + a, y + b, i % 2 ? 1 : 3, i % 2 ? 3 : 1, c));
 }
 
 /** The company thermos: brushed steel, a red band with the company's mark, its cup for a lid. 8 x 12. */
@@ -10330,6 +10925,7 @@ function drawKit(g) {
 
 /** A water cooler, twice the size of an office one's picture: nobody should walk past it. */
 function drawCooler(g, p, x, y) {
+  drawWallClock(g, x, y, !(G.entry && G.entry.geo.map));
   const d = painter(g), glug = p.glug > 0, OL = '#140c1c';
   d.r(x - 7, y - 32, 15, 16, OL); d.r(x - 4, y - 34, 9, 2, OL); d.r(x - 6, y - 31, 13, 14, '#7ac8f0'); d.r(x - 3, y - 33, 7, 2, '#5aa8d8');
   d.r(x - 5, y - 30, 2, 11, '#d8f4ff'); d.r(x + 5, y - 31, 2, 14, '#5aa8d8'); d.r(x - 6, y - 27, 13, 1, '#a8e0ff');
@@ -10340,24 +10936,7 @@ function drawCooler(g, p, x, y) {
   if (p.on && G.t % 24 === 0) G.particles.push({ x: p.x + (Math.random() - 0.5) * 12, y: p.y - 30, vx: 0, vy: -0.3, life: 30, max: 30, c: '#c8f0ff', s: 1, g: 0 });
 }
 
-/* ---------------- the time clock: a checkpoint ----------------
- * (user 2026-12-24: "there could be an animation punching into the time clock maybe. Don't love it as it is now".) The hero's
- * card goes in, the stamp comes down on it with a clunk and the bell, the lamp turns green; it comes up stamped 5:01, like
- * everybody's, and goes in the rack with the cards of those who never clocked out. It never holds the hero up: only one who
- * is standing there holds the card out (heroPose). */
-const PUNCH = { in: 9, out: 17, hold: 46, rack: 60, len: 24 }; // frames: the card in, up again, away to the rack, there; and the arm out
-function punchIn(p) {
-  const h = G.hero;
-  p.punch = 0; p.fromX = clamp(h.x + h.w / 2 + h.face * 6 - p.x, -20, 20); p.fromY = h.y + 10 - p.y; h.punchT = G.t + PUNCH.len;
-  Sound.sfx('fwip');
-}
-function updatePunch(p) {
-  if (++p.punch === PUNCH.in) {
-    Sound.sfx('punchIn'); shake(1.5);
-    puff(p.x, p.y - 20, 5, '#c8d0e0', 2, 0.5); sparks(p.x, p.y - 30, 8, ['#fff0a0', '#ffffff', '#6af08a'], 1.8);
-  }
-  if (p.punch === PUNCH.out) floatText(p.x, p.y - 74, 'CHECKPOINT', '#fff0a0');
-}
+/* ---------------- a place to rest: the clock over the cooler, and the bench ---------------- */
 /** 5:01, 14 x 7: its colon still blinks. */
 function drawFiveOhOne(d, X, Y, c) {
   d.r(X, Y, 4, 1, c); d.r(X, Y + 1, 1, 2, c); d.r(X, Y + 3, 4, 1, c); d.r(X + 3, Y + 4, 1, 2, c); d.r(X, Y + 6, 4, 1, c);
@@ -10365,29 +10944,33 @@ function drawFiveOhOne(d, X, Y, c) {
   d.r(X + 7, Y, 4, 1, c); d.r(X + 7, Y + 1, 1, 5, c); d.r(X + 10, Y + 1, 1, 5, c); d.r(X + 7, Y + 6, 4, 1, c);
   d.r(X + 13, Y, 1, 7, c); d.r(X + 12, Y + 1, 1, 1, c);
 }
-/** On its post, stopped at 5:01, with a rack of cards beside it. Its lamp is red until the hero clocks in. */
-function drawTimeClock(g, p, x, y) {
-  const d = painter(g), OL = '#140c1c', t = p.on ? (p.punch == null ? PUNCH.rack : p.punch) : -1, on = t >= PUNCH.in, dip = t >= PUNCH.in && t < PUNCH.in + 5 ? 2 : 0, Y = y + dip;
-  d.r(x - 3, y - 20, 6, 20, OL); d.r(x - 2, y - 20, 4, 19, '#5a6072'); d.r(x - 2, y - 20, 1, 19, '#8a92a8'); d.r(x - 8, y - 3, 16, 3, OL); d.r(x - 7, y - 3, 14, 2, '#7a8298'); d.r(x - 7, y - 3, 14, 1, '#a8b0c4');
-  // the rack: old cards, brown with age, and the hero's on top once it is there
-  d.r(x + 11, y - 42, 13, 23, OL); d.r(x + 12, y - 41, 11, 21, '#4a3a30'); d.r(x + 12, y - 41, 11, 1, '#6e5846');
-  for (let i = 0; i < 4; i++) { const ry = y - 39 + i * 5, mine = !i && t >= PUNCH.rack; if (i || mine) { d.r(x + 14, ry - (mine ? 2 : i % 2), 7, 4 + (mine ? 1 : 0), mine ? '#fff8e0' : i === 2 ? '#a8926a' : '#8a7654'); d.r(x + 14, ry - (mine ? 2 : i % 2), 7, 1, mine ? '#5a7ab0' : '#6e5c40'); } d.r(x + 13, ry + 2, 9, 1, '#2e221c'); }
-  // the clock
-  d.r(x - 12, Y - 45, 24, 27, OL); d.r(x - 11, Y - 46, 22, 1, OL); d.r(x - 11, Y - 44, 22, 25, '#7a8498'); d.r(x - 11, Y - 45, 22, 1, '#b8c4d8'); d.r(x - 11, Y - 44, 1, 25, '#a8b4c8'); d.r(x + 9, Y - 44, 2, 25, '#4e5668');
-  d.r(x - 9, Y - 43, 18, 11, OL); d.r(x - 8, Y - 42, 16, 9, on ? '#ffe9a8' : '#8a8468'); if (on) d.r(x - 8, Y - 42, 16, 1, '#fff8dc');
-  drawFiveOhOne(d, x - 7, Y - 41, on ? '#3a2410' : '#2a2622');
-  d.r(x - 3, Y - 49, 6, 4, OL); d.r(x - 2, Y - 48, 4, 3, on ? '#6af08a' : G.t % 70 < 40 ? '#e03a3a' : '#7a2028'); if (on) d.r(x - 1, Y - 48, 1, 1, '#e0ffe8');
-  // the card, going in, standing in the mouth, and coming up again
-  const card = (cx, cy, w, h, stamp) => {
-    d.r(cx - 1, cy - 1, w + 2, h + 2, OL); d.r(cx, cy, w, h, '#fff8e0'); d.r(cx, cy, w, 2, '#5a7ab0');
-    if (stamp) { for (let i = 0; i < 3; i++) d.r(cx + 2, cy + 4 + i * 2, w - 4, 1, '#d8cca8'); drawFiveOhOne(d, cx + ((w - 14) >> 1), cy + h - 9, '#d8323e'); }
-    else if (h > 5) d.r(cx + 1, cy + 4, w - 2, 1, '#c8b88a');
-  };
-  if (t >= 0 && t < PUNCH.in) { const u = t / PUNCH.in, x0 = x + p.fromX, y0 = y + p.fromY; card(Math.round(lerp(x0, x - 3, u)), Math.round(lerp(y0, y - 38, u) - Math.sin(u * Math.PI) * 6), 6, 8); }
-  if (t >= PUNCH.in && t < PUNCH.out) card(x - 3, Y - 31, 6, 4);
-  d.r(x - 10, Y - 30, 20, 11, '#69728a'); d.r(x - 10, Y - 30, 20, 1, '#a8b4c8'); d.r(x - 7, Y - 28, 14, 3, OL); d.r(x - 6, Y - 25, 12, 1, '#b8c4d8'); d.r(x - 1, Y - 23, 3, 1, '#4e5668'); d.r(x, Y - 22, 1, 1, '#4e5668'); // the mouth
-  if (t >= PUNCH.out && t < PUNCH.hold) { const u = Math.min(1, (t - PUNCH.out) / 7), h = Math.round(8 + 14 * u), w = Math.round(8 + 12 * u); card(x - (w >> 1), Math.round(Y - 34 - 34 * u + (t < PUNCH.out + 11 && u === 1 ? 2 : 0)), w, h, u === 1); }
-  if (t >= PUNCH.hold && t < PUNCH.rack) { const u = (t - PUNCH.hold) / (PUNCH.rack - PUNCH.hold); card(Math.round(lerp(x - 10, x + 14, u)), Math.round(lerp(y - 68, y - 42, u) - Math.sin(u * Math.PI) * 8), Math.round(lerp(20, 7, u)), Math.round(lerp(22, 6, u))); }
+/** The office clock over a cooler, stopped at 5:01 like every other, and the warm light of a break room under it. Where there is
+ *  no wall to hang it on it has a post of its own. dim: over a desk (`K` in a map's deco), with no light of its own. */
+function drawWallClock(g, x, y, post, dim) {
+  const d = painter(g), O = '#140c1c';
+  if (!dim) for (let q = 0; q < 58; q += 2) { g.globalAlpha = 0.075 * (1 - q / 80); d.r(x - 12 - Math.round(q * 0.34), y - 58 + q, 24 + Math.round(q * 0.34) * 2, 2, '#ffd890'); }
+  g.globalAlpha = 1;
+  if (post) { d.r(x - 13, y - 56, 3, 56, O); d.r(x - 12, y - 56, 1, 56, '#7a8298'); d.r(x - 16, y - 2, 9, 2, O); }
+  d.r(x - 11, y - 62, 22, 15, O); d.r(x - 10, y - 61, 20, 13, '#7a8498'); d.r(x - 10, y - 61, 20, 1, '#b8c4d8'); d.r(x - 9, y - 60, 18, 11, O); d.r(x - 8, y - 59, 16, 9, '#ffe9a8');
+  drawFiveOhOne(d, x - 7, y - 58, '#3a2410');
+}
+
+const BENCH_REACH = 13, BENCH_WAIT = 110; // px from its middle; frames of standing still before the hero sits down
+/** The hero stands still by a bench: they sit. Any key gets them up again at once, and it does nothing else (user 2026-12-26). */
+function benchStep(h, inp) {
+  const b = G.entry && !G.fight && G.entry.rt.props.find((p) => p.type === 'bench' && heroNear(p.x, p.y, BENCH_REACH, 8));
+  const busy = !b || !h.onGround || Math.abs(h.vx) > 0.05 || h.atkT > 0 || h.hurtT > 0 || h.drinkT > 0 || h.stagger > 0 || h.blocking || h.dashT > 0
+    || Object.keys(inp.held).some((k) => inp.held[k]) || Object.keys(inp.pressed).some((k) => inp.pressed[k]);
+  h.sitT = busy ? 0 : (h.sitT || 0) + 1;
+  if (h.sitT === BENCH_WAIT) { h.face = 1; Sound.sfx('land'); }
+}
+const sitting = (h) => h.sitT >= BENCH_WAIT;
+/** A wooden bench, low enough to sit on: 32 px wide, its seat 4 up. */
+function drawBench(g, p, x, y) {
+  const d = painter(g), O = '#140c1c';
+  for (const q of [-12, 9]) { d.r(x + q - 1, y - 15, 5, 15, O); d.r(x + q, y - 14, 3, 13, '#4a5062'); d.r(x + q, y - 14, 1, 13, '#7a8298'); }
+  for (const q of [15, 11]) { d.r(x - 16, y - q - 1, 32, 5, O); d.r(x - 15, y - q, 30, 3, '#9a6a3c'); d.r(x - 15, y - q, 30, 1, '#c8945a'); }
+  d.r(x - 16, y - 6, 32, 5, O); d.r(x - 15, y - 5, 30, 3, '#a87444'); d.r(x - 15, y - 5, 30, 1, '#d8a468');
 }
 
 /** A vending machine: what it still holds is lit, a snack already had leaves its coil dark. */
@@ -10841,6 +11424,7 @@ function pigeonPattern() {
  * freely for that and are drawn every frame.
  *
  * What a player has to read, at a glance:
+ *   the plug    out of the wall, and the light on all the same: the sign that a thing here is about to change (user 2026-12-26)
  *   the eye     green safe, amber about to print or slide, red jammed or waking
  *   the jaw     wide open with the fuser glowing: a hit counts in full. Gritted teeth: it bounces off
  *   the paper   a sheet peeks out low or high just before it is fired from there
@@ -10866,7 +11450,7 @@ let prnToDo = null;
 function printerWarm(b) {
   if (!prnToDo) {
     prnToDo = new Map();
-    for (const hp of [b.maxHp, 1]) for (const [state, n] of [['wake', 86], ['walk', 40], ['sheetWind', 60], ['sheet', 120], ['drawerWind', 60], ['drawer', 40], ['jamWind', 80], ['jam', 100], ['choke', 142], ['rest', 60]]) for (const t0 of [0, 5]) {
+    for (const hp of [b.maxHp, 1]) for (const [state, n] of [['wake', PRINTER_WAKE + 2], ['paw', PRINTER_PAW + 1], ['walk', 40], ['sheetWind', 60], ['sheet', 120], ['drawerWind', 60], ['drawer', 40], ['jamWind', 80], ['jam', 100], ['choke', 142], ['rest', 60]]) for (const t0 of [0, 5]) {
       const q = { state, hp, maxHp: b.maxHp, tugs: 3, phase: 'open', jaw: 0 };
       for (q.st = 0; q.st < n; q.st++) { const o = printerLook(q, q.st + t0), teeth = o.rise > 3 ? 2 : 1; prnToDo.set(['top', o.rise, o.crest, 1, o.hurt].join(), () => printerTop(o.rise, o.crest, 1, o.hurt)); prnToDo.set(['base', o.legs, o.my, teeth, 1, o.hurt].join(), () => printerBase(o.legs, o.my, teeth, 1, o.hurt)); }
     }
@@ -10953,6 +11537,8 @@ function printerLook(b, t) {
       Object.assign(o, { legs: 'sit', my: 4, crest: 0, tail: 0, eye: b.tugs ? '#ff3a3a' : '#5aff7a', crumple: b.tugs > 0 });
       o.out = 8 + b.tugs * 4 + (b.state === 'tug' ? 5 - Math.round(st / 5) : t % 180 < 12 ? 1 : 0);
       if (b.state === 'tug') { o.jig = st % 6 < 3 ? 1 : 0; o.rise = st < 14 && st % 6 < 3 ? 1 : 0; }
+      { const k = printerTwitch(b); // the plug jumps, the sheets on top prick up, the light goes out and on; by the second pull its lid lifts too
+        if (k >= 0) { o.flick = Math.sin((k / STIR_LEN) * Math.PI); o.crest = k < 9 ? 1 : 0; o.lid = k > 2 && k < 7 ? 3 : 0; if (b.tugs > 1) { o.rise = k < 8 ? 2 : 1; o.jig = k % 4 < 2 ? 1 : 0; } } }
       break;
     case 'wake': // the light goes red, it heaves itself up on its legs, draws breath, and roars
       o.eye = '#ff3a3a'; o.out = 5; o.tail = clamp((st - 14) / 30, 0, 1);
@@ -10960,9 +11546,13 @@ function printerLook(b, t) {
       else if (st < 28) Object.assign(o, { legs: 'half', my: 2, jig: st % 6 < 3 ? 1 : 0 });
       else if (st < 52) o.rise = st % 24 < 4 ? 2 : 0;
       else if (st < 62) Object.assign(o, { legs: 'half', my: 2, lean: -2, crest: 0 });
-      else if (st < 80) Object.assign(o, { rise: 14 - (st % 4 < 2 ? 1 : 0), crest: 2, lean: st < 66 ? 2 : 1, wag: 0.3 });
+      else if (st < PRINTER_WAKE - 6) Object.assign(o, { rise: 14 - (st % 4 < 2 ? 1 : 0), crest: 2, lean: st < 66 ? 2 : 1, wag: 0.3 });
       else o.rise = 4;
       break;
+    case 'paw': { // head down, scraping at the floor like a bull: it is about to come
+      const q = st % 20; Object.assign(o, { legs: q < 8 ? 'w0' : q < 12 ? 'w2' : 'half', my: q < 12 ? 1 : 2, lean: q < 8 ? 1 : q < 12 ? -2 : 2, crest: 2, wag: 0.3, rise: q > 14 ? 2 : 0 });
+      break;
+    }
     case 'walk': { // a stomp every 16 frames, on the sound of it; the jaw claps shut with it
       const q = Math.floor((st % 32) / 8);
       o.legs = 'w' + q; o.my = q % 2 ? -1 : 0; o.rise = st % 16 > 11 ? 2 : 0; o.lean = q % 2 ? 0 : 1;
@@ -11011,10 +11601,11 @@ function printerTail(d, o, white) {
     a = Math.PI + (o.tail > 0 ? Math.min(1.9, (up * i) / 1.6) : -0.7 * (y < 29 ? 1 : 0)) + wave;
     x += Math.cos(a) * 2.6; y = Math.min(29, y + Math.sin(a) * 2.6);
   }
+  if (o.flick) for (let i = 6; i < 11; i++) pts[i][1] -= Math.round(o.flick * (i - 5) * 1.5);
   const [px, py] = pts[10], [qx, qy] = pts[8], up = Math.abs(py - qy) > Math.abs(px - qx), sx = Math.sign(px - qx) || -1, sy = Math.sign(py - qy) || -1;
   for (const pass of [0, 1]) { // the dark edge first, then the cable
     for (let i = 0; i < 10; i++) { const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1); for (let q = 0; q <= n; q++) { const xx = Math.round(lerp(x0, x1, q / n)), yy = Math.round(lerp(y0, y1, q / n)); if (pass) { d.r(xx, yy, 2, 2, white ? P.w : P.g2); d.r(xx, yy, 1, 1, white ? P.w : P.g4); } else d.r(xx - 1, yy - 1, 4, 4, P.o); } }
-    const c = white ? P.w : P.g3, h = white ? P.w : P.g5, m = pass ? 0 : 1, k = pass ? null : P.o; // the plug
+    const c = white ? P.w : P.L, h = white ? P.w : P.w, m = pass ? 0 : 1, k = pass ? null : P.o; // the plug, pale, so it shows on the dark floor
     if (up) { d.r(px - 1 - m, py - 2 - m, 5 + 2 * m, 4 + 2 * m, k || c); d.r(px - m, py + (sy < 0 ? -4 : 2) - m, 1 + 2 * m, 2 + 2 * m, k || h); d.r(px + 2 - m, py + (sy < 0 ? -4 : 2) - m, 1 + 2 * m, 2 + 2 * m, k || h); }
     else { d.r(px - 2 - m, py - 1 - m, 4 + 2 * m, 5 + 2 * m, k || c); d.r(px + (sx < 0 ? -4 : 2) - m, py - m, 2 + 2 * m, 1 + 2 * m, k || h); d.r(px + (sx < 0 ? -4 : 2) - m, py + 2 - m, 2 + 2 * m, 1 + 2 * m, k || h); }
   }
@@ -11083,7 +11674,7 @@ function drawPrinter(g, b, x, y, white) {
   else if (o.lid !== 3) {
     const h = o.lid === 1 ? 2 : 3, yy = ey + 3 - h;
     if (o.awake) { g.globalAlpha *= 0.28; d.r(10, yy - 1, 10, h + 2, o.eye); d.r(12, yy - 2, 6, h + 4, o.eye); g.globalAlpha /= 0.28; }
-    if (!o.awake) { d.r(13, ey, 3, 2, o.eye); d.r(13, ey, 1, 1, '#ffffff'); }
+    if (!o.awake) { g.globalAlpha *= b.tugs ? 0.34 : 0.2; d.r(10, ey - 2, 9, 6, o.eye); d.r(12, ey - 3, 5, 8, o.eye); g.globalAlpha /= b.tugs ? 0.34 : 0.2; d.r(13, ey, 3, 2, o.eye); d.r(13, ey, 1, 1, '#ffffff'); }
     else { d.r(12, yy, 5, h, o.eye); if (h > 2) d.r(15, yy, 2, 1, P.g5); d.r(15, yy + h - 2, 1, 2, P.o); d.r(13, yy + (h > 2 ? 1 : 0), 1, 1, '#ffffff'); }
   }
   g.restore();
@@ -11221,6 +11812,13 @@ const PRINTER_CHOKE = 140, PRINTER_COME_TO = 24; // (the last frames of it: it s
 const PRINTER_ORDER = [[['sheet'], ['drawer'], ['jam']], [['sheet', 'drawer'], ['jam'], ['drawer', 'sheet'], ['jam']]]; // all three are met in the first round
 const WRECK_HITS = 5;
 
+// The start of the fight, for all to see (user 2026-12-26: "give 1 more second and telegraph the start of the fight better"): it gets up
+// in silence; then the roar, with the bar filling, the boss music, and a gust that puts the hero back a step; then it paws at the floor.
+const PRINTER_ROAR = 62, PRINTER_WAKE = 112; // frames after the last pull: the roar, and the end of it
+const PRINTER_PAW = 60;                      // frames it paws before it comes on, once a fight
+const PRINTER_GUST = 14, GUST_REACH = 72;    // frames the roar blows, and px in front of it
+/** Getting up, but not roaring yet: the fight hasn't begun, so no bar and no boss music. */
+const printerRising = (b) => b.id === 'printer' && b.state === 'wake' && b.st < PRINTER_ROAR;
 const printerAsleep = (b) => b.state === 'sleep' || b.state === 'tug';
 const printerJammed = (b) => b.state === 'jamWind' || b.state === 'jam';
 /** Its lid is up or its drawer out: a hit does all its damage. */
@@ -11228,6 +11826,15 @@ const printerOpen = (b) => b.state === 'rest' || b.state === 'choke' || b.state 
 const printerAngry = (b) => b.hp <= b.maxHp / 2;
 /** A wait of the printer's, in frames: shorter when it's angry. */
 function printerT(b, n) { return Math.max(1, Math.round(foeT(n) * (printerAngry(b) ? PRINTER_RUSH : 1))); }
+
+/** Pulled at, it isn't quite still any more (user 2026-12-26: "the transformation is a big surprise"): frames into its twitch, or -1.
+ *  Every second and a half after the first pull, twice as often after the second. */
+const PRINTER_STIR = [84, 44], STIR_LEN = 14, STIR_FIRST = 24;
+function printerTwitch(b) {
+  if (b.state !== 'sleep' || !b.tugs || b.st < STIR_FIRST) return -1;
+  const k = (b.st - STIR_FIRST) % PRINTER_STIR[Math.min(b.tugs, 2) - 1];
+  return k < STIR_LEN ? k : -1;
+}
 
 /** Take the page, or pull it. Three goes wake it (one on a retry); a swing at the sleeping machine counts as one. */
 function pullPage(b) {
@@ -11281,12 +11888,18 @@ function updatePrinter(b, rt) {
   if (printerAngry(b) && !printerAsleep(b) && G.t % 14 === 0) puff(bx - b.face * 8, b.y + 2, 1, '#3a3444', 1.2, 1.1); // it smokes from half health on
   const look = () => { b.face = hx > bx ? 1 : -1; };
   switch (b.state) {
-    case 'sleep': break;
+    case 'sleep': if (printerTwitch(b) === 1 && Math.abs(hx - bx) < PRINTER_REACH) Sound.sfx('rattle'); break;
     case 'tug': if (b.st > 20) bossSet(b, 'sleep'); break;
     case 'wake':
-      if (b.st === 6 || b.st === 40) Sound.sfx('ring'); // a phone, and nobody picks it up
-      if (b.st === 62) { Sound.sfx('roar'); shake(6); look(); }
-      if (b.st > 84) bossSet(b, 'walk');
+      if (b.st === PRINTER_ROAR) { Sound.sfx('roar'); shake(6); look(); scraps(bx + b.face * 16, b.y + 4, 14); }
+      if (b.st > PRINTER_ROAR && b.st < PRINTER_ROAR + 30 && b.st % 6 === 0) shake(2);
+      if (live && b.st >= PRINTER_ROAR && b.st < PRINTER_ROAR + PRINTER_GUST && (hx - bx) * b.face > 0 && Math.abs(hx - bx) < GUST_REACH) h.vx = b.face * 2.4;
+      if (b.st > PRINTER_WAKE) bossSet(b, 'paw');
+      break;
+    case 'paw':
+      look();
+      if (b.st % 20 === 8) { Sound.sfx('dummy'); shake(1); puff(bx - b.face * 6, A.floorY, 4, '#c8b8a0', 1.6, 0.6); }
+      if (b.st >= PRINTER_PAW) bossSet(b, 'walk');
       break;
     case 'walk': {
       look();
@@ -11441,6 +12054,13 @@ function wreckStep(entry) {
     if (tileAtPx(h.x + (dir > 0 ? h.w + 2 : -2), h.y + h.h / 2) !== 1) h.x += dir * 1.4;
   }
 }
+/** The player left after it was beaten and has come back: the floor is as it left it. */
+function printerGone(entry) {
+  const rt = entry.rt, x0 = wreckHole({ x: rt.arena.spotX }, entry.geo.len), x1 = x0 + HOLE_WIDE, y = rt.arena.floorY;
+  if (rt.tray) rt.tray.sunk = true;
+  rt.hole = { x0, x1, y, t: HOLE_FULL, open: true, z: { type: 'lava', calm: true, x0, x1, y: WORLD_H, surf: y + 4, phase: 0 } };
+  rt.hazards.push(rt.hole.z); rt.burnt = true; rt.shutLift = 1;
+}
 /** Furniture that stood where the hole is went down with the floor. */
 function overHole(rt, dc) { const o = rt.hole; return !!o && dc.y === o.y && dc.x > o.x0 - 6 && dc.x < o.x1 + 6; }
 /** Is this column's floor gone? (tileAtPx, groundYAt) */
@@ -11465,7 +12085,9 @@ function shutterStep(entry, cleared) {
   const rt = entry.rt;
   if (!entry.geo.shutter) return;
   if (entry.geo.mini) wreckStep(entry);
-  rt.shutter = !cleared && !(entry.geo.mini ? rt.burnt : rt.objectiveDone); // (the mailroom's waits for the ghost)
+  const was = rt.shutter;
+  rt.shutter = !cleared && !(entry.geo.mini ? rt.burnt : entry.geo.guard ? !rt.enemies.some((e) => e.type === 'security' && !e.dead) : rt.objectiveDone); // (the mailroom's waits for the ghost)
+  if (was && !rt.shutter && entry.geo.guard) { Sound.sfx('unlock'); Sound.sfx('portcullis'); }
   rt.shutLift = rt.shutter ? 0 : Math.min(1, (rt.shutLift || 0) + 0.02);
 }
 function drawShutter(g, entry, cx, cy) {
@@ -11522,12 +12144,17 @@ function drawHole(g, entry, cx, cy) {
 
 /** The things there are to find. art: small, standing on the floor (x, y: its feet). */
 const FINDS = {
-  stapler: { w: 13, art(d, x, y) { // a red stapler
+  stapler: { name: 'A red stapler', w: 13, art(d, x, y) { // a red stapler
     d.r(x - 7, y - 2, 14, 2, '#8a96ac'); d.r(x - 7, y - 2, 14, 1, '#c8d2e4'); d.r(x + 4, y - 4, 3, 2, '#5e6c86');
     d.r(x - 6, y - 6, 13, 3, '#d8283a'); d.r(x - 7, y - 5, 2, 2, '#d8283a'); d.r(x - 5, y - 7, 10, 1, '#ff6a72'); d.r(x - 6, y - 4, 12, 1, '#8a1626');
   } },
 };
 const FIND_IDS = Object.keys(FINDS);
+/** What a secret room can hold that is no keepsake: a snack, eaten on the spot. It is kept in the same list, by the level's name,
+ *  so it is there once. (The first secret is a small one: nothing that changes the story is hidden till players know there are
+ *  secrets. User 2026-12-26.) */
+const TREATS = { doughnut: { name: 'A doughnut', art(d, x, y) { d.disk(x, y - 5, 5, '#140c1c'); d.disk(x, y - 5, 4, '#d8954a'); d.disk(x, y - 6, 3, '#ff8ab8'); d.r(x - 1, y - 6, 2, 2, '#2a1a20'); d.p(x - 3, y - 7, '#fff0a0'); d.p(x + 2, y - 8, '#8af0ff'); } } };
+const foundKey = (s) => (TREATS[s.item] ? s.item + '@' + s.zone : s.item);
 const hasFound = (id) => G.stash.found.includes(id);
 
 /** From the map: its rooms, each with its own cracked tiles and the thing in it (mapGeo). */
@@ -11538,7 +12165,7 @@ function mapSecrets(geo, map, starts) {
     const c0 = starts[i] + s.x, c1 = c0 + s.w - 1, within = (c) => c >= c0 && c <= c1;
     const cracks = (geo.cracks || []).filter((q) => within(q.c)), spot = (geo.spots || []).find((q) => within(Math.floor(q.x / TILE)));
     if (!cracks.length) geo.problems.push('a secret room with no cracked wall (X) in ' + ch.name);
-    if (!spot || !FINDS[s.item]) geo.problems.push('a secret room with nothing in it in ' + ch.name);
+    if (!spot || !(FINDS[s.item] || TREATS[s.item])) geo.problems.push('a secret room with nothing in it in ' + ch.name);
     geo.secrets.push({ c0, c1, from: s.from, to: s.to, item: s.item, cracks, spot });
   });
   geo.openGround = { heights: geo.heights, plat: geo.plat };
@@ -11546,7 +12173,8 @@ function mapSecrets(geo, map, starts) {
 
 /** The level starts: every room shut but the ones already emptied. */
 function makeSecrets(geo, rt) {
-  rt.secrets = (geo.secrets || []).map((s) => ({ s, open: hasFound(s.item), taken: hasFound(s.item), t: 0, ref: {} }));
+  for (const s of geo.secrets || []) s.zone = rt.zoneId;
+  rt.secrets = (geo.secrets || []).map((s) => ({ s, open: hasFound(foundKey(s)), taken: hasFound(foundKey(s)), t: 0, ref: {} }));
   if (rt.secrets.length) sealSecrets(geo, rt);
 }
 /** The ground as it is now: the map's own, with each room still shut filled in. */
@@ -11606,13 +12234,15 @@ function updateSecrets(entry) {
     const f = q.s.spot;
     if (!q.taken && h.dead === 0 && Math.abs(h.x + h.w / 2 - f.x) < 12 && Math.abs(h.y + h.h - f.y) < 26) {
       q.taken = true; h.vx = 0;
-      if (!hasFound(q.s.item)) { G.stash.found.push(q.s.item); stashChanged(); }
+      const key = foundKey(q.s);
+      if (!hasFound(key)) { G.stash.found.push(key); stashChanged(); }
+      if (TREATS[q.s.item]) { if (!snackOn(q.s.item)) giveSnack(q.s.zone, q.s.item); else h.temp = DOUGHNUT_HEARTS; }
       openItem({ item: q.s.item, title: ITEMS[q.s.item].title });
     }
   }
 }
 /** How many of this level's things have been found, for the memo (75-results.js): null where there are none. */
-function findsHere(geo) { const s = geo.secrets || []; return s.length ? { got: s.filter((q) => hasFound(q.item)).length, total: s.length } : null; }
+function findsHere(geo) { return (geo.secrets || []).filter((q) => hasFound(foundKey(q))).map((q) => (FINDS[q.item] || TREATS[q.item]).name); }
 
 /* ---------------- drawing ---------------- */
 // The crack is part of the rock (user 2026-12-24: "doesn't blend seamlessly, so it looks a little clunky"): it is in the area's own
@@ -11678,7 +12308,7 @@ function drawSecrets(g, e, cx, cy) {
     if (q.taken) continue;
     const up = Math.round(Math.sin(G.t * 0.05));
     g.globalAlpha = 0.10; d.disk(fx, fy - 15, 15, '#ffe8a0'); d.disk(fx, fy - 15, 10, '#ffe8a0'); g.globalAlpha = 1;
-    FINDS[q.s.item].art(d, fx, fy - 12 + up);
+    (FINDS[q.s.item] || TREATS[q.s.item]).art(d, fx, fy - 12 + up);
     if (G.t % 70 < 10) { const r = G.t % 70 < 5 ? 1 : 2; d.r(fx + 5 - r, fy - 19 + up, r * 2 + 1, 1, '#ffffff'); d.r(fx + 5, fy - 19 + up - r, 1, r * 2 + 1, '#ffffff'); }
   }
 }
@@ -11925,9 +12555,7 @@ function buildSegs(zones) {
       // `title` is a host's own level name (the standalone campaign's basements of unemployment hell, 2026-12-19);
       // the job tool doesn't set it, so its levels keep the engine's names
       color: bannerColor(company), title: typeof z.title === 'string' && z.title.trim() ? z.title.trim().slice(0, 40) : zoneTitle(ms, biome, seed, boss),
-      // the par is worked out from the level's current length, not the one saved when the level was made (saved
-      // pars predate the 2x level length)
-      challenge: z.challenge && z.challenge.type ? (z.challenge.type === 'speed' ? { ...z.challenge, par: parFor(ms, len) } : z.challenge) : { type: 'nodamage' },
+      challenge: z.challenge && z.challenge.type === 'allslots' ? z.challenge : { type: 'allcoins' }, // (a level saved with one of the old ones, speed or no damage, too)
       extras: map ? { hazards: mapHazards(map), foes: [], elite: 0, warlocks: 0, hazardCount: 0 } : planExtras(ms, biome, seed, seq, round, mods, force),
       key: 'z|' + z.id + '|' + seed + '|' + ms + '|' + boss + '|' + (force ? JSON.stringify(force) : '') + (map ? '|map' : ''),
     });
@@ -11994,12 +12622,14 @@ function resetBossKeepHp(rt) {
 /**
  * Back at a checkpoint after a death (user request 2026-12-19: "respawning at last checkpoint should also respawn
  * enemies past the checkpoint"): every enemy placed past x is back, fresh, where it started; those placed before it
- * stay as they are (dead or alive). Anything summoned goes.
+ * stay as they are (dead or alive). Anything summoned goes. A drawn map turns back on itself, floor over floor, so there "past"
+ * is what wasn't beaten yet when the hero first got to the cooler (gone: foesGone), except on the floors below.
  */
-function respawnFoesPast(entry, x, y) {
+function respawnFoesPast(entry, x, y, gone) {
   if (!entry || !entry.rt) return;
+  entry.rt.props = entry.rt.props.filter((p) => p.type !== 'guardCap' || (gone && gone.has(p.def)));
   const had = new Map(entry.rt.enemies.filter((e) => e.def).map((e) => [e.def, e]));
-  entry.rt.enemies = entry.geo.enemies.map((d) => ((entry.geo.map ? d.y > y + 40 : d.x <= x) && had.has(d) ? had.get(d) : Object.assign(makeEnemy(d, 0), { def: d })));
+  entry.rt.enemies = entry.geo.enemies.map((d) => ((entry.geo.map ? d.y > y + 40 || (gone && gone.has(d)) : d.x <= x) && had.has(d) ? had.get(d) : Object.assign(makeEnemy(d, 0), { def: d })));
 }
 
 /** The hero died in the fight (SPEC 7.10): a fresh boss at full health in its starting state. */
@@ -12103,7 +12733,7 @@ function levelCardFor(seg) {
     return { t: 0, len: 220, top: 'REST STOP \u00b7 ' + TOWN_KIND_NAME[T.kind].toUpperCase(), title: T.name, sub: 'Sharpen at the smith, buy a snack for the road', goal: 'Walk east to leave', mods: '', color: '#c8a060', cleared: false };
   }
   const ch = seg.challenge || {};
-  const goal = ch.type === 'nodamage' ? 'Challenge: take no damage' : ch.type === 'allcoins' ? 'Challenge: collect every coin' : ch.type === 'allslots' ? 'Challenge: post every application' : ch.type === 'speed' ? 'Challenge: beat par ' + fmtTime(ch.par || 60) : '';
+  const goal = ch.type === 'allcoins' ? 'Challenge: collect every coin' : ch.type === 'allslots' ? 'Challenge: post every application' : '';
   const what = { applied: seg.biome === 'hell' ? 'Climb the stairs' : 'Reach the exit', response: 'Hunt the Ghosting Ghost', interview: 'Defeat the boss: ' + ((BOSS_INFO[seg.boss] || {}).name || ''), offer: 'Claim the crown', rejected: 'Forge your armour at the anvil' }[seg.milestone];
   const mods = [...seg.mods].map((m) => (MOD_INFO[m] || {}).name || m);
   return { t: 0, len: 260, top: seg.company, title: seg.title, sub: what, goal, mods: mods.join(' \u00b7 '), color: seg.color, cleared: zoneIsCleared(seg) };
@@ -12125,7 +12755,7 @@ function enterLevel(seg) {
   const sp = kept || entry.geo.checkpoints.find((k) => k.kind === 'start') || { x: 2 * TILE + 8, y: surfY(3) };
   G.hero = makeHero(G.heroInfo.cls, sp.x + 14, sp.y); // hearts start full in every level
   G.hero.safe = { x: sp.x + 14, y: sp.y };
-  G.checkpoint = { x: sp.x, y: sp.y, drinks: flaskTier() };
+  G.checkpoint = { x: sp.x, y: sp.y, drinks: flaskTier(), gone: sp.gone || null };
   freshTemp(G.hero); if (kept) sendCapsule();
   G.cam.x = clamp(G.hero.x - W / 2, 0, G.world.totalPx - W);
   G.cam.y = seg.map ? clamp(G.hero.y + G.hero.h - 122, 0, WORLD_H - H) : WORLD_H - H; G.cam.shake = 0; G.cam.look = 0;
@@ -12263,16 +12893,12 @@ function clearZone(seg, how) {
   const time = Math.round((run.frames / 60) * 10) / 10;
   const ch = seg.challenge || {};
   let met = false;
-  if (ch.type === 'nodamage') met = run.damage === 0;
-  else if (ch.type === 'allcoins') met = run.coins >= run.coinsTotal;
+  if (ch.type === 'allcoins') met = run.coins >= run.coinsTotal;
   else if (ch.type === 'allslots') met = run.slots >= run.slotsTotal;
-  else if (ch.type === 'speed') met = time <= (ch.par || 0);
   if (met) G.localStars.add(seg.zone.id);
-  const prevBest = Number(seg.zone.bestTime);
-  const newBestTime = !(Number.isFinite(prevBest) && prevBest > 0) || time < prevBest;
   G.lockHero = true;
-  startResults({ seg, how, first, time, coins: run.coins, coinsTotal: run.coinsTotal, damage: run.damage, challenge: ch, met, newBestTime, hadBest: Number.isFinite(prevBest) && prevBest > 0 });
-  emit({ type: 'zoneCleared', zoneId: seg.zone.id, firstClear: first, time, coins: run.coins, coinsTotal: run.coinsTotal, damageTaken: run.damage, challengeMet: met, newBestTime });
+  startResults({ seg, how, first, coins: run.coins, coinsTotal: run.coinsTotal, challenge: ch, met });
+  emit({ type: 'zoneCleared', zoneId: seg.zone.id, firstClear: first, time, coins: run.coins, coinsTotal: run.coinsTotal, damageTaken: run.damage, challengeMet: met });
 }
 
 /* ---------------- per-frame level update ---------------- */
@@ -12292,8 +12918,8 @@ function heroNear(x, y, rx, ry) {
   return Math.abs(h.x + h.w / 2 - x) <= rx && Math.abs(h.y + h.h - y) <= ry;
 }
 
-/** A checkpoint: a retry starts there with the drinks the hero had when it first got there (a water cooler's are full). */
-function setCheckpoint(x, y, drinks) { G.checkpoint = { x, y, drinks }; }
+/** A water cooler: a retry starts there with the thermos full, and with what was beaten before it still beaten (gone: foesGone). */
+function setCheckpoint(x, y, drinks, gone) { G.checkpoint = { x, y, drinks, gone }; }
 
 /** The hero at (hx, hy, its middle) touches a coin or a dropped thing at (x, y): 3 px of grace on every side (user
  *  2026-12-23: "make coin hitboxes slightly bigger"; it was 9 x 13). */
@@ -12303,7 +12929,7 @@ function updateCoins(rt, seg) {
   const h = G.hero, camL = G.cam.x - 60, camR = G.cam.x + W + 60;
   const hx = h.x + h.w / 2, hy = h.y + h.h / 2;
   for (const c of rt.coins) {
-    if (c.taken) continue;
+    if (c.taken || (c.in && coinInside(c, rt))) continue; // (in a slime: 57-hungry.js)
     if (c.vx != null) {
       // a loose coin (the Job Scam Mimic's burst): pops out, bounces, then flies to the hero
       c.magnet = (c.magnet || 0) + 1;
@@ -12346,7 +12972,8 @@ function updateEntry(entry) {
 
   // G.cause: who hurts the hero during this update (the death screen's "taken out by", causeNow in 50-entities.js)
   const offFloor = (e) => geo.map && (e.y + e.h < G.cam.y - 40 || e.y > G.cam.y + H + 40); // (a drawn map's other floors wait)
-  for (const e of rt.enemies) if (!e.dead && e.x + e.w > camL && e.x < camR && !offFloor(e)) { G.cause = foeCause(e); updateEnemy(e); }
+  const wide = (e) => (e.type === 'security' ? 10 * TILE : 0); // (it finishes what it started, off the screen or not)
+  for (const e of rt.enemies) if (!e.dead && e.x + e.w > camL - wide(e) && e.x < camR + wide(e) && !offFloor(e)) { G.cause = foeCause(e); updateEnemy(e); }
   G.cause = null;
   if (G.training) trainingTick(); // (the dev harness's training room, 63-training.js)
   for (const dm of rt.dummies) dummyStep(dm);
@@ -12356,27 +12983,25 @@ function updateEntry(entry) {
   updateDrops(rt);
   if (isTown(seg)) updateTown(entry);
 
-  // props: the checkpoints, time clocks and the water cooler before a boss (58-snacks.js)
+  // props: the water coolers, every checkpoint there is (58-snacks.js)
   for (const p of rt.props) {
     p.t++;
     if (p.glug > 0) p.glug--;
-    if (p.type === 'flag' || p.type === 'cooler') {
-      const near = heroNear(p.x, p.y, 12, 40) && h.dead === 0, cool = p.type === 'cooler';
-      if (near && !(cool && G.fight)) {
+    if (p.type === 'cooler') {
+      const near = heroNear(p.x, p.y, 12, 40) && h.dead === 0 && !G.fight;
+      if (near) {
         if (!p.on) {
-          p.on = true; p.raise = 0; p.drinks = h.drinks;
-          if (cool) { Sound.sfx('checkpoint'); sparks(p.x, p.y - 28, 10, ['#fff0a0', '#ffffff', seg.color || '#e03a3a']); floatText(p.x, p.y - 54, 'CHECKPOINT', '#fff0a0'); } else punchIn(p);
+          p.on = true; p.gone = foesGone(entry);
+          Sound.sfx('checkpoint'); sparks(p.x, p.y - 28, 10, ['#fff0a0', '#ffffff', seg.color || '#e03a3a']); floatText(p.x, p.y - 68, 'CHECKPOINT', '#fff0a0');
           if (G.run) G.run.heartsTaken = [];
         }
-        if (cool && !p.near) useCooler(p, seg);
-        setCheckpoint(p.x, p.y, cool ? flaskTier() : p.drinks);
+        if (!p.near) useCooler(p, seg);
+        setCheckpoint(p.x, p.y, flaskTier(), p.gone);
       }
-      p.near = near && !(cool && G.fight);
-      if (p.punch != null && p.punch < PUNCH.rack) updatePunch(p);
+      p.near = near;
     }
     // a drawn level's signs speak up the first time the hero passes, so nobody has to know about reading them
     if (p.auto && !p.on && SCREEN.tips && h.dead === 0 && heroNear(p.x, p.y, 20, 40)) { p.on = true; showMessage(p.text, 320); }
-    if (p.raise != null && p.raise < 1) p.raise = Math.min(1, p.raise + 0.04);
   }
 
   // boss / hunt
@@ -12531,6 +13156,7 @@ const FOE_QUIPS = {
   spider: 'Lost in paperwork.',
   mimic: 'It was a scam.',
   warlock: 'Position eliminated.',
+  security: 'Escorted from the building.',
 };
 const NAMED_QUIPS = {
   // bosses
@@ -12620,7 +13246,7 @@ function deathLabel(id) {
 
 function deathNote(id) {
   const D = G.death;
-  if (id === 'retry') return D.inFight ? 'Back at the water cooler. The boss is at full health again.' : 'Full hearts, back at the last checkpoint.';
+  if (id === 'retry') return D.inFight ? 'Back at the water cooler. The boss is at full health again.' : G.checkpoint && G.checkpoint.gone ? 'Full hearts, back at the last water cooler.' : 'Full hearts, back at the start.';
   if (id === 'restart') return 'Back to the very start: every foe returns and the clock starts over.' + lossNote();
   const s = G.stash, z = G.level && G.level.zone.id;
   return (s.place && s.place.z === z ? 'Leave the level. You\'ll start from the water cooler when you come back.' : 'Leave the level.') + lossNote();
@@ -12797,7 +13423,7 @@ function trainingStats() {
 // [key, what it does, the switch it flips (its ON/OFF is shown)]
 const TRAIN_KEYS = [
   ['Y', 'room again (B: biome)'], ['5-9', 'change class'], ['F G', 'previous / next foe'], ['N', 'how many'],
-  ['1', 'still / fights back'], ['2', 'elite', 'elite'], ['- =', 'foe health'], ['P', 'put the foes in'],
+  ['3 4', () => (G.rank == null ? 'promotions: off' : 'rank ' + rankLine())], ['1', 'still / fights back'], ['2', 'elite', 'elite'], ['- =', 'foe health'], ['P', 'put the foes in'],
   ['R', 'bring all back'], ['O', 'clear the foes'], ['0', 'reset the numbers'], ['H', 'hit areas', 'boxes'],
   ['U', 'foes come back', 'auto'], ['I', "can't be hurt", 'god'], ['/', 'hide this list'],
 ];
@@ -12816,6 +13442,7 @@ function drawTraining(g) {
   const S = G.trainSel || {};
   boxText(g, 'DPS ' + s.dps.toFixed(1) + '   STRING ' + s.string + ' (BEST ' + s.best + ')   LAST ' + s.last + '   TOTAL ' + s.total, Math.round(W / 2), 17, '#c8f0ff', 'center');
   if (S.foe) boxText(g, 'P PUTS IN ' + S.count + 'x ' + S.foe.toUpperCase() + (S.elite ? ' (ELITE)' : '') + ', ' + (S.still ? 'STILL' : 'FIGHTING') + ', HEALTH ' + (S.hp ? 'X' + S.hp : 'AS GAME') + (S.help ? '' : '   / KEYS'), Math.round(W / 2), 28, '#fff0a0', 'center');
+  if (!S.help && G.rank != null) boxText(g, 'RANK ' + rankLine() + '   (3 4)', Math.round(W / 2), 39, '#bfe8ff', 'center');
   if (S.help) {
     // two columns over the room's air, clear of the hero standing on the floor
     const rows = Math.ceil(TRAIN_KEYS.length / 2), y0 = 41, lh = 9;
@@ -12823,7 +13450,7 @@ function drawTraining(g) {
     TRAIN_KEYS.forEach(([k, what, sw], i) => {
       const x = i < rows ? 8 : 166, y = y0 + (i % rows) * lh;
       drawText(g, k, x, y, '#7af8ff');
-      const w = drawText(g, what, x + 20, y, '#e8e4f4');
+      const w = drawText(g, typeof what === 'function' ? what() : what, x + 20, y, typeof what === 'function' ? '#fff0a0' : '#e8e4f4');
       if (sw) drawText(g, S[sw] ? 'ON' : 'OFF', x + 24 + w, y, S[sw] ? '#a0ffa0' : '#8a84a0');
     });
   }
@@ -12841,7 +13468,7 @@ const MAP_X0 = 52;          // first node
 const MAP_TOP = 16, MAP_BOT = 114; // map area (the info card sits below)
 const MAP_BIOME_NAME = { forest: 'Forest', caves: 'Caves', desert: 'Desert', snow: 'Snow peaks', swamp: 'Swamp', sky: 'Sky islands', autumn: 'Autumn ruins', hell: 'Unemployment Hell' };
 const MAP_KIND = { applied: 'Run', response: 'Hunt', interview: 'Boss keep', offer: 'Golden castle', rejected: 'Forge' };
-const CHALLENGE_SHORT = { nodamage: 'No damage', allcoins: 'Every coin', allslots: 'Post them all', speed: 'Beat par' }; // the Level Complete tally
+const CHALLENGE_SHORT = { allcoins: 'Every coin', allslots: 'Post them all' }; // the Level Complete tally
 
 function mapNodeY(i) { return Math.round(70 + Math.sin(i * 1.15 + 0.5) * 17 + Math.sin(i * 0.37) * 5); }
 
@@ -13458,16 +14085,12 @@ function drawMapCard(g, nd) {
   const RL = DIV + 7, cleared = zoneIsCleared(seg);
   if (cleared) { g.drawImage(Spr.medal.r, RL - 1, by + 3); drawText(g, 'CLEARED', RL + 11, by + 5, '#a0ffa0'); }
   else drawText(g, 'NOT CLEARED', RL, by + 5, '#8a84a0');
-  // best time: a little clock
-  d.disk(RL + 3, by + 19, 3, '#e0d8f8'); d.disk(RL + 3, by + 19, 2, '#2a2040'); d.r(RL + 3, by + 17, 1, 2, '#e0d8f8'); d.p(RL + 4, by + 19, '#e0d8f8');
-  const best = Number(z.bestTime);
-  drawText(g, best > 0 ? fmtTime(best) : '--:--', RL + 11, by + 17, best > 0 ? '#ffffff' : '#8a84a0');
-  g.drawImage(Spr.coin[0].r, RL - 1, by + 25);
+  g.drawImage(Spr.coin[0].r, RL - 1, by + 18);
   const tot = Number(z.coinsTotal) || 0;
-  drawText(g, (Number(z.bestCoins) || 0) + (tot ? ' / ' + tot : ''), RL + 11, by + 27, '#fff4b0');
+  drawText(g, (Number(z.bestCoins) || 0) + (tot ? ' / ' + tot : ''), RL + 11, by + 20, '#fff4b0');
   const ch = seg.challenge || {}, star = zoneHasStar(seg);
-  g.drawImage((star ? Spr.star : Spr.starDim).r, RL, by + 36);
-  drawText(g, fitText((CHALLENGE_SHORT[ch.type] || 'No challenge') + (ch.type === 'speed' ? ' ' + fmtTime(ch.par || 0) : ''), R - RL - 11, 'small'), RL + 11, by + 37, star ? '#f0d070' : '#c8c0e0');
+  g.drawImage((star ? Spr.star : Spr.starDim).r, RL, by + 33);
+  drawText(g, fitText(CHALLENGE_SHORT[ch.type] || 'No challenge', R - RL - 11, 'small'), RL + 11, by + 34, star ? '#f0d070' : '#c8c0e0');
   if (!G.map.walk && G.t % 50 < 34) drawText(g, 'ENTER: PLAY', R, by + 50, '#7af8ff', { align: 'right' });
 }
 
@@ -14169,6 +14792,8 @@ const ROOM_LOOKS = {
   lost: { wall: '#33291f', alt: '#3b3026', trim: '#6a5438', base: '#201810' },
   gap: { wall: '#1a1524', alt: '#1a1524' }, // (through a floor: a hole, behind lava)
   mail: { wall: '#22303a', alt: '#263742', trim: '#3f5a66', base: '#16222a' }, dead: { wall: '#241c26', alt: '#241c26', trim: '#4a3c46', base: '#171019' }, // (59-mailroom.js)
+  rubble: { wall: '#1c1726', alt: '#1f1a2a' }, // (left of your desk, in Level 1)
+  break: { wall: '#3a2c2a', alt: '#423230', trim: '#6e5444', base: '#241a18' },
   top: { wall: '#262a40', alt: '#2c314a', trim: '#465078', base: '#191c2c' },
 };
 function drawRoomWall(g, dc, x, y) {
@@ -14197,11 +14822,18 @@ function drawRoomWall(g, dc, x, y) {
 }
 
 /** Somebody left you a cake: one candle, lit (GAME-PLAN.md: nobody mentions it, and it comes back at the end). x: its middle, y: the desk's top. */
-function drawSmallCake(g, x, y) {
+function drawSmallCake(g, x, y, unlit) {
   const d = painter(g), f = Math.floor(G.t / 7) % 3;
-  g.globalAlpha = 0.09 + 0.02 * f; d.disk(x, y - 9, 9, '#ffd890'); d.disk(x, y - 9, 5, '#ffd890'); g.globalAlpha = 1;
+  if (!unlit) { g.globalAlpha = 0.09 + 0.02 * f; d.disk(x, y - 9, 9, '#ffd890'); d.disk(x, y - 9, 5, '#ffd890'); g.globalAlpha = 1; }
   d.r(x - 5, y - 1, 10, 1, '#e8e4dc'); d.r(x - 4, y - 5, 8, 4, '#e8c088'); d.r(x - 4, y - 3, 8, 1, '#ff9ab0'); d.r(x - 4, y - 6, 8, 2, '#fff4f0'); d.p(x - 3, y - 4, '#fff4f0'); d.p(x + 1, y - 4, '#fff4f0'); d.r(x + 3, y - 5, 1, 4, '#b88a58');
-  d.r(x - 1, y - 9, 1, 3, '#7ac8ff'); d.r(x - 1, y - 11 - (f === 1 ? 1 : 0), 1, f === 1 ? 2 : 1, '#ff9a3a'); d.p(x - 1, y - 10, '#fff0a0');
+  d.r(x - 1, y - 9, 1, 3, '#7ac8ff'); if (!unlit) d.r(x - 1, y - 11 - (f === 1 ? 1 : 0), 1, f === 1 ? 2 : 1, '#ff9a3a'); if (!unlit) d.p(x - 1, y - 10, '#fff0a0');
+}
+
+/** The one open job. x: its middle, py: its top. */
+function drawPosting(g, x, py) {
+  const d = painter(g), L = ['NOW HIRING', '1 POSITION', 'TOP FLOOR'], w = Math.max(...L.map((t) => textWidth(t))) + 10, px = x - (w >> 1);
+  d.r(px + 1, py + 1, w, 36, 'rgba(0,0,0,0.35)'); d.r(px, py, w, 36, '#e8e2d0'); d.r(px, py, w, 10, '#a83a3a');
+  L.forEach((t, i) => drawText(g, t, x, py + 3 + i * 11, i ? '#2a2036' : '#ffffff', { align: 'center' }));
 }
 
 function drawDeco(g, dc, x, y) {
@@ -14260,12 +14892,7 @@ function drawDeco(g, dc, x, y) {
       g.globalAlpha = 1;
       break;
     }
-    case 'posting': { // the one open job, by the stairs
-      const L = ['NOW HIRING', '1 POSITION', 'TOP FLOOR'], w = Math.max(...L.map((t) => textWidth(t))) + 10, px = x - (w >> 1), py = y - 66;
-      d.r(px + 1, py + 1, w, 36, 'rgba(0,0,0,0.35)'); d.r(px, py, w, 36, '#e8e2d0'); d.r(px, py, w, 10, '#a83a3a'); d.r(px + (w >> 1) - 1, py - 2, 3, 3, '#f0c040');
-      L.forEach((t, i) => drawText(g, t, x, py + 3 + i * 11, i ? '#2a2036' : '#ffffff', { align: 'center' }));
-      break;
-    }
+    case 'posting': drawPosting(g, x, y - 66); d.r(x - 1, y - 68, 3, 3, '#f0c040'); break; // the one open job, by the stairs, on its pin
     case 'ownDesk': // the hero's own: lower, papers and a dead monitor pushed aside (they sleep on it)
       d.r(x - 10, y - 10, 38, 2, '#8a6a4a'); d.r(x - 10, y - 10, 38, 1, '#b08a60'); d.r(x - 8, y - 8, 2, 8, '#5a4430'); d.r(x + 25, y - 8, 2, 8, '#5a4430'); drawSmallCake(g, x + 22, y - 10); d.r(x + 8, y - 8, 6, 6, '#6e5238'); d.r(x + 10, y - 5, 2, 1, '#c8a878');
       d.r(x + 6, y - 19, 10, 8, '#b8b09a'); d.r(x + 6, y - 19, 10, 1, '#dcd4bc'); d.r(x + 8, y - 17, 6, 4, '#16302a'); d.r(x + 8, y - 11, 6, 1, '#8a8470');
@@ -14276,15 +14903,14 @@ function drawDeco(g, dc, x, y) {
       if (on) { g.globalAlpha = 0.045; for (let q = 0; q < 36; q++) { g.globalAlpha = 0.07 * (1 - q / 36); d.r(x - 11 - Math.round(q * 0.7), y + 4 + q * 2, 22 + Math.round(q * 0.7) * 2, 2, '#e8e0ff'); } g.globalAlpha = 1; }
       break;
     }
-    case 'speaker': {
-      const talk = G.scene && SCENE_WAKE[G.scene.i] && SCENE_WAKE[G.scene.i][0] === 'LOUDSPEAKER' && G.t % 8 < 4;
-      d.r(x - 6, y + 1, 12, 9, '#7a768c'); d.r(x - 6, y + 1, 12, 1, '#a8a4b8'); d.r(x - 4, y + 3, 8, 5, '#2a2636'); d.r(x - 3, y + 4, 6, 1, '#5a566a'); d.r(x - 3, y + 6, 6, 1, '#5a566a'); d.r(x + 4, y + 8, 1, 1, talk ? '#ff5a4a' : '#5a2a2a');
-      if (talk) { d.r(x - 9, y + 3, 1, 5, '#f0e0b0'); d.r(x + 8, y + 3, 1, 5, '#f0e0b0'); }
-      break;
-    }
+    case 'speaker': drawLoudspeaker(g, x, y + SPEAKER_DOWN, speakerNow()); break; // (77-scene.js)
     case 'sprinkler': drawSprinkler(g, dc, x, y); break;
     case 'frostWindow': drawFrostWindow(g, dc, x, y); break;
     case 'room': drawRoomWall(g, dc, x, y); break;
+    // PLACEHOLDER: pieces of the floor you fell through; Priya's plant, as the opening draws it, in the light from up there (user 2026-12-26)
+    case 'rubble': [[-12, 7, 5], [-6, 10, 8], [3, 8, 4], [10, 5, 3]].forEach(([q, w, h2], i) => { d.r(x + q, y - h2, w, h2, '#140c1c'); d.r(x + q + 1, y - h2 + 1, w - 2, h2 - 1, i % 2 ? '#5a5468' : '#463f56'); d.r(x + q + 1, y - h2 + 1, w - 2, 1, '#8a8498'); }); break;
+    case 'fallenPlant': for (let q = 0; q < 124; q += 2) { g.globalAlpha = 0.13 * (1 - q / 170); d.r(x - 5 - (q >> 4), y - 124 + q, 10 + (q >> 4) * 2, 2, '#cfe0ff'); } g.globalAlpha = 1; drawTinyPlant(d, x, y); break;
+    case 'wallClock': drawWallClock(g, x, y, false, true); break; case 'breakTable': drawBreakTable(d, x, y); break; case 'guardChair': drawGuardChair(d, x, y); break; // (57-security.js)
     case 'cubicle':
       d.r(x - 22, y - 27, 44, 27, '#4a3e52'); d.r(x - 22, y - 27, 44, 2, '#7a6c84'); d.r(x - 22, y - 25, 1, 25, '#625670'); d.r(x + 21, y - 25, 1, 25, '#33293c'); d.r(x, y - 25, 1, 25, '#3c3246');
       d.r(x - 16, y - 21, 7, 8, '#d8d0b8'); d.r(x - 15, y - 19, 5, 1, '#8a8470'); d.r(x - 15, y - 17, 4, 1, '#8a8470');
@@ -14341,6 +14967,7 @@ function drawSegTiles(g, entry, cx, cy) {
     for (let r = r0; r < ROWS && r * TILE - cy <= H; r++) {
       const i = r * geo.len + c;
       if (!geo.plat[i] || entry.rt.platOff.has(i)) continue;
+      if (geo.glass && geo.glass.has(i)) { drawGlass(g, x, r * TILE - cy, !geo.glass.has(i - geo.len), !geo.glass.has(i + geo.len)); continue; } // (57-security.js)
       if (geo.plat[i] === 3) { drawBlock(g, geo, ts, c, r, x, r * TILE - cy); continue; }
       const jig = entry.rt.platShake.has(i) && G.t % 4 < 2 ? 1 : 0;
       if (entry.rt.crumbleIdx.has(i)) {
@@ -14410,8 +15037,9 @@ function drawProps(g, entry, cx, cy, front) {
         g.drawImage(Spr.waystone[p.on ? 1 : 0].r, x - 9, y - 34);
         if (p.on && G.t % 20 === 0) G.particles.push({ x: p.x + (Math.random() - 0.5) * 8, y: p.y - 18, vx: 0, vy: -0.4, life: 30, max: 30, c: '#7af8ff', s: 1, g: 0 });
         break;
-      case 'flag': if (!front) drawTimeClock(g, p, x, y); break; // (these three: 58-snacks.js)
-      case 'cooler': if (!front) drawCooler(g, p, x, y); break;
+      case 'cooler': if (!front) drawCooler(g, p, x, y); break; // (these three: 58-snacks.js)
+      case 'bench': if (!front) drawBench(g, p, x, y); break;
+      case 'guardCap': if (!front) drawGuardCap(painter(g), x, y, 1); break;
       case 'machine': if (!front) drawMachine(g, p, x, y); break;
       case 'bannerPost': {
         if (front) break;
@@ -14499,6 +15127,7 @@ const TRAIL_STEEL = ['#e4f4ff', '#bfe8ff', '#7ac8ff'], TRAIL_ROGUE = ['#f0e4ff',
 function drawHero(g, cx, cy) {
   const h = G.hero;
   if (!h) return;
+  drawCracks(g, h, cx, cy); // (57-promotions.js)
   if (h.inv > 0 && h.hurtT < 10 && Math.floor(h.inv / 3) % 2 === 0 && h.dead === 0) return;
   if (h.asleep) { drawSleeper(g, Math.round(h.x + h.w / 2 - cx), Math.round(h.y + h.h - cy)); return; } // (77-scene.js)
   const who = h.bare ? 'bare' : h.cls; // (bare: the office worker before picking a class)
@@ -14548,7 +15177,7 @@ function drawHero(g, cx, cy) {
       const u = (a - a0) / span, w = Math.max(1, Math.round((fading ? thick / 2 : thick) * u)), R = typeof rx === 'function' ? rx(a) : rx;
       for (let j = 0; j < w; j++) {
         const f = 1 - j / Math.max(R, 1);
-        d.p(Math.round(cx0 + Math.cos(a) * R * f * dir), Math.round(cy0 + Math.sin(a) * ry * f), fading ? pal[j === 0 ? 1 : 2] : j < 2 ? '#ffffff' : pal[j < w - 1 ? 0 : 2]);
+        d.p(Math.round(cx0 + Math.cos(a) * R * f * dir), Math.round(cy0 + Math.sin(a) * ry * f), fading ? pal[j === 0 ? 1 : 2] : j < 2 ? pal[3] || '#ffffff' : pal[j < w - 1 ? 0 : 2]);
       }
     }
   };
@@ -14564,14 +15193,14 @@ function drawHero(g, cx, cy) {
   if (h.atkT > 0 && h.atkKind === 'slash') {
     // the slash: from over the head down to the front, bright as it lands (frames 5-6), fading (7-8)
     const el = h.atkLen - h.atkT;
-    if (el >= 5 && el <= 8) swingTrail(x + 16 + h.face * 6, y + 16, 20, 20, -1.3, 1.3, h.face, 6, el > 6);
+    knightTrail(swingTrail, d, h, el, 5, 8, 6, x + 16 + h.face * 6, y + 16, 20, 20, -1.3, 1.3, 6);
   }
   if (h.atkT > 0 && h.atkKind === 'slash2') {
     // the knight's sweep: a long, flat crescent from the body's back edge round the near side, level through the front
     // at the waist out to its hit area's reach (BACKHAND_REACH past the body), then rising at the front to chest height
     // (its hit area's top), bright as it cuts (frames 2-3), fading (4-5)
     const el = h.atkLen - h.atkT;
-    if (el >= 2 && el <= 5) swingTrail(x + 16, y + 21, 5 + BACKHAND_REACH, 15, 1.9, -0.95, h.face, 6, el > 3);
+    knightTrail(swingTrail, d, h, el, 2, 5, 3, x + 16, y + 21, 5 + BACKHAND_REACH, 15, 1.9, -0.95, 6);
   }
   if (h.atkT > 0 && h.atkKind === 'chop') {
     // the overhead chop: a wide, heavy arc from behind the head down onto the front, with a flash where it lands
@@ -14580,7 +15209,7 @@ function drawHero(g, cx, cy) {
       // (it ends on the ground in front, aEnd: the wider arc would otherwise sweep on under the floor; its reach is the
       // hit area's, CHOP_REACH)
       const cxp = x + 16, cyp = y + 14, aEnd = Math.asin(Math.min(1, 19 / CHOP_ARC_R));
-      if (el <= 11) swingTrail(cxp, cyp, CHOP_ARC_R, CHOP_ARC_R, -2.4, aEnd, h.face, 8, el > 9);
+      knightTrail(swingTrail, d, h, el, 8, 11, 9, cxp, cyp, CHOP_ARC_R, CHOP_ARC_R, -2.4, aEnd, 8);
       if (el >= 10 && el <= 12) { const fx = cxp + Math.cos(h.face > 0 ? aEnd : Math.PI - aEnd) * CHOP_ARC_R; d.r(fx - 3, cyp + 20, 7, 1, '#ffffff'); d.r(fx, cyp + 17, 1, 7, '#fff0a0'); }
     }
   }
@@ -14623,6 +15252,7 @@ function drawHero(g, cx, cy) {
       d.r(tip - (h.face > 0 ? 0 : 1), y0, 2, 1, '#ffffff');
       if (el <= 7) { d.p(tip + h.face * 2, y0, '#ffffff'); d.p(tip + h.face, y0 - 2, '#bfe8ff'); d.p(tip + h.face, y0 + 3, '#bfe8ff'); }
       if (el < 4 + KNIGHT_LUNGE_LEN) for (let i = 0; i < 3; i++) d.r((h.face > 0 ? x + 6 : x + 22) - h.face * i * 3, y + 16 + i * 4, 5, 1, '#bfe8ff');
+      stabLook(d, h, el, edge, y0); // (promotions: 57-promotions.js)
     }
   }
   if (h.atkT > 0 && h.atkKind === 'cast') {
@@ -14674,7 +15304,7 @@ function drawHero(g, cx, cy) {
     const el = h.atkLen - h.atkT, k = h.atkKind;
     if (k === 'uslash' && el >= 2 && el <= 11) {
       // (a crescent from behind, over the helmet, to the blade: bright for 3 frames, then faint while it still hits)
-      swingTrail(x + 16, y + 14, 19, 19, -Math.PI * 0.95, -Math.PI * 0.12, h.face, 7, el > 4);
+      swingTrail(x + 16, y + 14, 19, 19, -Math.PI * 0.95, -Math.PI * 0.12, h.face, 7, el > 4, rankTrail(h));
     } else if (k === 'ustab' && el >= 1 && el <= 6) {
       // the stab's whole reach (its hit area's top) as one blade of light off the dagger
       spike(x + 16 + h.face * 6, y + 4, y - 14, 7, el > 3, TRAIL_ROGUE);
@@ -14720,7 +15350,7 @@ function drawHero(g, cx, cy) {
       const bx = h.face > 0 ? x + 18 : x + 11;
       // the reach as one wide point of light round the blade, down to the hit area's foot, 15 px below the feet: bright as
       // it goes in, then faint for as long as it hits, all the way down (a crescent under the feet looked like a bubble)
-      if (el >= 3) { spike(bx + 1, y + 24, y + 45, el > 6 ? 11 : 13, el > 6, TRAIL_STEEL, '#bfe8ff'); if (el <= 6) for (let i = 0; i < 2; i++) d.r(x + 6 + i * 19, y + 6 + i * 4, 1, 10, '#bfe8ff'); }
+      if (el >= 3) { spike(bx + 1, y + 24, y + 45, el > 6 ? 11 : 13, el > 6, rankTrail(h) || TRAIL_STEEL, '#bfe8ff'); if (el <= 6) for (let i = 0; i < 2; i++) d.r(x + 6 + i * 19, y + 6 + i * 4, 1, 10, '#bfe8ff'); }
       // (from y + 25: over the trail, the frame's own blade again)
       d.r(bx - 1, y + 25, 5, 9, '#140c1c'); d.r(bx, y + 25, 3, 9, '#e8eef8'); d.r(h.face > 0 ? bx + 2 : bx, y + 25, 1, 9, '#9aa4b8'); d.r(h.face > 0 ? bx : bx + 2, y + 25, 1, 9, '#ffffff');
       d.r(bx, y + 34, 3, 1, '#140c1c'); d.p(bx + 1, y + 34, '#e8eef8'); d.p(bx + 1, y + 35, '#140c1c');
@@ -14881,7 +15511,7 @@ function drawNight(g, cx, cy, amount) {
   if (G.fx.night > 0.3 && G.bg.cur !== 'caves' && G.bg.cur !== 'hell') light(250, 34, 18);
   for (const e of G.activeList || []) {
     for (const t of e.rt.torches) light(t.x - cx, t.y - 22 - cy, 44);
-    for (const p of e.rt.props) if (p.type === 'startPost' || p.type === 'forge' || p.type === 'pedestal' || p.type === 'cooler' || (p.type === 'flag' && p.on)) light(p.x - cx, p.y - 20 - cy, p.type === 'forge' ? 50 : 30);
+    for (const p of e.rt.props) if (p.type === 'startPost' || p.type === 'forge' || p.type === 'pedestal' || p.type === 'cooler') light(p.x - cx, p.y - (p.type === 'cooler' ? 34 : 20) - cy, p.type === 'forge' || p.type === 'cooler' ? 50 : 30);
     for (const p of e.rt.props) if (p.type === 'machine') light(p.x - cx, p.y - 20 - cy, 36);
     secretLights(e, light, cx, cy);
     if (e.geo.mail && e.geo.mail.desk) light(e.geo.mail.desk.x + 14 - cx, e.geo.mail.desk.y - 20 - cy, 38); // (the clerk's lamp)
@@ -14987,7 +15617,7 @@ function renderWorld(g) {
   // coins
   const cf = Math.floor(G.t / 6) % 4;
   for (const e of list) for (const c of e.rt.coins) {
-    if (c.taken) continue;
+    if (c.taken || c.in) continue;
     const x = Math.round(c.x - cx), y = Math.round(c.y - cy + Math.sin((G.t + c.x) * 0.08));
     if (x < -8 || x > W + 8) continue;
     g.drawImage(Spr.coin[cf].r, x - 4, y - 4);
@@ -15026,7 +15656,9 @@ function renderWorld(g) {
     const t = G.interactTarget, x = Math.round(t.x - cx), top = G.hero.y - cy - promptLift(G.hero), y = Math.round((top < 4 ? G.hero.y - cy + G.hero.h + 5 : top) + Math.sin(G.t * 0.15) * 1.5); // (under the feet if there's no room over the head)
     const label = { sign: 'READ', anvil: 'FORGE', smith: 'SHARPEN', machine: 'SNACKS' }[t.type] || t.label || 'USE';
     const tw = textWidth('\u2191 ' + label, 'small') + 7; // (4 px before the text, 3 after)
-    const px = clamp(Math.round(G.hero.x + G.hero.w / 2 - cx) - tw / 2, 2, W - tw - 2);
+    let px = Math.round(G.hero.x + G.hero.w / 2 - cx) - tw / 2;
+    if (t.type === 'page') px = t.boss.face < 0 ? Math.min(px, Math.round(t.boss.x - cx) - tw - 3) : Math.max(px, Math.round(t.boss.x + t.boss.w - cx) + 3); // (clear of the printer: its light is what to watch)
+    px = clamp(px, 2, W - tw - 2);
     const d = painter(g);
     d.r(px, y - 2, tw, 9, '#140c1c'); d.r(px + 1, y - 1, tw - 2, 7, '#fff8e0');
     drawText(g, '\u2191 ' + label, px + 4, y, '#3a2a1a');
@@ -15051,7 +15683,7 @@ function drawSpell(g, cx, cy) {
 
 /* ---------------- boss intro cinematic ---------------- */
 function drawRoar(g, cx, cy) {
-  const f = G.fight, I = f && f.intro;
+  const f = G.fight, pr = f && f.boss.id === 'printer' && f.boss.state === 'wake' ? f.boss : null, I = pr ? { t: pr.st, roarAt: PRINTER_ROAR } : f && f.intro; // (the printer has no intro, only its roar)
   if (!I || I.t < I.roarAt) return;
   const b = f.boss, bx = Math.round(b.x + b.w / 2 - cx), by = Math.round(b.y + b.h * 0.35 - cy);
   g.save();
@@ -15119,21 +15751,19 @@ function renderHUD(g) {
   // hearts
   const full = Math.floor(h.hearts);
   for (let i = 0; i < h.maxHearts; i++) g.drawImage(Spr.heart[i < full ? 0 : 2].r, 5 + i * 10, 5);
-  for (let i = 0; i < h.temp; i++) g.drawImage(goldHeart(), 5 + (h.maxHearts + i) * 10, 5); // (a doughnut's: 58-snacks.js)
+  for (let i = 0; i < h.temp; i++) g.drawImage(icedHeart(), 5 + (h.maxHearts + i) * 10, 5); // (a doughnut's: 58-snacks.js)
   let y = 16;
   const under = !moveCardFor(); // (the move card lies over the rows under the hearts, in the gate room)
   if (under) {
     // coins this level + challenge (not in towns)
     if (G.run && !isTown(G.run.seg) && !G.training) { // (not in the dev harness's training room either)
       g.drawImage(Spr.coin[0].r, 5, y);
-      drawText(g, G.run.coins + '/' + G.run.coinsTotal, 15, y + 1, '#fff4b0', { outline: '#140c1c' });
+      const every = G.run.coinsTotal > 0 && G.run.coins >= G.run.coinsTotal; // (with "every coin" for its challenge, this line is all a level needs)
+      drawText(g, G.run.coins + '/' + G.run.coinsTotal + (every ? ' \u2713' : ''), 15, y + 1, every ? '#a0ffa0' : '#fff4b0', { outline: '#140c1c' });
       y += 10;
       const ch = G.run.seg.challenge || {};
       let txt = '', ok = null;
-      if (ch.type === 'nodamage') { ok = G.run.damage === 0; txt = 'NO DAMAGE ' + (ok ? '\u2713' : '\u2717'); }
-      else if (ch.type === 'allslots') { ok = G.run.slots >= G.run.slotsTotal; txt = 'POSTED ' + (ok ? '\u2713' : G.run.slots + '/' + G.run.slotsTotal); }
-      else if (ch.type === 'allcoins') { ok = G.run.coins >= G.run.coinsTotal; txt = 'ALL COINS ' + (ok ? '\u2713' : G.run.coins + '/' + G.run.coinsTotal); }
-      else if (ch.type === 'speed') { const s = G.run.frames / 60; ok = s <= (ch.par || 0); txt = 'PAR ' + fmtTime(ch.par || 0) + '  ' + fmtTime(s); }
+      if (ch.type === 'allslots') { ok = G.run.slots >= G.run.slotsTotal; txt = 'POSTED ' + (ok ? '\u2713' : G.run.slots + '/' + G.run.slotsTotal); }
       if (txt) { drawText(g, txt, 5, y, G.run.cleared ? '#a0ffa0' : ok === false ? '#ff9a9a' : '#d8d0ff', { outline: '#140c1c' }); y += 9; }
     }
     // class special: cooldown bar, or the knight's shield (greyed with a ring while knocked away)
@@ -15198,8 +15828,8 @@ function renderHUD(g) {
   const I = G.fight && G.fight.intro;
   const bw = 200, bx = (W - bw) / 2;
   const by = H - 16; // (its name over it)
-  const fill = I ? clamp((I.t - I.cardAt) / Math.max(1, I.roarAt + 24 - I.cardAt), 0, 1) : 1; // the bar fills up during the intro
-  if (b && !b.dead && b.state !== 'hidden' && !(I && I.t < I.cardAt)) {
+  const fill = I ? clamp((I.t - I.cardAt) / Math.max(1, I.roarAt + 24 - I.cardAt), 0, 1) : b && b.id === 'printer' && b.state === 'wake' ? clamp((b.st - PRINTER_ROAR) / 36, 0, 1) : 1; // the bar fills up during the intro
+  if (b && !b.dead && b.state !== 'hidden' && !(I && I.t < I.cardAt) && !printerRising(b)) {
     const info = BOSS_INFO[b.id] || {};
     drawText(g, (info.name || '').toUpperCase(), bx, by - 8, '#ffe0e8', { outline: '#140c1c' });
     if (G.fight.seg.round && b.id !== 'ghost' && b.id !== 'printer') drawText(g, 'ROUND ' + G.fight.seg.round, bx + bw, by - 8, '#c8b8e0', { align: 'right', outline: '#140c1c' });
@@ -15373,14 +16003,12 @@ function startResults(o) {
   const ch = o.challenge || {};
   const tallies = [
     { kind: 'coins', label: 'COINS', target: o.coins, total: o.coinsTotal, good: o.coinsTotal > 0 && o.coins >= o.coinsTotal, bonus: o.first ? CLEAR_BONUS : 0 }, // (58-snacks.js)
-    { kind: 'time', label: 'TIME', text: fmtTime(o.time) + (ch.type === 'speed' ? '  PAR ' + fmtTime(ch.par || 0) : ''), good: ch.type === 'speed' ? o.met : null, best: o.newBestTime && o.hadBest },
-    { kind: 'damage', label: 'DAMAGE TAKEN', target: o.damage, good: o.damage === 0 },
     { kind: 'challenge', label: 'CHALLENGE', text: CHALLENGE_SHORT[ch.type] || 'None', good: o.met },
   ];
-  const finds = G.entry && findsHere(G.entry.geo); // (59-secrets.js: only where there is something to find)
-  if (finds) tallies.push({ kind: 'finds', label: 'LOST PROPERTY', text: finds.got + ' / ' + finds.total, good: finds.got >= finds.total });
+  const finds = G.entry ? findsHere(G.entry.geo) : []; // (59-secrets.js)
+  if (finds.length) tallies.push({ kind: 'finds', label: 'FOUND', text: finds.join(', '), good: true }); // (never how many there are: a secret that is counted isn't one. User 2026-12-26)
   for (const t of tallies) {
-    t.dur = t.kind === 'coins' ? Math.min(48, Math.max(1, t.target) * 3) + 14 : t.kind === 'damage' ? Math.min(30, t.target * 6) + 14 : t.kind === 'challenge' ? 40 : 26;
+    t.dur = t.kind === 'coins' ? Math.min(48, Math.max(1, t.target) * 3) + 14 : t.kind === 'challenge' ? 40 : 26;
   }
   G.results = Object.assign({}, o, {
     memo: Object.assign({ week: 0, text: MEMO_TEXT.replace('%', o.seg.title), sign: 'A.I.' }, o.seg.zone.memo), mt: 0, // (mt: frames the page has been up)
@@ -15450,12 +16078,11 @@ function updateResults(P) {
   if (R.phase === 'tally') {
     const T = R.tallies[R.ti];
     R.tt++;
-    if (T.kind === 'coins' || T.kind === 'damage') {
+    if (T.kind === 'coins') {
       const shown = Math.min(T.target, Math.floor(R.tt / 3));
       if (R.tt % 3 === 0 && R.tt / 3 <= T.target && T.target > 0) Sound.sfx('tally');
       T.shown = shown;
     } else if (R.tt === 6) Sound.sfx(T.kind === 'challenge' ? (T.good ? 'starStamp' : 'clink') : 'tally');
-    if (T.kind === 'time' && T.best && R.tt === 16) Sound.sfx('stamp');
     if (R.tt >= T.dur) { R.ti++; R.tt = 0; if (R.ti >= R.tallies.length) finishTallies(R); }
   } else if (R.phase === 'wait') {
     R.waitT++;
@@ -15523,10 +16150,10 @@ const STAMPS = new Map();
 function stampArt(text, col, scale) {
   const key = text + col + scale;
   if (STAMPS.has(key)) return STAMPS.get(key);
-  const w = textWidth(text, 'big') * scale + 6 + scale * 4, h = 7 * scale + 6 + scale * 2, lean = Math.round(w / 14);
+  const w = textWidth(text, 'big') * scale + 6 + scale * 4, h = 7 * scale + 4 + scale, lean = Math.round(w / 40);
   const flat = makeCanvas(w, h), q = ctx2d(flat), d = painter(q);
   d.r(0, 0, w, h, col); q.clearRect(scale, scale, w - scale * 2, h - scale * 2);
-  drawText(q, text, 3 + scale * 2, 3 + scale, col, { font: 'big', scale });
+  drawText(q, text, 3 + scale * 2, 2 + scale - (scale >> 1), col, { font: 'big', scale });
   for (let i = 0; i < w * h / 16; i++) q.clearRect((i * 37 + i * i * 3) % w, (i * 23 + (i >> 2) * 7) % h, 1, 1); // (where the ink didn't take)
   const c = makeCanvas(w, h + lean), o = ctx2d(c);
   for (let x = 0; x < w; x++) o.drawImage(flat, x, 0, 1, h, x, lean - Math.round(x * lean / w), 1, h);
@@ -15560,12 +16187,12 @@ function renderResults(g) {
   d.r(px + 3, py + 3, MEMO_W, MEMO_H, 'rgba(0,0,0,0.4)'); d.r(px, py, MEMO_W, MEMO_H, PAPER); d.r(px, py, MEMO_W, 1, '#fffaf0'); d.r(px, py + MEMO_H - 1, MEMO_W, 1, '#c8bca0'); d.r(px + MEMO_W - 1, py, 1, MEMO_H, '#d8ccb0');
   for (const hy of [30, 90, 150]) { d.r(px + 3, py + hy - 2, 4, 4, '#3a3444'); d.r(px + 3, py + hy - 2, 4, 1, '#1a1424'); } // punched, for the file
   drawText(g, 'MEMO', x0, 10, INK, { font: 'big', scale: 2 });
-  d.r(x0, 28, x1 - x0, 1, INK);
+  d.r(x0, 30, x1 - x0, 1, INK);
   const field = (label, val, x, y, w) => { drawText(g, label, x, y, INK_SOFT); drawText(g, fitText(val, w, 'small'), x + textWidth(label) + 4, y, INK); };
   const who = G.heroInfo.name || 'Hero', long = who + ', former employee';
-  field('TO:', textWidth(long) <= 96 ? long : who, x0, 32, 96); field('FROM:', 'Office of the CEO', x0, 40, 86);
-  field('DATE:', (M.week ? 'Week ' + M.week + ', ' : '') + '5:01 PM', x0 + 112, 32, 90); field('RE:', R.seg.title + (R.how === 'forge' ? ', armor forged' : ''), x0 + 112, 40, 118);
-  d.r(x0, 48, x1 - x0, 1, INK);
+  field('TO:', textWidth(long) <= 96 ? long : who, x0, 33, 96); field('FROM:', 'Office of the CEO', x0, 41, 86);
+  field('DATE:', (M.week ? 'Week ' + M.week + ', ' : '') + '5:01 PM', x0 + 112, 33, 90); field('RE:', R.seg.title + (R.how === 'forge' ? ', armor forged' : ''), x0 + 112, 41, 118);
+  d.r(x0, 49, x1 - x0, 1, INK);
   const said = Math.max(R.said || 0, (R.mt - MEMO_UP) * 3); let n = said;
   if (M.hand) wrapText(M.text, x1 - x0 - 10, 'small').forEach((ln, i) => { if (n > 0) drawHand(g, ln, x0, 53 + i * 8, n); n -= ln.length; });
   else memoLines(M.text, x1 - x0).forEach((ln, i) => { for (const w of ln) { if (n > 0) { const t = w.t.slice(0, n); drawText(g, t, x0 + w.x, 53 + i * 8, INK); if (w.cut) d.r(x0 + w.x - 1, 55 + i * 8, textWidth(t) + 2, 1, INK); } n -= w.t.length; } });
@@ -15573,17 +16200,18 @@ function renderResults(g) {
   if (!R.noPanel && R.rewards && R.phase !== 'tally' && R.phase !== 'wait') drawRewardsPanel(g, R);
   // the foot: how the search is going, who signs it, and who never sees it
   d.r(x0, 148, x1 - x0, 1, '#c8bca0');
-  if (M.week) drawText(g, 'Week ' + M.week + '. ' + (M.sent || 'No') + (M.sent === 1 ? ' application. ' : ' applications. ') + (M.back || 'No') + (M.back === 1 ? ' reply.' : ' replies.'), x0, 151, INK);
-  const sx = drawHand(g, M.sign, x0, 158, 99, 'big');
-  if (M.ps) drawText(g, 'P.S. ' + M.ps, sx + 10, 160, INK);
-  drawText(g, 'cc: the CEO (in a meeting)', x0, 168, INK_SOFT);
+  if (M.week) drawText(g, 'Week ' + M.week + '. ' + (M.sent || 'No') + (M.sent === 1 ? ' application. ' : ' applications. ') + (M.back || 'No') + (M.back === 1 ? ' reply.' : ' replies.'), x0, 150, INK);
+  drawText(g, 'Sincerely,', x0, 158, INK);
+  const sx = Math.max(x0 + 62, drawHand(g, M.sign, x0, 165, 99, 'big') + 10);
+  if (M.ps) drawText(g, 'P.S. ' + M.ps, sx, 158, INK);
+  drawText(g, 'cc: the CEO (in a meeting)', sx, 168, INK_SOFT);
   if (R.canClose) { if (G.t % 40 < 26) drawText(g, 'Z \u2192', x1, 168, INK_BAD, { align: 'right' }); } else drawText(g, 'Z: SKIP', x1, 168, '#a89c8a', { align: 'right' });
-  drawStamp(g, R.how === 'crown' ? 'HIRED' : 'CLEARED', x0 + 156, 16, '#c0283a', 2, R.mt - MEMO_STAMP);
+  drawStamp(g, R.how === 'crown' ? 'HIRED' : 'CLEARED', x0 + 156, 18, '#c0283a', 2, R.mt - MEMO_STAMP);
   if (R.seg.milestone === 'interview') drawMemoPosting(g, 262, 5, R);
   g.restore();
 }
 
-/** Coins, time, damage, the challenge and what was found, as typed lines. */
+/** Coins, the challenge and what was found, as typed lines. No time and no damage taken: the memo praises looking round (user 2026-12-26). */
 function drawMemoTallies(g, d, R, x0) {
   const step = R.tallies.length > 4 ? 15 : 18, right = x0 + 116;
   R.tallies.forEach((T, i) => {
@@ -15591,17 +16219,15 @@ function drawMemoTallies(g, d, R, x0) {
     const active = i === R.ti && R.phase === 'tally', y = 73 + i * step;
     let val = T.text || '', col = T.good ? INK_GOOD : INK;
     if (T.kind === 'coins') val = (active ? T.shown || 0 : T.target) + ' / ' + T.total;
-    else if (T.kind === 'damage') { val = String(active ? T.shown || 0 : T.target); if (!T.good) col = INK_BAD; } else if (T.good === false && T.kind === 'time') col = INK_BAD;
     else if (T.kind === 'challenge' && !T.good) col = INK_SOFT;
     const lw = textWidth(T.label), big = textWidth(val, 'big') <= 112 - lw, vw = textWidth(val, big ? 'big' : 'small');
     drawText(g, T.label, x0, y + 1, INK_SOFT);
     for (let q = x0 + lw + 4; q < right - vw - 3; q += 3) d.p(q, y + 5, '#b8ac94');
     drawText(g, val, right, y + (big ? -1 : 1), col, { align: 'right', font: big ? 'big' : 'small' });
-    if (T.kind === 'time' && T.best) drawStamp(g, 'NEW BEST', x0 + 46, y + 4, '#2a5ab8', 1, active ? R.tt - 16 : 99);
     if (T.bonus && (!active || R.tt >= 10)) drawText(g, 'First clear +' + T.bonus, x0, y + 8, INK_GOOD);
     if (T.kind === 'challenge' && (!active || R.tt >= 6)) {
       const s = active ? Math.max(1, 3 - Math.floor(R.tt / 3)) : 1, star = (T.good ? Spr.star : Spr.starDim).r;
-      if (T.good) g.drawImage(star, 0, 0, star.width, star.height, x0 + lw + 5 - (s - 1) * 3, y - 1 - (s - 1) * 3, star.width * s, star.height * s);
+      if (T.good) g.drawImage(star, 0, 0, star.width, star.height, x0 + textWidth('Met') + 3 - (s - 1) * 3, y + 7 - (s - 1) * 3, star.width * s, star.height * s);
       drawText(g, T.good ? 'Met' : 'Missed', x0, y + 8, T.good ? INK_GOOD : INK_SOFT);
     }
   });
@@ -15756,12 +16382,701 @@ function drawSettings(g) {
   drawText(g, rows[Math.min(G.settings.sel, rows.length - 1)].help, B.x + B.w / 2, B.y + h - 11, '#a8a0c8', { align: 'center' });
 }
 
+// ---------------------------------------------------------------- 77-letgo.js
+/* ==========================================================================
+ * 77-letgo.js \u2014 how you got to Basement 4 (GAME-PLAN.md, "The opening: let go"). About 58 seconds, and five waits, before the hero wakes at the
+ * desk (77-scene.js). One room, always seen from the same place, that empties over the years:
+ *   good    a full office in summer, and Walt's birthday. A coffee from Sam, a paper ball, the plant watered, and all off to the cake
+ *   first   autumn, and the line on the PROFIT board falls. The box is sorry. Priya packs, and leaves you her plant
+ *   winter  letting her go helped. Security walks Walt out; Sam steps forward, and is told to stay where he is
+ *   spring  capitals now, two people in one line, and nobody looks up. The clock has stopped at 5:01
+ *   two     you, Sam, the last of the coffee, and a small cake: it is your birthday
+ *   turn    the floor opens: you, with Sam's hand too late, and then Sam. The line goes off the top of the board
+ * Why (user, 2026-12-26: "Nothing explains why people are being fired"): the company was losing money, letting Priya go made the line go
+ * up, so it never stopped. Who is watching the line is not said. And "there should be some sort of interactions between the characters
+ * too": one in each part (letgoAct), without a word, and a little less of it every year. Only Sam never stops.
+ *   fall    past the whole game, about a second for each place, with something waiting in most of them
+ *   dark    a thump, and the dark that Level 1 starts in
+ * User, 2026-12-26: the first, 12-second version had "such little context. It's also very fast"; "30-50 seconds"; "I want to
+ * ensure we are not giving away the ending in the first scene": so nobody says who decides, or why, and Dave is not in it.
+ * And: "Maybe the tone starts unsure and empathetic and slowly becomes more robotic to show the machine taking over and learning
+ * that cruelty and efficiency is the most effective"; "1st person walks out, 2nd is escorted by security, then I am dropped".
+ * Of the second version: "Messages getting shorter are jarring. Animations are jarring and too fast."
+ * Each line waits for the player (Z), so there is time to look round; your own doesn't. Esc skips it all. It plays with the
+ * waking up, so once a save. The test page plays it with the period key.
+ * ======================================================================== */
+
+// each part: how long (frames), what is outside, what the clock says, who still works here, when Sam pours (cup: his arm goes up,
+// is up, starts down, is down), and what the box says: from (frames into the part), and how: kind, flat or cold. unsure: it can
+// hardly get it out. waits: it stands there until the player goes on (user 2026-12-26: "Maybe wait for a user input to play the
+// next lines so the player can actually take in the scene"), and what follows takes after frames. rest: a wait with no line. Your
+// own turn doesn't wait: to, len. The lines are all about as long as each other: only the voice changes
+// (user 2026-12-26: "Messages getting shorter are jarring"). lamp: the light on the box
+const LG_SHOTS = [
+  { id: 'good', after: 212, season: 'summer', clock: '9:02', age: 0, here: ['priya', 'bea', 'otto', 'walt'], cup: [18, 44, 92, 156], song: 'office', lamp: '#5ae07a', say: [{ from: 282, waits: true, how: 'kind', text: 'Happy birthday, Walt! There\'s cake in the break room.' }] },
+  { id: 'first', after: 412, season: 'autumn', clock: '3:40', age: 1, here: ['priya', 'bea', 'otto', 'walt'], cup: [2, 22, 66, 90], song: 'office', lamp: '#b0d850', goes: 'priya', say: [{ from: 96, waits: true, how: 'kind', unsure: true, text: 'Priya... profits are down. I\'m so sorry. We have to let you go.' }] },
+  { id: 'winter', after: 226, season: 'winter', clock: '4:58', age: 2, here: ['bea', 'otto', 'walt'], cup: [2, 22, 66, 90], song: 'office2', lamp: '#f0c040', goes: 'walt', say: [{ from: 96, waits: true, how: 'flat', text: 'Walt. Letting Priya go has helped. Your position is closed.' }] },
+  { id: 'spring', after: 176, season: 'spring', clock: '5:01', age: 3, here: ['bea', 'otto'], cup: [2, 22, 66, 90], song: 'office2', lamp: '#ff6a3a', say: [{ from: 96, waits: true, how: 'cold', text: 'OTTO. BEA. PROFITS ARE UP. LEAVE YOUR BADGES.' }] },
+  { id: 'two', rest: 294, after: 26, season: 'dusk', clock: '5:01', age: 5, here: [], cup: [24, 52, 168, 196], song: 'office3', lamp: '#5a2a2a', say: [] },
+  { id: 'turn', len: 540, season: 'dusk', clock: '5:01', age: 5, here: [], lamp: '#ff4a3a', say: [{ from: 36, to: 250, how: 'cold', text: '' }, { from: 364, to: 480, how: 'cold', text: 'YOU TOO, SAM.' }] },
+  { id: 'fall', len: 400 },
+  { id: 'dark', len: 84 },
+];
+const LG_MIX = 60, LG_SLIDE = 12;                                         // frames one season takes to turn into the next, and the speech window to slide in
+const letterTime = (L, ch) => (!L.unsure ? 2 : ch === '.' ? 12 : 2.3);    // frames a letter takes: unsure, it stops at every full stop
+{ let at = 0; for (const s of LG_SHOTS) { // hold: the frame each part waits at; from: the frame it starts
+  const L = s.say && s.say[0];
+  if (L && L.waits) { s.hold = L.from + LG_SLIDE + Math.ceil([...L.text].reduce((n, ch) => n + letterTime(L, ch), 0)); L.to = s.hold + LG_SLIDE; } else if (s.rest) s.hold = s.rest;
+  if (s.after) s.len = s.hold + s.after;
+  s.from = at; at += s.len;
+} }
+const LG_VOICE = { kind: '#ffd890', flat: '#d8d4e4', cold: '#ff9a8a' };    // the voice, and its colour
+const LG_DROPS = { you: { shake: 186, open: 224, fall: 252 }, sam: { shake: 412, open: 436, fall: 458 } }; // your turn: the floor rumbles, opens, and lets go
+const LG_WALK = 0.85, LG_STEP = 4;                                        // px a frame, and px a drawing of the walk (77-scene.js): half as fast as the hero runs, or less
+const LG_OUT = { up: 14, stand: 38, bend: 48, box: 60, pack: [66], lift: 100, go: 116, stop: 121, wait: 76 }; // Priya, once the player goes on: gets up, fetches a box, packs, and stops beside your desk: her plant is for you
+const LG_BADGE = [30, 56];                                                // Otto, then Bea: the screen goes off, and the badge is on the desk
+const LG_GUARD = { in: 6, at: 277, up: 46, stand: 70, halt: 84, turn: 128, go: 150 }; // Walt: security comes round behind him, he gets up, Sam is told to stay where he is, and out they go
+const LG_STEPS = { out: 34, far: 36, back: 120 };                         // Sam: towards them, how far, and back
+const LG_CAN = { x: 191, go: 66, put: 62 };                               // Priya's watering can: where she stands with it, when she is done, and where she leaves it
+const LG_BALL = { every: 84, up: 14, fly: 50 };                           // Otto and Bea's paper ball
+const LG_CUP = 34;                                                        // where your mug stands on your desk: as far as Sam can reach
+const LG_THANKS = [112, 156];                                             // the first morning: your hand up to Sam, and the thermos up to you
+const LG_PARTY = { walt: 8, priya: 14, you: 22, otto: 26, bea: 28, sam: 34 }, LG_GLAD = 1.15; // off to the cake, and a little quicker than people walk otherwise
+const LG_QUIT = { otto: 88, bea: 104 };                                   // Otto and Bea: up, and out without a word
+const LG_CAKE = { turn: 196, step: 208, far: 17, set: 242, lit: 258, back: 268 }; // the last evening: Sam and the cake
+const LG_HOME = 162;                                                      // Sam, the first morning: back to his own desk
+const LG_F = 146, LG_SLAB = 12, LG_BACK = 126, LG_G = 0.08;               // the floor, how thick it is, the back row's floor, and how fast things fall
+const LG_YOU = 92, LG_SAM = 214, LG_POUR = 150;                           // where you sit, where Sam sits, and where he stands to pour
+const letgoSeat = (k) => LG_CREW[k] || (k === 'you' ? { x: LG_YOU, face: 1 } : { x: LG_SAM, face: -1 });
+const lgEase = (u) => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
+/** How a body moves: there, halfway, and back, each held, like the few drawings of a walk (user 2026-12-26: "fit the retro style and be more
+ *  clunky or cartoonish. It's uncanny valley of smoothness": every pixel an arm moved used to be a drawing of its own). lgEase is for things. */
+const lgSnap = (u) => (u < 0.25 ? 0 : u < 0.75 ? 0.5 : 1);
+/* Everybody at a desk is the office worker of 77-scene.js, sat down (user 2026-12-26: "Sam is fully drawn whereas the other
+ * workers are plain and differently shaped"): the same face, shirt and shading, and what makes them who they are drawn over the
+ * head, own(d, by, P), sitting and standing. by: the top of the head. */
+const LG_OWN = {
+  priya: (d, by, P) => { d.r(10, by + 1, 3, 13, P.hair); d.r(12, by - 1, 8, 1, P.hair); d.r(11, by + 3, 1, 9, mix(P.hair, '#ffffff', 0.14)); d.r(14, by, 4, 1, mix(P.hair, '#ffffff', 0.2)); d.p(13, by + 7, '#f0c040'); },
+  walt: (d, by, P) => { d.r(12, by, 7, 1, mix(P.hair, '#ffffff', 0.35)); d.r(16, by + 3, 5, 1, '#3a3440'); d.r(12, by + 4, 4, 1, '#3a3440'); d.r(16, by + 4, 1, 2, '#3a3440'); d.r(16, by + 6, 2, 1, '#3a3440'); d.r(17, by + 7, 3, 1, mix(P.hair, '#ffffff', 0.2)); },
+  bea: (d, by, P) => { d.r(9, by - 2, 5, 5, P.hair); d.r(10, by - 2, 2, 1, mix(P.hair, '#ffffff', 0.4)); d.r(10, by + 2, 3, 1, mix(P.hair, '#000000', 0.2)); d.r(13, by, 5, 1, mix(P.hair, '#ffffff', 0.3)); d.r(18, by + 2, 2, 2, P.hair); },
+  otto: (d, by, P) => { d.r(11, by + 1, 3, 5, P.skin); d.r(12, by - 1, 7, 3, P.skin); d.r(15, by + 2, 4, 1, P.skin); d.r(19, by, 1, 2, P.skin); d.r(20, by + 1, 1, 1, P.skin); d.r(11, by + 2, 1, 5, P.skinD); d.r(14, by, 3, 1, mix(P.skin, '#ffffff', 0.35)); d.r(14, by + 6, 7, 3, P.hair); d.r(12, by + 4, 2, 4, P.hair); d.r(15, by + 9, 5, 1, P.hair); d.r(18, by + 7, 2, 1, '#6a3426'); },
+};
+// the others: where they sit, which way they face, and their desk (row 1: behind the divider)
+const LG_CREW = {
+  walt: { x: 292, face: -1, desk: 273, row: 0, look: { skin: '#f0c8a0', skinD: '#c89868', hair: '#c8c8d0', shirt: '#6a9a5a', shirtD: '#4e7a42', tie: '#3a5a34', slacks: '#6a5a4a', slacksD: '#54463a' }, own: LG_OWN.walt },
+  priya: { x: 20, face: 1, desk: 37, row: 0, look: { skin: '#b87848', skinD: '#8e5830', hair: '#241822', shirt: '#c84a7a', shirtD: '#9a3460', slacks: '#3a3a4c', slacksD: '#2a2a38' }, own: LG_OWN.priya },
+  bea: { x: 121, face: 1, desk: 138, row: 1, look: { skin: '#f8d8b8', skinD: '#d8a880', hair: '#e8b84a', shirt: '#4a8ac8', shirtD: '#346a9e', slacks: '#3a3a4c', slacksD: '#2a2a38' }, own: LG_OWN.bea },
+  otto: { x: 247, face: -1, desk: 229, row: 1, look: { skin: '#8a5a3a', skinD: '#6a4228', hair: '#2a1c18', shirt: '#e8903a', shirtD: '#b86c26', slacks: '#4a4a5c', slacksD: '#363646' }, own: LG_OWN.otto },
+};
+const LG_SEASONS = {
+  summer: { sky: ['#4a98e8', '#b8e4fa'], hill: '#7ac06a', tree: ['#3a9a4a', '#62c05a'], roof: '#c87a5a', sun: '#fff4c0', shaft: ['#fff0b0', 0.2], tint: ['#fff0b0', 0.04] },
+  autumn: { sky: ['#6a86c0', '#f4d4a0'], hill: '#c0a050', tree: ['#d0601e', '#f09a2e'], roof: '#a8604a', shaft: ['#ffc070', 0.16], tint: ['#f08030', 0.1], bits: 'leaf' },
+  winter: { sky: ['#8492ac', '#dce4ee'], hill: '#e6ecf6', tree: ['#76808e', '#ffffff'], roof: '#ffffff', shaft: ['#dfe8ff', 0.07], tint: ['#4a68a8', 0.2], bits: 'snow' },
+  spring: { sky: ['#62a8e4', '#d6eefa'], hill: '#98d07a', tree: ['#ec9ac0', '#ffd0e2'], roof: '#b8806a', shaft: ['#fff0e0', 0.13], tint: ['#b0a0b8', 0.12], bits: 'petal' },
+  dusk: { sky: ['#2c2050', '#e0705a'], hill: '#3c2a4c', tree: ['#2a1e38', '#3a2a48'], roof: '#2a2040', lit: true, shaft: ['#ff9a70', 0.06], tint: ['#1c1038', 0.46] },
+};
+const LG_WINDOWS = [14, 82, 252], LG_WW = 54, LG_WY = 54, LG_WH = 44;
+
+/* ---------------- how it runs ---------------- */
+/** (The first room is drawn behind the fade in; the rest a piece at a time while it plays, so that nothing ever sticks.) */
+function startFall() { letgoArtAll(); samSprites(); G.scene = { id: 'fall', t: 0, waited: 0 }; }
+/** Down there: the scene Level 1 has always started with. fell: false when the fall was skipped. */
+function startWake(fell) {
+  G.scene = { id: 'wake', t: 0, i: -1, lt: 0, bars: 0, fell };
+  if (fell) shake(4);
+}
+/** The part at frame t, and how far into it. */
+function letgoPart(t) { let i = LG_SHOTS.length - 1; while (i > 0 && t < LG_SHOTS[i].from) i--; return { i, s: LG_SHOTS[i], t: t - LG_SHOTS[i].from }; }
+const letgoNews = (name) => 'ATTENTION' + (name ? ', ' + String(name).toUpperCase() : '') + '. WE ARE LETTING YOU GO.';
+/** What is being said: { text, n: letters so far, u: frames since the window came, quiet: frames since the last letter, how, col,
+ *  open: 0 to 1 }. waited: how long it has stood there since, waiting for the player. */
+function letgoSaid(s, t, waited) {
+  const L = (s.say || []).find((q) => t >= q.from && t < q.to); if (!L) return null;
+  const text = L.text || letgoNews(G.heroInfo.name), u = t - L.from; let n = 0, k = u - LG_SLIDE;
+  while (n < text.length && k > 0) k -= letterTime(L, text[n++]);
+  return { text, n, u, quiet: n < text.length || k < 0 ? 0 : k + (s.hold != null && t >= s.hold ? waited == null ? G.scene.waited : waited : 0), how: L.how, col: LG_VOICE[L.how], open: lgEase(Math.min(u, L.to - t) / LG_SLIDE) };
+}
+/** How the box looks and sounds just now, for drawLoudspeaker. */
+const letgoBox = (s, said) => ({ lamp: s.lamp, how: said ? said.how : 'kind', col: said ? said.col : s.lamp, loud: said && said.u > LG_SLIDE ? clamp(1 - said.quiet / 24, 0, 1) : 0 });
+/** The same little tune with fewer instruments as the desks empty. It stops when somebody is let go in front of you. */
+function letgoSong() {
+  const { s, t } = letgoPart(G.scene.t);
+  return s.age > 0 && s.say && s.say.length && t >= s.say[0].from - 14 ? null : s.song || null;
+}
+function updateFall(P) {
+  const S = G.scene, later = letgoArtAll().later, was = letgoPart(S.t), L = was.s.say && was.s.say[0], go = P.start || P.jump || P.attack || P.interact || P.right;
+  if (P.pause) { Sound.sfx('menuMove'); startWake(false); return; }
+  if (was.i > 0) while (later.length) later.shift()(); else if (G.t % 8 === 0 && later.length && S.t > 24) later.shift()();
+  if (was.s.id === 'good' && G.t % 5 === 0 && /clap/.test(letgoAct(was.s, was.t, 'bea', 2))) Sound.sfx('clap'); // (it goes on while the game waits)
+  if (was.s.hold != null && was.t <= was.s.hold) { // it says its line, and then it is the player's to look round, for as long as they like
+    if (was.t === was.s.hold) { S.waited++; if (!go || S.waited < 4) return; Sound.sfx('menuMove'); }
+    else if (go && L && was.t > L.from + LG_SLIDE) { S.t = was.s.from + was.s.hold; return; } // (too slow? all of it at once)
+  }
+  const { i, s, t } = letgoPart(++S.t); if (i !== was.i) S.waited = 0;
+  const said = letgoSaid(s, t), D = LG_DROPS, a = t - s.hold; // (a: frames since the player went on)
+  if (said) {
+    if (said.u === 0) Sound.sfx(said.how === 'kind' ? 'chime' : 'ring');
+    if (said.u > LG_SLIDE && !said.quiet && said.u % 6 === 0) Sound.sfx(said.how === 'kind' ? 'murmur' : 'bark');
+  }
+  if (s.say && s.say.some((q) => q.how !== 'kind' && t === q.from - 14)) Sound.sfx('crackle');
+  if (s.cup && t === s.cup[1] + 12) Sound.sfx('pour');
+  const w = letgoWalk(s, t), b = letgoWalk(s, t - 1), strode = (now, before) => Math.floor(now / (LG_STEP * 4)) !== Math.floor(before / (LG_STEP * 4));
+  if (w && b && (strode(w.far || 0, b.far || 0) || strode(w.gfar || 0, b.gfar || 0))) Sound.sfx('step');
+  if (s.id === 'good' && t > LG_HOME && t < samHome() && strode((t - LG_HOME) * LG_WALK, (t - 1 - LG_HOME) * LG_WALK)) Sound.sfx('step');
+  if (s.id === 'good' && strode(letgoPriya(t).far, letgoPriya(t - 1).far) && letgoPriya(t).on) Sound.sfx('step');
+  if (s.id === 'good' && a > 46 && a % 13 === 0) Sound.sfx('step'); // (all of them)
+  if (s.id === 'winter' && a > LG_STEPS.out && a < LG_STEPS.out + LG_STEPS.far / LG_WALK && strode((a - LG_STEPS.out) * LG_WALK, (a - 1 - LG_STEPS.out) * LG_WALK)) Sound.sfx('step');
+  if (s.id === 'spring' && a > LG_QUIT.otto + 34 && a % 19 === 0) Sound.sfx('step');
+  if (s.id === 'first' && Math.floor(letgoGift(s, t)) === 42) Sound.sfx('clink');
+  if (s.id === 'two' && t === LG_CAKE.set) Sound.sfx('clink'); if (s.id === 'two' && t === LG_CAKE.lit) Sound.sfx('fwip');
+  if (s.id === 'turn' && t === LG_DRAWN.turn[2]) Sound.sfx('chime');
+  if (s.goes === 'priya' && (a === LG_OUT.box || LG_OUT.pack.includes(a - 14))) Sound.sfx('clink');
+  if (s.id === 'spring' && LG_BADGE.some((q) => a === q + 12)) Sound.sfx('clink');
+  if (s.id === 'turn') for (const q of [D.you, D.sam]) { if (t === q.shake) Sound.sfx('rumble'); if (t === q.open) Sound.sfx('block'); if (t === q.fall) Sound.sfx('meteorFall'); }
+  if (s.id === 'fall' && t % 64 === 0) Sound.sfx('gust');
+  if (s.id === 'dark' && t === 0) { Sound.sfx('stoneHit'); Sound.sfx('land'); }
+  if (s.id === 'dark' && t >= s.len - 1) startWake(true);
+}
+
+/** Whoever is on their way out: { who, k: who, once they are on their feet, rise: 0 to 1 out of the chair, x, face, far: px walked,
+ *  on: walking, bend, box: { x, y }, packed; guard: where security is, gface, gfar, gon, halt and hold: 0 to 1; seen: where to look }. */
+function letgoWalk(s, at) {
+  const t = at - s.hold;
+  if (s.goes === 'priya' && t >= LG_OUT.up) {
+    const O = LG_OUT, x0 = LG_CREW.priya.x + 3, near = (O.stop - x0) / LG_WALK, u = t - O.go, wait = u > near && u < near + O.wait;
+    const far = Math.max(0, u <= near ? u : wait ? near : u - O.wait) * LG_WALK, x = x0 + far, put = lgSnap((t - O.box) / 12), lift = lgSnap((t - O.lift) / 14);
+    return { who: 'priya', k: t >= O.stand ? 'priya' : null, rise: (t - O.up) / (O.stand - O.up), x, face: u > near + 3 && u < near + O.wait - 8 ? -1 : 1, far, on: u > 0 && !wait, bend: lgSnap((t - O.bend) / 12) * (1 - lgSnap((t - O.box) / 12)), arms: t >= O.lift,
+      box: t >= O.box ? { x: x + 7 - lift * 4, y: LG_F - 8 - put * 10 + lift * 3 - Math.sin(lift * Math.PI) * 3 } : null, packed: O.pack.filter((q) => t >= q).length, seen: x };
+  }
+  if (s.goes === 'walt' && t >= LG_GUARD.in) {
+    const O = LG_GUARD, x0 = LG_CREW.walt.x - 3, came = Math.min((t - O.in) * LG_WALK, W + 14 - O.at), far = Math.max(0, t - O.go) * LG_WALK, out = t >= O.turn - 8;
+    return { who: 'walt', k: t >= O.stand ? 'walt' : null, rise: clamp((t - O.up) / (O.stand - O.up), 0, 1), x: x0 + far, face: t >= O.turn ? 1 : -1, far, on: far > 0,
+      guard: out ? O.at + far : W + 14 - came, gface: out ? 1 : -1, gfar: out ? far : came, gon: out ? far > 0 : came < W + 14 - O.at, halt: lgSnap((t - O.halt) / 10) * (1 - lgSnap((t - O.turn + 16) / 10)), hold: lgSnap((t - O.turn - 4) / 12), seen: t >= O.up ? x0 + far : W + 14 - came };
+  }
+  return null;
+}
+/** Everybody off to the cake, and Otto and Bea the day they are told: { rise, up: on their feet, x, y, face, far, on, back: still behind
+ *  the divider }, or null while they sit. The back row comes round the end of it. */
+function letgoExit(s, t, k) {
+  const from = (s.id === 'good' ? LG_PARTY : s.id === 'spring' ? LG_QUIT : {})[k], u = t - s.hold - from; if (!(u > 0)) return null;
+  const m = letgoSeat(k), far = Math.max(0, u - 34) * (s.id === 'good' ? LG_GLAD : LG_WALK), x = m.x + m.face * 3 + far, edge = { bea: 168, otto: 264 }[k];
+  return { rise: Math.min(1, u / 24), up: u >= 24, x, y: edge ? Math.round(lerp(LG_BACK, LG_F, lgEase((x - edge + 10) / 24))) : LG_F, face: m.face > 0 || u > 30 ? 1 : -1, far, on: far > 0, back: !!edge && x < edge + 4 };
+}
+/** Priya, the first morning: she waters the big plant, and goes back to her desk. sit: frames since she got there. */
+function letgoPriya(t) { const far = Math.max(0, t - LG_CAN.go) * LG_WALK, all = LG_CAN.x - LG_CREW.priya.x - 3; return { x: LG_CAN.x - Math.min(far, all), far, on: far > 0 && far < all, sit: t - LG_CAN.go - all / LG_WALK }; }
+/** Frames since Priya stopped at your desk with her plant for you (999: years ago). */
+const letgoGift = (s, t) => (s.age > 1 ? 999 : s.id === 'first' ? t - s.hold - LG_OUT.go - (LG_OUT.stop - LG_CREW.priya.x - 3) / LG_WALK : -1); // (she has stopped, and turned to you)
+/** The paper ball Otto and Bea throw to each other over the wall, until there is something else to listen to: { x, y, up: whose arm }. */
+function letgoBall(s, t) {
+  const B = LG_BALL, a = t - s.hold, w = G.scene.waited; let u = -1;
+  if (s.id === 'good') u = t < s.say[0].from ? t - 14 : a >= 0 ? w + a - 210 : -1; else if (s.id === 'first') u = t < s.say[0].from ? t - 6 + B.every : -1;
+  if (u < 0) return null;
+  const n = Math.floor(u / B.every), v = u - n * B.every, from = n % 2 ? 'otto' : 'bea', to = n % 2 ? 'bea' : 'otto', at = (k, r) => LG_CREW[k].x + LG_CREW[k].face * r - 1, f = (v - B.up) / B.fly;
+  if (s.id === 'good' && a > 0 && n * B.every + B.up > w - 210) return null; // (not thrown yet, and now there is cake)
+  if (f < 0) return v < B.up - 4 ? { x: at(from, -8), y: LG_BACK - 19, arm: { [from]: 'wind' } } : { x: at(from, 6), y: LG_BACK - 16, arm: { [from]: 'throw' } };
+  if (f <= 1 || a > 0) return { x: Math.round(lerp(at(from, 7), at(to, 5), Math.min(1, f))), y: LG_BACK - 17 - Math.round(50 * f * (1 - f)), arm: { [from]: f < 0.12 ? 'throw' : f < 0.36 ? 'after' : 'rest', [to]: f > 0.7 ? 'up' : f > 0.58 ? 'half' : 'rest' } }; // (nobody there to catch it? down behind the wall)
+  return v < B.up + B.fly + 12 ? { x: at(to, 5), y: LG_BACK - 18, arm: { [to]: 'up' } } : null;
+}
+/** What has somebody's attention, late frames ago: 'up' (the box), somebody's x, 'low' (it is them), 'still', or null: their work. */
+function letgoHeed(s, t, k, late) {
+  let u = t - late, w = 0; const H = s.hold, S = G.scene, one = s.id === 'spring', me = s.goes === k || (one && (k === 'bea' || k === 'otto'));
+  if (H != null && t >= H) { const left = late - (t - H); if (left <= 0) w = S.waited; else if (left <= S.waited) { u = H; w = S.waited - left; } else u = H - (left - S.waited); } // (back through the wait)
+  const out = letgoWalk(s, u), q = letgoSaid(s, u, w);
+  if (out) return me ? 'still' : out.seen;
+  if (s.id === 'turn') return u > 26 ? 'up' : null;
+  if (q ? q.u <= 8 : !(H != null && u >= H)) return null;
+  if (q && q.quiet < 70) return 'up';
+  return me ? 'low' : s.goes ? LG_CREW[s.goes].x : one ? 'still' : null; // (then everybody looks at whoever it was)
+}
+/** What somebody in their chair does without being told to (seatedArt's pose), or null. One thing at a time in each part, and less of it
+ *  every year (user 2026-12-26: "there should be some sort of interactions between the characters too"). */
+function letgoAct(s, t, k, beat) {
+  const a = t - s.hold, q = letgoSaid(s, t), quiet = q ? q.quiet : 0, late = LG_LAG[k], flip = (n) => Math.floor((G.t + beat * 5) / n) % 2, waving = (v, len) => '+' + (Math.min(v, len - v) < 6 ? 'half' : 'wave' + (Math.floor(v / 11) % 2)), B = letgoBall(s, t), back = k === 'bea' || k === 'otto';
+  if (B && back) return 'look+' + (B.arm[k] || 'rest');
+  if (s.id === 'good') { // a hand up to Sam for the coffee; and then it is Walt's birthday
+    const c = quiet - 18 - late; if (k === 'you' && t > LG_THANKS[0] && t < LG_THANKS[1]) return Math.min(t - LG_THANKS[0], LG_THANKS[1] - t) < 6 ? '+half' : '+up';
+    if (c > 0 && c < 150 || a > 0) return c < 6 && a <= 0 ? 'blink' : k === 'walt' ? (c < 150 ? waving(c - 6, 144) : waving(a + 6, 999)) : (k === 'sam' || k === 'otto' ? 'turn' : '') + '+clap' + flip(8);
+  }
+  if (s.id === 'first' && k === 'you') { // Priya's plant, and a wave
+    const u = letgoGift(s, t), on = u - LG_OUT.wait; if (u > 0 && on < -16) return '+rest';
+    if (on >= -16 && on < 90) return waving(on + 16, 106);
+  }
+  if (s.id === 'winter' && a > LG_GUARD.halt + 14 + late && k !== 'walt') return 'low+type' + flip(12); // (Sam was told to stay where he is. Eyes down)
+  if (s.id === 'spring' && k === 'you' && (a >= 0 || q && q.u > 8)) return 'low+type' + flip(12); // (and now nobody looks up)
+  if (s.id === 'spring' && back && (a > 0 || quiet > 24)) { // the two of them look at each other, not at the box
+    const m = (quiet - 24) % 260, on = k === 'bea' ? 36 : 80; return a > 0 ? 'low+rest' : m > on && m < on + 66 ? waving(m - on, 66) : '+rest';
+  }
+  if (s.id === 'two' && t > LG_CAKE.turn) return t < LG_CAKE.set ? '+rest' : (t < s.hold ? t - LG_CAKE.set : G.scene.waited + 60) % 300 < 130 ? 'low+rest' : '+rest';
+  return null;
+}
+/** How somebody in their chair sits at frame t. Nobody turns their head at the very same time, and they blink as they turn it. */
+const LG_LAG = { priya: 2, bea: 9, otto: 19, walt: 14, you: 6, sam: 12 };
+function letgoPose(s, t, k, beat) {
+  const m = letgoSeat(k), behind = (h) => typeof h === 'number' && Math.sign(h - m.x) !== m.face, act = letgoAct(s, t, k, beat); if (act) return act;
+  const h = letgoHeed(s, t, k, LG_LAG[k]);
+  if (behind(h) !== behind(letgoHeed(s, t, k, LG_LAG[k] + 6))) return 'blink';
+  if (behind(h)) return 'turn';
+  if (h === 'up') return 'look'; if (h === 'low') return 'low';
+  return (G.t + beat * 61) % 230 < 6 ? 'blink' : h != null ? 'type0' : 'type' + (Math.floor((G.t + beat * 13) / (11 + beat)) % 2);
+}
+/** Your floor opens, and Sam goes for your hand: [from (frames since it opened), px he has stepped back, lean, near hand, far hand], each held
+ *  till the next. He starts back from it, throws himself forward too far, and stays like that with his arms out over the hole; then they drop. */
+const LG_GRAB = [[4, 3, 0, [5, -13], [7, -13]], [21, -3, 1, [9, -9], [11, -10]], [26, -9, 1.5, [16, -9], [16, -12]], [32, -7, 1.5, [16, -8], [16, -11]], [80, -6, 1.5, [9, -4], [11, -5]], [86, -5, 1, [2, -4], [4, -4]], [116, -2, 0.5, [1, -5], [3, -5]]];
+const LG_GRABBED = 122; // and he is up again
+const samHome = () => LG_HOME + Math.round((LG_SAM - LG_POUR) / LG_WALK);
+
+/* ---------------- the art ---------------- */
+let letgoArt = null;
+HERO_CLASS_POSES.bare.desk = { by: 0, lb: [0, 0], lf: [0, 0], ab: 'fwd', af: 'fwd', w: 'rest' }; HERO_CLASS_POSES.bare.deskBlink = Object.assign({}, HERO_CLASS_POSES.bare.desk, { blink: true });
+/* ---- arms. Everybody's are the same length, with an elbow: an upper arm and a forearm that together reach from the shoulder to the hip,
+ * and no further (user 2026-12-26: "the arms are so strangely animated": they were one straight piece that stretched to whatever it was
+ * after; then "sam's arms are still weirdly long": they came to the knee, a third longer than an arm that hangs). What is out of reach is out of reach: the body leans, or walks over. They are drawn onto the body before its outline, so they
+ * belong to it. ---- */
+const LG_ARM = [3.4, 3.6];
+/** From the shoulder to as near the hand's target as the arm goes: the elbow, always the lower way round, and the hand. */
+function armTo(sx, sy, tx, ty) {
+  const [U, L] = LG_ARM, far = Math.hypot(tx - sx, ty - sy) || 0.01, D = clamp(far, 1.5, U + L - 0.2), dx = (tx - sx) * D / far, dy = (ty - sy) * D / far, a = Math.acos(clamp((U * U + D * D - L * L) / (2 * U * D), -1, 1)), b = Math.atan2(dy, dx) + (dx >= 0 ? a : -a);
+  return { ex: sx + Math.cos(b) * U, ey: sy + Math.sin(b) * U, hx: sx + dx, hy: sy + dy };
+}
+function drawBent(d, sx, sy, q, col, edge, skin, skinD) {
+  const seg = (x0, y0, x1, y1, c, dy) => { const n = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1)); for (let i = 0; i <= n; i++) d.r(Math.round(lerp(x0, x1, i / n)), Math.round(lerp(y0, y1, i / n)) + dy, 2, 2, c); };
+  seg(sx, sy, q.ex, q.ey, edge, 1); seg(q.ex, q.ey, q.hx, q.hy, edge, 1); seg(sx, sy, q.ex, q.ey, col, 0); seg(q.ex, q.ey, q.hx, q.hy, col, 0);
+  const x = Math.round(q.hx), y = Math.round(q.hy); d.r(x, y - 1, 3, 3, skin); d.r(x, y + 1, 3, 1, skinD);
+}
+/** Where the hands are for what people do at a desk: the near one, and the far one. From between the feet, x forward, y up is less. */
+const LG_HANDS = { type0: [[6, -10], [7, -11]], type1: [[6, -9], [7, -12]], rest: [[3, -7], null], none: [null, null], clap0: [[4, -9], [6, -14]], clap1: [[5, -11], [6, -13]], half: [[3, -7], [8, -12]], up: [[3, -7], [8, -18]], wave0: [[3, -7], [6, -20]], wave1: [[3, -7], [9, -17]], wind: [[-7, -17], null], throw: [[9, -15], null], after: [[6, -10], null] };
+/** Somebody at a desk, their feet at 20, 42 in a 48 px square, facing right, without the chair. pose: the head, +, the arms (LG_HANDS).
+ *  Heads: look (up at the box), low (it was them), blink, turn (looking behind them), or as they are. Or all of it: rise0, rise1 (on the
+ *  way up), gasp, drop. */
+function seatedArt(P, pose, own) {
+  const kept = Object.assign({}, OFFICE_PAL), look = heroLook, top = makeCanvas(32, 32), head = makeCanvas(32, 32), h = ctx2d(head), e = painter(h), c = makeCanvas(48, 48), q = ctx2d(c), d = painter(q), O = OFFICE_PAL, shoe = '#1e1a20';
+  const [face, arms] = pose.includes('+') ? pose.split('+') : /^type/.test(pose) ? ['', pose] : [pose, /^rise|drop/.test(pose) ? 'none' : 'type0'];
+  Object.assign(O, { tie: P.shirt, tieL: P.shirt, slacksDD: P.slacksD }, P); heroLook = 'office';
+  drawHeroFrame(ctx2d(top), 'bare', face === 'blink' ? 'deskBlink' : 'desk', 0);
+  h.drawImage(top, 0, 0, 32, 17, 0, 0, 32, 17); // the head, and what the eyes are doing (at 18 and 19, 12)
+  if (face === 'look') { e.r(18, 12, 2, 2, O.skin); e.r(18, 11, 1, 2, '#ffffff'); e.r(19, 11, 1, 2, '#1a1020'); }
+  if (face === 'low') e.r(18, 12, 2, 1, O.skinD);
+  if (face === 'gasp' || face === 'drop') { e.r(17, 11, 3, 3, '#ffffff'); e.r(19, 12, 1, 2, '#1a1020'); e.r(17, 15, 3, 2, '#5a2020'); }
+  if (own) own(e, 8, O);
+  const [bx, by, nx, ny] = { rise0: [2, 1, 2, 1], rise1: [3, -1, 1, 0], look: [0, 0, -1, 0], low: [0, 0, 1, 1] }[face] || [0, 0, 0, 0], sx = bx - 3, sy = by - 12; // the body out of the chair, and the head ahead of that; the near shoulder
+  const [near, far] = LG_HANDS[arms] || arms.split('/').map((v) => v ? v.split(',').map(Number) : null);
+  q.translate(20, 42);
+  if (far) drawBent(d, sx + 4, sy, armTo(sx + 4, sy, far[0], far[1]), O.shirtD, mix(O.shirtD, '#140c1c', 0.25), O.skinD, mix(O.skinD, '#140c1c', 0.2));
+  if (face === 'rise1') { d.r(0, -8, 6, 4, O.slacks); d.r(2, -6, 4, 5, O.slacks); d.r(2, -6, 1, 5, O.slacksD); d.r(2, -2, 6, 2, shoe); }
+  else { d.r(-4, -7, 9, 3, O.slacks); d.r(-4, -5, 9, 1, O.slacksD); d.r(3, -5, 3, 3, O.slacks); d.r(3, -5, 1, 3, O.slacksD); d.r(3, -2, 5, 2, shoe); d.r(4, -2, 3, 1, '#3a3440'); }
+  q.drawImage(top, 0, 17, 32, 7, bx - 17, by - 13, 32, 7);
+  if (face === 'rise0' || face === 'rise1') drawBent(d, sx, sy, armTo(sx, sy, sx + 7, sy + 5), O.shirt, O.shirtD, O.skin, O.skinD); // (a hand on the desk to get up by)
+  if (face === 'turn') { q.save(); q.translate(bx + 15, by - 30); q.scale(-1, 1); q.drawImage(head, 0, 0); q.restore(); } else q.drawImage(head, bx + nx - 17, by + ny - 30);
+  if (face === 'drop') { drawBent(d, -5, -12, armTo(-5, -12, -9, -20), O.shirtD, mix(O.shirtD, '#140c1c', 0.25), O.skinD, O.skinD); drawBent(d, 2, -12, armTo(2, -12, 9, -18), O.shirt, O.shirtD, O.skin, O.skinD); } // both arms up, clear of the face
+  if (near) drawBent(d, sx, sy, armTo(sx, sy, near[0], near[1]), O.shirt, O.shirtD, O.skin, O.skinD);
+  q.setTransform(1, 0, 0, 1, 0, 0); outlineCanvas(c, '#140c1c');
+  for (const k of Object.keys(O)) delete O[k]; Object.assign(O, kept); heroLook = look;
+  return c;
+}
+HERO_CLASS_POSES.bare.desk.ab = HERO_CLASS_POSES.bare.desk.af = HERO_CLASS_POSES.bare.deskBlink.ab = HERO_CLASS_POSES.bare.deskBlink.af = 'none';
+/** Somebody on their feet doing something with their hands. near, far: where to (from between the feet, as LG_HANDS), or null for an arm
+ *  that hangs; lean: 0 to 2, bent from the waist, and it takes the shoulder along; pose: the legs (idle0, stroll3). Drawn once for each
+ *  position. Returns where the near hand has got to, to put something in it. */
+function drawPerson(g, k, x, y, face, o) {
+  const A = letgoArtAll(), all = A.people || (A.people = {}), lean = Math.round((o.lean || 0) * 2) / 2, at = (v) => (v ? [Math.round(v[0]), Math.round(v[1])] : null), near = at(o.near), far = at(o.far), pose = o.pose || 'idle0', key = [k, pose, lean, near, far, o.bow ? 1 : 0].join('|');
+  const S = (sx) => [sx + Math.round(4 * 0.42 * lean), -13 + (HERO_CLASS_POSES.bare[pose] || HERO_POSES[pose]).by + Math.round(lean)], sn = S(-2), nq = near && armTo(sn[0], sn[1], near[0], near[1]);
+  if (!all[key]) {
+    const kept = Object.assign({}, OFFICE_PAL), look = heroLook, W0 = k === 'sam' ? [SAM_PAL, samOwn] : LG_WALKERS[k], P = Object.assign({}, W0[0], LG_CREW[k] && LG_CREW[k].look), O = OFFICE_PAL, n = 64, b = makeCanvas(32, 32), c = makeCanvas(n, n), q = ctx2d(c), d = painter(q), src = HERO_CLASS_POSES.bare[pose] || HERO_POSES[pose];
+    Object.assign(O, P); heroLook = 'office';
+    HERO_CLASS_POSES.bare.busy = Object.assign({ near: [1, 2, 0, 0], far: [-1, -3, 0, 0] }, src, { pump: null, ab: far ? 'none' : near ? 'down' : src.ab, af: near ? 'none' : src.af, tilt: 0 });
+    drawHeroFrame(ctx2d(b), 'bare', 'busy', 0); if (W0[1]) W0[1](painter(ctx2d(b)), 8 + (src.by || 0), O);
+    q.translate(32, 54);
+    if (far) { const s = S(1); drawBent(d, s[0], s[1], armTo(s[0], s[1], far[0], far[1]), O.shirtD, mix(O.shirtD, '#140c1c', 0.25), O.skinD, mix(O.skinD, '#140c1c', 0.2)); }
+    for (let r = 0; r < 32; r++) { const up = r < 22 ? 22 - r : 0; q.drawImage(b, 0, r, 32, 1, -16 + Math.round(up * 0.42 * lean), r - 31 + (up ? Math.round(lean * Math.min(1, up / 5)) : 0), 32, 1); }
+    if (nq) drawBent(d, sn[0], sn[1], nq, O.shirt, O.shirtD, O.skin, O.skinD);
+    q.setTransform(1, 0, 0, 1, 0, 0); outlineCanvas(c, '#140c1c'); for (const j of Object.keys(O)) delete O[j]; Object.assign(O, kept); heroLook = look; all[key] = [c, flipCanvas(c)];
+  }
+  g.drawImage(all[key][face > 0 ? 0 : 1], Math.round(x) - 32, Math.round(y) - 54);
+  return nq ? [Math.round(x) + face * (Math.round(nq.hx) + 1) - (face > 0 ? 0 : 1), Math.round(y) + Math.round(nq.hy)] : null;
+}
+/** A hand on its way from one place to another (lgSnap). */
+const handOn = (a, b, u) => { const e = lgSnap(u); return [lerp(a[0], b[0], e), lerp(a[1], b[1], e)]; }, HAND_DOWN = [0, -6];
+/** Somebody on their feet, right and left: drawn the first time it is wanted. */
+const LG_WALKERS = { you: [{}, null], priya: [{ tie: '#c84a7a', tieL: '#c84a7a', slacksDD: '#1e1e2a' }, LG_OWN.priya], walt: [{ tieL: '#4a6a44', slacksDD: '#3e342a' }, LG_OWN.walt], bea: [{ tie: '#4a8ac8', tieL: '#4a8ac8', slacksDD: '#1e1e2a' }, LG_OWN.bea], otto: [{ tie: '#e8903a', tieL: '#e8903a', slacksDD: '#262632' }, LG_OWN.otto],
+  guard: [{ skin: '#d8a878', skinD: '#b08458', hair: '#1e2434', shirt: '#33456e', shirtD: '#24324f', tie: '#141a2a', tieL: '#141a2a', slacks: '#1e2434', slacksD: '#161a28', slacksDD: '#0e111a' }, (d, by) => { d.r(11, by - 2, 11, 4, '#1a2236'); d.r(12, by - 3, 9, 1, '#2a3656'); d.r(18, by + 2, 6, 1, '#0c101c'); d.r(16, by, 2, 1, '#f0c040'); d.p(18, by + 12, '#f0c040'); }] };
+HERO_CLASS_POSES.bare.bow = Object.assign({}, HERO_POSES.idle0, { sink: 1, blink: true });
+function walkArt(k, name) {
+  const A = letgoArtAll(), set = k === 'sam' ? samSprites() : A.walk[k] || (A.walk[k] = {});
+  if (!set[name]) Object.assign(set, k === 'sam' ? samWorker([name]) : officeWorker(Object.assign({}, LG_WALKERS[k][0], LG_CREW[k] && LG_CREW[k].look), [name], LG_WALKERS[k][1]));
+  return set[name];
+}
+/** A picture turned to each of twelve angles, pixel by pixel, so it keeps hard edges. */
+function turned(src) {
+  const n = src.width, m = (n - 1) / 2, from = ctx2d(src).getImageData(0, 0, n, n).data;
+  return Array.from({ length: 12 }, (_, k) => {
+    const c = makeCanvas(n, n), q = ctx2d(c), im = q.createImageData(n, n), co = Math.cos(k * Math.PI / 6), si = Math.sin(k * Math.PI / 6);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const sx = Math.round((x - m) * co + (y - m) * si + m), sy = Math.round((y - m) * co - (x - m) * si + m);
+      if (sx < 0 || sy < 0 || sx >= n || sy >= n) continue;
+      const a = (sy * n + sx) * 4, b = (y * n + x) * 4;
+      for (let i = 0; i < 4; i++) im.data[b + i] = from[a + i];
+    }
+    q.putImageData(im, 0, 0);
+    return c;
+  });
+}
+function boxed(n, draw) { const c = makeCanvas(n, n); draw(ctx2d(c)); return c; }
+function letgoArtAll() {
+  if (letgoArt) return letgoArt;
+  const A = letgoArt = { rooms: {}, crew: {}, walk: {}, shapes: {} }, idles = WALK_NAMES.slice(0, 4), CREW = Object.keys(LG_CREW);
+  const sheet = (P, face, own) => { const o = {}; return (p) => { if (!o[p]) { const c = seatedArt(P, p, own); o[p] = face < 0 ? flipCanvas(c) : c; } return o[p]; }; }; // (each drawn the first time)
+  A.crew.you = sheet(Object.assign({}, OFFICE_PAL), 1);
+  A.crew.sam = sheet(Object.assign({}, OFFICE_PAL, SAM_PAL), -1, samOwn);
+  for (const k of CREW) A.crew[k] = sheet(LG_CREW[k].look, LG_CREW[k].face, LG_CREW[k].own);
+  for (const k of Object.keys(A.crew)) for (const p of ['type0', 'type1', 'blink', 'look', 'low', 'turn']) A.crew[k](p);
+  A.flask = turned(boxed(24, (q) => drawThermos(painter(q), 8, 6, true)));
+  A.rooms.summer = letgoRoom(LG_SHOTS[0]);
+  const walks = (k, names) => names.filter((_, i) => i % 2 === 0).map((_, i) => () => names.slice(i * 2, i * 2 + 2).forEach((n) => walkArt(k, n)));
+  A.later = [ // the rest a piece at a time while the first part plays, in the order it is wanted
+    ...walks('priya', STROLL_NAMES), ...walks('sam', STROLL_NAMES.concat('bow', 'fall')),
+    ...['walt', 'otto', 'bea', 'you'].flatMap((k) => walks(k, STROLL_NAMES.concat('idle0'))),
+    ...LG_SHOTS.filter((s) => s.season && s.id !== 'good' && s.id !== 'turn').map((s) => () => { A.rooms[s.season] = letgoRoom(s); }),
+    ...walks('priya', idles.concat(CARRY_NAMES)), ...walks('guard', idles.concat(STROLL_NAMES)), ...walks('walt', idles),
+    ...FALL_PAST.map((b) => () => buildLayers(b)),
+    () => { A.shapes = fallShapes(); },
+    () => { A.desk = turned(boxed(48, (q) => { drawYourDesk(q, 4, 34, {}); outlineCanvas(q.canvas, '#140c1c'); })); },
+    () => { A.chair = turned(boxed(24, (q) => { drawDeco(q, { type: 'officeChair', v: 0 }, 12, 19); outlineCanvas(q.canvas, '#140c1c'); })); A.pot = turned(boxed(16, (q) => { drawTinyPlant(painter(q), 7, 11); outlineCanvas(q.canvas, '#140c1c'); })); },
+    () => {
+      const look = heroLook; heroLook = 'office';
+      A.hero = turned(boxed(HERO_FRAME, (q) => { q.translate(HERO_PAD, HERO_PAD); drawHeroFrame(q, 'bare', 'fall', 0); q.setTransform(1, 0, 0, 1, 0, 0); outlineCanvas(q.canvas, '#140c1c'); }));
+      heroLook = look;
+    },
+  ];
+  A.seat = boxed(48, (q) => { const d = painter(q); q.translate(20, 42); d.r(-8, -14, 2, 10, '#4a4658'); d.r(-8, -5, 11, 2, '#5a566a'); d.r(-3, -3, 2, 2, '#3a3648'); d.r(-7, -1, 10, 1, '#3a3648'); q.setTransform(1, 0, 0, 1, 0, 0); outlineCanvas(q.canvas, '#140c1c'); });
+  A.seatL = flipCanvas(A.seat);
+  A.mix = makeCanvas(W, H);
+  return A;
+}
+/** What the windows look out on, one wide picture behind all four. */
+function letgoView(V) {
+  const c = ditherGradient(W, LG_WH, [[0, V.sky[0]], [0.75, V.sky[1]], [1, V.sky[1]]]), q = ctx2d(c), d = painter(q), rng = makeRng(77);
+  if (V.sun) { d.disk(112, 13, 7, mix(V.sun, V.sky[0], 0.5)); d.disk(112, 13, 5, V.sun); }
+  if (V.lit) { d.disk(206, 33, 9, '#ffb070'); d.disk(206, 33, 7, '#ffd890'); }
+  if (!V.lit) for (const [x, y] of [[30, 9], [196, 7], [268, 14]]) { d.r(x, y, 20, 3, '#ffffff'); d.r(x + 4, y - 2, 10, 2, '#ffffff'); }
+  for (let x = 0; x < W; x++) { const h = 10 + Math.round(3 * Math.sin(x / 23) + 2 * Math.sin(x / 9 + 1)); d.r(x, LG_WH - h - 6, 1, h + 6, mix(V.hill, V.sky[1], 0.4)); d.r(x, LG_WH - h + 1, 1, h, V.hill); }
+  for (let x = 4; x < W; x += rng.int(15, 26)) { // the town a long way down
+    const w = rng.int(7, 11), h = rng.int(5, 12), y = LG_WH - h; d.r(x, y, w, h, V.lit ? '#241a36' : mix('#d8c8b0', V.sky[1], 0.15)); d.r(x - 1, y - 1, w + 2, 2, V.roof);
+    for (let k = 0; k < 2; k++) d.r(x + 2 + k * 3, y + 3, 1, 2, V.lit ? (rng.chance(0.6) ? '#ffd070' : '#3a2a48') : '#7a8494');
+  }
+  for (let x = 0; x < W; x += rng.int(12, 20)) { const r = rng.int(3, 4), y = LG_WH - 3; d.r(x, y, 1, 4, '#5a4030'); d.disk(x, y - r + 1, r, V.tree[0]); d.disk(x - 1, y - r, r - 1, V.tree[1]); }
+  return c;
+}
+/** The room as it is that year, but for whoever and whatever moves in it. */
+function letgoRoom(s) {
+  const V = LG_SEASONS[s.season], c = makeCanvas(W, H), q = ctx2d(c), d = painter(q), F = LG_F, a = s.age;
+  const wall = mix('#d4c6ac', '#a89c8e', a * 0.13), low = mix('#bcac90', '#8a7e74', a * 0.13);
+  d.r(0, 0, W, F, wall); d.r(0, 0, W, 18, mix('#ece4d2', '#a8a094', a * 0.13)); d.r(0, 18, W, 1, '#a8977c'); d.r(0, F - 28, W, 28, low); d.r(0, F - 29, W, 1, mix('#efe6d2', '#a89c8e', a * 0.13)); d.r(0, F - 3, W, 3, mix('#8a7860', '#5a5048', a * 0.12));
+  for (let x = 0; x < W; x += 40) d.r(x + 19, 0, 1, 18, '#cfc4ac'); // ceiling tiles
+  if (a >= 3) { d.r(100, 4, 38, 14, '#2a2430'); d.r(112, 14, 1, 6, '#6a6070'); } if (a >= 4) { d.r(220, 4, 38, 14, '#2a2430'); } // some have come down
+  const view = letgoView(V);
+  for (const x of LG_WINDOWS) {
+    d.r(x - 3, LG_WY - 3, LG_WW + 6, LG_WH + 6, '#7c6a54'); d.r(x - 3, LG_WY - 3, LG_WW + 6, 1, '#a89478');
+    q.drawImage(view, x, 0, LG_WW, LG_WH, x, LG_WY, LG_WW, LG_WH);
+    d.r(x + (LG_WW >> 1) - 1, LG_WY, 2, LG_WH, '#7c6a54'); d.r(x - 5, LG_WY + LG_WH + 3, LG_WW + 10, 3, '#eae0ca'); d.r(x - 5, LG_WY + LG_WH + 6, LG_WW + 10, 1, '#8a7860');
+    if (s.season === 'winter') { d.r(x, LG_WY + LG_WH - 3, LG_WW, 3, '#ffffff'); d.r(x, LG_WY + LG_WH - 5, 9, 2, '#ffffff'); d.r(x + LG_WW - 12, LG_WY + LG_WH - 5, 12, 2, '#ffffff'); }
+    q.globalAlpha = V.shaft[1]; for (let y = 0; y < F - 105; y++) d.r(x - 4 - (y >> 1), 105 + y, LG_WW, 1, V.shaft[0]); q.globalAlpha = 1; // the light it lets in
+  }
+  // a poster, straight and then not; a cobweb; damp
+  const px = 71, py = 60, tilt = a >= 3 ? 2 : a >= 2 ? 1 : 0;
+  d.r(px, py + tilt, 9, 13, '#3a6a9a'); d.r(px + 1, py + 1 + tilt, 7, 6, a >= 4 ? '#8a9aa8' : '#f0d060'); d.r(px + 1, py + 9 + tilt, 7, 1, '#e8f0f8'); d.r(px + 2, py + 11 + tilt, 5, 1, '#e8f0f8');
+  if (a >= 4) { q.globalAlpha = 0.5; for (let k = 0; k < 5; k++) { d.line(0, 19 + k * 5, 26 - k * 5, 19, '#e8e4f0'); d.line(319, 19 + k * 4, 298 + k * 4, 19, '#e8e4f0'); } d.line(0, 19, 14, 32, '#e8e4f0'); q.globalAlpha = 1; }
+  if (a >= 3) { q.globalAlpha = 0.16; d.ellipse(150, 26, 13, 6, '#5a4a30'); d.ellipse(152, 25, 8, 4, '#5a4a30'); q.globalAlpha = 1; }
+  // the plant by the window: green, then not
+  const alive = a < 2; d.r(168, F - 8, 11, 8, '#a8643a'); d.r(167, F - 9, 13, 2, '#c8844a');
+  if (a < 4) for (const [x, y, r] of [[173, F - 17, 6], [168, F - 13, 4], [179, F - 14, 4], [174, F - 24, 4]]) { d.disk(x, y, alive ? r : r - a + 1, a < 1 ? '#2e7a3e' : a < 2 ? '#4a7a36' : '#8a7a3a'); if (alive) d.disk(x - 1, y - 1, r - 2, a < 1 ? '#4aa858' : '#6a9a48'); }
+  else { d.r(173, F - 18, 1, 9, '#6a4a2a'); d.r(170, F - 15, 3, 1, '#6a4a2a'); d.r(174, F - 17, 3, 1, '#7a5a3a'); }
+  // carpet and slab, and nothing under it
+  d.r(0, F, W, 2, '#8a9ab4'); d.r(0, F + 2, W, 2, '#5e6c86'); d.r(0, F + 4, W, LG_SLAB - 4, '#4a4658'); d.r(0, F + LG_SLAB - 1, W, 1, '#2a2636'); d.r(0, F + LG_SLAB, W, H, '#0c0812');
+  return c;
+}
+/** An ordinary desk. on: its screen; own: what is on it: a mug, a plant, a badge that somebody has left. */
+function drawCrewDesk(g, x, y, face, on, seed, own) {
+  const d = painter(g), m = face > 0 ? x + 1 : x - 1, lit = on, O = '#140c1c';
+  d.r(x - 13, y - 9, 27, 4, O); d.r(x - 12, y - 8, 25, 2, '#8a6a4a'); d.r(x - 12, y - 8, 25, 1, '#b48e64'); d.r(x - 11, y - 6, 2, 6, '#5a4430'); d.r(x + 10, y - 6, 2, 6, '#5a4430'); d.r(x + (face > 0 ? 4 : -9), y - 6, 6, 5, '#6e5238'); d.r(x + (face > 0 ? 6 : -7), y - 4, 2, 1, '#c8a878');
+  d.r(m - 6, y - 19, 12, 10, O); d.r(m - 5, y - 18, 10, 8, '#b8b09a'); d.r(m - 5, y - 18, 10, 1, '#dcd4bc'); d.r(m - 4, y - 16, 8, 5, lit ? '#3ad0a8' : '#1a2428'); d.r(m - 2, y - 10, 4, 1, '#8a8470');
+  if (lit) { d.r(m - 3, y - 15, 5, 1, '#c8fff0'); d.r(m - 3, y - 13, 3, 1, '#c8fff0'); }
+  const c = m + face * 9, h = own || { mug: true };
+  if (h.mug) d.r(c - 1, y - 11, 3, 3, LG_MUGS[seed % 4]);
+  if (h.plant) drawTinyPlant(d, m - face * 9, y - 8);
+  if (h.badge) { d.r(c - 5, y - 12, 6, 5, O); d.r(c - 4, y - 11, 4, 3, '#f4f0e4'); d.r(c - 4, y - 11, 1, 2, '#5a8ac8'); d.r(c, y - 10, 3, 1, '#c83a4a'); }
+}
+const LG_MUGS = ['#e8e4dc', '#e86a5a', '#6ab0d8', '#f0c050'];
+function drawTinyPlant(d, x, y) { d.r(x - 1, y - 3, 3, 3, '#a8643a'); d.r(x - 1, y - 6, 2, 3, '#4aa858'); d.r(x + 1, y - 5, 1, 2, '#2e7a3e'); d.p(x, y - 7, '#4aa858'); }
+/** Yours, from x to the right: the screen with whatever stands on it, and a mug. own: { mug: how far along, or null, plant }. */
+function drawMug(d, x, y) { d.r(x, y, 5, 4, '#140c1c'); d.r(x + 1, y, 3, 4, '#f4f0e8'); d.r(x + 4, y + 1, 1, 2, '#f4f0e8'); }
+function drawYourDesk(g, x, y, own) {
+  const d = painter(g), O = '#140c1c', mug = own.mug === undefined ? LG_CUP : own.mug;
+  d.r(x - 1, y - 9, 42, 4, O); d.r(x, y - 8, 40, 2, '#8a6a4a'); d.r(x, y - 8, 40, 1, '#b48e64'); d.r(x + 2, y - 6, 2, 6, '#5a4430'); d.r(x + 36, y - 6, 2, 6, '#5a4430'); d.r(x + 18, y - 6, 6, 5, '#6e5238'); d.r(x + 20, y - 4, 2, 1, '#c8a878');
+  d.r(x + 7, y - 19, 12, 10, O); d.r(x + 8, y - 18, 10, 8, '#b8b09a'); d.r(x + 8, y - 18, 10, 1, '#dcd4bc'); d.r(x + 9, y - 16, 8, 5, '#3ad0a8'); d.r(x + 10, y - 15, 5, 1, '#c8fff0'); d.r(x + 10, y - 13, 3, 1, '#c8fff0'); d.r(x + 11, y - 10, 4, 1, '#8a8470');
+  if (mug != null) drawMug(d, x + mug, y - 12);
+  if (own.plant) drawTinyPlant(d, x + 14, y - 19);
+}
+/** A trapdoor in the floor: open is 0 (shut) to 1 (hanging straight down). */
+function drawTrap(d, [x0, x1], y, thick, open, cols) {
+  if (open <= 0) return;
+  d.r(x0, y, x1 - x0, thick, '#0c0812');
+  const n = (x1 - x0) >> 1, a = open * Math.PI / 2, co = Math.cos(a), si = Math.sin(a);
+  for (let i = 0; i < n; i++) for (const s of [0, 1]) { const x = s ? x1 - 1 - Math.round(co * i) : x0 + Math.round(co * i), yy = y + Math.round(si * i); d.r(x, yy, 2, 4, cols[1]); d.r(x, yy, 2, 1, cols[0]); }
+}
+
+/* ---------------- the room, in a season ---------------- */
+const LG_CARPET = ['#8a9ab4', '#5a5670'], lgFall = (t) => (t > 0 ? LG_G * t * t / 2 : 0);
+function drawFall(g) {
+  const { i, s, t } = letgoPart(G.scene.t);
+  if (s.id === 'dark') { g.fillStyle = '#04020a'; g.fillRect(0, 0, W, H); return; }
+  if (s.id === 'fall') { drawFalling(g, t); return; }
+  const A = letgoArtAll(), before = LG_SHOTS[i - 1];
+  if (before && s.id !== 'turn' && t < LG_MIX) { // one season into the next, from the very same place; whoever is walking walks on into it
+    drawShot(g, before, before.len + t);
+    drawShot(ctx2d(A.mix), s, t); g.globalAlpha = lgEase(t / LG_MIX); g.drawImage(A.mix, 0, 0); g.globalAlpha = 1;
+  } else drawShot(g, s, t);
+  letterbox(g, G.scene.t);
+  const said = letgoSaid(s, t);
+  if (said) drawSpeech(g, 'LOUDSPEAKER', said.text, said.n, said.col, { font: 'talk', open: said.open, to: said.open < 1 ? null : [LG_BOX[0], LG_BOX[1] - 1] }); // (small letters while it is kind, capitals after)
+  if (s.hold === t && G.t % 40 < 26) drawText(g, 'Z \u2192', said ? W - 20 : W / 2, said ? 42 : H - 9, '#fff0a0', { align: said ? 'right' : 'center' }); // (the player's to look round, and to go on)
+}
+const LG_BOX = [160, 61]; // the box on the wall
+function drawShot(g, s, t) {
+  const A = letgoArtAll(), d = painter(g), V = LG_SEASONS[s.season], F = LG_F, gift = letgoGift(s, t), turn = s.id === 'turn', dusk = s.season === 'dusk', said = letgoSaid(s, t), out = letgoWalk(s, t), D = LG_DROPS;
+  g.drawImage(A.rooms[s.season], 0, 0); g.save();
+  for (const q of turn ? [D.you, D.sam] : []) if (t >= q.shake && t < q.open + 8 && t % 4 < 2) { g.translate(t % 8 < 4 ? 1 : -1, 0); g.drawImage(A.rooms[s.season], 0, 0); } // the room shudders first
+  if (V.bits) drawSeasonBits(d, V.bits, G.t);
+  drawProfit(g, s, t);
+  // the box on the wall, and the clock under it
+  drawLoudspeaker(g, LG_BOX[0], LG_BOX[1], letgoBox(s, said));
+  const bx = LG_BOX[0], cy = LG_BOX[1] + 19;
+  d.r(bx - 13, cy, 26, 14, '#140c1c'); d.r(bx - 12, cy + 1, 24, 12, '#f4f0e4'); d.r(bx - 12, cy + 1, 24, 1, '#ffffff');
+  const still = s.clock === '5:01', [hour, min] = s.clock.split(':'), red = still ? '#b03028' : '#3a3440', cx = bx - (textWidth(s.clock) >> 1), at2 = cx + textWidth(hour) + 1; // (only the colon blinks: the numbers stay where they are)
+  drawText(g, hour, cx, cy + 4, red); if (still || G.t % 60 < 34) drawText(g, ':', at2, cy + 4, red); drawText(g, min, at2 + 2, cy + 4, red);
+  // the back row, over their divider
+  const sit = (sheet, pose, x, y, face, off) => { const X = x - (face > 0 ? 20 : 27); g.drawImage(face > 0 ? A.seat : A.seatL, X - Math.round(off || 0) * face, y - 42); if (pose) g.drawImage(sheet(pose), X, y - 42); }, idle = 'idle' + (Math.floor(G.t / 16) % 4), rising = (e) => (e.up ? null : e.rise < 0.5 ? 'rise0' : 'rise1');
+  const stand = (k, e) => { if (e && e.up) g.drawImage(walkArt(k, e.on ? 'stroll' + strollFrame(e.far) : idle)[e.face > 0 ? 0 : 1], Math.round(e.x) - 16 - HERO_PAD, e.y - 31 - HERO_PAD); }, exits = {}; for (const k of ['bea', 'otto', 'priya', 'you', 'sam', 'walt']) exits[k] = letgoExit(s, t, k);
+  const seat = (k, beat) => {
+    const m = LG_CREW[k], y = m.row ? LG_BACK : F, w = out && out.who === k ? out : null;
+    const e = exits[k], p = k === 'priya' && s.id === 'good' ? letgoPriya(t).sit - 4 : 99;
+    if (e) sit(A.crew[k], rising(e), m.x, y, m.face, lgSnap(e.rise) * 4);
+    else if (p < 22) sit(A.crew[k], p < 0 ? null : p < 11 ? 'rise1' : 'rise0', m.x, y, m.face, 4 * (1 - lgSnap(p / 22))); // (back from the plant)
+    else if (w && w.rise > 0) sit(A.crew[k], w.k ? null : w.rise < 0.5 ? 'rise0' : 'rise1', m.x, y, m.face, lgSnap(w.rise) * 4); // up, and the chair goes back
+    else sit(A.crew[k], s.here.includes(k) ? letgoPose(s, t, k, beat) : null, m.x, y, m.face, s.here.includes(k) || m.row ? 0 : 4);
+  }, done = (k) => s.id === 'spring' && LG_CREW[k].row && t >= s.hold + LG_BADGE[k === 'otto' ? 0 : 1], at = (k) => s.here.includes(k) && !(out && out.who === k && out.rise > 0) && !done(k);
+  ['bea', 'otto'].forEach((k, i) => { seat(k, i + 2); drawCrewDesk(g, LG_CREW[k].desk, LG_BACK, LG_CREW[k].face, at(k), i + 2, { mug: true, badge: dusk || (done(k) && t >= s.hold + LG_BADGE[k === 'otto' ? 0 : 1] + 12) }); });
+  const ball = letgoBall(s, t); if (ball) { drawBall(d, ball.x, ball.y, (G.t >> 2) % 4); }
+  for (const k of ['bea', 'otto']) if (exits[k] && exits[k].back) stand(k, exits[k]);
+  for (const [x0, x1] of [[106, 166], [200, 262]]) { // the divider, with their notes on it
+    d.r(x0 - 1, F - 26, x1 - x0 + 2, 26, '#140c1c'); d.r(x0, F - 25, x1 - x0, 25, '#7e86a0'); d.r(x0, F - 25, x1 - x0, 2, '#b0b8cc'); d.r(x0, F - 23, 1, 23, '#969eb6'); d.r(x1 - 1, F - 23, 1, 23, '#5e6680');
+    d.r(x0 + 44, F - 21, 5, 5, '#f0e070'); if (s.age < 4) d.r(x0 + 50, F - 19, 5, 5, '#f0a0b8'); d.r(x0 + 45, F - 13, 7, 6, '#f4f0e4');
+  }
+  if (s.age > 1) { drawBall(d, 158, F - 29, 1); } // (the ball, where it was left)
+  if (s.id !== 'good') drawCan(d, LG_CAN.put, F - 6, false);
+  // the trapdoors: they drop, swing past, and settle
+  const swing = (from) => { const u = (t - from) / 16; return u <= 0 ? 0 : u < 1 ? u * u : 1 + 0.2 * Math.exp((1 - u) * 1.6) * Math.sin((u - 1) * 5); };
+  const yours = [LG_YOU - 11, LG_YOU + 49], his = [LG_POUR - 6, LG_POUR + 22];
+  if (turn) { drawTrap(d, yours, F, LG_SLAB, swing(D.you.open), LG_CARPET); drawTrap(d, his, F, LG_SLAB, swing(D.sam.open), LG_CARPET); }
+  // the front row
+  const packing = out && out.who === 'priya' ? out : null, gone = s.age > 1;
+  ['walt', 'priya'].forEach((k, i) => { seat(k, i); drawCrewDesk(g, LG_CREW[k].desk, F, LG_CREW[k].face, at(k), i, k === 'walt' ? { mug: true } : { mug: true, plant: !gone && !(packing && packing.packed > 0) }); });
+  const home = s.id === 'good' ? t - samHome() - 8 : -1; // Sam, back at his own desk: down into the chair
+  if (exits.sam) sit(A.crew.sam, rising(exits.sam), LG_SAM, F, -1, lgSnap(exits.sam.rise) * 4);
+  else sit(A.crew.sam, home < 0 ? null : home < 11 ? 'rise1' : home < 22 ? 'rise0' : letgoPose(s, t, 'sam', 1), LG_SAM, F, -1, home < 0 ? 4 : 4 * (1 - lgSnap(home / 22)));
+  drawCrewDesk(g, LG_SAM - 20, F, -1, true, 5);
+  if (s.id === 'good') drawWatering(g, t); // (in front of his desk, and round behind the two of you)
+  if (home < 0) drawSamPour(g, s, t, turn);
+  // you
+  const y = F + (turn ? Math.round(lgFall(t - D.you.fall)) : 0), hang = turn && t >= D.you.shake;
+  if (y < H + 40) {
+    if (exits.you) sit(A.crew.you, rising(exits.you), LG_YOU, y, 1, lgSnap(exits.you.rise) * 4);
+    else sit(A.crew.you, hang ? (t < D.you.open + 4 ? 'look' : t < D.you.fall + 5 ? 'gasp' : 'drop') : letgoPose(s, t, 'you', 0), LG_YOU, y, 1);
+    drawYourDesk(g, LG_YOU + 5, y, { plant: gift >= 42 }); if (s.id === 'two' && t >= LG_CAKE.set && t < LG_CAKE.lit) drawSmallCake(g, LG_YOU + 30, y - 8, true);
+    if (s.cup && t > s.cup[1] + 40 || s.id === 'turn' && !hang) drawSteam(g, LG_YOU + 7 + LG_CUP, F - 14, G.t);
+  }
+  if (turn && t >= D.you.shake) drawGrit(d, yours, t - D.you.shake); if (turn && t >= D.sam.shake) drawGrit(d, his, t - D.sam.shake);
+  if (turn && t > D.sam.fall) { g.drawImage(A.rooms[s.season], 0, F, his[0], LG_SLAB, 0, F, his[0], LG_SLAB); drawTrap(d, yours, F, LG_SLAB, 1, LG_CARPET); g.drawImage(A.rooms[s.season], his[1], F, W - his[1], LG_SLAB, his[1], F, W - his[1], LG_SLAB); }
+  for (const k of ['priya', 'bea', 'you', 'sam', 'otto', 'walt']) if (exits[k] && !exits[k].back) stand(k, exits[k]);
+  if (out) drawLeaving(g, out, t - s.hold, gift);
+  g.restore();
+  // the light of that time of year over all of it. On the last day one strip is still lit, over the two of you
+  g.globalAlpha = V.tint[1]; d.r(0, 0, W, dusk ? H : F + LG_SLAB, V.tint[0]); g.globalAlpha = 1;
+  for (const [i, x] of [48, 126, 250].entries()) if (dusk && i !== 1) { d.r(x - 11, 18, 22, 2, '#3a3648'); d.r(x - 9, 20, 18, 2, '#2c2838'); } else drawDeco(g, { type: 'tube', v: s.age > 2 && i !== 1 ? 1 : 0, x: 0 }, x, 18);
+  if (dusk) { for (let q = 0; q < 3; q++) { g.globalAlpha = 0.07; for (let r = 0; r < 122; r += 2) d.r(126 - 16 - q * 5 - Math.round(r * 0.36), 24 + r, 32 + q * 10 + Math.round(r * 0.72), 2, '#fff0c8'); } g.globalAlpha = 1; if (said) drawLoudspeaker(g, LG_BOX[0], LG_BOX[1], letgoBox(s, said)); if (turn && t > LG_DRAWN.turn[2] - 14) { g.globalAlpha = lgEase((t - LG_DRAWN.turn[2] + 14) / 16); drawProfit(g, s, t); g.globalAlpha = 1; } if (y < H + 40 && (turn || t >= LG_CAKE.lit)) drawSmallCake(g, LG_YOU + 30, y - 8); }
+}
+/** Grit from the cracks round a trapdoor: a little while it rumbles, a burst as it goes. t: frames since the rumble began. */
+function drawGrit(d, [x0, x1], t) {
+  for (let q = 0; q < 14; q++) { const born = q < 7 ? q * 5 : 38, u = t - born; if (u < 0 || u > 40) continue; const x = [x0, (x0 + x1) >> 1, x1][q % 3] + ((q * 37) % 9) - 4 + (q >= 7 ? ((q % 5) - 2) * u * 0.25 : 0); d.r(x, LG_F + (q < 7 ? 2 + u * u * 0.03 : -u * 0.5 + u * u * 0.03), q % 4 ? 1 : 2, 1, q % 2 ? '#a8a0b4' : '#6a6478'); }
+}
+/** Out they go: Priya with what was on her desk in a box, and her plant for you; Walt with security right behind him, one hand on his
+ *  shoulder. gift: letgoGift. */
+function drawLeaving(g, w, t, gift) {
+  const d = painter(g), F = LG_F, O = '#140c1c', put = (k, name, x, face) => g.drawImage(walkArt(k, name)[face > 0 ? 0 : 1], Math.round(x) - 16 - HERO_PAD, F - 31 - HERO_PAD), idle = 'idle' + (Math.floor(G.t / 16) % 4);
+  if (w.k === 'walt') put('walt', w.on ? 'stroll' + strollFrame(w.far) : idle, w.x, w.face);
+  if (w.guard != null) {
+    const legs = w.gon ? 'stroll' + strollFrame(w.gfar) : 'idle0';
+    if (w.halt > 0) { const h = drawPerson(g, 'guard', w.guard, F, -1, { near: handOn(HAND_DOWN, [9, -12], w.halt) }); if (w.halt > 0.7) { d.r(h[0] - 1, h[1] - 3, 3, 6, O); d.r(h[0], h[1] - 2, 2, 4, '#d8a878'); } } // (an open hand, to Sam)
+    else if (w.hold > 0) drawPerson(g, 'guard', w.guard, F, 1, { pose: legs, near: handOn(HAND_DOWN, [8, -14], w.hold) });
+    else put('guard', w.gon ? legs : idle, w.guard, w.gface);
+  }
+  if (w.k !== 'priya') return;
+  const P = LG_OUT, at = [w.x + 7, F - 18], face = w.face, bx = w.box && Math.round(face > 0 ? w.box.x : w.x * 2 - w.box.x - 13), by = w.box && Math.round(w.box.y) + (w.on && strollFrame(w.far) % 4 > 1 ? -1 : 0);
+  const take = clamp((t - P.pack[0]) / 12, 0, 1), into = clamp((t - P.pack[0] - 14) / 14, 0, 1), done = t >= P.pack[0] + 28, G0 = gift, out = clamp((G0 - 10) / 12, 0, 1), over = lgSnap((G0 - 24) / 16), back = lgSnap((G0 - 46) / 12);
+  const box = () => { d.r(bx - 1, by - 1, 15, 11, O); d.r(bx, by, 13, 9, '#c0905a'); d.r(bx, by, 13, 2, '#dcb080'); d.r(bx, by + 8, 13, 1, '#98703e'); d.r(bx + 5, by + 4, 4, 1, '#6a4a28'); };
+  if (w.bend > 0) { if (w.box) box(); drawPerson(g, 'priya', w.x, F, 1, { lean: w.bend * 1.25, near: handOn(HAND_DOWN, [9, -6], w.bend), far: handOn([2, -6], [10, -7], w.bend) }); return; }
+  if (w.box && !w.arms) { // the box is on the desk: the plant goes in, by hand
+    const h0 = [6, -11], h1 = [10, -16], hand = into > 0 ? handOn(h0, h1, into) : handOn(HAND_DOWN, h0, take);
+    if (!done) { const h = drawPerson(g, 'priya', w.x, F, 1, { near: hand }); if (take === 1) drawTinyPlant(d, h[0] + 2, h[1] + 2); else drawTinyPlant(d, 29, F - 8); box(); } else { drawTinyPlant(d, bx + 4, by + 1); put('priya', idle, w.x, 1); box(); }
+    return;
+  }
+  if (!w.arms) { put('priya', idle, w.x, 1); return; }
+  const inBox = G0 < 22, handy = G0 > 10 && back < 1; // at your desk, facing you: out of the box, onto the top of your screen
+  if (inBox) drawTinyPlant(d, face > 0 ? bx + 4 : bx + 8, by + 1);
+  if (handy) { box(); const a = [8, -13], b = [10, -16], h = drawPerson(g, 'priya', w.x, F, face, { far: [5, -9], near: back > 0 ? handOn(b, [4, -8], back) : over > 0 ? handOn(a, b, over) : handOn([4, -8], a, out) }); if (!inBox && G0 < 42) drawTinyPlant(d, h[0] - 1, h[1] + 1); }
+  else { put('priya', w.on ? 'carry' + strollFrame(w.far) : 'hold', w.x, face); box(); d.r(face > 0 ? bx : bx + 9, by + 5, 4, 3, LG_CREW.priya.look.skin); }
+}
+function drawBall(d, x, y, k) { d.r(x, y - 1, 3, 5, '#140c1c'); d.r(x - 1, y, 5, 3, '#140c1c'); d.r(x, y, 3, 3, '#f8f4ea'); d.p(x + (k === 1 || k === 2 ? 2 : 0), y + (k > 1 ? 2 : 0), '#a8a090'); d.p(x + 1, y + 1, '#d0c8b8'); }
+/** The can Priya waters with. tip: pouring. */
+function drawCan(d, x, y, tip) { d.r(x - 1, y - 1, 8, 7, '#140c1c'); d.r(x - 4, y + (tip ? 2 : -1), 4, 4, '#140c1c'); d.r(x + 1, y - 3, 5, 3, '#140c1c'); d.r(x, y, 6, 5, '#4a8ab0'); d.r(x, y, 6, 1, '#8ac4e0'); d.r(x - 3, y + (tip ? 3 : 0), 3, 2, '#6aa8cc'); d.r(x + 2, y - 2, 3, 1, '#6aa8cc'); }
+function drawWatering(g, t) {
+  const p = letgoPriya(t), d = painter(g), F = LG_F, x = Math.round(p.x), pour = t < LG_CAN.go - 16, up = 1 - lgSnap((t - LG_CAN.go + 16) / 16), put = clamp((LG_CAN.put + 16 - p.x) / 12, 0, 1);
+  if (put >= 1) drawCan(d, LG_CAN.put, F - 6, false);
+  if (p.sit >= 0) return;
+  if (put >= 1) { g.drawImage(walkArt('priya', p.on ? 'stroll' + strollFrame(p.far) : 'idle0')[1], x - 16 - HERO_PAD, F - 31 - HERO_PAD); return; }
+  const h = drawPerson(g, 'priya', x, F, -1, { pose: p.on ? 'stroll' + strollFrame(p.far) : 'idle0', lean: up * 0.25 + Math.sin(put * Math.PI) * 1.25, near: [3 + up * 6, -7 - up * 9 + Math.round(put * 2)] });
+  drawCan(d, h[0] - 3, Math.min(F - 6, h[1] + 1 + Math.round(put * 2)), pour); d.r(h[0] - 1, h[1] - 1, 3, 2, LG_CREW.priya.look.skin);
+  if (pour) for (let q = 0; q < 4; q++) { const v = (t * 0.7 + q * 2) % 8; d.r(h[0] - 7 - (q % 2), h[1] + 7 + Math.round(v * 0.3), 1, 2, '#9ad8f4'); } // (into the pot)
+}
+/** Sam, on his feet: the thermos comes up, he pours, and he stands there with you. He is the one who steps forward, brings the cake, and
+ *  puts out a hand. */
+function drawSamPour(g, s, t, turn) {
+  const d = painter(g), F = LG_F, D = LG_DROPS, E = lgSnap, a = t - s.hold, idle = 'idle' + (Math.floor(G.t / 16) % 4), put = (name, face, x, y) => g.drawImage(walkArt('sam', name)[face > 0 ? 0 : 1], Math.round(x) - 16 - HERO_PAD, Math.round(y == null ? F : y) - 31 - HERO_PAD); let X = LG_POUR;
+  if (s.id === 'good' && t >= LG_HOME) { const all = LG_SAM - X, far = Math.min((t - LG_HOME) * LG_WALK, all); put(far < all ? 'stroll' + strollFrame(far) : idle, far < all ? 1 : -1, X + far); return; }
+  if (turn) { // he goes for your hand, and it isn't there any more; he looks; he steps back from it
+    const u = t - D.you.open, P = u < LG_GRABBED && LG_GRAB.filter((q) => u >= q[0]).pop(), x = X + (P ? P[1] : E((t - 346) / 14) * 8);
+    if (t >= D.sam.open) { if (F + lgFall(t - D.sam.fall) < H + 40) put(t < D.sam.fall + 5 ? 'idle0' : 'fall', -1, x, F + lgFall(t - D.sam.fall)); }
+    else if (P) drawPerson(g, 'sam', x, F, -1, { lean: P[2], near: P[3], far: P[4] });
+    else put(idle, -1, x);
+    return;
+  }
+  if (s.id === 'winter' && a > LG_STEPS.out) { // towards Walt, as far as the open hand; and back again
+    const L = LG_STEPS, on = Math.min((a - L.out) * LG_WALK, L.far), off = clamp((a - L.back) * 0.6, 0, L.far), go = on < L.far || off > 0 && off < L.far; put(go ? 'stroll' + strollFrame(off > 0 ? L.far * 2 - off : on) : idle, 1, X + on - off); return;
+  }
+  if (s.id === 'two' && t > LG_CAKE.turn) { // round behind him for a small cake, over to your desk, down with it, and back
+    const L = LG_CAKE, got = t >= L.turn + 10, near = clamp((t - L.step) * LG_WALK, 0, L.far) - clamp((t - L.back) * LG_WALK, 0, L.far), on = near > 0 && near < L.far; X -= near;
+    if (!got || t >= L.back + 6) { put(on ? 'stroll' + strollFrame(near) : idle, got ? (on ? 1 : -1) : 1, X); return; }
+    const down = clamp((t - L.set + 12) / 12, 0, 1), light = clamp((t - L.set - 2) / 10, 0, 1), away = clamp((t - L.lit - 4) / 10, 0, 1), hold = [6, -10], low = [8, -9];
+    const h = drawPerson(g, 'sam', X, F, -1, { pose: on ? 'stroll' + strollFrame(near) : 'idle0', lean: down * 0.75 * (1 - away), near: away > 0 ? handOn([9, -15], HAND_DOWN, away) : light > 0 ? handOn(low, [9, -15], light) : handOn(hold, low, down), far: light > 0 ? null : [7, down > 0.5 ? -9 : -11] });
+    if (t < L.set) { drawSmallCake(g, Math.round(lerp(h[0] - 3, LG_YOU + 30, E(down))), Math.round(lerp(h[1] + 1, F - 8, E(down))), true); d.r(h[0] - 1, h[1] - 1, 3, 2, SAM_PAL.skin); }
+    return;
+  }
+  const heed = letgoHeed(s, t, 'sam', LG_LAG.sam), said = letgoSaid(s, t), C = s.cup, last = s.id === 'two', bow = s.id === 'spring' && (a >= 0 || said && said.u > LG_LAG.sam);
+  if (!C || t < C[0] || t >= C[3]) { put(bow ? 'bow' : idle, typeof heed === 'number' && heed > X ? 1 : -1, X); return; }
+  // up from his side, tipped over the mug, back up, and down again
+  const up = E((t - C[0]) / (C[1] - C[0])) * (1 - E((t - C[2] - 12) / (C[3] - C[2] - 12))), tip = clamp(Math.min(t - C[1], C[2] + 12 - t) / 12, 0, 1), jog = last && tip === 1 && t > C[1] + 50 && t % 40 < 18 ? (t >> 2) % 2 : 0; // (it is nearly empty: he shakes it)
+  const h = drawPerson(g, 'sam', X, F, -1, { lean: up, near: [lerp(1, 13, up), lerp(-6, -16, up) + jog] });
+  g.drawImage(letgoArtAll().flask[(12 - Math.round(tip * 3)) % 12], h[0] - 1 - Math.round(tip * 3) - 12, h[1] - 1 - Math.round(tip * 2) - 12); d.r(h[0], h[1] - 1, 3, 2, SAM_PAL.skin); d.r(h[0], h[1] + 1, 3, 1, SAM_PAL.skinD);
+  const mug = LG_YOU + 7 + LG_CUP, lip = h[1] - 2;
+  if (tip === 1) { if (!last || t < C[1] + 40) d.r(mug, lip, 1, F - 12 - lip, '#6a4428'); else { const u = (t - C[1]) % 26; if (u < 14) d.r(mug, lip + u * u * 0.05, 1, 2, '#6a4428'); } } // a stream, and at the end only drops
+}
+/** The board on the wall: one line, drawn a little further each year. It is the only reason anybody gives (user 2026-12-26: "Nothing
+ *  explains why people are being fired"): it fell, letting Priya go turned it round, and so it never stopped. */
+const LG_LINE = [[0, 0.46], [5, 0.54], [10, 0.47], [15, 0.55], [25, 0.06], [32, 0.36], [39, 0.64], [44, 0.86], [48, 1.75]]; // how far along, and how high
+const LG_DRAWN = { good: [15, 15], first: [15, 25, 30], winter: [25, 32, 24], spring: [32, 39, 24], two: [39, 44, 20], turn: [44, 48, 502] }; // from, to, and when it starts
+function drawProfit(g, s, t) {
+  const d = painter(g), x = 182, y = 52, w = 58, h = 48, [a, b, at] = LG_DRAWN[s.id], end = Math.round(lerp(a, b, lgEase((t - (at || 0)) / (s.id === 'turn' ? 14 : 56)))), Y = (px) => { const i = Math.max(1, LG_LINE.findIndex((q) => q[0] >= px)), [x0, v0] = LG_LINE[i - 1], [x1, v1] = LG_LINE[i]; return [y + h - 9 - Math.round(lerp(v0, v1, (px - x0) / (x1 - x0)) * 26), v1 - v0]; };
+  d.r(x - 1, y - 1, w + 2, h + 2, '#140c1c'); d.r(x, y, w, h, '#8a7860'); d.r(x + 2, y + 2, w - 4, h - 4, '#f4f0e4'); d.r(x + 2, y + 2, w - 4, 9, '#3a5a8a'); drawText(g, 'PROFIT', x + w / 2, y + 4, '#ffffff', { align: 'center' });
+  for (let k = 0; k < 4; k++) d.r(x + 6, y + 16 + k * 8, w - 10, 1, '#d8d2c0'); d.r(x + 4, y + 13, 1, h - 18, '#8a8494'); d.r(x + 4, y + h - 6, w - 8, 1, '#8a8494');
+  let was = Y(0)[0], col = '';
+  for (let px = 0; px <= end; px++) { const [yy, dv] = Y(px); col = dv < -0.2 ? '#d8402e' : dv > 0.2 ? '#2e9a4a' : '#5a6a8a'; d.r(x + 6 + px, Math.min(yy, was), 2, Math.abs(yy - was) + 2, col); was = yy; }
+  if (end > 17) { const up = col === '#2e9a4a', X = x + 6 + end; d.r(X - 2, was + (up ? 0 : 1), 5, 2, col); d.r(X + 1, was + (up ? 0 : -3), 2, 5, col); }
+}
+function drawSteam(g, x, y, t) { const d = painter(g); for (let q = 0; q < 3; q++) { const u = ((t + q * 22) % 66) / 66; g.globalAlpha = 0.5 * (1 - u); d.r(x + Math.round(Math.sin(u * 7 + q) * 1.5), y - Math.round(u * 11), 1, 2, '#ffffff'); } g.globalAlpha = 1; }
+/** Snow, leaves or petals, past the windows. */
+function drawSeasonBits(d, kind, t) {
+  for (let q = 0; q < 64; q++) {
+    const v = kind === 'snow' ? 0.32 + (q % 4) * 0.08 : 0.24 + (q % 3) * 0.09, x = (((q * 53 + 11) + Math.round(Math.sin(t / 26 + q) * 5) - (kind === 'snow' ? 0 : t * 0.3)) % W + W) % W, y = LG_WY + ((q * 31 + t * v) % LG_WH);
+    if (kind !== 'snow' && q % 3) continue;
+    const w = LG_WINDOWS.find((k) => x >= k && x < k + LG_WW - 1); if (w == null || Math.abs(x - w - LG_WW / 2) < 2) continue;
+    d.r(x, y, kind === 'snow' ? 1 : 2, 1, kind === 'snow' ? '#ffffff' : kind === 'leaf' ? ['#f09a2e', '#d0601e', '#e8c050'][q % 3 + (q >> 2) % 3 > 2 ? 2 : (q >> 2) % 3] : (q >> 2) % 2 ? '#ffd0e2' : '#ec9ac0');
+  }
+}
+
+/* ---------------- the fall ---------------- */
+// the way down. Each is one screen tall, with a floor between them, open in the middle
+const FALL_PAST = ['sky', 'snow', 'autumn', 'desert', 'forest', 'caves', 'hell'];
+const FALL_SLAB = 14, FALL_PITCH = H + FALL_SLAB, FALL_FROM = -30, FALL_RAMP = 80, FALL_V0 = 0.9, FALL_LEN = LG_SHOTS.find((s) => s.id === 'fall').len;
+const FALL_V1 = ((FALL_PAST.length - 1) * FALL_PITCH + 60 - FALL_FROM - FALL_RAMP * FALL_V0 / 2) / (FALL_LEN - FALL_RAMP / 2);
+const fallAt = (u) => FALL_FROM + (u < FALL_RAMP ? FALL_V0 * u + (FALL_V1 - FALL_V0) * u * u / (2 * FALL_RAMP) : FALL_RAMP * (FALL_V0 + FALL_V1) / 2 + (u - FALL_RAMP) * FALL_V1);
+/** Something waiting in each place, as a dim shape in that place's own dark. Nothing from the top floor. */
+function fallShapes() {
+  const three = makeCanvas(84, 62), q = ctx2d(three); // the hydra, put together
+  q.drawImage(Spr.hydraBody.r, 18, 22); [[6, 6], [30, 0], [54, 8]].forEach(([x, y], i) => { q.drawImage(Spr.hydraHead[i % Spr.hydraHead.length][0].r, x, y); painter(q).line(x + 12, y + 16, 42, 36, '#3aa86a'); painter(q).line(x + 13, y + 16, 43, 36, '#3aa86a'); painter(q).line(x + 14, y + 16, 44, 36, '#3aa86a'); });
+  return {
+    sky: { art: [Spr.dragon.fly0.r, Spr.dragon.fly1.r].map((c) => silhouette(c, '#3f6cc0')), x: 26, y: 44, dx: 0.5 },
+    snow: { art: [silhouette(Spr.golem.idle0.r, '#2e4c66')], x: 236, y: 78, dx: 0 },
+    autumn: { art: [0, 1, 2].map((i) => silhouette(Spr.warlock[i].l, '#2c1830')), x: 44, y: 84, dx: 0 },
+    desert: { art: [silhouette(three, '#8a4c2c')], x: 34, y: 82, dx: 0 },
+    caves: { art: [0, 1, 2, 3].map((i) => silhouette(Spr.imp[i].r, '#54437a')), x: 52, y: 78, dx: 0 },
+  };
+}
+function drawFalling(g, u) {
+  const A = letgoArtAll(), d = painter(g), s = fallAt(u), mid = W / 2;
+  for (let i = -1; i < FALL_PAST.length; i++) {
+    const y = Math.round(i * FALL_PITCH - s), b = FALL_PAST[i], T = b ? BIOMES[b].tile : null;
+    if (y >= H || y + FALL_PITCH <= 0) continue;
+    if (b) {
+      const lay = buildLayers(b), k = y / H, Z = A.shapes[b];
+      g.save(); g.beginPath(); g.rect(0, y, W, H); g.clip();
+      g.drawImage(lay.sky, 0, y); drawStrip(g, lay.far, 0.12, 700 + i * 300, y - 14 - k * 8);
+      const waits = () => { if (Z) g.drawImage(Z.art[Math.floor(u / 9) % Z.art.length], Math.round(Z.x + (u - i * 60) * Z.dx), Math.round(y + Z.y - k * 4 + (Z.art.length > 1 ? Math.sin(u / 16) * 2 : 0))); };
+      if (b === 'sky') waits(); // (behind the islands; the others stand in front of theirs)
+      drawStrip(g, lay.mid, 0.3, 700 + i * 170, y - 14); if (b !== 'sky') waits();
+      if (b === 'forest') { const lx = 84 + Math.sin(u / 22) * 16, ly = y + 112 + Math.sin(u / 13) * 6; for (const [r, a] of [[13, 0.16], [8, 0.26], [4, 0.5]]) { g.globalAlpha = a; d.disk(lx, ly, r, '#fff4b0'); } g.globalAlpha = 1; d.disk(lx, ly, 2, '#ffffff'); } // a friendly light
+      drawStrip(g, lay.near, 0.55, 500 + i * 90, y - 14 + k * 14);
+      g.restore();
+    }
+    // the floor under it, and its own doors hanging open
+    const fy = y + H, hole = [mid - 48, mid + 48], top = T ? T.top : '#8a9ab4', fill = T ? T.fill : '#4a4658';
+    for (const [x, w] of [[0, hole[0]], [hole[1], W - hole[1]]]) { d.r(x, fy, w, FALL_SLAB, fill); d.r(x, fy, w, 3, top); d.r(x, fy + FALL_SLAB - 2, w, 2, T ? T.fillD : '#2a2636'); }
+    const nx = FALL_PAST[i + 1]; if (nx) g.drawImage(buildLayers(nx).sky, hole[0], 0, 96, FALL_SLAB, hole[0], fy, 96, FALL_SLAB);
+    for (const x of [hole[0] - 2, hole[1] - 2]) { d.r(x, fy + 2, 4, 34, T ? T.fillD : '#2a2636'); d.r(x, fy + 2, 1, 34, fill); }
+  }
+  // daylight from the office, for as long as it reaches
+  if (u < 120) for (let q = 0; q < 4; q++) { g.globalAlpha = 0.08 * (1 - u / 120); d.r(mid - 48 + q * 7, 0, 96 - q * 14, H, '#fff4c8'); }
+  // streaks going up
+  for (let q = 0; q < 16; q++) { const x = (q * 83 + 29) % W, len = 14 + (q * 7) % 22, y = H + 40 - ((u * (4 + q % 4) + q * 61) % (H + 80)); g.globalAlpha = 0.14 + (q % 3) * 0.06; d.r(x, y, 1, len, '#ffffff'); }
+  g.globalAlpha = 1;
+  // what fell with you, and you in the middle of it
+  const come = 1 - Math.pow(1 - clamp(u / 90, 0, 1), 2), at = (art, x, y, k) => g.drawImage(art[((Math.floor(k) % 12) + 12) % 12], Math.round(x - art[0].width / 2), Math.round(y - art[0].height / 2)), drop = (y) => lerp(-60, y, come);
+  at(A.desk, mid + 66 + Math.sin(u / 50) * 7, drop(64 + Math.sin(u / 58) * 9), u / 40);
+  at(A.chair, mid - 62 + Math.sin(u / 39 + 2) * 8, drop(112 + Math.sin(u / 50) * 10), -u / 27);
+  drawSmallCake(g, Math.round(mid + 34 + Math.sin(u / 29) * 4), Math.round(drop(126 + Math.sin(u / 36 + 1) * 7))); // (still the right way up, still lit)
+  at(A.pot, mid + 28 + Math.sin(u / 33) * 6, drop(54 + Math.sin(u / 41 + 2) * 6), -u / 19); // (Priya's plant)
+  at(A.hero, mid - 4 + Math.sin(u / 46) * 9, drop(86 + Math.sin(u / 70) * 5), u / 23);
+  if (u > 170) drawLoosePage(d, mid - 22 + Math.sin(u / 26) * 26, lerp(-12, 46, (u - 170) / (FALL_LEN - 170)), u * 0.5);
+  letterbox(g, 99);
+}
+/** The page that comes down after you: a sheet, seen flat, edge on and slanting by turns. It lands on your desk (77-scene.js). t 0: flat on. */
+function drawLoosePage(d, x, y, t) {
+  const k = Math.floor(t / 6) % 4; x = Math.round(x); y = Math.round(y);
+  if (k === 0) { d.r(x - 5, y - 6, 10, 12, '#140c1c'); d.r(x - 4, y - 5, 8, 10, '#f4f0e0'); d.r(x - 4, y - 5, 8, 3, '#b83a3a'); d.r(x - 3, y, 6, 1, '#8a8470'); d.r(x - 3, y + 2, 5, 1, '#8a8470'); }
+  else if (k === 2) { d.r(x - 7, y - 1, 14, 3, '#140c1c'); d.r(x - 6, y, 12, 1, '#ffffff'); }
+  else for (const line of [true, false]) for (let i = 0; i < 9; i++) { // (all of its outline first, or each row would cover the one before)
+    const yy = y + (k === 1 ? i : 8 - i) - 4;
+    if (line) d.r(x - 6 + i, yy - 1, 6, 4, '#140c1c'); else d.r(x - 5 + i, yy, 4, 2, i < 3 ? '#b83a3a' : '#f4f0e0');
+  }
+}
+function letterbox(g, t) { const h = Math.min(12, t); g.fillStyle = '#07050d'; g.fillRect(0, 0, W, h); g.fillRect(0, H - h, W, h); drawText(g, 'ESC  SKIP', W - 8, H - 9, '#6a6480', { align: 'right' }); }
+
 // ---------------------------------------------------------------- 77-scene.js
 /* ==========================================================================
  * 77-scene.js \u2014 the campaign's opening (user request 2026-12-23: "Level 1 needs a cutscene with the hero waking up and
  * context before moving to tutorial. Let the player try out a few classes before committing"). A zone with `intro`
  * ({ scene, pick }) and a drawn map starts with it:
- *   scene: the hero asleep at the desk, the lights coming on, and the loudspeaker's news (SCENE_WAKE). Z, X or Enter
+ *   scene: first the fall, how you got here (77-letgo.js). Then the hero asleep at the desk, the lights coming on, and the
+ *          loudspeaker (SCENE_WAKE). The job posting has come down after you: it lands on the desk, and is shown big while the
+ *          loudspeaker talks of the job, so that it is plain where you are going (user 2026-12-26). Z, X or Enter
  *          moves on, Esc skips it. { type: 'sceneSeen', id } when it ends, so the page can remember.
  *          Then Sam, at the next desk, sees you're going to try it, and throws you his thermos (user 2026-12-24): the big
  *          window for it (openItem, 78-window.js) says how it works, also when the scene is skipped. Then he walks off to
@@ -15776,28 +17091,27 @@ function drawSettings(g) {
 
 // [who, what, what happens as the line starts]
 const SCENE_WAKE = [
-  ['', 'The clock on the wall stopped at 5:01. Nobody came to fix it.'],
-  ['LOUDSPEAKER', 'ATTENTION, FORMER EMPLOYEE {NAME}. YOUR POSITION HAS BEEN ELIMINATED.', 'jolt'],
-  ['LOUDSPEAKER', 'SO HAS YOUR FLOOR. WELCOME TO UNEMPLOYMENT HELL, BASEMENT 4.', 'turn'],
+  ['LOUDSPEAKER', 'FORMER EMPLOYEE {NAME}. WELCOME TO UNEMPLOYMENT HELL.', 'jolt'],
   ['hero', 'My badge... it doesn\'t open anything anymore.', 'turn'],
-  ['LOUDSPEAKER', 'SOMEWHERE FAR ABOVE, SOMEONE IS HIRING. THE ONLY WAY IS UP.', 'turn'],
+  ['LOUDSPEAKER', 'SOMEWHERE FAR ABOVE, SOMEONE IS HIRING. THE ONLY WAY IS UP.', 'job'],
   ['LOUDSPEAKER', 'BELONGINGS OF PAST EMPLOYEES ARE IN THE LOST AND FOUND. TAKE ONE. THEY WON\'T BE BACK.'],
-  ['hero', 'Up it is, then.'],
+  ['hero', 'Up it is, then.', 'take'],
   ['SAM', 'Wait. You\'re really going up there?', 'come'],
-  ['SAM', 'Then take my thermos. It\'s a long way, and you\'ll need it more than me.', 'hold'],
+  ['SAM', 'Be careful. A job up there changes people.'],
+  ['SAM', 'Take my thermos. It\'s a long way, and you\'ll need it more than me.', 'hold'],
   ['', '', 'toss'],
   ['SAM', 'I\'m going to ask HR if there\'s a form for this. Good luck!', 'wave'],
   ['', '', 'go'],
 ];
 const SAM_TOSS = 40; // frames from his hand to yours
 const SAM_WALK = 1.8; // px a frame as he leaves: about two seconds to the edge of the screen
-const SCENE_DARK = 130;                            // frames before the first line, while the lights come on
+const SCENE_DARK = 190;                            // frames before the first line, while the lights come on: a moment to see the clock over the desk, stopped at 5:01 (nobody mentions it)
 const LIGHT_ON = [[34, 38], [58, 66], [92, 1e9]];  // when they are lit, in those frames
 
 function startIntro(seg, intro) {
   const h = G.hero;
   if (intro.pick) { h.bare = true; G.entry.rt.gateShut = !!G.entry.geo.gate; }
-  if (intro.scene) { h.asleep = true; h.face = 1; G.card = null; G.scene = { id: 'wake', t: 0, i: -1, lt: 0, bars: 0 }; samAtDesk(); }
+  if (intro.scene) { h.asleep = true; h.face = 1; G.card = null; samAtDesk(); startFall(); }
 }
 
 function introDone(o) { const z = G.level.zone; z.intro = Object.assign({}, z.intro, o); }
@@ -15823,7 +17137,9 @@ function nextSceneLine() {
   if (L[2] === 'go') { endScene(); return; }
   if (L[0] === 'LOUDSPEAKER') Sound.sfx('ring');
   if (L[2] === 'jolt') { h.asleep = false; h.vy = -3.4; h.onGround = false; shake(2); Sound.sfx('jump'); floatText(h.x + h.w / 2, h.y - 14, '!', '#fff0a0', true); puff(h.x + h.w / 2, h.y + h.h, 6, '#e8e0d0', 1.6, 0.4); }
-  if (L[2] === 'turn') h.face = -h.face;
+  if (L[2] === 'turn' || L[2] === 'job') h.face = -h.face;
+  if (L[2] === 'job') Sound.sfx('fwip');
+  if (L[2] === 'take') { S.took = true; Sound.sfx('clink'); }
   const sam = G.entry.rt.sam;
   if (!sam) return;
   if (L[2] === 'jolt') sam.face = -1; // (he looks round at you: it isn't him)
@@ -15832,11 +17148,13 @@ function nextSceneLine() {
   if (L[2] === 'toss') { sam.pose = ''; sam.toss = 1; Sound.sfx('fwip'); }
   if (L[2] === 'wave') sam.pose = 'drink0';
 }
-const sceneText = (S) => (SCENE_WAKE[S.i] ? SCENE_WAKE[S.i][1].replace(' {NAME}', G.heroInfo.name ? ' ' + String(G.heroInfo.name).toUpperCase() : '') : '');
+const sceneText = (S) => (SCENE_WAKE[S.i] ? SCENE_WAKE[S.i][1].replace(' {NAME}', () => (G.heroInfo.name ? ' ' + G.heroInfo.name.toUpperCase() : '')) : '');
 const sceneChars = (S) => Math.floor(S.lt * 0.8); // letters shown so far
 function updateScene(P) {
   const S = G.scene, go = P.start || P.jump || P.attack || P.interact || P.right;
+  if (S.id === 'fall') { updateFall(P); return; }
   S.t++; S.lt++;
+  if (S.t === PAGE_LANDS) Sound.sfx('fwip');
   const sam = G.entry.rt.sam;
   if (P.pause) { Sound.sfx('menuMove'); endScene(); return; }
   if (S.leaving) { if (!sam) endScene(); return; } // (he is on his way out: only Esc cuts it short)
@@ -15849,23 +17167,92 @@ function updateScene(P) {
 }
 
 function drawScene(g) {
-  const S = G.scene, lit = sceneLit(S), d = painter(g);
+  const S = G.scene, lit = sceneLit(S);
+  drawFallenPage(g, S);
   if (!lit || S.i < 0) { g.fillStyle = lit ? 'rgba(4,2,10,0.35)' : 'rgba(4,2,10,0.93)'; g.fillRect(0, 0, W, H); }
-  const bh = Math.min(12, S.t);
-  g.fillStyle = '#07050d'; g.fillRect(0, 0, W, bh); g.fillRect(0, H - bh, W, bh);
-  drawText(g, 'ESC  SKIP', W - 8, H - 9, '#6a6480', { align: 'right' });
+  letterbox(g, S.fell ? 12 : S.t);
   const L = SCENE_WAKE[S.i];
   if (!L || !L[1] || S.leaving) return;
   if (L[0] === 'LOUDSPEAKER') drawSingledOut(g);
-  const text = sceneText(S), lines = wrapText(text, 270, 'small'), n = sceneChars(S), y0 = 18; // (over the hero's head, under the loudspeaker's nose)
-  const who = L[0] === 'hero' ? (G.heroInfo.name || 'Hero').toUpperCase() : L[0], col = L[0] === 'hero' ? '#7af8ff' : L[0] === 'SAM' ? '#ffc070' : '#ff9a8a';
+  if (L[2] === 'job') drawJobShown(g, S);
+  const text = sceneText(S), n = sceneChars(S);
+  drawSpeech(g, L[0] === 'hero' ? (G.heroInfo.name || 'Hero').toUpperCase() : L[0], text, n, L[0] === 'hero' ? '#7af8ff' : L[0] === 'SAM' ? '#ffc070' : '#ff9a8a', L[0] === 'LOUDSPEAKER' ? { to: speakerAt() } : null);
+  if (n >= text.length && G.t % 40 < 26) drawText(g, 'Z \u2192', W - 20, 18 + 24, '#fff0a0', { align: 'right' });
+}
+/** What somebody says, n letters of it so far, in the box along the top (over the hero's head). how: font; open: 0 to 1, as it slides
+ *  in from behind the bar along the top; to: [x, y], what is talking, for the box to point at. */
+function drawSpeech(g, who, text, n, col, how) {
+  const L = [who], d = painter(g), y0 = 18, lines = [], { font, open, to } = how || {};
+  for (const part of font === 'talk' && textWidth(text, font) > 270 ? text.split(/(?<=\.) (?=[A-Z])/) : [text]) { // (big letters: a new sentence starts a new line, so no word is left alone on one)
+    const last = lines.length - 1, both = last >= 0 ? lines[last] + ' ' + part : '';
+    if (both && textWidth(both, font) <= 200) lines[last] = both; else lines.push(...wrapText(part, 270, font || 'small'));
+  }
+  g.save();
+  if (open != null && open < 1) { g.beginPath(); g.rect(0, 12, W, H); g.clip(); g.translate(0, -Math.round((1 - open) * 48)); }
   panel(g, 14, y0, W - 28, 34, '#1e1830', L[0] ? col : '#8a84a0');
+  if (to) { // its tail, down (or up) to whoever that is
+    const x = clamp(Math.round(to[0]), 30, W - 30), base = y0 + 34, tall = clamp(Math.round(to[1]) - base, 0, 12);
+    const wide = (i) => Math.round((tall - i) * 6 / tall);
+    for (const [grow, c] of [[2, '#140c1c'], [1, col], [0, '#1e1830']]) for (let i = 0; i < tall; i++) d.r(x - wide(i) - grow + 1, base - 2 + i + (grow ? 1 : 0), wide(i) * 2 + grow * 2 - 1, grow === 2 && i === tall - 1 ? 2 : 1, c);
+  }
   if (who) { const w = textWidth(who) + 8; d.r(20, y0 - 5, w, 10, '#140c1c'); drawText(g, who, 24, y0 - 3, col); }
   let left = n;
-  lines.forEach((ln, i) => { if (left > 0) drawText(g, ln.slice(0, left), 24, y0 + 9 + i * 10, L[0] ? '#ffffff' : '#c8c0e0'); left -= ln.length + 1; });
-  if (n >= text.length && G.t % 40 < 26) drawText(g, 'Z \u2192', W - 20, y0 + 24, '#fff0a0', { align: 'right' });
+  lines.forEach((ln, i) => { if (left > 0) drawText(g, ln.slice(0, left), 24, y0 + 9 + i * 10, L[0] ? '#ffffff' : '#c8c0e0', { font: font || 'small' }); left -= ln.length + 1; });
+  g.restore();
+}
+/** The box on the wall, x its middle and y its top (user 2026-12-26: "Loudspeaker needs animation to show where the sound is
+ *  coming from"). loud: 0 to 1. While it talks its cone pumps, its light glows, and the sound comes off it: round and slow
+ *  when it is kind, plain when it isn't, and cold, jagged and quick, and it shakes. */
+const SPEAKER_DOWN = 10; // how far under the top of its tile it hangs in a level: clear of the speech window
+function drawLoudspeaker(g, x, y, o) {
+  const d = painter(g), T = G.t, O = '#140c1c', cold = o.how === 'cold', flat = o.how === 'flat', loud = o.loud || 0, on = loud > 0.9, beat = cold ? 6 : flat ? 10 : 14, out = on && T % beat < beat / 2 ? 1 : 0;
+  x = Math.round(x) + (on && cold ? (T >> 1) % 2 : 0); y = Math.round(y); const cx = x - 3, cy = y + 8;
+  if (loud > 0) for (let q = 0; q < 3; q++) {
+    const per = cold ? 27 : flat ? 42 : 60, u = ((T + q * per / 3) % per) / per, r = 12 + u * 22, tall = Math.round(r * 0.62);
+    for (const [far, c, a] of [[1, O, 0.4], [0, o.col, 1]]) { // (a dark edge, to show on a pale wall)
+      g.globalAlpha = loud * Math.min(1, (1 - u) * 1.6) * a;
+      for (let v = -tall; v <= tall; v++) for (const s of [-1, 1]) {
+        const w = (cold ? r - 2 + Math.abs(((v + 99) % 6) - 3) : Math.sqrt(r * r - v * v)) + far * 2;
+        d.r(Math.round(x + s * w) - (s < 0 ? 2 : 0), cy + v, 2, 1, c);
+      }
+    }
+  }
+  g.globalAlpha = 1;
+  d.r(x - 12, y - 1, 24, 17, O); d.r(x - 11, y, 22, 15, '#8a869c'); d.r(x - 11, y, 22, 1, '#b8b4c8'); d.r(x - 11, y, 1, 15, '#a29eb4'); d.r(x - 11, y + 14, 22, 1, '#5e5a70');
+  d.disk(cx, cy - 1, 6, O); d.disk(cx, cy - 1, 5, '#4a465a'); d.disk(cx, cy - 1, 3 + out, on ? '#7a7690' : '#34303f'); d.disk(cx, cy - 1, 1 + out, on ? o.col : '#1a1622');
+  for (let q = 0; q < 3; q++) d.r(x + 5, y + 3 + q * 2, 5, 1, '#4a465a');
+  if (loud > 0) { g.globalAlpha = 0.3 * loud; d.disk(x + 7, y + 11, 4, o.lamp); g.globalAlpha = 1; }
+  d.r(x + 6, y + 10, 3, 3, O); d.r(x + 6, y + 10, 2, 2, o.lamp); if (on) d.p(x + 6, y + 10, '#ffffff');
+}
+/** A loudspeaker in a level: is it talking now? It talks in the waking up, and when a level has something to announce. */
+function speakerNow() {
+  const S = G.scene, L = S && SCENE_WAKE[S.i], m = G.message, says = L && L[0] === 'LOUDSPEAKER' ? S.lt > 2 && sceneChars(S) < sceneText(S).length || S.lt < 100 : m && m.loud && m.t < Math.min(150, m.text.length * 2.4);
+  return { lamp: says ? '#ff5a4a' : '#6a2a2a', how: 'cold', col: '#ff9a8a', loud: says ? 1 : 0 };
 }
 
+/* ---------------- the page that fell after you ---------------- */
+const PAGE_FALLS = 24, PAGE_LANDS = 112; // it comes down while the lights are still flickering, and is there when they stay on
+function pageDesk() { return G.entry.geo.decos.find((q) => q.type === 'ownDesk'); }
+function drawFallenPage(g, S) {
+  const k = pageDesk();
+  if (!k || S.took || S.t < PAGE_FALLS) return;
+  const d = painter(g), x = k.x - Math.round(G.cam.x), y = k.y - Math.round(G.cam.y) - 10, u = (S.t - PAGE_FALLS) / (PAGE_LANDS - PAGE_FALLS);
+  if (u < 1) { drawLoosePage(d, x + 11 + Math.sin(S.t / 13) * 22 * (1 - u), lerp(-10, y - 5, u), S.t); return; }
+  if (SCENE_WAKE[S.i] && SCENE_WAKE[S.i][2] === 'job') return; // (it is being shown)
+  drawLoosePage(d, x + 11, y - 5, 0); // up against your dead monitor, where nobody stands in front of it
+}
+/** The same page, big enough to read, up from the desk and clear of the cake. */
+function drawJobShown(g, S) {
+  const k = pageDesk(); if (!k) return;
+  const x = k.x - Math.round(G.cam.x) + 62, y = k.y - Math.round(G.cam.y) - 52, u = clamp(S.lt / 8, 0, 1);
+  drawPosting(g, x, Math.round(lerp(y + 26, y, u)) + (Math.floor(S.lt / 24) % 2));
+}
+
+/** Where the nearest loudspeaker is on the screen, for the speech to point at. */
+function speakerAt() {
+  let best = null, far = W; for (const b of G.entry.geo.decos) if (b.type === 'speaker') { const x = b.x - G.cam.x, y = b.y - G.cam.y + SPEAKER_DOWN, k = Math.abs(x - W / 2); if (x > 8 && x < W - 8 && y > 40 && y < H - 30 && k < far) { far = k; best = [x, y - 2]; } }
+  return best;
+}
 /** While the loudspeaker talks, the only light left is the one over the hero, and the lamp on the box itself. */
 function drawSingledOut(g) {
   const S = G.scene, h = G.hero, x = Math.round(h.x + h.w / 2 - G.cam.x), feet = Math.round(h.y + h.h - G.cam.y), k = Math.min(1, S.lt / 14);
@@ -15873,27 +17260,45 @@ function drawSingledOut(g) {
     const off = Math.abs(q + 1 - x), top = off <= 12 ? 0 : off >= 34 ? H : Math.round((off - 12) / 22 * feet);
     g.fillStyle = 'rgba(4,2,10,' + (0.62 * k) + ')'; if (off >= 34) g.fillRect(q, 0, 2, H); else if (top > 0) g.fillRect(q, 0, 2, top);
   }
-  for (const b of G.entry.geo.decos) if (b.type === 'speaker' && G.t % 8 < 4) { const d = painter(g), sx = Math.round(b.x - G.cam.x), sy = Math.round(b.y - G.cam.y); d.r(sx + 3, sy + 7, 3, 3, '#ff5a4a'); d.r(sx - 9, sy + 3, 1, 5, '#f0e0b0'); d.r(sx + 8, sy + 3, 1, 5, '#f0e0b0'); }
+  for (const b of G.entry.geo.decos) if (b.type === 'speaker') drawLoudspeaker(g, b.x - G.cam.x, b.y - G.cam.y + SPEAKER_DOWN, speakerNow());
 }
 
 /* ---------------- Sam, from the next desk (GAME-PLAN.md, "The people") ---------------- */
 const SAM_PAL = { hair: '#b85a24', shirt: '#9cc4e4', shirtD: '#6e98c0', tie: '#3a7a4a', tieL: '#5aa468', slacks: '#8a7a5c', slacksD: '#6c5e46', slacksDD: '#4e4432', skin: '#f0b888', skinD: '#d09468' };
 let samArt = null;
-/** The office worker in his own clothes, with a beard: a few of the hero's poses, right and left. */
-function samSprites() {
-  if (samArt) return samArt;
-  const own = Object.assign({}, OFFICE_PAL), look = heroLook;
-  samArt = {};
-  Object.assign(OFFICE_PAL, SAM_PAL); heroLook = 'office';
-  for (const name of ['idle0', 'idle1', 'idle2', 'idle3', 'drink0'].concat(Array.from({ length: RUN_FRAMES }, (_, i) => 'run' + i))) {
+/* Office people don't run (user 2026-12-26: "Animations are jarring and too fast"): short steps, one foot always on the floor,
+ * nearly upright. As RUN_LEG (20-heroes.js): knee, foot, lift, tilt; a planted foot goes back STROLL_PX a drawing. carry: with
+ * both arms out for a box. */
+const STROLL_PX = 4, STROLL_LEG = [[3, 6, 0, 1], [2, 2, 0, 0], [0, -2, 0, 0], [-2, -6, 0, -1], [0, -6, 2, -1], [3, -2, 3, 0], [5, 3, 2, 0], [4, 6, 1, 1]];
+const STROLL_NAMES = [], CARRY_NAMES = ['hold'];
+for (let i = 0; i < 8; i++) {
+  const near = STROLL_LEG[i], far = STROLL_LEG[(i + 4) % 8], arm = ['back', 'down', 'down', 'fwd', 'fwd', 'down', 'down', 'back'];
+  const p = { by: i % 4 > 1 ? -1 : 0, lb: [far[1] + 1, far[2]], lf: [near[1] - 2, near[2]], ab: arm[(i + 4) % 8], af: arm[i], w: 'run', near, far };
+  const sw = -Math.cos((i + 0.5) * Math.PI / 4), bend = (x, s) => [Math.round(x + s * 1.2 - 0.6), 4, Math.round(x + s * 2.6 + 0.4), s > 0.5 ? 6 : 7]; // (-1 back, 1 forward: against the leg on its own side)
+  HERO_CLASS_POSES.bare['stroll' + i] = Object.assign({}, p, { pump: { near: bend(12, sw), far: bend(17, -sw) } }); HERO_CLASS_POSES.bare['carry' + i] = Object.assign({}, p, { ab: 'fwd', af: 'fwd' }); STROLL_NAMES.push('stroll' + i); CARRY_NAMES.push('carry' + i);
+}
+HERO_CLASS_POSES.bare.hold = { by: 0, lb: [0, 0], lf: [0, 0], ab: 'fwd', af: 'fwd', w: 'rest' };
+const strollFrame = (px) => Math.floor(Math.abs(px) / STROLL_PX) % 8;
+const WALK_NAMES = ['idle0', 'idle1', 'idle2', 'idle3'].concat(Array.from({ length: RUN_FRAMES }, (_, i) => 'run' + i));
+/** The office worker in his own clothes, with a beard, and more hair than you: a few of the hero's poses, right and left. */
+const samOwn = (d, by) => { d.r(14, by + 7, 7, 2, SAM_PAL.hair); d.r(13, by + 5, 2, 3, SAM_PAL.hair); d.r(15, by + 9, 5, 1, SAM_PAL.hair); d.r(18, by + 7, 2, 1, '#8a3a1a'); d.r(13, by - 1, 5, 1, SAM_PAL.hair); };
+const samWorker = (names) => officeWorker(SAM_PAL, names, samOwn);
+function samSprites() { return samArt || (samArt = samWorker(WALK_NAMES.concat('drink0'))); }
+/** Anybody who works here, on their feet, in their own colours: those poses, each right and left. extra(d, by, P): what makes
+ *  them who they are, over the head (by: its top). */
+function officeWorker(P, names, extra) {
+  const own = Object.assign({}, OFFICE_PAL), look = heroLook, art = {};
+  Object.assign(OFFICE_PAL, P); heroLook = 'office';
+  for (const name of names) {
     const c = makeCanvas(HERO_FRAME, HERO_FRAME), q = ctx2d(c), d = painter(q), pose = HERO_CLASS_POSES.bare[name] || HERO_POSES[name] || HERO_POSES.idle0, by = 8 + (pose.by || 0) + (pose.sink || 0);
     q.translate(HERO_PAD, HERO_PAD); drawHeroFrame(q, 'bare', name, 0);
-    d.r(14, by + 7, 7, 2, SAM_PAL.hair); d.r(13, by + 5, 2, 3, SAM_PAL.hair); d.r(15, by + 9, 5, 1, SAM_PAL.hair); d.r(18, by + 7, 2, 1, '#8a3a1a'); d.r(13, by - 1, 5, 1, SAM_PAL.hair); // the beard, and more hair than you
+    if (extra) extra(d, by, P);
     q.setTransform(1, 0, 0, 1, 0, 0); tiltFrame(c, pose); outlineCanvas(c, '#140c1c');
-    samArt[name] = [c, flipCanvas(c)];
+    art[name] = [c, flipCanvas(c)];
   }
+  for (const k of Object.keys(OFFICE_PAL)) delete OFFICE_PAL[k];
   Object.assign(OFFICE_PAL, own); heroLook = look;
-  return samArt;
+  return art;
 }
 function samAtDesk() {
   const desk = G.entry.geo.decos.find((q) => q.type === 'samDesk');
@@ -16442,6 +17847,8 @@ const ITEMS = {
     key: 'V', verb: 'TO DRINK', how: ['Stand still for it: a hit stops you.', 'Water coolers fill it up again.'] },
   // things found (59-secrets.js): what they are, never what they are for
   stapler: { title: 'Red stapler found!', draw: (g, d, x, y) => drawBigStapler(d, x - 26, y - 17), more: () => '', does: () => 'Somebody will be missing this.', how: ['Kept with your things.'] },
+  // (the first anybody sees: Level 1 has no vending machine. The two hearts are the ones that have just joined the row)
+  doughnut: { title: 'Doughnut found!', draw: (g, d, x, y) => { drawBigDoughnut(g, x, y); for (const q of [-46, 37]) g.drawImage(icedHeart(), x + q, y - 5); }, more: () => '', does: () => '2 extra hearts on top of yours.', how: ['They last until you beat this level,', 'and come back if you die.'] },
 };
 /** The stapler, close up. 52 x 34, x and y its top left. */
 function drawBigStapler(d, x, y) {
@@ -16619,8 +18026,9 @@ function pickMusic() {
   if (G.state === 'map') return 'map';
   const seg = G.level;
   if (!seg) return 'map';
+  if (G.scene && G.scene.id === 'fall') return letgoSong(); // (an ordinary office, and then only wind: 77-letgo.js)
   const I = G.fight && G.fight.intro;
-  if (G.fight && G.fight.boss && !G.fight.boss.dying && G.fight.boss.state !== 'hidden' && !(I && I.t < I.roarAt)) return 'boss';
+  if (G.fight && G.fight.boss && !G.fight.boss.dying && G.fight.boss.state !== 'hidden' && !(I && I.t < I.roarAt) && !printerRising(G.fight.boss)) return 'boss';
   if (seg.milestone === 'offer' && G.entry && G.hero && G.hero.x > G.entry.geo.castleFrom) return 'finale';
   if (seg.milestone === 'rejected') return 'forge';
   if (isTown(seg)) return 'map';
@@ -16838,6 +18246,7 @@ function render() {
   g.imageSmoothingEnabled = false;
   if (G.state === 'title') { renderTitle(g); drawVignette(g); }
   else if (G.state === 'map') { renderMap(g); drawVignette(g); }
+  else if (G.scene && G.scene.id === 'fall') drawFall(g); // (77-letgo.js: it hides the level)
   else if (G.entry && G.hero) {
     renderWorld(g);
     drawVignette(g); // (under the hearts, coins and messages, so they stay clear)
@@ -17028,11 +18437,15 @@ function unmountDom() {
   G.mounted = false;
 }
 
+/** The name the player typed, as the game can use it: nothing hidden in it, single spaces, and 16 letters at the most (as campaign-core.js
+ *  has it), so that it fits in every window that says it (user 2026-12-26: "Make sure it's an inputted name with a character limit"). */
+const NAME_MAX = 16;
+const heroName = (n) => Array.from(String(n).replace(/(?!\s)\p{C}/gu, '').replace(/\s+/g, ' ').trim()).slice(0, NAME_MAX).join('').trim() || 'Hero';
 function setHero(o) {
   o = o || {};
   const prevLevel = G.heroInfo.level;
   const cls = CLASS_DEFS[o.cls] ? o.cls : G.heroInfo.cls;
-  G.heroInfo = { name: o.name != null ? String(o.name) : G.heroInfo.name, cls, level: Math.max(1, Math.floor(Number(o.level) || G.heroInfo.level || 1)) };
+  G.heroInfo = { name: o.name != null ? heroName(o.name) : G.heroInfo.name, cls, level: Math.max(1, Math.floor(Number(o.level) || G.heroInfo.level || 1)) };
   buildHeroSprites(cls);
   if (G.hero) {
     if (G.hero.cls !== cls) {
@@ -17137,8 +18550,6 @@ function destroy() {
 
 window.JQGame = {
   planZone: (opts) => planZoneImpl(opts),
-  /** Par time in seconds for a level's speed challenge, from its milestone and seed (as the game uses it). */
-  parTime: (milestone, seed) => parFor(MILESTONES.includes(milestone) ? milestone : 'applied', zoneLengthFor(milestone, Number(seed) >>> 0)),
   drawHeroPreview: (canvas, cls, t) => drawHeroPreviewImpl(canvas, cls, t),
   mount,
   setHero,
@@ -17182,7 +18593,7 @@ window.JQGame = {
 // Optional test hooks for renderer/game/dev.html (only when window.JQ_DEV is set before loading).
 if (window.JQ_DEV) {
   window.JQGameDev = {
-    G, Sound, verifyJumpPhysics, verifyLevelGeo, zoneLengthFor, parFor, planExtras, BIOMES, BOSS_INFO, HAZARD_INFO, ENEMY_INFO, BIOME_HAZARDS, BIOME_FOES, NEW_FOES,
+    G, Sound, verifyJumpPhysics, verifyLevelGeo, zoneLengthFor, planExtras, BIOMES, BOSS_INFO, HAZARD_INFO, ENEMY_INFO, BIOME_HAZARDS, BIOME_FOES, NEW_FOES,
     tileAt: (x, y) => tileAtPx(x, y),
     // a hero frame (the 32x32 drawing alone, without the built sprite's HERO_PAD margin; facing right) and the hero's hurtbox, for checking hitboxes against the art
     // the built sprite (48x48, outlined) and the list of poses, for judging the art
@@ -17238,6 +18649,7 @@ if (window.JQ_DEV) {
     trainingResetStats: () => trainingResetStats(),
     trainingStats: () => trainingStats(),
     trainingAutoRespawn(on) { if (G.training) G.training.respawn = !!on; },
+    rank: (n) => setRank(n), // the hero's promotion, 0 to 5, or null for the game as it is (57-promotions.js)
     trainingSel(sel) { G.trainSel = sel || null; }, // what the harness has chosen, shown in the room (drawTraining)
     // draw hit areas over the game (70-render.js, drawDebugBoxes): melee hit areas and friendly shots in red, foes'
     // bodies in orange, the hero's hurt box in green

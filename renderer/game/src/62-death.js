@@ -29,6 +29,7 @@ const FOE_QUIPS = {
   spider: 'Lost in paperwork.',
   mimic: 'It was a scam.',
   warlock: 'Position eliminated.',
+  security: 'Escorted from the building.',
 };
 const NAMED_QUIPS = {
   // bosses
@@ -118,7 +119,7 @@ function deathLabel(id) {
 
 function deathNote(id) {
   const D = G.death;
-  if (id === 'retry') return D.inFight ? 'Back at the water cooler. The boss is at full health again.' : 'Full hearts, back at the last checkpoint.';
+  if (id === 'retry') return D.inFight ? 'Back at the water cooler. The boss is at full health again.' : G.checkpoint && G.checkpoint.gone ? 'Full hearts, back at the last water cooler.' : 'Full hearts, back at the start.';
   if (id === 'restart') return 'Back to the very start: every foe returns and the clock starts over.' + lossNote();
   const s = G.stash, z = G.level && G.level.zone.id;
   return (s.place && s.place.z === z ? 'Leave the level. You\'ll start from the water cooler when you come back.' : 'Leave the level.') + lossNote();

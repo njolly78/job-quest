@@ -60,7 +60,7 @@ const BIOMES = {
     sky: [[0, '#12040a'], [0.4, '#2a0a10'], [0.75, '#561812'], [1, '#8a3216']],
     tile: { top: '#5e5a72', topL: '#8a86a0', topD: '#3e3a50', fill: '#4a1e1c', fillD: '#30100f', fillL: '#6a2e26', plat: '#9a9284', platD: '#625c52', platL: '#c4bca8' },
     enemies: [['bot', 3], ['slime', 2], ['goblin', 1], ['bat', 1]],
-    ambient: 'embers', deco: ['fileCabinet', 'deadPlant', 'paperStack', 'officeChair', 'deadPlant', 'paperStack'], // (no water coolers: one means a boss is next)
+    ambient: 'embers', deco: ['fileCabinet', 'deadPlant', 'paperStack', 'officeChair', 'deadPlant', 'paperStack'], // (no water coolers: one is always a checkpoint)
     mapLand: { top: '#7a2e22', topL: '#a84a2e', topD: '#4e1a16', fill: '#3a1210', fillD: '#240a08' }, // red rock on the World Map
   },
 };
@@ -191,6 +191,7 @@ const ENEMY_INFO = {
   spider: { name: 'Red Tape Spider', elite: 'Senior' },
   mimic: { name: 'Job Scam Mimic', elite: 'Premium' },
   warlock: { name: 'Reorg Warlock', elite: 'Chief' },
+  security: { name: 'Security', elite: 'Head of' },
 };
 function enemyTitle(type, elite) { const i = ENEMY_INFO[type] || ENEMY_INFO.slime; return elite ? i.elite + ' ' + i.name : i.name; }
 
@@ -212,15 +213,15 @@ const BIOME_HAZARDS = {
 const BIOME_FOES = {
   forest: [['intern', 3], ['wisp', 2], ['mimic', 1]],
   caves: [['spider', 3], ['mimic', 2], ['intern', 1]],
-  desert: [['wisp', 2], ['keeper', 2], ['mimic', 1], ['intern', 1]],
-  snow: [['wisp', 2], ['keeper', 2], ['intern', 1]],
+  desert: [['wisp', 2], ['keeper', 2], ['mimic', 1], ['intern', 1], ['security', 1]],
+  snow: [['wisp', 2], ['keeper', 2], ['intern', 1], ['security', 1]],
   swamp: [['intern', 2], ['wisp', 2], ['mimic', 1]],
   sky: [['wisp', 3], ['intern', 1]],
-  autumn: [['spider', 2], ['keeper', 2], ['mimic', 1]],
+  autumn: [['spider', 2], ['keeper', 2], ['mimic', 1], ['security', 1]],
   hell: [['intern', 3], ['spider', 1], ['mimic', 1]],
 };
-const FOE_MIN_SEQ = { intern: 1, wisp: 2, mimic: 2, spider: 2, keeper: 3 };
-const NEW_FOES = ['wisp', 'keeper', 'intern', 'spider', 'mimic'];
+const FOE_MIN_SEQ = { intern: 1, wisp: 2, mimic: 2, spider: 2, keeper: 3, security: 4 };
+const NEW_FOES = ['wisp', 'keeper', 'intern', 'spider', 'mimic', 'security'];
 
 /**
  * Hazards, featured new enemies, elite share and warlock count for a level.

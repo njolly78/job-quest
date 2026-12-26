@@ -1,5 +1,5 @@
 /* ==========================================================================
- * 01-font.js — two bitmap fonts (5x7 "big" and 3x5 "small"), cached text
+ * 01-font.js — bitmap fonts (5x7 "big" and 3x5 "small", capitals only; "talk" is big with small letters too), cached text
  * ======================================================================== */
 
 const FONT_BIG = { h: 7, w: 5, space: 3, glyphs: {
@@ -51,11 +51,23 @@ const FONT_SMALL = { h: 5, w: 3, space: 2, glyphs: {
 } };
 
 /** Normalise text to the glyphs we have (uppercase, accents stripped). */
-function normText(str) {
+// big, and small letters with it: for a voice that can be kind or shout (the loudspeaker in the opening, 77-letgo.js)
+const FONT_TALK = { h: 9, w: 5, space: 3, mixed: true, glyphs: Object.assign({}, FONT_BIG.glyphs, {
+  a: [0, 0, 14, 1, 15, 17, 15], b: [16, 16, 30, 17, 17, 17, 30], c: [0, 0, 14, 16, 16, 16, 14], d: [1, 1, 15, 17, 17, 17, 15],
+  e: [0, 0, 14, 17, 31, 16, 14], f: [6, 8, 28, 8, 8, 8, 8], g: [0, 0, 15, 17, 17, 17, 15, 1, 14], h: [16, 16, 30, 17, 17, 17, 17],
+  i: [4, 0, 4, 4, 4, 4, 4], j: [2, 0, 2, 2, 2, 2, 2, 2, 12], k: [16, 16, 18, 20, 24, 20, 18], l: [8, 8, 8, 8, 8, 8, 4],
+  m: [0, 0, 26, 21, 21, 21, 21], n: [0, 0, 30, 17, 17, 17, 17], o: [0, 0, 14, 17, 17, 17, 14], p: [0, 0, 30, 17, 17, 17, 30, 16, 16],
+  q: [0, 0, 15, 17, 17, 17, 15, 1, 1], r: [0, 0, 22, 24, 16, 16, 16], s: [0, 0, 15, 16, 14, 1, 30], t: [8, 8, 28, 8, 8, 8, 6],
+  u: [0, 0, 17, 17, 17, 17, 15], v: [0, 0, 17, 17, 17, 10, 4], w: [0, 0, 17, 17, 21, 21, 10], x: [0, 0, 17, 10, 4, 10, 17],
+  y: [0, 0, 17, 17, 17, 17, 15, 1, 14], z: [0, 0, 31, 2, 4, 8, 31],
+}) };
+const fontOf = (name) => (name === 'big' ? FONT_BIG : name === 'talk' ? FONT_TALK : FONT_SMALL);
+
+function normText(str, mixed) {
   let s = String(str == null ? '' : str);
   try { s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch (e) { /* old engines */ }
   s = s.replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/\u2013/g, '-');
-  return s.toUpperCase();
+  return mixed ? s : s.toUpperCase();
 }
 
 function glyphInfo(font, ch) {
@@ -74,8 +86,8 @@ function glyphInfo(font, ch) {
 }
 
 function textWidth(str, fontName) {
-  const font = fontName === 'big' ? FONT_BIG : FONT_SMALL;
-  const s = normText(str);
+  const font = fontOf(fontName);
+  const s = normText(str, font.mixed);
   let w = 0;
   for (let i = 0; i < s.length; i++) {
     const gi = glyphInfo(font, s[i]);
@@ -89,8 +101,8 @@ function textCanvas(str, fontName, color, outline) {
   const key = fontName + '|' + color + '|' + (outline || '') + '|' + str;
   let c = textCache.get(key);
   if (c) return c;
-  const font = fontName === 'big' ? FONT_BIG : FONT_SMALL;
-  const s = normText(str);
+  const font = fontOf(fontName);
+  const s = normText(str, font.mixed);
   const pad = outline ? 1 : 0;
   const tw = textWidth(s, fontName);
   c = makeCanvas(tw + pad * 2, font.h + pad * 2);

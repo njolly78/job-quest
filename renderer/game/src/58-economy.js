@@ -73,13 +73,13 @@ function cleanStash(s) {
   const n = (v) => Math.max(0, Math.min(999999, Math.floor(Number(v) || 0)));
   o.coins = n(s.coins); o.scrap = n(s.scrap); o.smith = Math.min(99, n(s.smith));
   o.looted = cleanLooted(s.looted);
-  if (Array.isArray(s.found)) o.found = FIND_IDS.filter((id) => s.found.includes(id));
+  if (Array.isArray(s.found)) o.found = FIND_IDS.filter((id) => s.found.includes(id)).concat([...new Set(s.found)].filter((k) => typeof k === 'string' && TREATS[k.split('@')[0]] && lootKeyOk(k.split('@')[1])).slice(0, 60));
   if (Array.isArray(s.hotbar)) for (const it of s.hotbar.slice(0, 4)) if (it && OLD_PRICES[it.id]) o.coins = n(o.coins + OLD_PRICES[it.id] * Math.min(5, n(it.n)));
   // (58-snacks.js: the snacks had in each level not beaten yet, the place kept at a water cooler, the losses to a boss)
   const sn = s.snacks && typeof s.snacks === 'object' && !Array.isArray(s.snacks) ? s.snacks : {};
   for (const z of Object.keys(sn).slice(0, 60)) if (lootKeyOk(z) && Array.isArray(sn[z])) o.snacks[z] = SNACK_IDS.filter((id) => sn[z].includes(id));
   const p = s.place, f = s.falls;
-  if (p && typeof p === 'object' && lootKeyOk(p.z)) o.place = { z: p.z, taken: cleanIdxMap({ p: p.taken }, 999).p || [], coins: n(p.coins), damage: n(p.damage), frames: n(p.frames) };
+  if (p && typeof p === 'object' && lootKeyOk(p.z)) o.place = { z: p.z, at: p.at == null ? -1 : n(p.at), gone: cleanIdxMap({ p: p.gone }, 999).p || [], posted: cleanIdxMap({ p: p.posted }, 99).p || [], boss: p.boss === true, taken: cleanIdxMap({ p: p.taken }, 999).p || [], coins: n(p.coins), damage: n(p.damage), frames: n(p.frames) };
   if (f && typeof f === 'object' && lootKeyOk(f.z)) o.falls = { z: f.z, n: n(f.n), sent: f.sent === true };
   return o;
 }

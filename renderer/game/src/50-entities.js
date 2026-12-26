@@ -123,7 +123,7 @@ function shieldBurst(h, frames) {
   }
 }
 function stunEnemy(e, frames) {
-  if (!frames || e.dead || (e.elite && e.type !== 'keeper')) return;
+  if (!frames || e.dead || standsFirm(e)) return; // (57-security.js)
   if (e.type === 'ghost') {
     // a little Ghosting Ghost bashed by the shield stays solid and hittable through the stun, then goes
     // back to its clock when it wears off (user request 2026-12-19: "ghosting ghost should remain tangible when shield bashed",
@@ -317,7 +317,7 @@ const RELEASE_BUF = 20; // (frames a let-go-early attack waits for the last atta
  * dropped, and one during the pause after the second hit, just when the third is pressed, was never read at all). */
 const ATK_BUF = 10;
 function updateCharge(h, inp, ctrl) {
-  if (!CHARGE_MOVES[h.cls] || h.bare || inp === NO_INPUT || inp.frozen || !ctrl || h.chargeT > 0 || h.dashT > 0 || h.backflip > 0 || h.blocking || inp.pressed.special) { cancelCharge(h); return; }
+  if (!CHARGE_MOVES[h.cls] || heroRank() < 1 || h.bare || inp === NO_INPUT || inp.frozen || !ctrl || h.chargeT > 0 || h.dashT > 0 || h.backflip > 0 || h.blocking || inp.pressed.special) { cancelCharge(h); return; }
   if (inp.pressed.attack) { h.pwrT = 1; h.pwrReady = false; h.holdT = 1; return; }
   if (h.pwrT === 0) return;
   if (inp.held.attack && ++h.holdT < CHARGE_MAX_HOLD) {
@@ -391,6 +391,7 @@ function updateHero(inp) {
   // the hole, but a jump pressed during it counts at once (user report 2026-12-22: "after falling into a pit and
   // respawning, I cannot immediately jump, but I can move" - the press was thrown away, and holding didn't count)
   h.aimHeld = inp.held.up ? 'up' : inp.held.down && !h.onGround ? 'down' : ''; // (monkCounter: a hit lands outside the hero's step)
+  crackStep(h); flingStep(h); // (57-promotions.js)
   if (h.freezeT > 0) { h.freezeT--; inp = { held: { jump: inp.held.jump }, pressed: { jump: inp.pressed.jump }, frozen: true }; }
   if (h.dead > 0) {
     // the hero fades out, then the death screen opens (62-death.js); h.dead stays at 1 until an option is picked
@@ -398,7 +399,7 @@ function updateHero(inp) {
     else if (!G.death) openDeath();
     return;
   }
-  inp = drinkStep(h, inp); drinkTip(h); // (58-snacks.js)
+  inp = drinkStep(h, inp); drinkTip(h); benchStep(h, inp); // (58-snacks.js)
   const def = CLASS_DEFS[h.cls];
   const grav = gravityNow();
   // (the rogue's slip holds while it's still inside a foe, ROGUE_SLIP_MORE frames at most)
@@ -453,6 +454,8 @@ function updateHero(inp) {
     moveY(h, 0.01, true);
     return finishHero(h, inp);
   }
+
+  if (rushStep(h, inp, ctrl)) return finishHero(h, inp); // (the knight's fourth press: 57-promotions.js)
 
   // ---- monk dash kick and the rogue's dash-through stab (override movement)
   if (h.dashT > 0) {
@@ -805,7 +808,7 @@ function isFlier(e) { return !WALKERS.has(e.type) && e.type !== 'spider' && e.ty
 const RELAUNCH_FREE = 60;
 /** The dragon palm lifts a foe: true if it went up (and the air combo is on). */
 function launchFoe(e, h) {
-  if (e.dead || e.elite) return false;
+  if (e.dead || standsFirm(e) || e.elite) return false;
   if (e.launched && !(e.freeT >= RELAUNCH_FREE)) return false;
   e.launched = true;
   if (LIFTABLE.has(e.type)) { e.vy = -LAUNCH_VY; e.vx = h.face * 0.3; e.st = 0; }
@@ -823,7 +826,7 @@ function juggleHit(e, h) {
 }
 /** The axe kick slams the foe down. */
 function slamFoe(e, h) {
-  if (e.dead) return;
+  if (e.dead || e.type === 'security') return;
   if (LIFTABLE.has(e.type)) { e.vy = AXE_SLAM_VY; e.vx = h.face * 0.5; }
   else if (isFlier(e)) { e.kvx = h.face * 0.3; e.kvy = 3; e.jugVy = undefined; }
   stunEnemy(e, AXE_STUN);
@@ -929,7 +932,7 @@ function stormHit(t, kind, dir, cx, cy) {
   if (h && o && !o.dead) { h.stormRef = t.ref; h.stormAt = G.t; } // (the lightning's target: lightningTarget)
   if (kind !== 'ice') return;
   if (!o || o.dead) { icePillar(t, false); return; }
-  const held = !!t.enemy && !(o.elite && o.type !== 'keeper'); // (an elite can't be held still: stunEnemy)
+  const held = !!t.enemy && !standsFirm(o); // (an elite can't be held still: stunEnemy)
   if (!frozenSolid(o)) icePillar(t, held);
   o.frozenUntil = G.t + FREEZE_FRAMES;
   if (t.enemy) { t.enemy.slowT = 0; stunEnemy(t.enemy, FREEZE_FRAMES); }
@@ -1179,8 +1182,9 @@ function handleAttack(h, inp) {
     else switch (h.cls) {
       case 'knight': {
         // the three-swing combo (KNIGHT_COMBO): slash, sweep, overhead chop, hit or miss; a pause starts it over
-        h.combo = h.comboT > 0 && h.combo < 3 ? h.combo + 1 : 1;
-        const s = KNIGHT_COMBO[h.combo - 1];
+        h.combo = h.comboT > 0 && h.combo < 3 ? h.combo + 1 : h.comboT > 0 && h.combo === 3 && knightRank(h) >= 2 && h.onGround ? 4 : 1;
+        if (h.combo === 4) { startRush(h); break; } // (promotions: 57-promotions.js)
+        const s = knightSwing(h, h.combo);
         h.atkT = h.atkLen = s.len; h.atkKind = s.kind; h.atkCd = s.cd; h.comboT = s.cd + KNIGHT_COMBO_GAP; Sound.sfx('sword');
         swingStep(h); // (melee push: a step into the swing)
         break;
@@ -1219,7 +1223,7 @@ function handleAttack(h, inp) {
     }
   }
   // the rogue's Shadowstep: while a thrown dagger flies, special goes to it (instead of throwing another)
-  if (inp.pressed.special && h.cls === 'rogue' && heroFx().shadowstep && h.backflip === 0 && shadowstep(h)) inp.pressed.special = false;
+  if (inp.pressed.special && h.cls === 'rogue' && (heroFx().shadowstep || heroRank() >= 2) && h.backflip === 0 && shadowstep(h)) inp.pressed.special = false;
   if (inp.pressed.special && h.spCd === 0 && h.backflip === 0) { // (it cuts any swing short: cutString)
     switch (h.cls) {
       case 'ranger':
@@ -1286,13 +1290,15 @@ function handleAttack(h, inp) {
       // to the flash on the ground in front, and out to the arc's far edge, CHOP_REACH px from the hero's middle
       const cx = h.x + h.w / 2;
       meleeHit({ x: h.face > 0 ? cx - 3 : cx - CHOP_REACH, y: h.y - CHOP_ARC_R - 1, w: CHOP_REACH + 3, h: h.h + CHOP_ARC_R + 4 }, 3, 4, true);
+      if (el === 10) groundBreak(h, cx + h.face * (CHOP_ARC_R - 4)); // (promotions)
       if (el === 8) { h.vx = h.face * 1.0; shake(2); } // (shake was 1: the finisher lands harder)
       if (el === 10 && h.onGround) puff(cx + h.face * (CHOP_ARC_R - 6), h.y + h.h - 1, 6, '#d8ccb0', 1.8, 0.6); // (the blade meets the ground: dust)
     } else if (h.atkKind === 'cstab' && el >= 4 && el <= 9) {
       // the knight's charged stab: the lunge drives the knight forward; the hit area is the blade (KNIGHT_STAB_*)
       if (el < 4 + KNIGHT_LUNGE_LEN) h.vx = h.face * KNIGHT_LUNGE_V;
       // (+ h.vx: the knight moves after this, so the blade is drawn where the knight is about to be)
-      meleeHit({ x: (h.face > 0 ? h.x + h.w - 2 : h.x - KNIGHT_STAB_BLADE) + h.vx, y: h.y + 3, w: KNIGHT_STAB_BLADE + 2, h: 10 }, KNIGHT_STAB_DMG, KNIGHT_STAB_KB, true);
+      // (its reach and damage grow at rank 4, and it launches what it hits: stabHit, 57-promotions.js)
+      stabHit(h, { x: (h.face > 0 ? h.x + h.w - 2 : h.x - stabReach(h)) + h.vx, y: h.y + 3, w: stabReach(h) + 2, h: 10 });
     } else if (h.atkKind === 'stab' && el >= 2 && el <= 6) {
       // the rogue's swing: a small arc from chest height down and out to the side, so it also catches enemies at
       // the rogue's feet (user request 2026-12-18). Reach 18 px (10% longer than the old 16 px stab).
@@ -1489,6 +1495,7 @@ function shoveStep(e) {
   if (e.shove) { e.shove -= s; if (Math.abs(e.shove) < 0.05) e.shove = 0; }
 }
 function shoveFoe(e, h) {
+  if (e.type === 'security') return;
   // (away from the hero, whichever side it's on)
   const dir = Math.sign(e.x + e.w / 2 - (h.x + h.w / 2)) || h.face;
   e.shove = dir * (FINISHERS.has(h.atkKind) ? FINISH_SHOVE[h.cls] : SHOVE[h.cls]);
@@ -1544,10 +1551,10 @@ function shotTier(p) {
   if (p.stagger) return 'medium';
   return p.third ? 'light' : 'quick';
 }
-function hitWeight(t, tier) {
+function hitWeight(t, tier, more = 0) { // (more: a promoted knight's chop)
   if (!tier) return;
   const [stop, screen] = HIT_TIERS[tier];
-  hitstop(stop); if (screen) shake(screen);
+  hitstop(stop + more); if (screen) shake(screen + more / 2);
   if (t && t.enemy && G.stopAt === G.t) { t.enemy.shookAt = G.t; t.enemy.shookLen = G.hitstop; } // (the pause ran: hitstop)
 }
 const BACKHAND_REACH = 24; // the second hit's reach past the body, as the slash's
@@ -1571,7 +1578,7 @@ function meleeHit(box, dmg, kb, heavy) {
     const hp0 = t.enemy ? t.enemy.hp : 0;
     const sx = clamp(h.face > 0 ? box.x + box.w - 4 : box.x + 4, t.box.x, t.box.x + t.box.w);
     G.hitAt = { x: sx, y: box.y + box.h / 2 };
-    const res = t.hit(heroDmg(dmg) * (back ? heroFx().backstabMul || BACKSTAB_MUL : 1), h.face, kb, heavy, { melee: true, back, fromAbove: h.y + h.h <= t.box.y + 6, stun: h.chargeT > 0 ? chargeStun(h) : punchStun(h, t) });
+    const res = t.hit(heroDmg(dmg) * (back ? heroFx().backstabMul || BACKSTAB_MUL : 1), h.face, kb, heavy, { melee: true, back, fling: launching(h) && !!t.enemy && flies(t.enemy), fromAbove: h.y + h.h <= t.box.y + 6, stun: h.chargeT > 0 ? chargeStun(h) : punchStun(h, t) });
     G.hitAt = null;
     if (res === 'armor') { // it bounced off (54-armor.js, which has shown it): no weight, no push, and the hero is thrown back
       any = armored = true;
@@ -1600,7 +1607,7 @@ function meleeHit(box, dmg, kb, heavy) {
       // impossible for the rogue, whose short swing has to touch a head to hit it)
       if (h.cls === 'rogue') { h.slipT = heroFx().slipLen || ROGUE_SLIP; h.slipMore = ROGUE_SLIP_MORE; }
       sparks(sx, box.y + box.h / 2, heavy ? 8 : 5);
-      hitWeight(t, back ? 'heavy' : meleeTier(h, heavy)); // (the pause, the foe's shake, the screen's: HIT_TIERS)
+      hitWeight(t, back ? 'heavy' : meleeTier(h, heavy), rankWeight(h)); // (the pause, the foe's shake, the screen's: HIT_TIERS)
     }
   }
   if (armored) armorRecoil(h);
@@ -1624,7 +1631,7 @@ function heroPoseBase(h) {
   if (h.dead > 0) return 'hurt';
   if (h.hurtT > 8 || h.stagger > 0) return 'hurt';
   if (h.drinkT > 0) return drinkPose(h); // (58-snacks.js)
-  if (h.punchT > G.t && h.onGround && Math.abs(h.vx) < 0.4 && h.atkT === 0 && h.dashT === 0 && !h.blocking && h.hurtT === 0) return 'clock0'; // (only standing at it: it never stops anybody)
+  if (sitting(h)) return h.sitT % 260 > 252 || h.sitT > BENCH_WAIT + 900 ? 'sit1' : 'sit0'; // (on a bench: 58-snacks.js; left there long enough, they nod off)
   if (h.dashT > 0) return h.cls === 'rogue' ? 'atk1' : 'kick';
   if (h.chargeT > 0) return h.cls === 'knight' ? 'krush' : 'sp0';
   if (h.backflip > 0) return 'flip0';
@@ -1646,6 +1653,7 @@ function heroPoseBase(h) {
       case 'volley': return el < 5 ? 'atk0' : 'sp1';
       case 'stab': return h.combo === 2 ? (el < 2 ? 'rcut0' : 'rcut1') : h.combo === 3 ? (el < 2 ? 'atk0' : 'rlunge') : el < 1 ? 'rwind' : 'atk1';
       case 'cstab': return el < 4 ? 'charge0' : 'lunge'; // coiled, then driven out
+      case 'rush': return h.rushT > 0 ? 'krush' : 'sp0'; // (behind the shield, then settling on it)
       case 'throw': return (el < 3 ? 'rfling' : 'rflung') + (h.throwUp ? 'u' : ''); // the arm flung out, empty: the dagger leaves on frame 0
       // (the wizard's: the staff thrusts as the shard leaves it, then drops low; whips up as the lance leaves; is raised and
       // driven down. The shots leave on frame 0, and the staff used to thrust at frame 5, after they had gone)
@@ -1804,7 +1812,7 @@ function respawnAtCheckpoint() {
   endFight(false, true);
   if (G.entry) heartsBack(G.entry.rt);
   if (wasFight && G.entry) sendCapsule();
-  respawnFoesPast(G.entry, cp.x, cp.y); // the stretch ahead is fresh again
+  respawnFoesPast(G.entry, cp.x, cp.y, cp.gone); // the stretch ahead is fresh again
   if (G.entry) { resetRise(G.entry.rt, cp.y); resetHatch(G.entry, cp.y); } // (56-rising.js: the lava waits for the climb again)
   if (G.run) G.run.lastStand = false; // and the Rejection Amulet's Last Stand comes back (user request 2026-12-19)
   G.projectiles = G.projectiles.filter((p) => p.friendly);
@@ -2253,10 +2261,11 @@ const ENEMY_DEFS = {
   spider: { w: 12, h: 10, hp: 2, fly: true },
   mimic: { w: 16, h: 12, hp: 3 },
   warlock: { w: 14, h: 20, hp: 3, fly: true },
+  security: { w: 18, h: 24, hp: 6 }, // (57-security.js)
 };
 const FLIER_KB = 0.75, FLIER_KB_DECAY = 0.75; // a flier's knockback: first-frame speed per kb, then it eases off
 const MELEE_MIN_KB = 1.8; // knockback floor for melee hits: walkers slide ~11 px, fliers shift ~5 px
-const WALKERS = new Set(['slime', 'bot', 'goblin', 'keeper', 'intern', 'mimic']);
+const WALKERS = new Set(['slime', 'bot', 'goblin', 'keeper', 'intern', 'mimic', 'security']);
 // the Buzzword Bat's vocabulary (more of it, user request 2026-12-19); picked at random, never the same twice in a row
 const BUZZWORDS = [
   'SYNERGY!', 'ROCKSTAR!', 'NINJA!', 'LEVERAGE!', 'DISRUPT!', 'CIRCLE BACK!', 'BANDWIDTH!', 'PIVOT!', 'GO-GETTER!', '10X!',
@@ -2297,6 +2306,7 @@ function enemyHarmful(e) {
   if (e.type === 'ghost') return e.alpha > 0.6;
   if (e.type === 'mimic') return e.state === 'bite';
   if (e.type === 'warlock') return e.state !== 'blink';
+  if (e.type === 'security') return securityHarmful(e);
   return true;
 }
 
@@ -2315,26 +2325,32 @@ function enemyHit(e, dmg, dir, kb, heavy, info) {
     e.vx = dir * 0.6; e.st = 6;
     return armorCue(e, e, dir, info); // (54-armor.js)
   }
+  if (e.type === 'security') { if (!securityOpen(e)) return armorCue(e, e, dir, info); kb = 0; } // (a steel drum, till it is stuck)
   if (info.stun) stunEnemy(e, info.stun);
   if (e.type === 'mimic' && (e.state === 'closed' || e.state === 'idle')) { e.state = 'twitch'; e.st = 14; }
   if (info.melee) kb = Math.max(kb, MELEE_MIN_KB); // every melee hit pushes a little (user request 2026-12-18)
   e.hp -= dmg; e.flash = 8;
   if (G.training) trainingHit(dmg); // (the dev harness's training room counts it)
   floatText(e.x + e.w / 2, e.y - 2, dmg, info.back ? '#ff4a4a' : info.burst ? '#ffe070' : info.zap ? '#d8b8ff' : '#ffffff', info.big); // (a backstab's in red, the ranger's arrows bursting gold, the wizard's lightning through water violet)
-  if (WALKERS.has(e.type)) { e.vx = dir * kb * 0.8; e.vy = e.type === 'mimic' ? 0 : -1.2; e.st = 10; }
+  if (e.type === 'security') e.vx = 0;
+  else if (WALKERS.has(e.type)) { e.vx = dir * kb * 0.8; e.vy = e.type === 'mimic' ? 0 : -1.2; e.st = 10; }
   // fliers slide back over a few frames (about 3 x kb in all) instead of jumping there at once (user report 2026-12-18)
   else if (e.type !== 'spider' && e.type !== 'warlock') e.kvx = (e.kvx || 0) + dir * kb * FLIER_KB;
   Sound.sfx('hit');
-  if (e.hp <= 0) {
-    e.dead = true;
-    Sound.sfx('kill');
-    sparks(e.x + e.w / 2, e.y + e.h / 2, 12, ['#ffffff', '#fff0a0', '#b0f0ff'], 2.2);
-    puff(e.x + e.w / 2, e.y + e.h / 2, 8, '#ffffff', 2, 1);
-    hitstop(3);
-    if (e.type === 'mimic') coinBurst(e);
-    if (e.type === 'warlock' && G.spell && G.spell.src === e) endSpell(true);
-  } else if (e.type === 'warlock') warlockBlink(e);
+  if (e.hp <= 0 && info.fling) { e.hp = 0.25; e.doomed = true; } // (sent flying: it dies where it lands, flingStep)
+  else if (e.hp <= 0) foeDies(e);
+  else if (e.type === 'warlock') warlockBlink(e);
   return true;
+}
+function foeDies(e) {
+  e.dead = true;
+  Sound.sfx('kill');
+  sparks(e.x + e.w / 2, e.y + e.h / 2, 12, ['#ffffff', '#fff0a0', '#b0f0ff'], 2.2);
+  puff(e.x + e.w / 2, e.y + e.h / 2, 8, '#ffffff', 2, 1);
+  hitstop(3);
+  if (e.type === 'mimic') coinBurst(e);
+  if (e.type === 'security') securityDown(e);
+  if (e.type === 'warlock' && G.spell && G.spell.src === e) endSpell(true);
 }
 
 /**
@@ -2353,7 +2369,7 @@ function ghostAlpha(ph) {
 
 /* A checkpoint is safe (DESIGN-RULES 6.4, drawn levels only): nobody hunts a hero who stands by one, and nobody walks up to
  * it. A foe that was hit in the last CALM_MAD frames is the exception, so it is no place to shoot from for nothing. Level 3's
- * wisps used to hit a hero who had only stopped to punch the clock, every four seconds. */
+ * wisps used to hit a hero who had only stopped at the checkpoint, every four seconds. */
 const CALM_REACH = 56, CALM_MAD = 240;      // px each side of the checkpoint; frames a foe stays angry
 const WISP_SIGHT = 120, WISP_ROAM = 56;     // px from a drawn level's wisp's own spot: where it sees the hero, how far it drifts (it was 220 from wherever it was, and 160)
 /** The checkpoint that x and `feet` are by, if any. */
@@ -2483,6 +2499,7 @@ function updateEnemyBody(e) {
   // (an elite's title now shows as its name tag, drawEnemyTags in 58-economy.js)
   switch (e.type) {
     case 'slime': {
+      if (e.def && e.def.hungry && hungryStep(e)) break; // (57-hungry.js)
       if (e.lungeCd > 0) e.lungeCd--;
       if (e.state === 'coil') {
         e.face = dx > 0 ? 1 : -1;
@@ -2810,12 +2827,14 @@ function updateEnemyBody(e) {
       }
       break;
     }
+    case 'security': updateSecurity(e, h, dx, dy); break; // (57-security.js)
     default: break;
   }
   // contact damage
   if (enemyHarmful(e) && h.dead === 0 && h.slipT === 0 && h.chargeT === 0 && rectsOverlap(e, heroHurtBox(h))) {
     const r = hurtHero(1, ex);
-    if (r === 'blocked') {
+    if (r === 'blocked' && e.type === 'security') securityBlocked(e);
+    else if (r === 'blocked') {
       e.vx = -Math.sign(dx) * 2.5; e.st = 12;
       if (!WALKERS.has(e.type) && e.type !== 'spider' && e.type !== 'warlock') e.x -= Math.sign(dx) * 10;
     }
@@ -2840,6 +2859,7 @@ function drawEnemy(g, e, ox, oy) {
   };
   switch (e.type) {
     case 'slime': {
+      if (e.belly) { drawFatSlime(g, e, x, y, pick); break; } // (57-hungry.js)
       const spit = e.state === 'spit';
       if (e.state === 'coil') { g.drawImage(pick(Spr.slime[2]), x - 2 + (G.t % 4 < 2 ? 1 : 0), y + e.h - 11 - el, 18, 11); break; } // squashed flat, about to spring
       const f = spit ? (e.st2 % 8 < 4 ? 2 : 0) : e.st > 0 ? 1 : [0, 1, 0, 2][Math.floor(e.t / 8) % 4];
@@ -2902,6 +2922,7 @@ function drawEnemy(g, e, ox, oy) {
       }
       break;
     }
+    case 'security': drawSecurity(g, e, x, y, pick); break;
     default: break;
   }
   // telegraph: blinking "!" over enemies about to attack
@@ -2953,7 +2974,7 @@ function drawKeeperClub(g, e, x, y, stun) {
  *  second. An elite can't be held still (stunEnemy), so it carries the mark, as a boss does. */
 function drawSpellState(g, e, ox, oy) {
   if (e.dead || !frozenSolid(e) || (e.frozenUntil - G.t < 30 && G.t % 6 < 3)) return;
-  if (e.elite && e.type !== 'keeper') drawFrostMark(g, e, e.x + e.w + 5, e.y + 2, ox, oy); else drawFrozen(g, e, ox, oy);
+  if (standsFirm(e)) drawFrostMark(g, e, e.x + e.w + 5, e.y + 2, ox, oy); else drawFrozen(g, e, ox, oy);
 }
 /** The frost mark (user request 2026-12-22, of bosses: "make sure the mark appears visually too"): a snowflake, white and
  *  pulsing in a blue glow (what the lightning shatters), centred on (wx, wy) in the world; a boss carries it over its head,

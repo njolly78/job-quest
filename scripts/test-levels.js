@@ -76,7 +76,7 @@ ok('a secret room is plain wall until it is hit; the thing in it is kept, and th
     for (let t = 0; t < 40 && !q.open; t++) { D.hold('attack', t === 0); D.step(1); }
     assert(q.open, id + ': one attack did not open it');
     h.x = q.s.spot.x - 5; h.y = foot - h.h; D.step(12); // (past the blow's hitstop)
-    assert(G.stash.found.includes(q.s.item), id + ': the ' + q.s.item + ' was not kept');
+    assert(G.stash.found.some((k) => k === q.s.item || k === q.s.item + '@' + id), id + ': the ' + q.s.item + ' was not kept');
     D.step(90); D.hold('jump', true); D.step(1); D.hold('jump', false); D.step(5);
     J.playZone(id); D.step(5);
     assert(G.entry.rt.secrets[i].open && G.entry.rt.secrets[i].taken, id + ': shut again');

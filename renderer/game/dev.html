@@ -50,7 +50,7 @@
       <h2>Hero class</h2>
       <div class="classes" id="classes"></div>
       <div class="row" style="margin-top:8px">
-        <label>Name <input id="heroName" value="Avery" size="10" style="background:#0e0c18;color:#fff;border:1px solid #4a4280;border-radius:4px;padding:4px"></label>
+        <label>Name <input id="heroName" placeholder="Hero" maxlength="16" size="14" autocomplete="off" style="background:#0e0c18;color:#fff;border:1px solid #4a4280;border-radius:4px;padding:4px"></label>
         <button id="lvlUp">Level up</button>
       </div>
     </div>
@@ -92,6 +92,7 @@
         <select id="zoneSel"></select>
         <button id="go">playZone()</button>
         <button id="toMap">toMap()</button>
+        <button id="opening">Opening (.)</button>
         <button id="append">Log milestone</button>
         <select id="appendMs"><option>applied</option><option>response</option><option>interview</option><option>offer</option><option>rejected</option></select>
       </div>
@@ -150,7 +151,9 @@
   const $ = (id) => document.getElementById(id);
   const canvas = $('game');
   const CLASSES = ['knight', 'ranger', 'rogue', 'wizard', 'monk'];
-  let hero = { name: 'Avery', cls: 'knight', level: 1 };
+  let hero = { name: '', cls: 'knight', level: 1 };
+  try { hero.name = localStorage.getItem('jq-dev-name') || ''; } catch { /* not kept */ } // (typed here, as the game's own first question has it)
+  $('heroName').value = hero.name;
   let zones = [];
   let muted = false;
 
@@ -242,6 +245,13 @@
     log({ setWorld: zones.length + ' zones', biomes: zones.map((z) => z.biome).join(',') });
   }
 
+  // the campaign as a new game starts it: the fall, the waking up, and Level 1 (77-letgo.js)
+  function playOpening() {
+    $('preset').value = 'campaign'; loadPreset();
+    zones[0].intro = { scene: true, pick: true };
+    JQGame.setWorld(zones); syncZoneSelect(); JQGame.playZone(zones[0].id); JQGame.focus();
+  }
+
   // ---- mount like the app does
   JQGame.mount(canvas, {
     onEvent(evt) {
@@ -261,7 +271,7 @@
           JQGame.setWorld(zones); syncZoneSelect();
           if ($('sendRewards').checked) {
             const r = first
-              ? { firstClear: true, xp: 0, breakdown: [{ label: 'Level clear', xp: 20 }, { label: 'Coins', xp: evt.coins }, { label: 'No damage', xp: evt.damageTaken ? 0 : 10 }, { label: 'Challenge met', xp: evt.challengeMet ? 25 : 0 }].filter((b) => b.xp), relic: Math.random() < 0.5 ? { id: 'quill', name: 'Quill of Persuasion', rarity: 'rare' } : null, levelUp: Math.random() < 0.4 ? { level: hero.level + 1, title: 'Seasoned Applicant' } : null }
+              ? { firstClear: true, xp: 0, breakdown: [{ label: 'Level clear', xp: 20 }, { label: 'Coins', xp: evt.coins }, { label: 'Challenge met', xp: evt.challengeMet ? 25 : 0 }].filter((b) => b.xp), relic: Math.random() < 0.5 ? { id: 'quill', name: 'Quill of Persuasion', rarity: 'rare' } : null, levelUp: Math.random() < 0.4 ? { level: hero.level + 1, title: 'Seasoned Applicant' } : null }
               : { firstClear: false, xp: 0, breakdown: [], relic: null, levelUp: null };
             r.xp = r.breakdown.reduce((a, b) => a + b.xp, 0); r.totalXp = 100 + r.xp;
             if (r.levelUp) { hero.level = r.levelUp.level; JQGame.setHero(hero); }
@@ -282,12 +292,13 @@
   canvas.focus();
 
   $('load').onclick = () => { loadPreset(); JQGame.focus(); };
+  $('opening').onclick = playOpening;
   $('start').onclick = () => { JQGame.start(); JQGame.focus(); };
   $('pause').onclick = () => { JQGame.pause(); log({ isPaused: JQGame.isPaused() }); };
   $('resume').onclick = () => { JQGame.resume(); JQGame.focus(); log({ isPaused: JQGame.isPaused() }); };
   $('mute').onclick = () => { muted = !muted; JQGame.setAudio({ muted }); $('mute').classList.toggle('on', muted); JQGame.focus(); };
   $('lvlUp').onclick = () => { hero.level++; hero.name = $('heroName').value; JQGame.setHero(hero); JQGame.focus(); };
-  $('heroName').onchange = () => { hero.name = $('heroName').value; JQGame.setHero(hero); };
+  $('heroName').oninput = () => { hero.name = $('heroName').value; JQGame.setHero(hero); try { localStorage.setItem('jq-dev-name', hero.name); } catch { /* not kept */ } };
   $('go').onclick = () => { const z = zones[Number($('zoneSel').value)]; if (z) log({ playZone: JQGame.playZone(z.id) }); JQGame.focus(); };
   $('append').onclick = () => {
     const m = $('appendMs').value;
@@ -364,12 +375,15 @@
     if (ev.repeat || ev.ctrlKey || ev.altKey || ev.metaKey || ev.target.tagName === 'INPUT' || ev.target.tagName === 'SELECT') return;
     const k = ev.code, room = inRoom();
     if (k === 'KeyY') enterRoom();
+    else if (k === 'Period') playOpening(); // (every letter is taken: T is the TV look)
     else if (k === 'KeyB') { tr.biome = (tr.biome + 1) % TR_BIOMES.length; log({ training: 'biome ' + TR_BIOMES[tr.biome] }); if (room) enterRoom(); }
     else if (/^Digit[5-9]$/.test(k)) { hero.cls = CLASSES[Number(k.slice(5)) - 5]; JQGame.setHero(hero); syncClassButtons(); }
     else if (k === 'KeyF' || k === 'KeyG') tr.foe = (tr.foe + (k === 'KeyG' ? 1 : TR_FOES.length - 1)) % TR_FOES.length;
     else if (k === 'KeyN') tr.count = (tr.count + 1) % TR_COUNTS.length;
     else if (k === 'Digit1') tr.still = !tr.still;
     else if (k === 'Digit2') tr.elite = !tr.elite;
+    // promotions (57-promotions.js), in any level: 4 up, 3 down; below 0 they are off, and the game is as it is
+    else if (k === 'Digit3' || k === 'Digit4') { const r = JQGameDev.G.rank, n = k === 'Digit4' ? (r == null ? 0 : Math.min(5, r + 1)) : (r == null ? null : r === 0 ? null : r - 1); JQGameDev.rank(n); log({ rank: n == null ? 'off (the game as it is)' : n }); }
     else if (k === 'Minus' || k === 'Equal') { tr.hp = Math.max(0, Math.min(TR_HP.length - 1, tr.hp + (k === 'Equal' ? 1 : -1))); log({ training: hpName(TR_HP[tr.hp]) }); }
     else if (k === 'KeyH') tr.boxes = !tr.boxes;
     else if (k === 'KeyU') tr.auto = !tr.auto;

@@ -155,7 +155,8 @@
     };
   }
 
-  function cleanName(s) { const t = String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, '').trim().slice(0, 16); return t || 'Hero'; }
+  const NAME_MAX = 16; // letters in a hero's name (80-api.js heroName holds to the same)
+  function cleanName(s) { return Array.from((typeof s === 'string' ? s : '').replace(/(?!\s)\p{C}/gu, '').replace(/\s+/g, ' ').trim()).slice(0, NAME_MAX).join('').trim() || 'Hero'; }
   const num = (x, lo, hi, d) => { const v = Number(x); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
 
   /** A save as read from the browser or an imported file, checked and trimmed; null if it isn't one. */
@@ -174,6 +175,7 @@
       if (!e || typeof e !== 'object') break;
       s.cleared[L.id] = {
         at: num(e.at, 0, 8.64e15, 0),
+        // (kept, but shown nowhere: nothing in the game praises a quick clear)
         bestTime: e.bestTime == null ? null : Math.round(num(e.bestTime, 0.1, 86400, 0) * 10) / 10 || null,
         bestCoins: Math.round(num(e.bestCoins, 0, 9999, 0)),
         coinsTotal: Math.round(num(e.coinsTotal, 0, 9999, 0)),
@@ -217,12 +219,12 @@
       const i = L.n - 1, old = Number(L.id.slice(3)) - 1, c = s.cleared[L.id];
       if (i >= open) break;
       const plan = planZone({ milestone: L.milestone, round: L.round || 1, company: L.company, seq: old, biome: L.biome, prevZones: plans.map((z) => ({ seq: z.seq, biome: z.biome, modifiers: z.modifiers, challenge: z.challenge })) });
-      plans.push({ seq: old, biome: plan.biome, modifiers: plan.modifiers || [], challenge: plan.challenge || { type: 'nodamage' } });
+      plans.push({ seq: old, biome: plan.biome, modifiers: plan.modifiers || [], challenge: plan.challenge });
       if (L.retired) continue;
       const map = MAPS[L.id], best = sameMap(L, c) ? c : null;
       zones.push({
         id: L.id, seq: i, questId: 'campaign', company: L.company, milestone: L.milestone, round: L.round,
-        seed: plan.seed >>> 0, biome: plan.biome, map, modifiers: map ? map.mods || [] : plan.modifiers || [], challenge: (map && map.challenge) || plan.challenge || { type: 'nodamage' },
+        seed: plan.seed >>> 0, biome: plan.biome, map, modifiers: map ? map.mods || [] : plan.modifiers || [], challenge: (map && map.challenge) || plan.challenge,
         boss: plan.boss || null, name: L.name || plan.name || '', title: L.name || undefined,
         memo: MEMOS[i],
         stairs: L.n === BASEMENTS ? 'EXIT' : undefined, // (over the last basement's stairs: 77-scene.js)
@@ -279,14 +281,13 @@
     return {
       cleared: done.length, total: LEVELS.length,
       stars: done.filter((L) => s.cleared[L.id].challengeMet).length,
-      bestTimeSum: Math.round(done.reduce((a, L) => a + (s.cleared[L.id].bestTime || 0), 0)),
       relics: new Set(s.relics).size,
     };
   }
 
   const API = {
     MAPS, SAVE_KEY, SAVE_VERSION, CLASS_IDS, LEVELS, MEMOS, CHAPTERS, ENDING, GAME_TEXT, GAME_TEXT_DONE,
-    newSave, cleanSave, cleanName, clearedCount, unlockedCount, isComplete, zonesFor, firstClearXp, recordClear,
+    newSave, cleanSave, cleanName, NAME_MAX, clearedCount, unlockedCount, isComplete, zonesFor, firstClearXp, recordClear,
     pendingCard, chapterIndexFor, stats,
     GEAR_LIVE, GEAR_PATHS, GEAR_REFIT_COST, BOSS_LEVEL_IDS, AMULET_LEVEL_ID, FLASK_AFTER, flaskTier, kitFor, gearTier, hasAmulet, levelHearts, cleanGear, gearFor,
   };

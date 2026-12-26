@@ -15,14 +15,12 @@ function startResults(o) {
   const ch = o.challenge || {};
   const tallies = [
     { kind: 'coins', label: 'COINS', target: o.coins, total: o.coinsTotal, good: o.coinsTotal > 0 && o.coins >= o.coinsTotal, bonus: o.first ? CLEAR_BONUS : 0 }, // (58-snacks.js)
-    { kind: 'time', label: 'TIME', text: fmtTime(o.time) + (ch.type === 'speed' ? '  PAR ' + fmtTime(ch.par || 0) : ''), good: ch.type === 'speed' ? o.met : null, best: o.newBestTime && o.hadBest },
-    { kind: 'damage', label: 'DAMAGE TAKEN', target: o.damage, good: o.damage === 0 },
     { kind: 'challenge', label: 'CHALLENGE', text: CHALLENGE_SHORT[ch.type] || 'None', good: o.met },
   ];
-  const finds = G.entry && findsHere(G.entry.geo); // (59-secrets.js: only where there is something to find)
-  if (finds) tallies.push({ kind: 'finds', label: 'LOST PROPERTY', text: finds.got + ' / ' + finds.total, good: finds.got >= finds.total });
+  const finds = G.entry ? findsHere(G.entry.geo) : []; // (59-secrets.js)
+  if (finds.length) tallies.push({ kind: 'finds', label: 'FOUND', text: finds.join(', '), good: true }); // (never how many there are: a secret that is counted isn't one. User 2026-12-26)
   for (const t of tallies) {
-    t.dur = t.kind === 'coins' ? Math.min(48, Math.max(1, t.target) * 3) + 14 : t.kind === 'damage' ? Math.min(30, t.target * 6) + 14 : t.kind === 'challenge' ? 40 : 26;
+    t.dur = t.kind === 'coins' ? Math.min(48, Math.max(1, t.target) * 3) + 14 : t.kind === 'challenge' ? 40 : 26;
   }
   G.results = Object.assign({}, o, {
     memo: Object.assign({ week: 0, text: MEMO_TEXT.replace('%', o.seg.title), sign: 'A.I.' }, o.seg.zone.memo), mt: 0, // (mt: frames the page has been up)
@@ -92,12 +90,11 @@ function updateResults(P) {
   if (R.phase === 'tally') {
     const T = R.tallies[R.ti];
     R.tt++;
-    if (T.kind === 'coins' || T.kind === 'damage') {
+    if (T.kind === 'coins') {
       const shown = Math.min(T.target, Math.floor(R.tt / 3));
       if (R.tt % 3 === 0 && R.tt / 3 <= T.target && T.target > 0) Sound.sfx('tally');
       T.shown = shown;
     } else if (R.tt === 6) Sound.sfx(T.kind === 'challenge' ? (T.good ? 'starStamp' : 'clink') : 'tally');
-    if (T.kind === 'time' && T.best && R.tt === 16) Sound.sfx('stamp');
     if (R.tt >= T.dur) { R.ti++; R.tt = 0; if (R.ti >= R.tallies.length) finishTallies(R); }
   } else if (R.phase === 'wait') {
     R.waitT++;
@@ -165,10 +162,10 @@ const STAMPS = new Map();
 function stampArt(text, col, scale) {
   const key = text + col + scale;
   if (STAMPS.has(key)) return STAMPS.get(key);
-  const w = textWidth(text, 'big') * scale + 6 + scale * 4, h = 7 * scale + 6 + scale * 2, lean = Math.round(w / 14);
+  const w = textWidth(text, 'big') * scale + 6 + scale * 4, h = 7 * scale + 4 + scale, lean = Math.round(w / 40);
   const flat = makeCanvas(w, h), q = ctx2d(flat), d = painter(q);
   d.r(0, 0, w, h, col); q.clearRect(scale, scale, w - scale * 2, h - scale * 2);
-  drawText(q, text, 3 + scale * 2, 3 + scale, col, { font: 'big', scale });
+  drawText(q, text, 3 + scale * 2, 2 + scale - (scale >> 1), col, { font: 'big', scale });
   for (let i = 0; i < w * h / 16; i++) q.clearRect((i * 37 + i * i * 3) % w, (i * 23 + (i >> 2) * 7) % h, 1, 1); // (where the ink didn't take)
   const c = makeCanvas(w, h + lean), o = ctx2d(c);
   for (let x = 0; x < w; x++) o.drawImage(flat, x, 0, 1, h, x, lean - Math.round(x * lean / w), 1, h);
@@ -202,12 +199,12 @@ function renderResults(g) {
   d.r(px + 3, py + 3, MEMO_W, MEMO_H, 'rgba(0,0,0,0.4)'); d.r(px, py, MEMO_W, MEMO_H, PAPER); d.r(px, py, MEMO_W, 1, '#fffaf0'); d.r(px, py + MEMO_H - 1, MEMO_W, 1, '#c8bca0'); d.r(px + MEMO_W - 1, py, 1, MEMO_H, '#d8ccb0');
   for (const hy of [30, 90, 150]) { d.r(px + 3, py + hy - 2, 4, 4, '#3a3444'); d.r(px + 3, py + hy - 2, 4, 1, '#1a1424'); } // punched, for the file
   drawText(g, 'MEMO', x0, 10, INK, { font: 'big', scale: 2 });
-  d.r(x0, 28, x1 - x0, 1, INK);
+  d.r(x0, 30, x1 - x0, 1, INK);
   const field = (label, val, x, y, w) => { drawText(g, label, x, y, INK_SOFT); drawText(g, fitText(val, w, 'small'), x + textWidth(label) + 4, y, INK); };
   const who = G.heroInfo.name || 'Hero', long = who + ', former employee';
-  field('TO:', textWidth(long) <= 96 ? long : who, x0, 32, 96); field('FROM:', 'Office of the CEO', x0, 40, 86);
-  field('DATE:', (M.week ? 'Week ' + M.week + ', ' : '') + '5:01 PM', x0 + 112, 32, 90); field('RE:', R.seg.title + (R.how === 'forge' ? ', armor forged' : ''), x0 + 112, 40, 118);
-  d.r(x0, 48, x1 - x0, 1, INK);
+  field('TO:', textWidth(long) <= 96 ? long : who, x0, 33, 96); field('FROM:', 'Office of the CEO', x0, 41, 86);
+  field('DATE:', (M.week ? 'Week ' + M.week + ', ' : '') + '5:01 PM', x0 + 112, 33, 90); field('RE:', R.seg.title + (R.how === 'forge' ? ', armor forged' : ''), x0 + 112, 41, 118);
+  d.r(x0, 49, x1 - x0, 1, INK);
   const said = Math.max(R.said || 0, (R.mt - MEMO_UP) * 3); let n = said;
   if (M.hand) wrapText(M.text, x1 - x0 - 10, 'small').forEach((ln, i) => { if (n > 0) drawHand(g, ln, x0, 53 + i * 8, n); n -= ln.length; });
   else memoLines(M.text, x1 - x0).forEach((ln, i) => { for (const w of ln) { if (n > 0) { const t = w.t.slice(0, n); drawText(g, t, x0 + w.x, 53 + i * 8, INK); if (w.cut) d.r(x0 + w.x - 1, 55 + i * 8, textWidth(t) + 2, 1, INK); } n -= w.t.length; } });
@@ -215,17 +212,18 @@ function renderResults(g) {
   if (!R.noPanel && R.rewards && R.phase !== 'tally' && R.phase !== 'wait') drawRewardsPanel(g, R);
   // the foot: how the search is going, who signs it, and who never sees it
   d.r(x0, 148, x1 - x0, 1, '#c8bca0');
-  if (M.week) drawText(g, 'Week ' + M.week + '. ' + (M.sent || 'No') + (M.sent === 1 ? ' application. ' : ' applications. ') + (M.back || 'No') + (M.back === 1 ? ' reply.' : ' replies.'), x0, 151, INK);
-  const sx = drawHand(g, M.sign, x0, 158, 99, 'big');
-  if (M.ps) drawText(g, 'P.S. ' + M.ps, sx + 10, 160, INK);
-  drawText(g, 'cc: the CEO (in a meeting)', x0, 168, INK_SOFT);
+  if (M.week) drawText(g, 'Week ' + M.week + '. ' + (M.sent || 'No') + (M.sent === 1 ? ' application. ' : ' applications. ') + (M.back || 'No') + (M.back === 1 ? ' reply.' : ' replies.'), x0, 150, INK);
+  drawText(g, 'Sincerely,', x0, 158, INK);
+  const sx = Math.max(x0 + 62, drawHand(g, M.sign, x0, 165, 99, 'big') + 10);
+  if (M.ps) drawText(g, 'P.S. ' + M.ps, sx, 158, INK);
+  drawText(g, 'cc: the CEO (in a meeting)', sx, 168, INK_SOFT);
   if (R.canClose) { if (G.t % 40 < 26) drawText(g, 'Z →', x1, 168, INK_BAD, { align: 'right' }); } else drawText(g, 'Z: SKIP', x1, 168, '#a89c8a', { align: 'right' });
-  drawStamp(g, R.how === 'crown' ? 'HIRED' : 'CLEARED', x0 + 156, 16, '#c0283a', 2, R.mt - MEMO_STAMP);
+  drawStamp(g, R.how === 'crown' ? 'HIRED' : 'CLEARED', x0 + 156, 18, '#c0283a', 2, R.mt - MEMO_STAMP);
   if (R.seg.milestone === 'interview') drawMemoPosting(g, 262, 5, R);
   g.restore();
 }
 
-/** Coins, time, damage, the challenge and what was found, as typed lines. */
+/** Coins, the challenge and what was found, as typed lines. No time and no damage taken: the memo praises looking round (user 2026-12-26). */
 function drawMemoTallies(g, d, R, x0) {
   const step = R.tallies.length > 4 ? 15 : 18, right = x0 + 116;
   R.tallies.forEach((T, i) => {
@@ -233,17 +231,15 @@ function drawMemoTallies(g, d, R, x0) {
     const active = i === R.ti && R.phase === 'tally', y = 73 + i * step;
     let val = T.text || '', col = T.good ? INK_GOOD : INK;
     if (T.kind === 'coins') val = (active ? T.shown || 0 : T.target) + ' / ' + T.total;
-    else if (T.kind === 'damage') { val = String(active ? T.shown || 0 : T.target); if (!T.good) col = INK_BAD; } else if (T.good === false && T.kind === 'time') col = INK_BAD;
     else if (T.kind === 'challenge' && !T.good) col = INK_SOFT;
     const lw = textWidth(T.label), big = textWidth(val, 'big') <= 112 - lw, vw = textWidth(val, big ? 'big' : 'small');
     drawText(g, T.label, x0, y + 1, INK_SOFT);
     for (let q = x0 + lw + 4; q < right - vw - 3; q += 3) d.p(q, y + 5, '#b8ac94');
     drawText(g, val, right, y + (big ? -1 : 1), col, { align: 'right', font: big ? 'big' : 'small' });
-    if (T.kind === 'time' && T.best) drawStamp(g, 'NEW BEST', x0 + 46, y + 4, '#2a5ab8', 1, active ? R.tt - 16 : 99);
     if (T.bonus && (!active || R.tt >= 10)) drawText(g, 'First clear +' + T.bonus, x0, y + 8, INK_GOOD);
     if (T.kind === 'challenge' && (!active || R.tt >= 6)) {
       const s = active ? Math.max(1, 3 - Math.floor(R.tt / 3)) : 1, star = (T.good ? Spr.star : Spr.starDim).r;
-      if (T.good) g.drawImage(star, 0, 0, star.width, star.height, x0 + lw + 5 - (s - 1) * 3, y - 1 - (s - 1) * 3, star.width * s, star.height * s);
+      if (T.good) g.drawImage(star, 0, 0, star.width, star.height, x0 + textWidth('Met') + 3 - (s - 1) * 3, y + 7 - (s - 1) * 3, star.width * s, star.height * s);
       drawText(g, T.good ? 'Met' : 'Missed', x0, y + 8, T.good ? INK_GOOD : INK_SOFT);
     }
   });

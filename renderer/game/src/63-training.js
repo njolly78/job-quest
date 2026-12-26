@@ -140,7 +140,7 @@ function trainingStats() {
 // [key, what it does, the switch it flips (its ON/OFF is shown)]
 const TRAIN_KEYS = [
   ['Y', 'room again (B: biome)'], ['5-9', 'change class'], ['F G', 'previous / next foe'], ['N', 'how many'],
-  ['1', 'still / fights back'], ['2', 'elite', 'elite'], ['- =', 'foe health'], ['P', 'put the foes in'],
+  ['3 4', () => (G.rank == null ? 'promotions: off' : 'rank ' + rankLine())], ['1', 'still / fights back'], ['2', 'elite', 'elite'], ['- =', 'foe health'], ['P', 'put the foes in'],
   ['R', 'bring all back'], ['O', 'clear the foes'], ['0', 'reset the numbers'], ['H', 'hit areas', 'boxes'],
   ['U', 'foes come back', 'auto'], ['I', "can't be hurt", 'god'], ['/', 'hide this list'],
 ];
@@ -159,6 +159,7 @@ function drawTraining(g) {
   const S = G.trainSel || {};
   boxText(g, 'DPS ' + s.dps.toFixed(1) + '   STRING ' + s.string + ' (BEST ' + s.best + ')   LAST ' + s.last + '   TOTAL ' + s.total, Math.round(W / 2), 17, '#c8f0ff', 'center');
   if (S.foe) boxText(g, 'P PUTS IN ' + S.count + 'x ' + S.foe.toUpperCase() + (S.elite ? ' (ELITE)' : '') + ', ' + (S.still ? 'STILL' : 'FIGHTING') + ', HEALTH ' + (S.hp ? 'X' + S.hp : 'AS GAME') + (S.help ? '' : '   / KEYS'), Math.round(W / 2), 28, '#fff0a0', 'center');
+  if (!S.help && G.rank != null) boxText(g, 'RANK ' + rankLine() + '   (3 4)', Math.round(W / 2), 39, '#bfe8ff', 'center');
   if (S.help) {
     // two columns over the room's air, clear of the hero standing on the floor
     const rows = Math.ceil(TRAIN_KEYS.length / 2), y0 = 41, lh = 9;
@@ -166,7 +167,7 @@ function drawTraining(g) {
     TRAIN_KEYS.forEach(([k, what, sw], i) => {
       const x = i < rows ? 8 : 166, y = y0 + (i % rows) * lh;
       drawText(g, k, x, y, '#7af8ff');
-      const w = drawText(g, what, x + 20, y, '#e8e4f4');
+      const w = drawText(g, typeof what === 'function' ? what() : what, x + 20, y, typeof what === 'function' ? '#fff0a0' : '#e8e4f4');
       if (sw) drawText(g, S[sw] ? 'ON' : 'OFF', x + 24 + w, y, S[sw] ? '#a0ffa0' : '#8a84a0');
     });
   }

@@ -147,7 +147,7 @@ function hazardHitFoe(e, fromX, launch) {
   const dir = e.x + e.w / 2 < fromX ? -1 : 1;
   if (!enemyHit(e, Math.max(2 * weakestHit(), Math.ceil(e.maxHp * HAZARD_FOE_PART)), dir, HAZARD_FOE_KB, false, { under: true })) return false;
   e.hazT = G.t + HAZARD_FOE_GAP;
-  if (launch && !e.dead && WALKERS.has(e.type)) { e.vx = dir * Math.abs(launch.vx); e.vy = launch.vy; e.st = Math.max(e.st, 40); e.onGround = false; }
+  if (launch && !e.dead && WALKERS.has(e.type) && e.type !== 'security') { e.vx = dir * Math.abs(launch.vx); e.vy = launch.vy; e.st = Math.max(e.st, 40); e.onGround = false; }
   return true;
 }
 /** Is there a hazard at x on the floor at height `feet`? (Falling and rolling ones, lightning and lava aren't on it; a

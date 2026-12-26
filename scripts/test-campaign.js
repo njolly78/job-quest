@@ -109,6 +109,12 @@ ok('levels open in order: a locked level can\'t be recorded; beating one opens t
   assert.strictEqual(s.cleared['sa-01'].challengeMet, true, 'a star stays once earned');
 });
 
+ok('no level asks for speed or for taking no damage (DESIGN-RULES 3.8)', () => {
+  const s = K.newSave({ name: 'A', cls: 'knight' });
+  for (const L of K.LEVELS) s.cleared[L.id] = { at: 1 };
+  for (const z of K.zonesFor(s, planZone)) assert(['allcoins', 'allslots'].includes(z.challenge.type) && !('par' in z.challenge), z.id + ': ' + z.challenge.type);
+});
+
 ok('first-clear XP matches the job tool: 20 + coins (max 50) + boss 40 + challenge 25', () => {
   assert.strictEqual(K.firstClearXp(K.LEVELS[0], { coins: 80, challengeMet: false }).xp, 70);
   assert.strictEqual(K.firstClearXp(K.LEVELS[4], { coins: 10, challengeMet: true }).xp, 95);
@@ -152,6 +158,11 @@ ok('cleanSave trims bad fields and drops levels beaten out of order', () => {
   };
   const s = K.cleanSave(raw);
   assert.strictEqual(s.hero.name, 'A very long hero');
+  const named = (name) => K.cleanSave({ ...raw, hero: { name } }).hero.name;
+  assert.strictEqual(named('Sa\u200bm\u202e \n   Two'), 'Sam Two'); // (nothing hidden, and one space at a time)
+  assert.strictEqual(named('x'.repeat(5000)).length, K.NAME_MAX);
+  assert.strictEqual(named('\u{1F600}'.repeat(40)), '\u{1F600}'.repeat(K.NAME_MAX)); // (no half letters)
+  assert.deepStrictEqual([named('   '), named(null), named({})], ['Hero', 'Hero', 'Hero']);
   assert.strictEqual(s.hero.cls, 'knight');
   assert.strictEqual(s.xp, 0);
   assert.deepStrictEqual(s.relics, ['quill', 'owl']);
@@ -185,7 +196,7 @@ ok('the purse: an old save\'s potions and bombs come back as coins, once; snacks
   J.setStash({ snacks: { 'sa-02': ['jerky', 'jerky', 'pie'], '__proto__x!': ['coffee'], 'sa-03': 7 }, place: { z: 'sa-02', taken: [1, 1, 'x', 3], coins: 2, damage: -4, frames: 90.5 }, falls: { z: 'sa-02', n: 3 } });
   const b = J.getStash();
   assert.deepStrictEqual(b.snacks, { 'sa-02': ['jerky'] });
-  assert.deepStrictEqual(b.place, { z: 'sa-02', taken: [1, 3], coins: 2, damage: 0, frames: 90 });
+  assert.deepStrictEqual(b.place, { z: 'sa-02', at: -1, gone: [], posted: [], boss: false, taken: [1, 3], coins: 2, damage: 0, frames: 90 }); // (from before a level had several coolers)
   assert.deepStrictEqual(b.falls, { z: 'sa-02', n: 3, sent: false });
   J.setStash({ place: 'x', falls: [], snacks: [] });
   assert.deepStrictEqual([J.getStash().place, J.getStash().falls, J.getStash().snacks], [null, null, {}]);

@@ -11,6 +11,7 @@
  * freely for that and are drawn every frame.
  *
  * What a player has to read, at a glance:
+ *   the plug    out of the wall, and the light on all the same: the sign that a thing here is about to change (user 2026-12-26)
  *   the eye     green safe, amber about to print or slide, red jammed or waking
  *   the jaw     wide open with the fuser glowing: a hit counts in full. Gritted teeth: it bounces off
  *   the paper   a sheet peeks out low or high just before it is fired from there
@@ -36,7 +37,7 @@ let prnToDo = null;
 function printerWarm(b) {
   if (!prnToDo) {
     prnToDo = new Map();
-    for (const hp of [b.maxHp, 1]) for (const [state, n] of [['wake', 86], ['walk', 40], ['sheetWind', 60], ['sheet', 120], ['drawerWind', 60], ['drawer', 40], ['jamWind', 80], ['jam', 100], ['choke', 142], ['rest', 60]]) for (const t0 of [0, 5]) {
+    for (const hp of [b.maxHp, 1]) for (const [state, n] of [['wake', PRINTER_WAKE + 2], ['paw', PRINTER_PAW + 1], ['walk', 40], ['sheetWind', 60], ['sheet', 120], ['drawerWind', 60], ['drawer', 40], ['jamWind', 80], ['jam', 100], ['choke', 142], ['rest', 60]]) for (const t0 of [0, 5]) {
       const q = { state, hp, maxHp: b.maxHp, tugs: 3, phase: 'open', jaw: 0 };
       for (q.st = 0; q.st < n; q.st++) { const o = printerLook(q, q.st + t0), teeth = o.rise > 3 ? 2 : 1; prnToDo.set(['top', o.rise, o.crest, 1, o.hurt].join(), () => printerTop(o.rise, o.crest, 1, o.hurt)); prnToDo.set(['base', o.legs, o.my, teeth, 1, o.hurt].join(), () => printerBase(o.legs, o.my, teeth, 1, o.hurt)); }
     }
@@ -123,6 +124,8 @@ function printerLook(b, t) {
       Object.assign(o, { legs: 'sit', my: 4, crest: 0, tail: 0, eye: b.tugs ? '#ff3a3a' : '#5aff7a', crumple: b.tugs > 0 });
       o.out = 8 + b.tugs * 4 + (b.state === 'tug' ? 5 - Math.round(st / 5) : t % 180 < 12 ? 1 : 0);
       if (b.state === 'tug') { o.jig = st % 6 < 3 ? 1 : 0; o.rise = st < 14 && st % 6 < 3 ? 1 : 0; }
+      { const k = printerTwitch(b); // the plug jumps, the sheets on top prick up, the light goes out and on; by the second pull its lid lifts too
+        if (k >= 0) { o.flick = Math.sin((k / STIR_LEN) * Math.PI); o.crest = k < 9 ? 1 : 0; o.lid = k > 2 && k < 7 ? 3 : 0; if (b.tugs > 1) { o.rise = k < 8 ? 2 : 1; o.jig = k % 4 < 2 ? 1 : 0; } } }
       break;
     case 'wake': // the light goes red, it heaves itself up on its legs, draws breath, and roars
       o.eye = '#ff3a3a'; o.out = 5; o.tail = clamp((st - 14) / 30, 0, 1);
@@ -130,9 +133,13 @@ function printerLook(b, t) {
       else if (st < 28) Object.assign(o, { legs: 'half', my: 2, jig: st % 6 < 3 ? 1 : 0 });
       else if (st < 52) o.rise = st % 24 < 4 ? 2 : 0;
       else if (st < 62) Object.assign(o, { legs: 'half', my: 2, lean: -2, crest: 0 });
-      else if (st < 80) Object.assign(o, { rise: 14 - (st % 4 < 2 ? 1 : 0), crest: 2, lean: st < 66 ? 2 : 1, wag: 0.3 });
+      else if (st < PRINTER_WAKE - 6) Object.assign(o, { rise: 14 - (st % 4 < 2 ? 1 : 0), crest: 2, lean: st < 66 ? 2 : 1, wag: 0.3 });
       else o.rise = 4;
       break;
+    case 'paw': { // head down, scraping at the floor like a bull: it is about to come
+      const q = st % 20; Object.assign(o, { legs: q < 8 ? 'w0' : q < 12 ? 'w2' : 'half', my: q < 12 ? 1 : 2, lean: q < 8 ? 1 : q < 12 ? -2 : 2, crest: 2, wag: 0.3, rise: q > 14 ? 2 : 0 });
+      break;
+    }
     case 'walk': { // a stomp every 16 frames, on the sound of it; the jaw claps shut with it
       const q = Math.floor((st % 32) / 8);
       o.legs = 'w' + q; o.my = q % 2 ? -1 : 0; o.rise = st % 16 > 11 ? 2 : 0; o.lean = q % 2 ? 0 : 1;
@@ -181,10 +188,11 @@ function printerTail(d, o, white) {
     a = Math.PI + (o.tail > 0 ? Math.min(1.9, (up * i) / 1.6) : -0.7 * (y < 29 ? 1 : 0)) + wave;
     x += Math.cos(a) * 2.6; y = Math.min(29, y + Math.sin(a) * 2.6);
   }
+  if (o.flick) for (let i = 6; i < 11; i++) pts[i][1] -= Math.round(o.flick * (i - 5) * 1.5);
   const [px, py] = pts[10], [qx, qy] = pts[8], up = Math.abs(py - qy) > Math.abs(px - qx), sx = Math.sign(px - qx) || -1, sy = Math.sign(py - qy) || -1;
   for (const pass of [0, 1]) { // the dark edge first, then the cable
     for (let i = 0; i < 10; i++) { const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1); for (let q = 0; q <= n; q++) { const xx = Math.round(lerp(x0, x1, q / n)), yy = Math.round(lerp(y0, y1, q / n)); if (pass) { d.r(xx, yy, 2, 2, white ? P.w : P.g2); d.r(xx, yy, 1, 1, white ? P.w : P.g4); } else d.r(xx - 1, yy - 1, 4, 4, P.o); } }
-    const c = white ? P.w : P.g3, h = white ? P.w : P.g5, m = pass ? 0 : 1, k = pass ? null : P.o; // the plug
+    const c = white ? P.w : P.L, h = white ? P.w : P.w, m = pass ? 0 : 1, k = pass ? null : P.o; // the plug, pale, so it shows on the dark floor
     if (up) { d.r(px - 1 - m, py - 2 - m, 5 + 2 * m, 4 + 2 * m, k || c); d.r(px - m, py + (sy < 0 ? -4 : 2) - m, 1 + 2 * m, 2 + 2 * m, k || h); d.r(px + 2 - m, py + (sy < 0 ? -4 : 2) - m, 1 + 2 * m, 2 + 2 * m, k || h); }
     else { d.r(px - 2 - m, py - 1 - m, 4 + 2 * m, 5 + 2 * m, k || c); d.r(px + (sx < 0 ? -4 : 2) - m, py - m, 2 + 2 * m, 1 + 2 * m, k || h); d.r(px + (sx < 0 ? -4 : 2) - m, py + 2 - m, 2 + 2 * m, 1 + 2 * m, k || h); }
   }
@@ -253,7 +261,7 @@ function drawPrinter(g, b, x, y, white) {
   else if (o.lid !== 3) {
     const h = o.lid === 1 ? 2 : 3, yy = ey + 3 - h;
     if (o.awake) { g.globalAlpha *= 0.28; d.r(10, yy - 1, 10, h + 2, o.eye); d.r(12, yy - 2, 6, h + 4, o.eye); g.globalAlpha /= 0.28; }
-    if (!o.awake) { d.r(13, ey, 3, 2, o.eye); d.r(13, ey, 1, 1, '#ffffff'); }
+    if (!o.awake) { g.globalAlpha *= b.tugs ? 0.34 : 0.2; d.r(10, ey - 2, 9, 6, o.eye); d.r(12, ey - 3, 5, 8, o.eye); g.globalAlpha /= b.tugs ? 0.34 : 0.2; d.r(13, ey, 3, 2, o.eye); d.r(13, ey, 1, 1, '#ffffff'); }
     else { d.r(12, yy, 5, h, o.eye); if (h > 2) d.r(15, yy, 2, 1, P.g5); d.r(15, yy + h - 2, 1, 2, P.o); d.r(13, yy + (h > 2 ? 1 : 0), 1, 1, '#ffffff'); }
   }
   g.restore();

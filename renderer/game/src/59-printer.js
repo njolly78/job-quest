@@ -36,6 +36,13 @@ const PRINTER_CHOKE = 140, PRINTER_COME_TO = 24; // (the last frames of it: it s
 const PRINTER_ORDER = [[['sheet'], ['drawer'], ['jam']], [['sheet', 'drawer'], ['jam'], ['drawer', 'sheet'], ['jam']]]; // all three are met in the first round
 const WRECK_HITS = 5;
 
+// The start of the fight, for all to see (user 2026-12-26: "give 1 more second and telegraph the start of the fight better"): it gets up
+// in silence; then the roar, with the bar filling, the boss music, and a gust that puts the hero back a step; then it paws at the floor.
+const PRINTER_ROAR = 62, PRINTER_WAKE = 112; // frames after the last pull: the roar, and the end of it
+const PRINTER_PAW = 60;                      // frames it paws before it comes on, once a fight
+const PRINTER_GUST = 14, GUST_REACH = 72;    // frames the roar blows, and px in front of it
+/** Getting up, but not roaring yet: the fight hasn't begun, so no bar and no boss music. */
+const printerRising = (b) => b.id === 'printer' && b.state === 'wake' && b.st < PRINTER_ROAR;
 const printerAsleep = (b) => b.state === 'sleep' || b.state === 'tug';
 const printerJammed = (b) => b.state === 'jamWind' || b.state === 'jam';
 /** Its lid is up or its drawer out: a hit does all its damage. */
@@ -43,6 +50,15 @@ const printerOpen = (b) => b.state === 'rest' || b.state === 'choke' || b.state 
 const printerAngry = (b) => b.hp <= b.maxHp / 2;
 /** A wait of the printer's, in frames: shorter when it's angry. */
 function printerT(b, n) { return Math.max(1, Math.round(foeT(n) * (printerAngry(b) ? PRINTER_RUSH : 1))); }
+
+/** Pulled at, it isn't quite still any more (user 2026-12-26: "the transformation is a big surprise"): frames into its twitch, or -1.
+ *  Every second and a half after the first pull, twice as often after the second. */
+const PRINTER_STIR = [84, 44], STIR_LEN = 14, STIR_FIRST = 24;
+function printerTwitch(b) {
+  if (b.state !== 'sleep' || !b.tugs || b.st < STIR_FIRST) return -1;
+  const k = (b.st - STIR_FIRST) % PRINTER_STIR[Math.min(b.tugs, 2) - 1];
+  return k < STIR_LEN ? k : -1;
+}
 
 /** Take the page, or pull it. Three goes wake it (one on a retry); a swing at the sleeping machine counts as one. */
 function pullPage(b) {
@@ -96,12 +112,18 @@ function updatePrinter(b, rt) {
   if (printerAngry(b) && !printerAsleep(b) && G.t % 14 === 0) puff(bx - b.face * 8, b.y + 2, 1, '#3a3444', 1.2, 1.1); // it smokes from half health on
   const look = () => { b.face = hx > bx ? 1 : -1; };
   switch (b.state) {
-    case 'sleep': break;
+    case 'sleep': if (printerTwitch(b) === 1 && Math.abs(hx - bx) < PRINTER_REACH) Sound.sfx('rattle'); break;
     case 'tug': if (b.st > 20) bossSet(b, 'sleep'); break;
     case 'wake':
-      if (b.st === 6 || b.st === 40) Sound.sfx('ring'); // a phone, and nobody picks it up
-      if (b.st === 62) { Sound.sfx('roar'); shake(6); look(); }
-      if (b.st > 84) bossSet(b, 'walk');
+      if (b.st === PRINTER_ROAR) { Sound.sfx('roar'); shake(6); look(); scraps(bx + b.face * 16, b.y + 4, 14); }
+      if (b.st > PRINTER_ROAR && b.st < PRINTER_ROAR + 30 && b.st % 6 === 0) shake(2);
+      if (live && b.st >= PRINTER_ROAR && b.st < PRINTER_ROAR + PRINTER_GUST && (hx - bx) * b.face > 0 && Math.abs(hx - bx) < GUST_REACH) h.vx = b.face * 2.4;
+      if (b.st > PRINTER_WAKE) bossSet(b, 'paw');
+      break;
+    case 'paw':
+      look();
+      if (b.st % 20 === 8) { Sound.sfx('dummy'); shake(1); puff(bx - b.face * 6, A.floorY, 4, '#c8b8a0', 1.6, 0.6); }
+      if (b.st >= PRINTER_PAW) bossSet(b, 'walk');
       break;
     case 'walk': {
       look();
@@ -256,6 +278,13 @@ function wreckStep(entry) {
     if (tileAtPx(h.x + (dir > 0 ? h.w + 2 : -2), h.y + h.h / 2) !== 1) h.x += dir * 1.4;
   }
 }
+/** The player left after it was beaten and has come back: the floor is as it left it. */
+function printerGone(entry) {
+  const rt = entry.rt, x0 = wreckHole({ x: rt.arena.spotX }, entry.geo.len), x1 = x0 + HOLE_WIDE, y = rt.arena.floorY;
+  if (rt.tray) rt.tray.sunk = true;
+  rt.hole = { x0, x1, y, t: HOLE_FULL, open: true, z: { type: 'lava', calm: true, x0, x1, y: WORLD_H, surf: y + 4, phase: 0 } };
+  rt.hazards.push(rt.hole.z); rt.burnt = true; rt.shutLift = 1;
+}
 /** Furniture that stood where the hole is went down with the floor. */
 function overHole(rt, dc) { const o = rt.hole; return !!o && dc.y === o.y && dc.x > o.x0 - 6 && dc.x < o.x1 + 6; }
 /** Is this column's floor gone? (tileAtPx, groundYAt) */
@@ -280,7 +309,9 @@ function shutterStep(entry, cleared) {
   const rt = entry.rt;
   if (!entry.geo.shutter) return;
   if (entry.geo.mini) wreckStep(entry);
-  rt.shutter = !cleared && !(entry.geo.mini ? rt.burnt : rt.objectiveDone); // (the mailroom's waits for the ghost)
+  const was = rt.shutter;
+  rt.shutter = !cleared && !(entry.geo.mini ? rt.burnt : entry.geo.guard ? !rt.enemies.some((e) => e.type === 'security' && !e.dead) : rt.objectiveDone); // (the mailroom's waits for the ghost)
+  if (was && !rt.shutter && entry.geo.guard) { Sound.sfx('unlock'); Sound.sfx('portcullis'); }
   rt.shutLift = rt.shutter ? 0 : Math.min(1, (rt.shutLift || 0) + 0.02);
 }
 function drawShutter(g, entry, cx, cy) {

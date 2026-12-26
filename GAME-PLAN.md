@@ -15,8 +15,12 @@ the user agrees to it. Nothing here is built except Level 1.
 - **Enemies and traps:** a printer mini boss (your printout jams, you pull, it wakes), the fax, Scope Creep, the Micromanager, the endless meeting.
 - **The water cooler is our bonfire:** it stands in front of the boss room and fills you up. Ordinary checkpoints only save your place. **The towns are
   break rooms.** (All the user's ideas; before this every checkpoint was a water cooler and filled you up.)
-- **The finale:** the CEO is on vacation, his assistant has been covering, and behind the door an old computer terminal turns
-  into the last boss, the office mech.
+- **The finale:** his assistant has been covering for the CEO, and behind the door an old computer terminal turns into the last boss, the office mech.
+- **The reason for all of it (2026-12-26):** the CEO put a machine in charge and went on vacation, and it replaced him too. It offers power to whoever keeps other people
+  out, and the ones who say yes become monsters. The CEO is Dave, and he wanders the halls. See "The story".
+- **It starts corporate and turns more fantasy as you climb,** and turns back at the end (2026-12-26).
+- **Levels 1 to 3 stay as they are** (2026-12-26: "I like unemployment hell as it is now. Levels 1-3 are excellent"), and so does Sam giving you his thermos. The story adds only what comes before
+  you can move, so that it is clear how you got here and where you are going.
 - **Two endings, the player's choice:** turn the job down and leave broke but happy, or take it and become the villain.
 - **Foreshadowing throughout: show, don't tell.** Props and ordinary parts of the game, never only in a menu, and no single clue is ever
   necessary. The hold music is flavouring.
@@ -30,13 +34,22 @@ the user agrees to it. Nothing here is built except Level 1.
 
 ## The story
 
-**In one line:** you are sacked, you apply for the only job going, and it turns out to be the job of the person who sacked you.
+**In one line:** you are let go, all the way down, and you climb for the only job going, which turns out to be the job of the person who let you go.
+
+**The whole of it** (agreed, user 2026-12-26: "Yes, write it in"). The CEO put a machine in charge so he could go on vacation, and it replaced him too. It says no to everybody who
+wants in, and offers power to anybody who will keep them out. The ones who say yes become monsters. You are fired, dropped into the basement, and climb for the only job
+going. At the top you find out what the job is.
 
 **What the hero wants:** somebody to say yes. **What the hero needs:** to stop needing it. The ending asks which one won.
 
-**What is really going on:** the CEO's assistant has been covering for years and wants to go home, so they posted their own job.
-The terminal was told to screen applicants and only ever learned to say no. It turns everyone down and reposts the job under
-another company name, so you apply everywhere, and everywhere is the same desk.
+**What is really going on**
+
+- **The machine** is the terminal behind the big door. It was told to screen applicants and only ever learned to say no. It turns everyone down and reposts the job under another
+  company name, so you apply everywhere, and everywhere is the same desk.
+- **The assistant** never took its offer. They answer the phones and read out its answers, because it stays quiet as long as somebody does. They want to go home, so they posted
+  their own job.
+- **So the job is that desk:** the person who says the machine's no for it. It offers it to you because you beat everybody who was guarding it, so nobody
+  would be better at keeping people out.
 
 **The shape.** Hell is applying. The phone screen is the way out. Then the interviews, and a no sends you back down to
 Basement 4: that is what there is to lose, and why nobody gets any further.
@@ -44,11 +57,11 @@ Basement 4: that is what there is to lose, and why nobody gets any further.
 **The spine.** Every step happens because of the last one, or gets in its way. If two steps are only joined by "and then", one of
 them goes.
 
-1. A voice sacks you, **so** you look for the way out, and find a posting by the stairs.
+1. A voice lets you go, and the floor does too, **so** you wake in the basement and look for the way out, and find a posting by the stairs.
 2. **So** you go to print your application, **but** it jams, and beating the printer sets the floor on fire behind you.
 3. **But** nobody answers, and the silence follows you.
-4. **But** at the exit one phone rings, **so** you answer it, and you are out.
-5. **So** a recruiter's light leads you through the forest, **but** halfway there it goes out.
+4. **But** at the exit one phone rings, **so** you answer it, and you are up in the lobby. The front door is open, **but** you want the job.
+5. **So** a recruiter's light leads you through the forest behind the front desk, **but** halfway there it goes out.
 6. **So** you find your own way to the panel and pass, **but** the letter says no, and no means Basement 4.
 7. **So** you take the other door, into the part of the company being taken apart. The letters become armour.
 8. **So** you get further than any applicant has, past the ones who stopped, **and so** somebody upstairs notices: reopened.
@@ -57,6 +70,143 @@ them goes.
 11. **So** you ask the manager who reads it. The manager loves you, and has never met the person in charge.
 12. **So** you go to the final round, **but** nobody there has ever been called, and the voice asks you to go home.
 13. **But** you have come too far, **so** you open the door.
+
+## Why an office is full of monsters (agreed, user 2026-12-26; anything marked proposed is not)
+
+The user: "we are mixing corporate and fantasy, but it doesn't really show or explain why. How does it make sense?", then "I'm fine with there being a corporate fantasy blend
+starting more corporate and transforming to be more fantasy over time. The real question is how we transform from fantasy back to corporate for the ending", then "we still need
+culpability", then "Maybe the CEO got replaced by the machine, and that's why he wanders the halls".
+
+**The rule: the machine changes the building and the things in it. It changes people only if they say yes.** You break it, and everything turns back. It is real: not a dream, and not how
+the hero sees it.
+
+### Who is to blame
+
+- **The CEO, most of all.** He switched it on so that he would not have to do the job, and to replace everybody else.
+- **The bosses.** Each took its offer, and became what they asked for (the ghost, the hydra and the dragon are agreed; the rest are proposed):
+
+  | Boss | The deal they took |
+  |---|---|
+  | Ghosting Ghost (3; nothing in the level shows it) | Never has to answer anybody |
+  | Phone Screen Imp (4) | Never has to hear anybody out |
+  | Panel Hydra (6) | Never has to decide alone |
+  | Technical Golem (9) | Never has to be wrong |
+  | Hiring Manager Dragon (11) | Keeps everything it guards |
+  | Final Round Lich (12) | Never has to finish |
+
+- **The assistant, a little.** They never took the offer, which is why they still look human. But they kept answering the phones, and that kept it running.
+- **Not the ordinary staff.** Nobody made them an offer. Everyone in the break rooms looks as they always did.
+- **Not the small monsters.** They are the machine's paperwork and software: applications, spam, low offers, locks, charts. Nobody is cutting down coworkers.
+- **You, if you accept.**
+
+### How it shows
+
+- **A framed offer letter in every boss room,** signed ACCEPTED, the same page each time. The hydra's has three signatures. When the boss falls the glass cracks. The first is
+  the imp's, in Level 4. By the time the machine makes you an offer, you know that page.
+- **From Level 4, a beaten boss turns back:** a tired person in office clothes, who picks up a coat and leaves. Two seconds, no speech. The printer is only a printer, and the ghost just vanishes, as it does
+  now: it never answers.
+- **It gets stronger as you climb,** because the machine is at the top.
+
+| | What you walk through | What it is when it turns back |
+|---|---|---|
+| **1 to 4, the basements** | An office gone wrong: strip lights and filing cabinets, with fire, flood and paper that bites | The boiler room, the file store, the mailroom, the switchboard |
+| **Break room 1, the lobby** | The most ordinary place in the building. The front door is open, and there is real daylight in it | The same |
+| **5, the forest** | A wood with phone lines through it | The lobby's potted plants |
+| **6, the desert** | Dunes, and desks half buried in them | A beige meeting room |
+| **7, the ruins** | Stone floors coming apart | A floor being refitted (proposed) |
+| **8 and 9, the snow** | A mountain, and a frozen keep | The air conditioning, set too cold |
+| **10 to 12, the sky** | **A whole castle that happens to have desks in it:** a great hall, a dragon's hoard, a hall of the dead with numbered tickets | An open-plan floor, a corner office and a waiting room, with a sky painted on the ceiling (proposed) |
+| **13, behind the big door** | Gold and stone right up to the door. Behind it, a small, plain, dusty office | The same |
+
+- **It is all inside one building.** There is real daylight in three places only: the opening, the lobby's front door, and the end.
+- **The front door was open the whole time.** Try to leave from the lobby after Level 4 and the hero says, "Not without a job." At the end you leave by that same door.
+- **Belongings changed too.** The gear in the Lost and Found was left by people who tried before you, and the machine got to it. When it breaks, each thing is what it was:
+
+  | Class | At the end it is |
+  |---|---|
+  | Knight | The sword is an umbrella |
+  | Wizard | The staff is a desk lamp |
+  | Rogue | The daggers are letter openers |
+  | Ranger | The bow is a coat hanger (proposed) |
+  | Monk | The wraps are wrist braces (proposed) |
+
+- **The armor is yours.** (User, 2026-12-26: "I do like the visual of the character getting gear and becoming the knight over time.") The bosses were given their power, and you earned
+  yours, so each piece is good news all the way up. Turn the job down and it turns back into office things, a piece at a time. Take it, and the armor turns into something monstrous.
+
+### What is said out loud
+
+The user: "the emphasis should be on showing and not telling, but you can tell / explain some in the beginning." Two lines in the whole game, and nothing else explains it:
+
+- **Sam, at the start:** "Be careful. A job up there changes people." It sounds like ordinary advice, and it is literally true. He needs no proof, and nobody comes back from up there until the machine breaks.
+- **Dave, in the last break room:** "It was only supposed to replace everyone else."
+
+**Tried and dropped (2026-12-26),** because each needed another rule to hold it up: what people say comes true; nobody ever goes home, so you punch out; the armor turning you into one of them.
+
+**To settle:** the interns and the Micromanager look like people. Did they take an offer too, or are they paperwork?
+
+## The opening: let go (user, 2026-12-26: "Yes, plan it"; built 2026-12-26)
+
+**Built** (`77-letgo.js`; the period key on the test page plays it), about 58 seconds plus however long the player looks round, before the scene Level 1 starts with. The first version was 12.8 seconds, the second 45.8. User: "very rough and has such little context. It's also very fast. An intro cutscene does
+not need to be rushed"; "None of this can happen in 1 day, so it will have needed to take time"; "Let's do 30-50 seconds"; "I want to ensure we are not giving away the ending in the first scene."
+
+One room, always seen from the same place, and it empties over the years.
+
+| | Seconds | What you see | The Loudspeaker |
+|---|---|---|---|
+| **1. A good place to work** (summer, 9:02) | 10 | A full office: you, Sam, Priya, Bea, Otto, Walt. Bea and Otto throw a paper ball to each other. Priya waters the big plant. Sam leans over and pours you a coffee, and you put a hand up to him. Then everybody claps for Walt, gets up, and goes off to the cake: the office empties | Happy birthday, Walt! There's cake in the break room. |
+| **2. The first one** (autumn, 3:40) | 12 | The line on the PROFIT board falls. Priya packs a box, stops in front of your desk, and sets her little plant on top of your screen. You wave as she goes | Priya... profits are down. I'm so sorry. We have to let you go. |
+| **3. The second** (winter, 4:58) | 7.5 | The line has turned up. Security comes for Walt. Sam steps forward, the guard puts up a hand, and Sam goes back. Everybody else looks down at their desk | Walt. Letting Priya go has helped. Your position is closed. |
+| **4. The rest** (spring, 5:01) | 6 | The line climbs. Bea and Otto wave to each other. You and Sam don't look up. They leave their badges and go. The clock has stopped, the plant is dying | OTTO. BEA. PROFITS ARE UP. LEAVE YOUR BADGES. |
+| **5. Just the two of you** (dusk) | 5 | One light left, over you and Sam. He shakes the last drops out of the thermos into your mug, then sets a small cake on your desk and lights the candle. Nobody says anything | |
+| **6. Your turn** | 9 | The room rumbles, the floor drops open, you hang there a moment, and you go. Sam leans out over the hole with both hands, and you aren't there any more. Then he goes. Over the empty office the line goes off the top of the board | ATTENTION, {NAME}. WE ARE LETTING YOU GO. / YOU TOO, SAM. |
+| **7. The fall** | 6.5 | Under a second for each place, with something waiting in most of them. Priya's plant falls with you, and a page comes down after you | |
+| **8. The landing** | 1.5 | A thump, and the dark. Then the lights flicker on, and the page is on your desk | On the page: NOW HIRING. ONE POSITION. TOP FLOOR. |
+
+**Why people are let go, in one sentence:** the company was losing money, letting Priya go made the line go up, so it never stopped. (User, 2026-12-26: "Nothing explains why people are being fired".) The PROFIT board shows it, and the reason
+gets colder each time: it has to; it worked; it does it because it works; and for you, no reason at all. It is also where the machine learned to say no, which nobody finds out until the top.
+
+**Something passes between people in every part** (user, 2026-12-26: "there should be some sort of interactions between the characters too"), without a word, because the Loudspeaker is the only voice in the room. Each firing leaves everybody a little
+less willing to look up: they all watch Priya go, one of them tries for Walt, and nobody looks up for Otto and Bea. **Only Sam never stops,** so it means more when he gives you the thermos. The big plant dies because Priya was the one who watered it.
+
+**Cleaned up 2026-12-26** (user: "Messages getting shorter are jarring. Animations are jarring and too fast. [...] floor number doesnt make much sense. Loudspeaker needs animation to show where the sound is coming from"). The lines are all about as long as
+each other and stay up about as long; people walk at half a run or less, and everything they do has its in-between drawings; the box on the wall pumps and gives off rings, and the speech window points at it. The same box hangs in Levels 1 to 3.
+
+**Second round, the same day** (user: "the : on the clock pushes the first number when it flashes. Sam is fully drawn whereas the other workers are plain and differently shaped"). Everybody at a desk, you and Sam too, is drawn from the same worker as
+Sam standing up, each with their own hair, beard or glasses. The person it is about looks down, and the rest look round at them. The name is whatever the player typed when the game asked, 16 letters at the most.
+
+- **The voice turns cold** (user, 2026-12-26: "Maybe the tone starts unsure and empathetic and slowly becomes more robotic to show the machine taking over and learning that cruelty and efficiency is the most effective"). It hesitates and is
+  sorry; then it is only polite; then CAPITALS, and two people in one line. It never gets shorter, only colder. The rings off the box go from round and slow to jagged and quick. The light on the box goes from green to red with it, and the friendly chime becomes a ring. The game has small letters now (the "talk" font), so kind and cold look different.
+- **People leave three ways** (user: "1st person walks out, 2nd is escorted by security, then I am dropped into the basement"). Nobody has seen the floor open before it opens under you.
+- **It doesn't say who.** The board gives a reason, but nobody says who is watching it. Nobody mentions a machine, an offer, or Dave, and nothing in the fall is from the top floor. A player will blame ordinary bosses.
+- **Proposed: the kind voice comes back.** Ordinary writing in a warm color is how the assistant speaks later ("The Loudspeaker: two voices"). When it slips out again in Level 4, a player who remembers Priya has heard it before.
+- **Why the office is ordinary and the floors under it are not:** nobody at those desks was made an offer. The bosses' floors have already changed, and it is spreading. By Level 10 it has
+  reached your own floor.
+- **The order of the fall is the order of the game, backwards:** clouds are 10 to 12, snow 8 and 9, ruins 7, desert 6, forest 5, rock and red the basements. Everything you fall
+  past, you climb. Nothing says so.
+- **The clock has stopped at 5:01 by the spring.** That is why every clock in the company says it. Its colon still blinks: it is held there, not broken. The same clock
+  hangs over your desk when you wake up in the basement, and nobody mentions it. (A line used to say so; cut 2026-12-26.)
+- **One joke, in two beats:** letting you go, then Sam. It is a joke and not a rule: nothing else said in the game comes true. Everybody plays it straight. Nobody mentions the small cake.
+- **It waits for the player** (user, 2026-12-26: "Maybe wait for a user input to play the next lines so the player can actually take in the scene"). Five times: the morning, Priya, Walt, Otto and Bea, and the quiet
+  evening. The line stands there and the office carries on behind it until Z; then that moment plays out and the season turns by itself. A press while it is still talking shows the whole line. **Your own line doesn't wait,** nor
+  does anything after it: four lines have asked first, and the floor doesn't. Esc skips the opening, and Esc again skips the waking up. It plays once a save, as the waking up does.
+- **Music:** one small office tune, with fewer instruments as the desks empty. It stops when somebody is let go in front of you, and for all of your turn and the fall.
+- **Easy on the eyes:** the seasons fade into each other from the same view, and each place in the fall is on screen for about a second. No flashing.
+- **After it, two lines of the waking up go,** because now they have been seen: YOUR POSITION HAS BEEN ELIMINATED, and SO HAS YOUR FLOOR. In their place:
+  "FORMER EMPLOYEE {NAME}. WELCOME TO UNEMPLOYMENT HELL." (No floor number: you have only just landed, so it means nothing yet. The numbers are on the stairwells and in the level names, where they show how far you have climbed.)
+- **How we got here is the fall; where we are going is the page.** It is the same posting that already hangs by the stairs. SOMEWHERE FAR ABOVE, SOMEONE IS HIRING. THE ONLY WAY IS UP stays, and is said over it.
+- **Sam gets one new line, and the thermos stays as it is:** "Wait. You're really going up there?" / "Be careful. A job up there changes people." / "Take my thermos. It's a long way, and you'll need it more
+  than me." (Only "Then" comes off the front of the last one.)
+
+**Where it comes back**
+
+- **Level 10:** your old desk, the one ordinary thing in a castle hall, because the person at it is new. The blinds are down now. A square of the floor is newer than the rest. Nobody stops for it.
+- **The way down at the end** is this fall again, slower, in the same order, with every place an office again ("The endings").
+- **Level 13:** among the assistant's door buttons is one with a cover over it. It was the assistant who pressed it: "I'm sorry about your job."
+- **The mech's first words** are the first words of the game: ATTENTION, {NAME}.
+- **Taking the job:** the same office, seen on a small screen. Somebody at your old desk, looking at the clock. Your hand lifts the cover,
+  and the pencil that drew you all those hints is right beside it.
+
+**Still to do:** Level 10 and the endings get their halves when they are drawn. If 45 seconds feels short, the extra time goes to the years going by.
 
 ## The keystones, and how we use them
 
@@ -67,7 +217,7 @@ is a choice only this hero could make, and it answers a question asked at the st
 and moments to breathe out. A surprise lasts a second; knowing lasts a level.
 - One question for the whole game: what happens to people who get this job?
 - From Level 10 each answer makes the yes worse. By Level 12 the player should be afraid of getting what they wanted.
-- In play: the ghost is seen long before it attacks, the lava is heard before it rises, the dragon passes behind the windows.
+- In play: the ghost is seen long before it attacks, the lava is heard before it rises, the dragon passes behind the frosted glass.
 
 **Comedy:** it is true, pushed one step too far. The people in it are serious. A pattern is set up, then broken. It comes from what
 someone wants, not from a clever line. It stops early.
@@ -80,17 +230,23 @@ leads nowhere is cut, or tied to one of these.
 | Motif | Hell (1-4) | Interviews (5-6) | Rejected (7-9) | Inside (10-12) | The position (13) |
 |---|---|---|---|---|---|
 | **The memo** (every level end) | Printed, correct, signed A.I. | The same few lines, one typing mistake | More mistakes; one says "sorry" | Shorter each time, then partly by hand | The last one is signed with a name |
-| **The clock at 5:01** | Stopped, over your desk. It looks broken | The endless meeting is down to finish at 5:02 | Under the ice in the frozen office: 5:01 | The manager's row of clocks, one for each city, all at 5:01 | It moves on, or you stop it again |
+| **The clock at 5:01** | Upstairs as you are let go, and nobody has left. Stopped in the basement too. It looks broken | The endless meeting is down to finish at 5:02 | Under the ice in the frozen office: 5:01 | The manager's row of clocks, one for each city, all at 5:01 | It moves on, or you stop it again |
 | **The hold music** | Tinny, down the phone at the exit | From a speaker in the meeting | One frozen phone, still playing, slowly | The waiting room. People hum it without noticing | The mech's battle music is the same tune, enormous. Then it stops |
-| **The cake, under a HAPPY BIRTHDAY banner** (break rooms) | It has just run out, but for the slice saved for Dave | Not cut: they are waiting for Dave. A broken pipe drips on it; the banner's colours have run | Moss all over it; letters missing from the banner | Whole, under years of dust; the banner is still up, in the dark | A fresh banner, and your slice; or none |
+| **The cake, under a HAPPY BIRTHDAY banner** (break rooms) | It has just run out, but for the slice saved for Dave | Not cut: they are waiting for Dave. A broken pipe drips on it; the banner's colours have run | Moss all over it; letters missing from the banner | Whole, under years of dust, in the dark, and Dave sitting at it alone | A fresh banner in the lobby, and your slice; or none |
 | **Erica's stamp** (break rooms) | DENIED | DENIED, without looking up | Dave's is passed, yours is DENIED | Her desk, and no stamp | DENIED, to the mech. If you turn the job down, your last receipt: APPROVED |
 
 **Other things planted, and where they come back.** Anything that doesn't come back goes.
 
 | Planted | Comes back |
 |---|---|
-| Your weapon, and "they won't be back" (1) | Someone in the waiting room has an empty scabbard (12). You can hand it back |
-| The posting (1) | POSITION AVAILABLE. ACCEPT? (13) |
+| Your weapon, and "they won't be back" (1) | The sword is an umbrella again, and the people who went up there walk out (ending) |
+| Sam: "A job up there changes people" (1) | The bosses turn back (4 on); the machine makes you the same offer (13) |
+| "My badge... it doesn't open anything anymore" (1) | A man in a loud shirt, trying his badge on a door (4, 10) |
+| The signed offer letter in a boss room (4 on) | The same page, with your name on it (13) |
+| The staff elevator (1) | The way down (ending) |
+| The lobby's open front door (break room 1) | You leave by it (ending) |
+| The posting: the page that falls after you, and the one by the stairs (1) | POSITION AVAILABLE. ACCEPT? (13) |
+| The office you fell from, and the floor that opened (1) | Your old desk, somebody new at it, and a newer square of floor (10); the covered button (13); your hand on it (ending) |
 | Basement 4 (1) | Where every no sends you (6), and what the villain's ending looks down on |
 | Your own page, torn and crumpled, the last one posted (2) | On the assistant's desk, taped back together (13) |
 | The printer that wakes when you pull the page (2) | Rows of small ones (10); then the terminal wakes the same way, with a printer on its shoulder (13) |
@@ -101,7 +257,7 @@ leads nowhere is cut, or tied to one of these.
 | The red stapler (1), and the P.S. in the memos (7-9) | The assistant's desk (13) |
 | The small cake on your desk (1) | The last banner is for you (ending) |
 | Sam's thermos, with his name on it (1), his empty desk (1), half his lunch, and the door he took (break rooms 1 and 2) | You let him out and share the cake; or he is asleep at that desk (endings) |
-| Dave's empty chair, and one more postcard from him each time (break rooms) | His photo on the CEO's desk (13); he turns up at last, after the credits |
+| Dave's empty chair, and one more old postcard from him each time (break rooms) | He is sitting at the cake (break room 4); his photo is on the CEO's desk (13); he is the last into the elevator (ending) |
 | Typing and yawns before the Loudspeaker speaks (3 on) | The assistant (13) |
 
 **How to write it** (the short form is `DESIGN-RULES.md`, section 7)**:** the story works with every joke taken out. Nobody in it knows it is funny, and nobody explains a joke. One
@@ -114,8 +270,8 @@ Each level ends with a memo (below), and the count on it goes up: "Week 9. 140 a
 
 ### Part 1: The application (Unemployment Hell, one floor a level)
 
-**1. Basement 4: sacked** (built). You wake at your desk and the Loudspeaker lets you go. Lost and Found, the staff elevator (it works), the
-stairwell. By the stairs, a posting: one position, top floor. Sam, at the next desk, sees you are going to try the climb and gives you his thermos (the user's idea, built 2026-12-24), then walks off
+**1. Basement 4: sacked** (built). Your office empties over the years, the Loudspeaker lets you go, the floor opens, and you fall past the whole game ("The opening: let go", above). You wake in Basement 4. Lost and Found, the staff elevator (it works), the
+stairwell. By the stairs, a posting: one position, top floor. Sam, at the next desk, sees you are going to try the climb, warns you about the jobs up there, and gives you his thermos (the user's idea, built 2026-12-24), then walks off
 to ask HR about a form. His desk is left empty, with the coffee still warm.
 - Job search: let go by a voice on the wall. Office: strip lights, cubicles, the stopped clock.
 
@@ -129,22 +285,23 @@ into the files, they catch, and the lava comes up after you.
 gas. The Ghosting Ghost trails you from the first screen. No stamp: it never answers.
 - Job search: ghosting, spam (Spam Wisp), the first automatic rejections (Auto-Reject Bot). Office: a mailroom under water.
 
-**4. Basement 1: the phone screen** (the old switchboard; Hold Music Corp.). Daylight leaks in between the cables. At the top there is
+**4. Basement 1: the phone screen** (the old switchboard; Hold Music Corp.). Daylight leaks down from the lobby between the cables. A man in a loud shirt tries his badge on a door in the background: red light. At the top there is
 one door with an exit sign and one phone beside it, ringing. You pick it up. Phone Screen Imp. Stamp 1, and the door opens.
 - Job search: phone screens, being on hold, being cut off. Office: switchboards, faxes in pairs, hold music.
 
-**Break room 1.** Outside, in the sun, at the edge of the forest. Full and cheerful: everyone here got a call. The last slice of cake
+**Break room 1: the lobby.** Ordinary, with real daylight through the front door, which stands open. Try to leave and the hero says, "Not without a job." The potted plants behind the
+front desk have grown into a wood. Full and cheerful: everyone here got a call. The last slice of cake
 has just gone, so Sam, who had the desk next to yours, splits his lunch with you (it heals). Erica turns down your first claim.
 
 ### Part 2: The interviews
 
-**5. The Recruiter** (forest; Synergy Grove). A friendly light offers to take you there, and it is good at it: it shows the safe
+**5. The Recruiter** (forest, which is the lobby's plants gone wild; Synergy Grove). A friendly light offers to take you there, and it is good at it: it shows the safe
 branches and lights the gaps. Halfway through the wood it goes out, and you do the rest without it.
 - Job search: the recruiter who is excited about you and then gone. Office: phone lines through the trees, signs that all
   point to the interview, and disagree.
 
 **6. The Panel** (desert; Panel & Panel LLP). The wait is the desert, and the interview is at the end of it. Comfortable offices on
-the horizon turn out to be mirages, platforms and all; the last one is real, and it is the conference centre. The endless
+the horizon turn out to be mirages, platforms and all; the last one is real, and it is the conference center. On the way the man in the loud shirt asks you where his office is. The endless
 meeting (it is down to finish at 5:02, and the clock says 5:01, so you break the projector), then the Panel Hydra. Stamp 2.
 - Job search: weeks of nothing, bad offers (Lowball Goblin), three people with one set of questions, Gatekeepers.
   Office: half-buried desks, meeting rooms.
@@ -173,21 +330,26 @@ A claim from Dave drops out of the mail tube, with sand in it. Erica passes it w
 
 **10. The Trial Day** (sky; Skyline Talent). A day's work and a long ride on an office chair, following your own paperwork. It goes
 round the building and into a shredder.
+- **From here to 12 it is a castle that happens to have desks in it** (user, 2026-12-26: more fantasy as you climb): a great hall with rows of desks, banners with the company's logo, torches in the
+  lamp brackets. The office things listed below are all still there, in stone and gold.
+- On the way you pass your old desk: somebody new at it, and a square of floor newer than the rest ("The opening: let go"). It is the only ordinary thing on the floor. Nothing stops for it.
+- The man in the loud shirt again, at a door. His badge gets a red light. You walk up, and it opens for you.
 - Job search: working for nothing (Unpaid Intern Imps). Office: open-plan desks, the air conditioning for gusts, the Micromanager,
   HR's open door.
 - *Proposed (2026-12-23, from what people recognize in Corporate Sween's manager skits; no jokes taken from them):* the Micromanager fights
   in check-ins. He turns up on a steady beat, whatever you are doing, and the beat gets shorter. And in a break room, a vacation calendar with
   everybody's days crossed out except one person's, who has every day of every month: Dave.
 
-**11. The Manager** (sky; Cloud Nine Capital). Something passes behind the windows on the way up. You break through the glass
+**11. The Manager** (sky; Cloud Nine Capital). Something passes behind the frosted glass on the way up. You break through the glass
 ceiling. Hiring Manager Dragon. Stamp 4.
-- Job search: charm, buzzwords (Buzzword Bats), no straight answers. Office: the corner office.
+- Job search: charm, buzzwords (Buzzword Bats), no straight answers. Office: the corner office, which is now a hoard.
 
 **12. The Final Round** (sky; Final Round Partners). Everyone who ever got this far is still here. The hold music is playing. Sam isn't among them. Final
 Round Lich. Stamp 5, and the door behind it opens.
-- Job search: one more round, same questions: each earlier area's enemies again, in order. Office: the waiting room.
+- Job search: one more round, same questions: each earlier area's enemies again, in order. Office: the waiting room, which is now a hall of the dead with numbered tickets.
 
-**Break room 4.** Nobody. The lights are off. A whole cake, never cut, under years of dust. Erica's desk is there, and her stamp is gone.
+**Break room 4.** The lights are off. A whole cake, never cut, under years of dust, and one person: the man in the loud shirt, sitting under his own banner. "It was only supposed to replace
+everyone else." It stays quiet. Erica's desk is there, and her stamp is gone.
 
 ### Part 5: The position
 
@@ -199,14 +361,14 @@ Round Lich. Stamp 5, and the door behind it opens.
 - **Break rooms** take the place of the towns, after Levels 4, 6, 9 and 12, and do what the towns do. The blacksmith is the
   maintenance bench (scrap for sharpness), the merchant is the vending machine, the villagers are people on their break.
 - **The cake** has a HAPPY BIRTHDAY banner over it (user, 2026-12-23), the same one in every break room, a little more worn each
-  time. It is for Dave, and Dave is never there (proposed, after the user asked whether he
-  should be at every cake). His chair has a balloon on it. Nobody cuts the cake without him, so it sits there and spoils. A nod to
+  time. It is for Dave, and Dave is never there until the last one: he is down the hall, trying to get in. His chair has a balloon on it. Nobody cuts the cake without him, so it sits there and spoils. A nod to
   Office Space, in our own words and look.
 - **The postcards (proposed):** pinned up by the cake, one more in each break room: the same man in the same loud shirt, on a beach, on a
-  boat, on a mountain. Pictures, no writing.
+  boat, on a mountain. Pictures, no writing. They are real, and years old: the corners curl and the colors have gone. Everybody still thinks he is away.
+- **The people in them are ordinary people,** however strange the floor outside gets. Nobody made them an offer.
 - **A new reason each time you don't get any** (user, 2026-12-23): it ran out, a pipe broke over it, moss, dust. Read in order they are
-  bad luck, then neglect, then nobody there at all, which is also what is wrong with the company.
-- **Whose birthday it was (proposed; the cake on your desk is built, 2026-12-24):** there is one small cake with a candle on your own desk in Level 1, easy to miss. If you turn
+  bad luck, then neglect, then nobody there but Dave, which is also what is wrong with the company.
+- **Whose birthday it was (proposed; the cake on your desk is built, 2026-12-24):** there is one small cake with a candle on your own desk in Level 1, easy to miss. In the opening Sam puts it there (built 2026-12-26), after the whole office has turned out for Walt's. If you turn
   the job down, the last banner is new, and the cake is for you.
 - **The water cooler** stands two tiles before a boss room, where every boss level already has a checkpoint. It fills your hearts and the flask and saves
   your place, with a vending machine beside it. Unused: still water, no light. Used: a lit panel, bubbles, a cup in the tray. The same everywhere but for a little
@@ -298,7 +460,7 @@ coming, evening out the levels' coins, the drawing of what beat you, and new mov
 
 The user: "how can we make levelling up feel like an accomplishment? ... The hero should feel like they got stronger as things get harder", then
 "Promotions should make the combos look and feel more dangerous. We can add more color, make things move faster, create bigger impacts. Let's plan
-out how the knight's path would look since he's a good tester", and "1st boss could pick up charge attacks, then extending combos?" Nothing here is built.
+out how the knight's path would look since he's a good tester", and "1st boss could pick up charge attacks, then extending combos?" The knight's moves and swing looks are built to try out (SPEC.md, "Promotions, to try out"; dev harness keys 3 and 4); the campaign does not give them out yet, and the armor is not drawn.
 
 **What is wrong today.** About five level-ups in 20 levels: two give a heart, three a title. Sharpening about doubles your damage by the end and bosses
 grow to 2.2 times their health, so it cancels out. The exciting signature pieces come last (Level 19 of 20). The printer and the ghost give no gear.
@@ -315,7 +477,7 @@ health stops growing (DESIGN-RULES 3.1), or none of this shows.
 | 1. Applicant | The printer, Level 2 | **The charged stab** (built): hold X, let go | Bright blue, as today's | Gauntlets | Level 3: a long reach along narrow walkways |
 | 2. Candidate | The Phone Screen Imp, Level 4 | **Shield Rush, a fourth press:** after the chop he drives about 3 tiles behind the shield, carries small foes along and stuns them at the end. It stops at an edge | Deeper blue with a white core, the crescents longer | Tower shield | Level 5: a crowd on the forest floor |
 | 3. Shortlisted | The Panel Hydra, Level 6 | **Ground Breaker, a heavier chop:** it sends a crack along the floor, about 3 tiles, that hits everything small on it. It stops at a wall or an edge | Blue, with gold sparks where it lands, and a mark left on the floor | Breastplate | Level 7: clearing a floor before it falls |
-| 4. Finalist | The Technical Golem, Level 9 | **The two joined up:** keep X held on the fourth press and the charged stab comes straight out of the rush, with no wait | A short blue afterimage behind the blade | Greaves | Level 10: a crowd, and the small printers |
+| 4. Finalist | The Technical Golem, Level 9 | **The launch:** every charged stab is a longer lance of light that sends small foes flying into whatever is behind them. Keep X held on the fourth press and it comes straight out of the rush. (Only the second half until 2026-12-26; the user: "rank 4 seems minimal compared to the other promotions") | A short blue afterimage behind the blade | Greaves | Level 10: a crowd, and the small printers |
 | 5. Preferred Candidate | The Hiring Manager Dragon, Level 11 | **Ground Breaker, grown:** the crack runs both ways and twice as far | Blue fire along the blade, white at the edge | Banner cape | Level 12: every earlier area's enemies again, in order |
 
 **Why the charge goes first.** All five classes have one already, so the first promotion can go live for everybody at once. It is a new thing to do with a button
@@ -330,6 +492,42 @@ test player, not by a person. Nothing planned for Levels 1 and 2 needs a charge:
 Level 2 has it; the training room keeps every move.
 
 **Spares:** Shield Drop (built; stays a signature piece) and Answer Back (a block raised just as the hit lands makes the next chop come at once).
+
+### The rogue's path (started)
+
+- **1. Applicant, the printer: the thrown dagger** (built): hold X, let go.
+- **2. Candidate, the Phone Screen Imp: Shadowstep** (user, 2026-12-24: "rogue could get the ability to teleport to his kunai after they are thrown by hitting the
+  button again"). Built already, as his last gear piece (Level 19), so it moves up here: throw at one boss, follow at the next. While the dagger flies, C takes him to it;
+  with none in the air C is his dash, as ever. On C, not X: X is his swing, and he would teleport when he meant to cut. The dagger goes through foes, so he comes out
+  behind one, ready for a backstab.
+- 3 to 5: the string, longer and heavier, as the knight's. To plan.
+
+### Direction moves (user, 2026-12-24; the inputs below are proposed, nothing is built)
+
+The user: "let's assume we're building this game for a retro style control scheme with a joystick", and "The combo system could be a good way to flush out
+attacks without needing more buttons. I would want to keep them simple, though. Such as Up, Back, Attack (no more than 3 inputs per combo)", then "they must be
+usable on a keyboard standard, but I want to be able to port them over later".
+
+- **Keyboard first, a joystick later.** Every one has to be comfortable on the arrows and X, and on WASD and J: that is what it is tuned and tested on. The moves
+  read actions (down, forward, attack), not keys, as the rest of the game does, so a stick or a controller can plug in later without touching them.
+
+- **Three inputs at most, the button included** (the user's limit).
+- **The basics stay on single buttons:** the string, the charge, the block or dodge. No level needs a direction move (1.6).
+- **The same few motions for every class,** each class with its own move on them, so what you learn carries over.
+- **On the ground only,** each input within about a quarter of a second of the last. The first key may still be down when the second goes in: fingers overlap on
+  a keyboard, and a stick passes through the diagonal, which is the same thing.
+
+| Input | Clash with what is there now | |
+|---|---|---|
+| Down, Forward, Attack | Small: ducking a shot, then stepping in to swing | **Try first** |
+| Down, Down, Attack | Smallest: nobody ducks twice by accident | **Try second** |
+| Forward, Forward, Attack | Some: small taps to close a gap | Maybe |
+| Down, Back, Attack | Back turns the hero round, so the way he faced has to be kept | Maybe |
+| Up, Back, Attack | Back turns him, Up with Attack is the upward swing, and Up also works doors, signs and mail slots | No |
+| Back, Forward, Attack | Turning round to hit something behind you is exactly this | No |
+
+- **Buttons in use:** jump, attack, special, the thermos, and pause. A stick and four buttons is enough for the port; there is no controller support or key remapping yet (backlog).
+- **Other games' inputs:** motions are common to the whole genre. Our own names, characters and art; a lawyer's look before it is sold.
 
 ### Faster, brighter, heavier: the limits
 
@@ -359,10 +557,10 @@ Level 2 has it; the training room keeps every move.
 
 ## The memo at the end of a level (user's idea, 2026-12-23)
 
-The LEVEL COMPLETE screen becomes an office memo on paper: To, From, Date, Subject, then what the screen shows now (coins, time,
-damage taken, the challenge met or missed, the rewards) as typed lines, then the count of applications and replies. Signed A.I. at the bottom.
+The LEVEL COMPLETE screen becomes an office memo on paper: To, From, Date, Subject, then what the screen shows now (coins,
+the challenge met or missed, the secrets, the rewards; no time or damage since 2026-12-26: DESIGN-RULES 3.8) as typed lines, then the count of applications and replies. Signed A.I. at the bottom.
 
-- **What the player came for is still first and biggest:** level cleared, the time, and a new best as a rubber stamp. The memo is
+- **What the player came for is still first and biggest:** level cleared. The memo is
   read in the time the numbers take to count up, and the same keys still skip it.
 - **From:** the Office of the CEO. Nobody points out the initials. At the foot, every time: "cc: the CEO (in a meeting)".
 - **After a boss,** the stamp goes on the posting, which is clipped to the memo.
@@ -408,7 +606,7 @@ something. The game already starts in a Lost and Found, so this is one idea all 
 | A paper number: 1 | 2, secret area (a closed door) | The first in line in the waiting room (12) | Their number is called at last. They get up and leave |
 | A lamp battery | 3, left by the ghost | The recruiter's (5) | Their light lasts longer, so the dark stretch is shorter |
 | A stamp that says APPROVED | 6, left by the boss | Erica's | She passes one claim: a free snack |
-| A luggage tag | 7, secret area (rubble) | Dave's | His suitcase finds him, and he is home sooner (after the credits) |
+| A luggage tag | 7, secret area (rubble) | Dave's | It has his job title on it, so a player who looks knows who he is before the last break room |
 
 ## The easter egg: a red stapler (user's idea, 2026-12-23)
 
@@ -452,7 +650,7 @@ plate on the desk, A. INGRAM, and the last memo if they read it.
 
 **Later, for a player who did this**
 
-- **Turn the job down:** Alan is in the break room under the new banner, cutting the cake. "I saved you a piece."
+- **Turn the job down:** Alan is in the lobby under the new banner, cutting the cake. "I saved you a piece."
 - **Take the job:** the stapler is on your desk, with a note in their writing. "You'll need this."
 
 **If you fight instead,** they say much less. Before: "He's in a meeting. Do you have an appointment?" After, with the phone down: "Don't go in.
@@ -463,6 +661,7 @@ If I'm not there to answer it..."
 **The user's rules (2026-12-23;** the short form is `DESIGN-RULES.md`, section 7**)**
 
 - **Show, don't tell.** People skip menus, so no clue is only on the death screen, the memo or the map. It has to be in the level, while you play.
+- **A little telling is fine at the beginning** (2026-12-26). The two lines there are, are in "What is said out loud".
 - **Both kinds:** props on the walls, and ordinary parts of the game.
 - **No single clue is ever necessary.**
 - **The hold music is flavouring,** not a clue and not the idea.
@@ -484,8 +683,8 @@ of door buttons, a pencil, the drawings that were never sent, your crumpled page
 
 - **Then it all stops.** Behind the big door the camera hangs down, the tube is quiet, and the door doesn't buzz: you break it down. In the
   mech fight nothing is sent to help you, and you get up anyway.
-- **The villain's ending, shown:** you sit at the desk. On the first small screen Sam wakes up in Basement 4, and the camera turns to follow them.
-  Your hand is next to the pencil. The game ends there.
+- **The villain's ending, shown:** you sit at the desk, in armor that has turned into something monstrous. On the first small screen Sam wakes up in Basement 4, and the camera turns to follow him.
+  Your hand is between the covered button and the pencil: one lets people go, the other helps them. The game ends there.
 
 **Every secret, and its clues.** At least three each, none of them in a menu or in the music. Miss any one and two or more are left. Somebody
 who never falls, reads nothing, or never looks at the walls still has at least one.
@@ -493,9 +692,10 @@ who never falls, reads nothing, or never looks at the walls still has at least o
 | The secret | Its clues (and where) |
 |---|---|
 | The A.I. is a person, and they are looking out for you | the cameras turn to follow you (every level); the exit door is late once, then opens before you get there (7, 10-12); the drawing by the water cooler after a fall (2 on); the Loudspeaker argues with itself (8); a lit window and a shadow at a desk (11); one coat on one hook, under the label A.I. (break room 4) |
-| Nobody is in charge, and the CEO is Dave | the CEO's portrait, always spoiled: cracked, bleached, under moss. The loud vacation shirt always shows (1, 3, 6, 7, 10); the postcards, with the same shirt in them (break rooms 1-3); Dave's empty chair, and a cake nobody will cut without him (break rooms 1-3); the jacket on the empty chair at the endless meeting (6); Erica stamps Dave's sandy claim without looking at it (break room 3); the manager has never met the CEO (11) |
+| The bosses said yes | Sam's line (1); the same signed offer letter in every boss room (4, 6, 9, 11, 12); a tired person where each boss fell (4 on); the ordinary staff, who never change (break rooms); three signatures under the hydra (6) |
+| Nobody is in charge, and the CEO is Dave | the man in the loud shirt whose badge doesn't work (4, 6, 10); the CEO's portrait, always spoiled: cracked, bleached, under moss. The loud vacation shirt always shows (1, 3, 6, 7, 10); the postcards, with the same shirt in them (break rooms 1-3); Dave's empty chair, and a cake nobody will cut without him (break rooms 1-3); the jacket on the empty chair at the endless meeting (6); Erica stamps Dave's sandy claim without looking at it (break room 3); the manager has never met the CEO (11) |
 | Every company is the same desk | mail slots with different company names, all emptying into one mail tube (2); the mail tube, going up through every level (every level); every rejection in break room 2 drops out of that tube, one after another (break room 2); older copies of the posting under the new one (2); NOW SERVING 1, and everybody holds a higher ticket (12) |
-| The machine is only quiet while somebody answers it | a phone rings unanswered as the printer wakes (2); a ringing phone sets off the fax beside it (4); pick up the phone and the printers settle; leave it and they wake (10); the light on the Loudspeaker box: red for the machine, warm for the person, flickering between them (7-9); the machine talks over the person (7-9) |
+| The machine is only quiet while somebody answers it | the printer runs with its plug on the floor (2); a ringing phone sets off the fax beside it (4); pick up the phone and the printers settle; leave it and they wake (10); the light on the Loudspeaker box: red for the machine, warm for the person, flickering between them (7-9); the machine talks over the person (7-9) |
 | The job is waiting for you | the same posting by every exit, a little newer each time: HOURS: UNTIL REPLACED (every level); your badge comes down the tube, and it has your picture on it already (10); the blank label and the pen under the coat (break room 4); an empty chair pulled up beside the shadow (11) |
 
 **Making it hold together**
@@ -527,7 +727,7 @@ Lines, draft 1 (Level 1 is the scene in the game now):
 
 | Level | The Loudspeaker | Mix |
 |---|---|---|
-| 1 | ATTENTION, FORMER EMPLOYEE [YOUR NAME]. YOUR POSITION HAS BEEN ELIMINATED. | All script |
+| 1 | (Years before: kind, then cold. See "The opening".) ATTENTION, [YOUR NAME]. WE ARE LETTING YOU GO. (The floor opens.) YOU TOO, SAM. Then, below: FORMER EMPLOYEE [YOUR NAME]. WELCOME TO UNEMPLOYMENT HELL. | All script |
 | 2 | APPLICATIONS ARE READ IN THE ORDER RECEIVED. DO NOT RUN. | All script |
 | 3 | THANK YOU FOR APPLYING. DO NOT REPLY TO THIS ANNOUNCEMENT. | All script, after a yawn |
 | 4 | PLEASE HOLD. Someone will be- SOMEONE WILL BE WITH YOU. | One slip, put right |
@@ -543,10 +743,10 @@ Lines, draft 1 (Level 1 is the scene in the game now):
 
 **Then the assistant is gone from the desk,** and it is the terminal with nobody in between: ASSISTANT NOT RESPONDING. CONTINUE
 WITHOUT? Y. The mech opens with the first line of the game, your name and all, and this time there is no one reading it: ATTENTION,
-FORMER EMPLOYEE.
+[YOUR NAME].
 
-**In the villain's ending** it runs the other way, in one line, in your hero's voice: "Attention, former em- FORMER EMPLOYEE. YOUR
-POSITION HAS BEEN ELIMINATED."
+**In the villain's ending** it runs the other way, in one line, in your hero's voice: "Attention. We're sorry to be let- WE ARE
+LETTING YOU GO."
 
 The memos follow the same path, a little behind the voice.
 
@@ -557,34 +757,46 @@ The memos follow the same path, a little behind the voice.
 - **The assistant:** the voice on the Loudspeaker. Worn out, polite, not evil. The memos are signed A.I., their initials.
 - **Erica from Accounting:** one claim turned down each time, briefly. She isn't mean; it is her job. In the last fight she
   stamps once and makes no speech.
-- **Dave:** the party is for him, and he is never there. Everybody likes him and nobody can say what he does. He is the CEO on vacation
-  (proposed, and never said aloud). We don't meet him until after the credits.
+- **Dave, the CEO** (user, 2026-12-26: "Maybe the CEO got replaced by the machine, and that's why he wanders the halls"; agreed as Dave the same day)**:** the party is for him, everybody likes
+  him, and nobody can say what he does. He put the machine in charge to replace everybody else and went on vacation. When he came back his badge didn't work, and nobody noticed, because they
+  all think he is still away. A loud vacation shirt, a suitcase, sunburn.
+
+  | Where (the levels are proposed) | What he does |
+  |---|---|
+  | 4 | In the background, trying his badge on a door. Red light |
+  | 6 | Asks you where his office is |
+  | 10 | At a door again. It opens for you and not for him |
+  | Break room 4 | Alone with his own cake. "It was only supposed to replace everyone else" |
+  | The end | The last of them into the elevator. Nobody makes room |
+
+  - **He must not be too lovable,** or he is off the hook. He complains about his badge and never asks about anybody else, until the last break room.
+  - **Monsters ignore him.** It answers how he survives, and it is funnier.
+  - **Nobody says he is the CEO.** The shirt says it: his portrait, the postcards, the photo behind the big door.
 
 ## The finale: the CEO, the assistant and the terminal
 
-**Decided** (user, 2026-12-23): the CEO is away on vacation, believing his A.I. runs everything. His personal assistant has
-really been covering for him. You fight the assistant, burst through the door, and find an old computer terminal with a CRT
+**Decided** (user, 2026-12-23; the CEO's part changed 2026-12-26): the CEO put an A.I. in charge of everything, and it replaced him. His personal assistant has
+really been covering. You fight the assistant, burst through the door, and find an old computer terminal with a CRT
 screen, which turns into the office mech. The mech is the last boss; the assistant is the human part of the story.
 
 **Proposed details**
 
-- **How it fits:** the CEO's marvellous A.I. is a beige computer about forty years old. It only ever answers no. The
+- **How it fits:** the CEO's marvelous A.I. is a beige computer about forty years old. It answers no to everybody who wants in. The
   assistant does everything else, and reads its answers out. The memos are signed "A.I.": the assistant's initials (Alan Ingram, say).
   Nobody points it out; it is there for whoever looks twice.
 - **Fight 1, the assistant,** outside the big door: worn out, polite, not evil. "He's in a meeting."
   Phones ring all round and stacks of memos fly. They fight from
   the chair and never leave the desk. Beaten, they put the phone down, for the first time in years, and warn you: "Don't go in. If I'm not there to answer it..."
-- **The door,** and a checkpoint. A dark office, dust on the desk, one green cursor blinking.
+- **The door,** and a checkpoint. All the gold and stone stops at it. A small, plain, dark office, dust on the desk, one green cursor blinking.
   ASSISTANT NOT RESPONDING. CONTINUE WITHOUT? Y. (The same whether the assistant was beaten or has just left the desk.) It has watched years of rejections, and now nobody is there to hold it back.
 - **Fight 2, the office mech:** the room folds itself round the terminal. Filing cabinet arms whose drawers punch, a printer
   on one shoulder (it jams, as in Level 2), a shredder for a mouth, office chairs for feet, and
-  the CRT for a face. Pieces break off until only the terminal is left. Its biggest attack is stopped once by Erica's stamp.
+  the CRT for a face. Each piece that breaks off lands as an ordinary cabinet, chair or printer, so the fight itself starts turning the place back, until only the terminal is left. Its biggest attack is stopped once by Erica's stamp.
 - Every part of the mech fights in a way an earlier level taught. It has to look nothing like the Technical Golem.
 - The terminal is our own design: no real maker's logo, name or case.
 
-**Dave is the CEO (proposed, and never said aloud).** The man everybody is waiting for is the one on vacation, with no idea
-what his company does. The proof is a framed photo on the desk behind the big door: the same shirt. The clues before that are in
-the foreshadowing table; if Dave is not the CEO, they go.
+**Dave is the CEO** (agreed 2026-12-26; nobody says it aloud). The last proof is a framed photo on the desk behind the big door: the same shirt. The clues before that are in the
+foreshadowing table.
 
 **Not chosen:** the temp in the mech, the Legend, Dave as the voice, a recording of you, the Board.
 
@@ -596,12 +808,22 @@ job means you replace the BBEG and become the villain." How it could play:
 - **The mech comes first, either way.** Taking the job is no way round it. (The assistant's fight can be skipped with the stapler.)
 - **No menu.** The terminal's last working line is POSITION AVAILABLE. ACCEPT? Smash it with your weapon, or press the key.
   It takes a few blows to break, so nobody chooses by accident.
-- **Turn it down: broke but happy.** The clock moves on from 5:01. The waiting room empties and the assistant goes home. Your
-  coins run down to 0 on screen (the save keeps them). On the way out you open the door to the basement, and Sam
-  comes up. You split your slice of cake with him, and walk out of the front door with the others, into daylight.
-- **After the credits of that one (proposed):** Dave walks into the break room at last, sunburnt, with his suitcase. The cake has just run out.
-- **Take the job: you are the villain.** The assistant leaves, delighted. The CEO stays on vacation: a new postcard drops out of the tube. The clock stops at 5:01.
-  Then the game's opening again, seen from upstairs: a desk in Basement 4, and Sam asleep at it. Your hero says the line.
+- **Why it offers it to you:** you beat everybody who was guarding it. It is the same page that hung in every boss room, with your name on it.
+- **Turn it down: broke but happy.** Under 30 seconds of elevator, and it can be skipped (agreed 2026-12-26; the small print is proposed):
+  1. The terminal breaks. The clock moves on from 5:01. The sword in your hand is an umbrella.
+  2. **The staff elevator from Level 1 takes you down.** It is the opening's fall again, slower and in the same order. The doors open on each place, and it is an office again: a waiting room, an air
+     conditioner dripping, a floor being refitted, a beige meeting room, some potted plants. At each stop a piece of your armor turns back into something from an office, and your coins run down with the
+     floor numbers (the save keeps them).
+  3. **It fills up.** The manager, the three interviewers and the rest get in, people again. None of them can look at you. The assistant goes home. Dave is the last of them, with his suitcase, and nobody
+     makes room.
+  4. **At the bottom Sam gets in,** and everybody makes room.
+  5. **The lobby.** The people from the waiting room have come down the stairs. A fresh banner, and the cake is for you. You split your slice with Sam, and walk out of the front door, which was open
+     all along, into daylight.
+  - **Something stays changed,** so that it was not a dream: the manager still coughs a little smoke.
+- **Take the job: you are the villain.** Nothing turns back. You sign, and your page goes in a frame on the wall. Your armor turns into something monstrous. The assistant leaves, delighted. The clock
+  stays at 5:01. Dave tries the door, and gets a red light: you have seen what happens to the person in charge.
+  Then the game's opening again, seen from the desk: on one small screen Sam is asleep in Basement 4; on another, somebody at your old desk is looking at the clock. Your hero says
+  the line, and lifts the cover off the button. The assistant's pencil is beside it. The game ends there, before your hand goes to either.
 - **Afterwards** you can go back to the last room and see the other one. The save remembers which you have seen.
 - Your old hero as a boss is kept for the second game (below), so this one needs a single final boss.
 
@@ -614,7 +836,7 @@ Level 2, in an open stretch with no closed room, as the Ghosting Ghost is in Lev
 
 1. Your application is in the tray of a big old office printer, halfway out. Up takes it.
 2. It sticks. You pull; it pulls back. You pull harder, and it rips.
-3. A phone on the wall is ringing and nobody picks it up. The light on the printer goes from green to red.
+3. The light on the printer goes from green to red. Its plug is lying on the floor. Between pulls it twitches. (There was a phone ringing here; cut 2026-12-26. User: "why would the phone ring for a paper jam?")
 4. It stands up: the paper trays open one over another like jaws, the cable lifts behind it like a tail. The rest of your page is still in
    its teeth.
 
@@ -650,13 +872,59 @@ No menu and no message. You did it, and you saw why.
 - **Small printers** (Level 10, in rows) print and jam the same way, without the drawer. You know them already.
 - **The fax (Level 4, on the phone lines):** faxes come in pairs. A sheet fed into one flies out of the other, behind you. Break one and
   the other stops.
-- **The last boss (Level 13)** wakes the same way, but much bigger: an unanswered phone, a light going red, an office machine standing up. The
+- **The last boss (Level 13)** wakes the same way, but much bigger: running with no plug in the wall, a light going red, an office machine standing up. The
   printer is on its shoulder, and it jams.
+
+## Being tried: coolers, Security, a bigger Level 1 (user, 2026-12-26: "Build it all", then "get the skeleton before polishing")
+
+A rough version is in the game to play. Where another section of this plan, SPEC.md, DESIGN-RULES.md or LEVEL-PLANS.md still says
+otherwise, this is newer; they are brought up to date once the user likes how it plays.
+
+- **Water coolers are the only checkpoint.** Each fills hearts and thermos and keeps the place. No more punch clocks. They stand
+  past a hard fight or a climb. Cooler, vending machine and bench together mean a boss is next. The hero sits if they stand still by the bench.
+- **Where:** Level 1, up on floor 2 and by the elevator. Level 2, past the printer (the one at the end of the file stacks came out: "Level 2 has 1 too many water coolers"). Level 3, the
+  island where the lights go out, and before the ghost (the full set). Later levels: one halfway, and the full set before a boss.
+- **Beaten stays beaten:** whatever was beaten before the hero first reached a cooler stays that way after a death, or after leaving.
+- **Security** guards Level 1's elevator, wearing the cap of the guard who walked Walt out. Up close, a baton that sticks in the
+  floor; from far off, a charge that ends in the wall. Hits bounce off till it is stuck. It joins the later levels' enemies from Level 5.
+- **The break area** by the elevator: a cooler, a table, his jacket on the chair, his coffee gone cold.
+- **Secrets start small.** Level 1's holds a doughnut. The memo says what was found (FOUND: A doughnut), and nothing if it was missed: it never counts them. The red stapler moves to Level 10, in the ceiling
+  ("Where was it?" "In the ceiling."). Nothing that changes the story is hidden until players have had a few chances at smaller
+  secrets and at least one clue. Level 2's closed door: a paper number, given in Level 12. Level 7's rubble: Dave's luggage tag.
+- **One small thing to find in every level** (user, 2026-12-26: "I want to add a little more exploration to each level without it becoming burdensome").
+  Ten to fifteen seconds there and back, a hint of it from the way you are going, nothing lost by missing it, no coins in it, and never where
+  something is after you. Level 1: the room left of your desk, with Priya's plant (rough, in the game). Then, once that one is right: Level 2, the closed
+  door in the file stacks; Level 3, behind the falling water, letters from Priya, Walt, Bea and Otto, who applied too.
+- **A reason to fight** (user, 2026-12-26: "we don't currently have a reason for killing all the enemies in a level"). Not a reward for beating them all: some of them have something you want. Level 1's
+  first slime swallows three coins in front of you (rough, in the game). If it works, a few later slimes have coins in them already, and Level 2's swallows the page you are posting. Never all of them.
+- **The coins get no story** (user, 2026-12-26: "do we even need to explain the coins"). Explain what players wonder about, and leave the rest alone. How they run down in the last elevator is settled when we get there.
+- **Still to do if it stays:** better art and sound for all of it, tuning by class, the full checks, and the other notes.
+
+**One level at a time** (user, 2026-12-26: "Let's polish levels 1 by 1. New things are initially polished until they function correctly, 1 instance
+at a time. I want to minimize rework"; DESIGN-RULES 8.7). Level 1 first, one thing at a time. Order proposed: its first water cooler; Security;
+the break area and elevator; the doughnut room; then the whole level, start to finish, with all five classes.
+
+**Waiting, not to be worked on until Level 1 is done.** These are in the game already, unpolished, because the coolers replaced every punch clock at once:
+
+- [ ] Level 2's cooler and Level 3's two; the bench and safe area (Level 3, before the ghost); all of them in the generated levels.
+- [ ] Security among the ordinary enemies of the desert, snow and autumn levels.
+- [ ] The memo after a boss: the NOW HIRING note covers the end of a long level name. Move it under the challenge, on the left.
+
+## Loose ends (started 2026-12-26)
+
+Small things in the story or the world that don't quite line up. Nobody has to fix one the day it goes in: it is written here so
+that none gets lost, and the list is read through before each new level is built. (User: "we should note inconsistencies for later
+to ensure we dont have a lot of gaps".)
+
+- [ ] **The thermos is for coffee, but the coolers fill it with water.** In the opening Sam pours coffee, then hands you the thermos.
+  Coffee is also a snack, and a different one: it makes you faster, where the thermos heals. Easiest fix: it is just "Sam's
+  thermos", and nobody says what is in it.
+- [x] **Priya's plant falls with you, and then it is gone.** Now it is in a small room to the left of your desk, in the light from the hole you came down.
 
 ## Open questions
 
 1. Does the forest get the Recruiter (13 levels), or go (12)?
-2. Is Dave the CEO?
+2. Did the interns and the Micromanager take an offer, or are they paperwork?
 3. Does somebody in each break room ask the hero "So, what do you do?", with a different answer each time?
 4. Is there a mail slot at each way out?
 5. Do unanswered phones wake the printers in Level 10? (One of five clues to the machine, so it can go.)
@@ -673,8 +941,10 @@ No menu and no message. You did it, and you saw why.
 - **Rest stops** come after every 5th level (`TOWN_EVERY`); the break rooms come after 4, 6, 9 and 12.
 - **The amulet** comes from the second forge; there would be one. **XP and coins:** hearts at hero levels 3, 5 and 7, and
   the shops' prices, assume 20 levels of rewards.
-- **New props:** a camera that turns, the mail tube with moving capsules, the portrait. The Loudspeaker box and the strip lights are in
-  the map maker already. **The drawings:** one for each thing that can beat you.
+- **New props:** a camera that turns, the mail tube with moving capsules, the portrait, the framed offer letter.
+- **New art for the story (2026-12-26):** each boss as a person; Dave; the lobby and its front door; the elevator, and seven small views of ordinary offices, only as big as its doorway; what each class's
+  weapon turns back into; the monstrous armor; castle versions of the office things in Levels 10 to 12.
+- **Already in the map maker:** the Loudspeaker box and the strip lights. **The drawings of what beat you:** one for each thing that can beat you.
 - **The job-search version keeps its generator.** Its levels come from real applications, so none of this changes it.
 
 ## Set aside

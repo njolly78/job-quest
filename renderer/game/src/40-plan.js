@@ -10,7 +10,7 @@ function bossForRound(round) {
 
 /** Zone length in tiles: 80..140, deterministic from milestone + seed. */
 /** Every level is this many times its original length (user request 2026-12-18: levels 2x as long).
- *  Enemies scale with length on their own; hazard sections and checkpoint flags are scaled in generateGeo. */
+ *  Enemies scale with length on their own; hazard sections are scaled in generateGeo. */
 const LEVEL_SCALE = 2;
 
 function zoneLengthFor(milestone, seed) {
@@ -24,13 +24,6 @@ function zoneLengthFor(milestone, seed) {
     default: base = r.int(96, 140);
   }
   return base * LEVEL_SCALE;
-}
-
-/** Par time (s) for the speed challenge: generous for the slowest class. */
-function parFor(milestone, lenTiles) {
-  const run = (lenTiles * TILE) / (1.4 * 60); // knight running non-stop
-  const extra = { applied: 15, response: 45, interview: 70, offer: 20, rejected: 20 }[milestone] || 15;
-  return Math.ceil((run * 1.6 + extra) / 5) * 5;
 }
 
 function seqOf(z, i) { return Number.isFinite(z && z.seq) ? z.seq : i; }
@@ -83,13 +76,9 @@ function planZoneImpl(opts) {
     modifiers.sort((a, b) => MODIFIER_IDS.indexOf(a) - MODIFIER_IDS.indexOf(b));
   } else rng.next(); // keep the RNG stream aligned
 
-  // --- challenge
-  let types = milestone === 'rejected' ? ['allcoins', 'speed'] : ['nodamage', 'allcoins', 'speed'];
-  const prevCh = prev && prev.challenge && prev.challenge.type;
-  if (prevCh && types.length > 1) { const t2 = types.filter((t) => t !== prevCh); if (t2.length) types = t2; }
-  const type = types[Math.floor(rng.next() * types.length)];
-  const challenge = { type };
-  if (type === 'speed') challenge.par = parFor(milestone, zoneLengthFor(milestone, seed));
+  // --- challenge: looking everywhere, never speed or taking no damage (user 2026-12-26: "I want players to follow the story
+  // and clear not try to speed run this game. We want to reward exploration and immersion")
+  const challenge = { type: 'allcoins' };
 
   const boss = milestone === 'interview' ? bossForRound(round) : milestone === 'response' ? 'ghost' : null;
   return { biome, modifiers, challenge, boss, seed, name: zoneTitle(milestone, biome, seed, boss) };
@@ -136,13 +125,13 @@ function generateGeo(seg) {
   const coin = (x, y) => geo.coins.push({ x, y });
   const platform = (c0, n, row) => { for (let i = c0; i < c0 + n && i < len; i++) geo.plat[row * len + i] = 1; };
   const markCols = (a, b) => { for (let i = a; i <= b; i++) geo.hzCols.add(i); };
-  const flag = (col) => {
-    geo.props.push({ type: 'flag', x: col * TILE + 8, y: surfY(H[col]) });
-    geo.checkpoints.push({ x: col * TILE + 8, y: surfY(H[col]), kind: 'flag' });
-    if (seg.biome === 'hell') geo.hearts.push({ x: (col + 2) * TILE + 8, y: surfY(H[col]) - 10 }); // (clocks fill nothing: 58-snacks.js)
+  // a water cooler, the only checkpoint there is (58-snacks.js); and the safe area at a boss's door: a cooler, a vending machine
+  // and a bench, always all three (user 2026-12-26)
+  const cooler = (col) => {
+    geo.props.push({ type: 'cooler', x: col * TILE + 8, y: surfY(H[col]) });
+    geo.checkpoints.push({ x: col * TILE + 8, y: surfY(H[col]), kind: 'cooler' });
   };
-  // a boss's door: the last checkpoint before it is a water cooler, with a vending machine beside it (58-snacks.js)
-  const cooler = (at) => { const p = geo.props.filter((q) => q.type === 'flag').pop(); p.type = 'cooler'; geo.props.push({ type: 'machine', x: at * TILE + 8, y: surfY(3) }); return geo.props[geo.props.length - 1]; };
+  const safeArea = (at, machine, bench) => { cooler(at); for (const [type, col] of [['machine', machine], ['bench', bench]]) geo.props.push({ type, x: col * TILE + 8, y: surfY(H[col]) }); };
 
   // ---- start: the level's own start point + company banner post (no waystones: the map replaces them)
   setFlat(10);
@@ -151,13 +140,13 @@ function generateGeo(seg) {
   if (seg.seq > 0 && ms !== 'rejected') geo.props.push({ type: 'machine', x: 5 * TILE + 8, y: surfY(3) }); // (none in the first level: nobody has a coin yet)
   geo.checkpoints.push({ x: 2 * TILE + 8, y: surfY(3), kind: 'start' });
 
-  const endLen = ms === 'interview' ? 32 : ms === 'offer' ? 18 : ms === 'rejected' ? 18 : 10;
+  const endLen = ms === 'interview' ? 34 : ms === 'offer' ? 18 : ms === 'rejected' ? 18 : 10;
   const bodyEnd = len - endLen;
   const midCol = Math.floor((10 + bodyEnd) / 2);
-  // checkpoint flags evenly through the body: one per original level length (two in a doubled level, at the thirds)
-  const flagCols = [];
-  for (let k = 1; k <= LEVEL_SCALE; k++) flagCols.push(Math.floor(10 + ((bodyEnd - 10) * k) / (LEVEL_SCALE + 1)));
-  let flagsPlaced = 0;
+  // one water cooler about halfway, besides the safe area at a boss's door (user 2026-12-26: fewer of them, and earned). A level
+  // with the hunt in the middle has its safe area there instead
+  const coolerCols = ms === 'response' ? [] : [Math.floor(10 + (bodyEnd - 10) / 2)];
+  let coolersPlaced = 0;
 
   const kinds = (() => {
     if (ms === 'rejected') return [['flat', 3], ['step', 3], ['plat', 3], ['hill', 2], ['dummy', 4]];
@@ -185,7 +174,7 @@ function generateGeo(seg) {
   });
   const HARD_STAGES = new Set(['guard', 'double', 'finale']);
   const guardCols = [], calm = new Set(); // where a twist's foe waits; stretches kept free of foes
-  // the columns a section takes (with a waiting flag's 3), so the finale's spot can be kept for it
+  // the columns a section takes (with a waiting cooler's 3), so the finale's spot can be kept for it
   const needOf = (q) => {
     const two = q.stage === 'double' || q.stage === 'finale', guarded = q.stage === 'guard' || q.stage === 'finale';
     return (HAZARD_ROOM[q.type] || 12) * (two ? 2 : 1) + 2 + (guarded ? 4 : 0) + (q.stage === 'teach' ? 4 : q.stage === 'finale' ? 6 : 0) + 3;
@@ -334,22 +323,19 @@ function generateGeo(seg) {
     }
   };
 
-  // a flag due within FLAG_PULL tiles of a twist or the finale waits and goes right before it, so a death there
+  // a cooler due within COOLER_PULL tiles of a twist or the finale waits and goes right before it, so a death there
   // costs a quick retry, not a walk back (LEVEL-DESIGN.md)
-  const FLAG_PULL = 24;
-  const flagDue = () => flagsPlaced < flagCols.length && c >= flagCols[flagsPlaced];
+  const COOLER_PULL = 24;
+  const coolerDue = () => coolersPlaced < coolerCols.length && c >= coolerCols[coolersPlaced];
   /* The hunt's clearing: the Ghosting Ghost's own open stretch (user 2026-12-23: "i think the ghosting ghost boss feels unfair
    * because there are so many enemies around it. It should have its own "room" or stage without new enemies and with
    * platforms", "it doesnt have to be a room since it's more of a mini boss, just a designated area"). It hid at a random
    * spot of the ordinary level. HUNT_W flat tiles, no walls, a torch at either end: two low platforms and a higher one
-   * between them, each a jump from the last, a flag just before, and no enemy placed within HUNT_CALM tiles of it. */
+   * between them, each a jump from the last, the safe area just before, and no enemy placed within HUNT_CALM tiles of it. */
   const HUNT_W = 26, HUNT_CALM = 12, huntAt = ms === 'response' ? Math.min(Math.floor(len * 0.5), bodyEnd - HUNT_W - 8) : Infinity;
   const huntClearing = () => {
     while (h > 4) { h -= Math.min(2, h - 4); setFlat(3); }
-    setFlat(2);
-    if (!geo.checkpoints.length || c * TILE - geo.checkpoints[geo.checkpoints.length - 1].x > 10 * TILE) { flag(c - 1); if (flagDue()) flagsPlaced++; }
-    cooler(c + 1).y = surfY(h);
-    setFlat(4);
+    setFlat(9); safeArea(c - 7, c - 5, c - 3);
     const a = c, row = ROWS - h - 3;
     setFlat(HUNT_W);
     platform(a + 4, 4, row); platform(a + 10, 6, row - 2); platform(a + 18, 4, row);
@@ -361,15 +347,15 @@ function generateGeo(seg) {
   };
   while (c < bodyEnd) {
     if (!geo.hunt && c >= huntAt) { huntClearing(); continue; }
-    // checkpoint flag on flat ground at each third
-    if (flagDue()) {
+    // the water cooler, on flat ground
+    if (coolerDue()) {
       const nx = hzQueue[0];
-      const wait = nx && HARD_STAGES.has(nx.stage) && nx.col - c <= FLAG_PULL && c < flagCols[flagsPlaced] + FLAG_PULL;
+      const wait = nx && HARD_STAGES.has(nx.stage) && nx.col - c <= COOLER_PULL && c < coolerCols[coolersPlaced] + COOLER_PULL;
       if (!wait) {
         setFlat(2);
-        flag(c - 1);
+        cooler(c - 1);
         setFlat(3);
-        flagsPlaced++;
+        coolersPlaced++;
         continue;
       }
     }
@@ -385,7 +371,7 @@ function generateGeo(seg) {
       const need = needOf(q), fin = hzQueue.find((x) => x.stage === 'finale');
       if (fin && c + need > fin.col) continue; // it would run into the finale's spot: skip it
       if (room >= need) {
-        if (flagDue()) { setFlat(2); flag(c - 1); setFlat(1); flagsPlaced++; } // the waiting flag
+        if (coolerDue()) { setFlat(2); cooler(c - 1); setFlat(1); coolersPlaced++; } // the waiting cooler
         (geo.sections = geo.sections || []).push({ col: c, type: q.type, stage: q.stage }); // for the dev tools
         hazardSection(q.type, q.stage);
         if (two) hazardSection(q.type, 'test');
@@ -499,8 +485,8 @@ function generateGeo(seg) {
     while (c < len) H[c++] = 3;
     const A = len - 26, B = len - 7;
     geo.arena = { wallL: A, wallR: B, floorY: surfY(3), x0: A * TILE, x1: (B + 1) * TILE };
-    // checkpoint right outside the arena door (SPEC 7.10): a death costs a short walk, not a re-run
-    flag(A - 2); cooler(A - 4);
+    // the safe area right outside the arena door (SPEC 7.10): a death costs a short walk, not a re-run
+    safeArea(A - 2, A - 4, A - 6);
     geo.exitX = (len - 4) * TILE + 8;
     geo.props.push({ type: 'arch', x: geo.exitX, y: surfY(3) });
     if (mods.has('movers')) {

@@ -32,7 +32,7 @@ applications as you go.
 | | What happens | New here | What it shows |
 |---|---|---|---|
 | **1. Landing** | You come up the stairs into Records. Quiet. A camera over the door turns to look. Water cooler | The camera, the mail tube on the wall | Older, yellowed copies of the posting under the new one |
-| **2. The printer** | Your page is halfway out. Up takes it, it jams, you pull, it wakes. An open stretch, 26 tiles, with two low shelves | The mini boss (`GAME-PLAN.md`, "The printer") | A phone rings and nobody answers it as the light goes red |
+| **2. The printer** | Your page is halfway out. Up takes it, it jams, you pull, it wakes. An open stretch, 26 tiles, with two low shelves | The mini boss (`GAME-PLAN.md`, "The printer") | It is running with its plug on the floor, and its light goes red |
 | **3. The stack** | Your own page comes out, crumpled and torn. Then hundreds of clean copies. The wreck is on fire, and so is the paper round it. X FINISH IT! hangs over it, and every hit cracks the floor under it wider (or leave it: it goes by itself). It drops through, the files below go up in a burst of flame and lava fills the hole. Then the shutter opens, and the lava spills over the brim and runs along the floor after you (built 2026-12-24, after the user's play-tests: the link was "not super obvious", then it was not enough of "an initial threat"). Time clock. The first mail slot is on the flat with nothing near it: walk past, and a fan of pages flies in and shoots up the tube | Mail slots | Where the tons of applications come from |
 | **4. Shaft 1** | The lava has the whole floor behind you. Burning pages float up past you, a rumble, the strip lights flicker, and two seconds later it starts to rise. Wide shelves, no enemies, two slots | The rising lava, easy | The Loudspeaker: "APPLICATIONS ARE READ IN THE ORDER RECEIVED. DO NOT RUN." |
 | **5. The hatch** | You climb through and it slams shut under you. The lava thumps against it. Time clock | | |
@@ -104,7 +104,7 @@ the end of the level (every level has one). **Nothing left on the list.** Not ye
 **Level 2.** It plays from start to finish, but it is still the rough version. Done 2026-12-24: the mail slots and the tube, the printer handing
 over your crumpled page and the stack, the printer saying PAPER JAM, and pulling the page out stunning it. Still to do, in this order:
 1. The slime that eats a page.
-2. (The printer's real art: done 2026-12-24.) The phone on the wall, the camera, older copies of the posting, shelves of files on floor 2.
+2. (The printer's real art: done 2026-12-24.) The camera, older copies of the posting, shelves of files on floor 2.
 
 ## Level 3, Basement 2: the mailroom
 

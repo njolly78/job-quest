@@ -25,7 +25,8 @@ review and the notes on what the user has asked for.
 2. **Nothing important is covered up.** Messages have one place, at the top, and never move. Every window is drawn by the game, in its style.
 3. **Play is told plainly.** STUNNED, VULNERABLE, BLOCKED, CHECKPOINT. A death names its killer. (Story is the opposite: 7.1.)
 4. **One screen, one idea.** Icons and a few words. If a label doesn't fit, shorten the words, not the letters.
-5. **A sign means one thing everywhere.** A water cooler always fills you up, and always means a boss is next.
+5. **A sign means one thing everywhere.** A water cooler always fills you up, and always means a boss is next. Anything that comes alive shows it
+   the same way: it runs unplugged, its light turns red, and the light becomes an eye. *(the second sign: user, 2026-12-26, on the printer)*
 6. **Green means safe.** Amber is about to, red is danger. Never warn with green, and nothing green hurts. Bosses are the exception: everything in a boss fight is taken as dangerous, so the Lich keeps its green.
 7. **Every hit answers:** a sound, a flash, and something moves. Heavier hits answer more. *(new as a rule; the game does it)*
 
@@ -40,6 +41,8 @@ review and the notes on what the user has asked for.
 5. **No lazy plan wins.** Try every boss by only swinging, by standing in one spot, and by shooting from across the room. *(new)*
 6. **Small things die in one hit.** Bats and interns fall to every class's weakest hit, every time. Elites are the exception.
 7. **Limits make choices.** One of each snack a level, and standing still to drink. Never a limit by the calendar: play as much as you like, today.
+8. **Reward looking round, never rushing.** No prize, star or best score for a fast clear or for taking no damage. Rewards are for finding things and
+   following the story. *(user, 2026-12-26)*
 
 ## 4. Five classes, five ways
 
@@ -60,6 +63,10 @@ review and the notes on what the user has asked for.
 4. **Attacks bounce off armor.** None of the hit gets through, and you see it, hear it and feel it: a curved flash on the plate, a ring of steel that nothing
    else makes, and the swing or the shot thrown back. The same on everything armored. There is always an opening, and it is shown.
 5. **You see everything a boss does before it is half beaten.** The second half looks different, not only faster. *(new)*
+6. **Give a reason to fight, not a prize for killing everything.** Some foes take something you want, and you see them do it. Beating them always
+   gives it back, however they go: a pit, lava, or your own death first. Never all of them, and running past is always allowed. *(user, 2026-12-26; Level 1's first slime)*
+7. **You can tell when a boss fight starts.** The roar, the health bar and the music come together, and then there is time to step back before the
+   first attack. *(user, 2026-12-26, on the printer)*
 
 ## 6. Levels
 
@@ -108,7 +115,7 @@ every hand-drawn level.*
 ## 7. Story and jokes
 
 1. **Show, don't tell.** Story happens in the level while you play, on the walls and in ordinary parts of the game. Never only in a menu, a
-   memo or the death screen: people skip those. Music is flavoring.
+   memo or the death screen: people skip those. Music is flavoring. If it can happen while you are playing, it doesn't need a cut scene.
 2. **No clue is ever necessary.** Every secret has several, and missing any one of them spoils nothing.
 3. **Every step happens because of the last one.** "So" or "but", never "and then". *(new)*
 4. **What is planted comes back,** a little changed each time, and pays off. If it leads nowhere, cut it.
@@ -116,6 +123,8 @@ every hand-drawn level.*
    in the game knows it is funny, and nobody explains it.
 6. **Keep it short.** Four words for a death line, one for a bat.
 7. **It is a game, not a job search.** It never asks about real applications. The app that does is a separate project.
+8. **Explain what players wonder about, and leave the rest alone.** A printer that comes alive needs a reason. Coins don't. Somebody who knows
+   nothing (8.8) tells us which is which. *(user, 2026-12-26: "do we even need to explain the coins")*
 
 ## 8. How we change things
 
@@ -126,6 +135,10 @@ every hand-drawn level.*
 5. **Write it down:** a SPEC entry with what changed, why, and the user's own words. Then build, `node --check`, `npm test`, `npm run build-web`. Keep
    the CRLF line endings.
 6. **Only on the user's OK:** committing, pushing, and rebuilding the play-test zip.
+7. **One level at a time, one of each thing.** Levels are finished in order. Anything new goes in one place first and is polished there until it works;
+   only then is it copied anywhere else. *(user, 2026-12-26)*
+8. **Show it to somebody who knows nothing.** They can say what happened, why, and what they would do next, and are at least 7 out of 10 sure. The
+   `new-player` skill does this. Before a level is finished, a real person plays it too. *(user, 2026-12-26)*
 
 ## Where the game breaks these today
 
@@ -135,6 +148,8 @@ The level rules (6) were tested against Levels 1 to 3 on 2026-12-24, and what br
 | Rule | What breaks it | Suggested |
 |---|---|---|
 | 1.2 | Five warnings are under half a second: the goblin and the warlock (0.40 s), the wisp and the Phone Screen Imp's dash (0.45 s), the bat (0.48 s) | Bring all five up to half a second |
+| 2.5 | The Job Scam Mimic (Level 2) comes alive with a twitch, and none of the printer's signs *(2026-12-26)* | Give the box a small light that turns red, and make that its eye, when Level 2 is polished |
+| 5.7 | The Phone Screen Imp and the lich fire 0.7 and 0.6 s after their opening ends. The ghost has a name card and no roar *(measured 2026-12-26)* | A second more for the first attack of those two. The ghost is the quiet one: see how it reads to somebody new first |
 | 3.7 | Crates and vases still refill once a day by the clock | Refill on every play, as coins do now |
 | 3.1 | Bosses still gain health every level, to about 2.2 times at Level 22. Other foes stopped | Flat health, and a new move for the later ones |
 | 3.5 | The wizard beats the printer from across the room in 14-20 s, for two or three of its four hearts | Make it close in on somebody who stays far off |

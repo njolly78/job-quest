@@ -240,7 +240,3 @@ function bannerColor(company) {
   return BANNER_COLORS[hashStr(String(company || '').toLowerCase().trim()) % BANNER_COLORS.length];
 }
 
-function fmtTime(sec) {
-  sec = Math.max(0, Math.floor(sec));
-  return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
-}

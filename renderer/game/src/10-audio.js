@@ -118,6 +118,7 @@ const Sound = (function () {
     blink(t, b) { osc('p25', 300, t, 0.2, 0.16, b, { slide: 1800, vib: 0.03, vibRate: 30 }); },
     dash(t, b) { noise(t, 0.22, 0.25, b, { filter: 'bandpass', freq: 400, sweep: 3000, q: 1.2 }); },
     stamp(t, b) { osc('square', 180, t, 0.06, 0.18, b, { slide: 90 }); noise(t, 0.06, 0.2, b, { filter: 'lowpass', freq: 700 }); },
+    gulp(t, b) { osc('p25', 260, t, 0.07, 0.13, b, { slide: 120 }); osc('p25', 170, t + 0.08, 0.09, 0.13, b, { slide: 420 }); }, // (57-hungry.js)
     spit(t, b) { osc('p25', 700, t, 0.1, 0.12, b, { slide: 300 }); },
     coinThrow(t, b) { osc('p50', 1200, t, 0.05, 0.1, b); osc('p50', 900, t + 0.04, 0.05, 0.1, b); },
     checkpoint(t, b) { [72, 76, 79, 84].forEach((m, i) => osc('p25', mtof(m), t + i * 0.06, 0.12, 0.15, b)); },
@@ -156,6 +157,13 @@ const Sound = (function () {
       for (let i = 0; i < 6; i++) noise(t + i * 0.12, 0.35, 0.3 - i * 0.03, b, { filter: 'lowpass', freq: 2400 - i * 300, sweep: 120 });
       osc('sawtooth', 400, t, 1.2, 0.12, b, { slide: 40 });
     },
+    // the opening (77-letgo.js): the loudspeaker while it is still kind, coffee into a mug, somebody's shoes on the carpet
+    chime(t, b) { osc('triangle', 784, t, 0.32, 0.2, b); osc('triangle', 1047, t + 0.17, 0.5, 0.2, b); osc('sine', 1568, t + 0.17, 0.4, 0.05, b); },
+    pour(t, b) { noise(t, 0.8, 0.09, b, { filter: 'bandpass', freq: 700, sweep: 1700, q: 3 }); for (let i = 0; i < 7; i++) osc('sine', 380 + i * 45, t + 0.05 + i * 0.1, 0.06, 0.06, b, { slide: 520 + i * 60 }); },
+    clap(t, b) { noise(t, 0.03, 0.06 + 0.05 * Math.random(), b, { filter: 'bandpass', freq: 1300 + 900 * Math.random(), q: 2 }); }, // one pair of hands
+    murmur(t, b) { osc('triangle', 300 + (Math.floor(t * 9) % 4) * 28, t, 0.07, 0.11, b); }, // a letter of it, kind and then not
+    bark(t, b) { osc('square', 196, t, 0.05, 0.05, b); noise(t, 0.03, 0.03, b, { filter: 'bandpass', freq: 1800, q: 3 }); },
+    step(t, b) { noise(t, 0.05, 0.12, b, { filter: 'lowpass', freq: 420 }); osc('sine', 110, t, 0.05, 0.1, b, { slide: 70 }); },
     ring(t, b) { for (let i = 0; i < 6; i++) osc('p50', i % 2 ? 1480 : 1760, t + i * 0.045, 0.045, 0.08, b); },
     boo(t, b) { osc('triangle', 520, t, 0.6, 0.2, b, { slide: 300, vib: 0.05, vibRate: 6 }); },
     thunder(t, b) { noise(t, 1.4, 0.35, b, { filter: 'lowpass', freq: 600, sweep: 60 }); },
@@ -248,6 +256,10 @@ const Sound = (function () {
     boss: { seed: 97, bpm: 152, root: 57, scale: 'harmonic', prog: [0, 0, 5, 4, 0, 0, 5, 4], lead: 'p50', bass: 'boss', drums: 'boss', arp: true },
     finale: { seed: 105, bpm: 126, root: 60, scale: 'major', prog: [0, 3, 4, 0, 5, 3, 4, 0], lead: 'p25', bass: 'eighths', drums: 'march', arp: true, harmony: true },
     map: { seed: 127, bpm: 110, root: 62, scale: 'mixo', prog: [0, 3, 4, 0, 5, 3, 6, 4], lead: 'p25', bass: 'walk', drums: 'march', arp: true },
+    // an ordinary office, before all of it (77-letgo.js): one little tune, and fewer to play it as the desks empty
+    office: { seed: 159, bpm: 108, root: 60, scale: 'major', prog: [0, 5, 1, 4, 0, 5, 1, 4], lead: 'triangle', bass: 'walk', drums: 'shuffle', swing: 0.16, arp: true },
+    office2: { seed: 159, bpm: 92, root: 60, scale: 'major', prog: [0, 5, 1, 4, 0, 5, 1, 4], lead: 'triangle', bass: 'pulse', drums: 'none', swing: 0.16 },
+    office3: { seed: 159, bpm: 72, root: 57, scale: 'minor', prog: [0, 5, 1, 4, 0, 5, 1, 4], lead: 'triangle', bass: 'none', drums: 'none', echo: true },
     forge: { seed: 113, bpm: 100, root: 57, scale: 'mixo', prog: [0, 6, 3, 0, 0, 6, 4, 0], lead: 'p50', bass: 'pulse', drums: 'anvil' },
   };
 
@@ -388,8 +400,9 @@ const Sound = (function () {
     nextT = ac.currentTime + 0.06;
   }
 
-  /** Request a song. If it's a one-shot (fanfare), resumes `wanted` afterwards. */
+  /** Request a song, or silence (null). If it's a one-shot (fanfare), resumes `wanted` afterwards. */
   function music(id) {
+    if (!id) { wanted = songId = song = null; return; }
     if (id === 'fanfare') {
       resumeAfter = wanted && wanted !== 'fanfare' ? wanted : resumeAfter;
       wanted = 'fanfare';

@@ -196,7 +196,7 @@ function blinkGust(ax, bx, y, face) {
 function windShove(x, y, rx, ry, side) {
   for (const e of (G.entry && G.entry.rt.enemies) || []) {
     const dx = e.x + e.w / 2 - x;
-    if (e.dead || e.still || e.elite || e.type === 'keeper' || Math.abs(dx) > rx || Math.abs(e.y + e.h / 2 - y) > ry || frozenSolid(e)) continue;
+    if (e.dead || e.still || e.elite || e.type === 'security' || e.type === 'keeper' || Math.abs(dx) > rx || Math.abs(e.y + e.h / 2 - y) > ry || frozenSolid(e)) continue;
     const away = Math.sign(dx) || side;
     if (WALKERS.has(e.type)) { e.vx = away * GUST_KB; e.vy = -1.2; e.st = Math.max(e.st || 0, 10); } else if (e.type !== 'spider' && e.type !== 'warlock') e.kvx = (e.kvx || 0) + away * GUST_KB * FLIER_KB;
   }

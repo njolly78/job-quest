@@ -45,7 +45,7 @@ function updateRise(entry, z, foes) {
     if (live && spillReady(entry, z, h)) { startSpill(entry, z); return; }
     if (live && h.onGround && feet <= surfY(z.at) + 1) {
       z.state = 'warn'; z.st = 0; Sound.sfx('rumble'); shake(4);
-      if (z.say) showMessage(z.say, 210);
+      if (z.say) { showMessage(z.say, 210); G.message.loud = true; } // (from the loudspeakers: 77-scene.js)
       if (entry.rt.wreck) wreckFalls(entry.rt);
     }
     return;
@@ -115,7 +115,7 @@ function startSpill(entry, z) {
   rt.hazards = rt.hazards.filter((q) => q !== o.z); // (the hole is part of it now)
   z.state = 'spill'; z.st = 0; z.surf = o.y - SPILL_DEEP; o.z.surf = o.y - 3;
   Sound.sfx('boom'); Sound.sfx('rumble'); shake(6);
-  if (z.say) showMessage(z.say, 210);
+  if (z.say) { showMessage(z.say, 210); G.message.loud = true; }
 }
 /** How far it stands over the floor at x, in px: a dome over the hole, where it keeps coming, and a fat rounded front. */
 function spillDeep(s, x) {
@@ -243,6 +243,11 @@ function resetHatch(entry, cpY) {
   const cells = entry.geo.hatch;
   entry.rt.hatchBlown = false;
   if (cells && cpY > cells[0].row * TILE + 1) entry.rt.hatchShut = null;
+}
+/** Coming back to a place above it: shut already, and nobody hears it. */
+function shutHatch(entry, y) {
+  const cells = entry.geo.hatch;
+  if (cells && y <= cells[0].row * TILE + 1) { entry.rt.hatchShut = new Set(cells.map((q) => q.row * entry.geo.len + q.c)); entry.rt.hatchAt = G.t - 600; }
 }
 function drawHatch(g, entry, cx, cy) {
   const cells = entry.geo.hatch;

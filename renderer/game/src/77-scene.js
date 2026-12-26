@@ -2,7 +2,9 @@
  * 77-scene.js — the campaign's opening (user request 2026-12-23: "Level 1 needs a cutscene with the hero waking up and
  * context before moving to tutorial. Let the player try out a few classes before committing"). A zone with `intro`
  * ({ scene, pick }) and a drawn map starts with it:
- *   scene: the hero asleep at the desk, the lights coming on, and the loudspeaker's news (SCENE_WAKE). Z, X or Enter
+ *   scene: first the fall, how you got here (77-letgo.js). Then the hero asleep at the desk, the lights coming on, and the
+ *          loudspeaker (SCENE_WAKE). The job posting has come down after you: it lands on the desk, and is shown big while the
+ *          loudspeaker talks of the job, so that it is plain where you are going (user 2026-12-26). Z, X or Enter
  *          moves on, Esc skips it. { type: 'sceneSeen', id } when it ends, so the page can remember.
  *          Then Sam, at the next desk, sees you're going to try it, and throws you his thermos (user 2026-12-24): the big
  *          window for it (openItem, 78-window.js) says how it works, also when the scene is skipped. Then he walks off to
@@ -17,28 +19,27 @@
 
 // [who, what, what happens as the line starts]
 const SCENE_WAKE = [
-  ['', 'The clock on the wall stopped at 5:01. Nobody came to fix it.'],
-  ['LOUDSPEAKER', 'ATTENTION, FORMER EMPLOYEE {NAME}. YOUR POSITION HAS BEEN ELIMINATED.', 'jolt'],
-  ['LOUDSPEAKER', 'SO HAS YOUR FLOOR. WELCOME TO UNEMPLOYMENT HELL, BASEMENT 4.', 'turn'],
+  ['LOUDSPEAKER', 'FORMER EMPLOYEE {NAME}. WELCOME TO UNEMPLOYMENT HELL.', 'jolt'],
   ['hero', 'My badge... it doesn\'t open anything anymore.', 'turn'],
-  ['LOUDSPEAKER', 'SOMEWHERE FAR ABOVE, SOMEONE IS HIRING. THE ONLY WAY IS UP.', 'turn'],
+  ['LOUDSPEAKER', 'SOMEWHERE FAR ABOVE, SOMEONE IS HIRING. THE ONLY WAY IS UP.', 'job'],
   ['LOUDSPEAKER', 'BELONGINGS OF PAST EMPLOYEES ARE IN THE LOST AND FOUND. TAKE ONE. THEY WON\'T BE BACK.'],
-  ['hero', 'Up it is, then.'],
+  ['hero', 'Up it is, then.', 'take'],
   ['SAM', 'Wait. You\'re really going up there?', 'come'],
-  ['SAM', 'Then take my thermos. It\'s a long way, and you\'ll need it more than me.', 'hold'],
+  ['SAM', 'Be careful. A job up there changes people.'],
+  ['SAM', 'Take my thermos. It\'s a long way, and you\'ll need it more than me.', 'hold'],
   ['', '', 'toss'],
   ['SAM', 'I\'m going to ask HR if there\'s a form for this. Good luck!', 'wave'],
   ['', '', 'go'],
 ];
 const SAM_TOSS = 40; // frames from his hand to yours
 const SAM_WALK = 1.8; // px a frame as he leaves: about two seconds to the edge of the screen
-const SCENE_DARK = 130;                            // frames before the first line, while the lights come on
+const SCENE_DARK = 190;                            // frames before the first line, while the lights come on: a moment to see the clock over the desk, stopped at 5:01 (nobody mentions it)
 const LIGHT_ON = [[34, 38], [58, 66], [92, 1e9]];  // when they are lit, in those frames
 
 function startIntro(seg, intro) {
   const h = G.hero;
   if (intro.pick) { h.bare = true; G.entry.rt.gateShut = !!G.entry.geo.gate; }
-  if (intro.scene) { h.asleep = true; h.face = 1; G.card = null; G.scene = { id: 'wake', t: 0, i: -1, lt: 0, bars: 0 }; samAtDesk(); }
+  if (intro.scene) { h.asleep = true; h.face = 1; G.card = null; samAtDesk(); startFall(); }
 }
 
 function introDone(o) { const z = G.level.zone; z.intro = Object.assign({}, z.intro, o); }
@@ -64,7 +65,9 @@ function nextSceneLine() {
   if (L[2] === 'go') { endScene(); return; }
   if (L[0] === 'LOUDSPEAKER') Sound.sfx('ring');
   if (L[2] === 'jolt') { h.asleep = false; h.vy = -3.4; h.onGround = false; shake(2); Sound.sfx('jump'); floatText(h.x + h.w / 2, h.y - 14, '!', '#fff0a0', true); puff(h.x + h.w / 2, h.y + h.h, 6, '#e8e0d0', 1.6, 0.4); }
-  if (L[2] === 'turn') h.face = -h.face;
+  if (L[2] === 'turn' || L[2] === 'job') h.face = -h.face;
+  if (L[2] === 'job') Sound.sfx('fwip');
+  if (L[2] === 'take') { S.took = true; Sound.sfx('clink'); }
   const sam = G.entry.rt.sam;
   if (!sam) return;
   if (L[2] === 'jolt') sam.face = -1; // (he looks round at you: it isn't him)
@@ -73,11 +76,13 @@ function nextSceneLine() {
   if (L[2] === 'toss') { sam.pose = ''; sam.toss = 1; Sound.sfx('fwip'); }
   if (L[2] === 'wave') sam.pose = 'drink0';
 }
-const sceneText = (S) => (SCENE_WAKE[S.i] ? SCENE_WAKE[S.i][1].replace(' {NAME}', G.heroInfo.name ? ' ' + String(G.heroInfo.name).toUpperCase() : '') : '');
+const sceneText = (S) => (SCENE_WAKE[S.i] ? SCENE_WAKE[S.i][1].replace(' {NAME}', () => (G.heroInfo.name ? ' ' + G.heroInfo.name.toUpperCase() : '')) : '');
 const sceneChars = (S) => Math.floor(S.lt * 0.8); // letters shown so far
 function updateScene(P) {
   const S = G.scene, go = P.start || P.jump || P.attack || P.interact || P.right;
+  if (S.id === 'fall') { updateFall(P); return; }
   S.t++; S.lt++;
+  if (S.t === PAGE_LANDS) Sound.sfx('fwip');
   const sam = G.entry.rt.sam;
   if (P.pause) { Sound.sfx('menuMove'); endScene(); return; }
   if (S.leaving) { if (!sam) endScene(); return; } // (he is on his way out: only Esc cuts it short)
@@ -90,23 +95,92 @@ function updateScene(P) {
 }
 
 function drawScene(g) {
-  const S = G.scene, lit = sceneLit(S), d = painter(g);
+  const S = G.scene, lit = sceneLit(S);
+  drawFallenPage(g, S);
   if (!lit || S.i < 0) { g.fillStyle = lit ? 'rgba(4,2,10,0.35)' : 'rgba(4,2,10,0.93)'; g.fillRect(0, 0, W, H); }
-  const bh = Math.min(12, S.t);
-  g.fillStyle = '#07050d'; g.fillRect(0, 0, W, bh); g.fillRect(0, H - bh, W, bh);
-  drawText(g, 'ESC  SKIP', W - 8, H - 9, '#6a6480', { align: 'right' });
+  letterbox(g, S.fell ? 12 : S.t);
   const L = SCENE_WAKE[S.i];
   if (!L || !L[1] || S.leaving) return;
   if (L[0] === 'LOUDSPEAKER') drawSingledOut(g);
-  const text = sceneText(S), lines = wrapText(text, 270, 'small'), n = sceneChars(S), y0 = 18; // (over the hero's head, under the loudspeaker's nose)
-  const who = L[0] === 'hero' ? (G.heroInfo.name || 'Hero').toUpperCase() : L[0], col = L[0] === 'hero' ? '#7af8ff' : L[0] === 'SAM' ? '#ffc070' : '#ff9a8a';
+  if (L[2] === 'job') drawJobShown(g, S);
+  const text = sceneText(S), n = sceneChars(S);
+  drawSpeech(g, L[0] === 'hero' ? (G.heroInfo.name || 'Hero').toUpperCase() : L[0], text, n, L[0] === 'hero' ? '#7af8ff' : L[0] === 'SAM' ? '#ffc070' : '#ff9a8a', L[0] === 'LOUDSPEAKER' ? { to: speakerAt() } : null);
+  if (n >= text.length && G.t % 40 < 26) drawText(g, 'Z →', W - 20, 18 + 24, '#fff0a0', { align: 'right' });
+}
+/** What somebody says, n letters of it so far, in the box along the top (over the hero's head). how: font; open: 0 to 1, as it slides
+ *  in from behind the bar along the top; to: [x, y], what is talking, for the box to point at. */
+function drawSpeech(g, who, text, n, col, how) {
+  const L = [who], d = painter(g), y0 = 18, lines = [], { font, open, to } = how || {};
+  for (const part of font === 'talk' && textWidth(text, font) > 270 ? text.split(/(?<=\.) (?=[A-Z])/) : [text]) { // (big letters: a new sentence starts a new line, so no word is left alone on one)
+    const last = lines.length - 1, both = last >= 0 ? lines[last] + ' ' + part : '';
+    if (both && textWidth(both, font) <= 200) lines[last] = both; else lines.push(...wrapText(part, 270, font || 'small'));
+  }
+  g.save();
+  if (open != null && open < 1) { g.beginPath(); g.rect(0, 12, W, H); g.clip(); g.translate(0, -Math.round((1 - open) * 48)); }
   panel(g, 14, y0, W - 28, 34, '#1e1830', L[0] ? col : '#8a84a0');
+  if (to) { // its tail, down (or up) to whoever that is
+    const x = clamp(Math.round(to[0]), 30, W - 30), base = y0 + 34, tall = clamp(Math.round(to[1]) - base, 0, 12);
+    const wide = (i) => Math.round((tall - i) * 6 / tall);
+    for (const [grow, c] of [[2, '#140c1c'], [1, col], [0, '#1e1830']]) for (let i = 0; i < tall; i++) d.r(x - wide(i) - grow + 1, base - 2 + i + (grow ? 1 : 0), wide(i) * 2 + grow * 2 - 1, grow === 2 && i === tall - 1 ? 2 : 1, c);
+  }
   if (who) { const w = textWidth(who) + 8; d.r(20, y0 - 5, w, 10, '#140c1c'); drawText(g, who, 24, y0 - 3, col); }
   let left = n;
-  lines.forEach((ln, i) => { if (left > 0) drawText(g, ln.slice(0, left), 24, y0 + 9 + i * 10, L[0] ? '#ffffff' : '#c8c0e0'); left -= ln.length + 1; });
-  if (n >= text.length && G.t % 40 < 26) drawText(g, 'Z →', W - 20, y0 + 24, '#fff0a0', { align: 'right' });
+  lines.forEach((ln, i) => { if (left > 0) drawText(g, ln.slice(0, left), 24, y0 + 9 + i * 10, L[0] ? '#ffffff' : '#c8c0e0', { font: font || 'small' }); left -= ln.length + 1; });
+  g.restore();
+}
+/** The box on the wall, x its middle and y its top (user 2026-12-26: "Loudspeaker needs animation to show where the sound is
+ *  coming from"). loud: 0 to 1. While it talks its cone pumps, its light glows, and the sound comes off it: round and slow
+ *  when it is kind, plain when it isn't, and cold, jagged and quick, and it shakes. */
+const SPEAKER_DOWN = 10; // how far under the top of its tile it hangs in a level: clear of the speech window
+function drawLoudspeaker(g, x, y, o) {
+  const d = painter(g), T = G.t, O = '#140c1c', cold = o.how === 'cold', flat = o.how === 'flat', loud = o.loud || 0, on = loud > 0.9, beat = cold ? 6 : flat ? 10 : 14, out = on && T % beat < beat / 2 ? 1 : 0;
+  x = Math.round(x) + (on && cold ? (T >> 1) % 2 : 0); y = Math.round(y); const cx = x - 3, cy = y + 8;
+  if (loud > 0) for (let q = 0; q < 3; q++) {
+    const per = cold ? 27 : flat ? 42 : 60, u = ((T + q * per / 3) % per) / per, r = 12 + u * 22, tall = Math.round(r * 0.62);
+    for (const [far, c, a] of [[1, O, 0.4], [0, o.col, 1]]) { // (a dark edge, to show on a pale wall)
+      g.globalAlpha = loud * Math.min(1, (1 - u) * 1.6) * a;
+      for (let v = -tall; v <= tall; v++) for (const s of [-1, 1]) {
+        const w = (cold ? r - 2 + Math.abs(((v + 99) % 6) - 3) : Math.sqrt(r * r - v * v)) + far * 2;
+        d.r(Math.round(x + s * w) - (s < 0 ? 2 : 0), cy + v, 2, 1, c);
+      }
+    }
+  }
+  g.globalAlpha = 1;
+  d.r(x - 12, y - 1, 24, 17, O); d.r(x - 11, y, 22, 15, '#8a869c'); d.r(x - 11, y, 22, 1, '#b8b4c8'); d.r(x - 11, y, 1, 15, '#a29eb4'); d.r(x - 11, y + 14, 22, 1, '#5e5a70');
+  d.disk(cx, cy - 1, 6, O); d.disk(cx, cy - 1, 5, '#4a465a'); d.disk(cx, cy - 1, 3 + out, on ? '#7a7690' : '#34303f'); d.disk(cx, cy - 1, 1 + out, on ? o.col : '#1a1622');
+  for (let q = 0; q < 3; q++) d.r(x + 5, y + 3 + q * 2, 5, 1, '#4a465a');
+  if (loud > 0) { g.globalAlpha = 0.3 * loud; d.disk(x + 7, y + 11, 4, o.lamp); g.globalAlpha = 1; }
+  d.r(x + 6, y + 10, 3, 3, O); d.r(x + 6, y + 10, 2, 2, o.lamp); if (on) d.p(x + 6, y + 10, '#ffffff');
+}
+/** A loudspeaker in a level: is it talking now? It talks in the waking up, and when a level has something to announce. */
+function speakerNow() {
+  const S = G.scene, L = S && SCENE_WAKE[S.i], m = G.message, says = L && L[0] === 'LOUDSPEAKER' ? S.lt > 2 && sceneChars(S) < sceneText(S).length || S.lt < 100 : m && m.loud && m.t < Math.min(150, m.text.length * 2.4);
+  return { lamp: says ? '#ff5a4a' : '#6a2a2a', how: 'cold', col: '#ff9a8a', loud: says ? 1 : 0 };
 }
 
+/* ---------------- the page that fell after you ---------------- */
+const PAGE_FALLS = 24, PAGE_LANDS = 112; // it comes down while the lights are still flickering, and is there when they stay on
+function pageDesk() { return G.entry.geo.decos.find((q) => q.type === 'ownDesk'); }
+function drawFallenPage(g, S) {
+  const k = pageDesk();
+  if (!k || S.took || S.t < PAGE_FALLS) return;
+  const d = painter(g), x = k.x - Math.round(G.cam.x), y = k.y - Math.round(G.cam.y) - 10, u = (S.t - PAGE_FALLS) / (PAGE_LANDS - PAGE_FALLS);
+  if (u < 1) { drawLoosePage(d, x + 11 + Math.sin(S.t / 13) * 22 * (1 - u), lerp(-10, y - 5, u), S.t); return; }
+  if (SCENE_WAKE[S.i] && SCENE_WAKE[S.i][2] === 'job') return; // (it is being shown)
+  drawLoosePage(d, x + 11, y - 5, 0); // up against your dead monitor, where nobody stands in front of it
+}
+/** The same page, big enough to read, up from the desk and clear of the cake. */
+function drawJobShown(g, S) {
+  const k = pageDesk(); if (!k) return;
+  const x = k.x - Math.round(G.cam.x) + 62, y = k.y - Math.round(G.cam.y) - 52, u = clamp(S.lt / 8, 0, 1);
+  drawPosting(g, x, Math.round(lerp(y + 26, y, u)) + (Math.floor(S.lt / 24) % 2));
+}
+
+/** Where the nearest loudspeaker is on the screen, for the speech to point at. */
+function speakerAt() {
+  let best = null, far = W; for (const b of G.entry.geo.decos) if (b.type === 'speaker') { const x = b.x - G.cam.x, y = b.y - G.cam.y + SPEAKER_DOWN, k = Math.abs(x - W / 2); if (x > 8 && x < W - 8 && y > 40 && y < H - 30 && k < far) { far = k; best = [x, y - 2]; } }
+  return best;
+}
 /** While the loudspeaker talks, the only light left is the one over the hero, and the lamp on the box itself. */
 function drawSingledOut(g) {
   const S = G.scene, h = G.hero, x = Math.round(h.x + h.w / 2 - G.cam.x), feet = Math.round(h.y + h.h - G.cam.y), k = Math.min(1, S.lt / 14);
@@ -114,27 +188,45 @@ function drawSingledOut(g) {
     const off = Math.abs(q + 1 - x), top = off <= 12 ? 0 : off >= 34 ? H : Math.round((off - 12) / 22 * feet);
     g.fillStyle = 'rgba(4,2,10,' + (0.62 * k) + ')'; if (off >= 34) g.fillRect(q, 0, 2, H); else if (top > 0) g.fillRect(q, 0, 2, top);
   }
-  for (const b of G.entry.geo.decos) if (b.type === 'speaker' && G.t % 8 < 4) { const d = painter(g), sx = Math.round(b.x - G.cam.x), sy = Math.round(b.y - G.cam.y); d.r(sx + 3, sy + 7, 3, 3, '#ff5a4a'); d.r(sx - 9, sy + 3, 1, 5, '#f0e0b0'); d.r(sx + 8, sy + 3, 1, 5, '#f0e0b0'); }
+  for (const b of G.entry.geo.decos) if (b.type === 'speaker') drawLoudspeaker(g, b.x - G.cam.x, b.y - G.cam.y + SPEAKER_DOWN, speakerNow());
 }
 
 /* ---------------- Sam, from the next desk (GAME-PLAN.md, "The people") ---------------- */
 const SAM_PAL = { hair: '#b85a24', shirt: '#9cc4e4', shirtD: '#6e98c0', tie: '#3a7a4a', tieL: '#5aa468', slacks: '#8a7a5c', slacksD: '#6c5e46', slacksDD: '#4e4432', skin: '#f0b888', skinD: '#d09468' };
 let samArt = null;
-/** The office worker in his own clothes, with a beard: a few of the hero's poses, right and left. */
-function samSprites() {
-  if (samArt) return samArt;
-  const own = Object.assign({}, OFFICE_PAL), look = heroLook;
-  samArt = {};
-  Object.assign(OFFICE_PAL, SAM_PAL); heroLook = 'office';
-  for (const name of ['idle0', 'idle1', 'idle2', 'idle3', 'drink0'].concat(Array.from({ length: RUN_FRAMES }, (_, i) => 'run' + i))) {
+/* Office people don't run (user 2026-12-26: "Animations are jarring and too fast"): short steps, one foot always on the floor,
+ * nearly upright. As RUN_LEG (20-heroes.js): knee, foot, lift, tilt; a planted foot goes back STROLL_PX a drawing. carry: with
+ * both arms out for a box. */
+const STROLL_PX = 4, STROLL_LEG = [[3, 6, 0, 1], [2, 2, 0, 0], [0, -2, 0, 0], [-2, -6, 0, -1], [0, -6, 2, -1], [3, -2, 3, 0], [5, 3, 2, 0], [4, 6, 1, 1]];
+const STROLL_NAMES = [], CARRY_NAMES = ['hold'];
+for (let i = 0; i < 8; i++) {
+  const near = STROLL_LEG[i], far = STROLL_LEG[(i + 4) % 8], arm = ['back', 'down', 'down', 'fwd', 'fwd', 'down', 'down', 'back'];
+  const p = { by: i % 4 > 1 ? -1 : 0, lb: [far[1] + 1, far[2]], lf: [near[1] - 2, near[2]], ab: arm[(i + 4) % 8], af: arm[i], w: 'run', near, far };
+  const sw = -Math.cos((i + 0.5) * Math.PI / 4), bend = (x, s) => [Math.round(x + s * 1.2 - 0.6), 4, Math.round(x + s * 2.6 + 0.4), s > 0.5 ? 6 : 7]; // (-1 back, 1 forward: against the leg on its own side)
+  HERO_CLASS_POSES.bare['stroll' + i] = Object.assign({}, p, { pump: { near: bend(12, sw), far: bend(17, -sw) } }); HERO_CLASS_POSES.bare['carry' + i] = Object.assign({}, p, { ab: 'fwd', af: 'fwd' }); STROLL_NAMES.push('stroll' + i); CARRY_NAMES.push('carry' + i);
+}
+HERO_CLASS_POSES.bare.hold = { by: 0, lb: [0, 0], lf: [0, 0], ab: 'fwd', af: 'fwd', w: 'rest' };
+const strollFrame = (px) => Math.floor(Math.abs(px) / STROLL_PX) % 8;
+const WALK_NAMES = ['idle0', 'idle1', 'idle2', 'idle3'].concat(Array.from({ length: RUN_FRAMES }, (_, i) => 'run' + i));
+/** The office worker in his own clothes, with a beard, and more hair than you: a few of the hero's poses, right and left. */
+const samOwn = (d, by) => { d.r(14, by + 7, 7, 2, SAM_PAL.hair); d.r(13, by + 5, 2, 3, SAM_PAL.hair); d.r(15, by + 9, 5, 1, SAM_PAL.hair); d.r(18, by + 7, 2, 1, '#8a3a1a'); d.r(13, by - 1, 5, 1, SAM_PAL.hair); };
+const samWorker = (names) => officeWorker(SAM_PAL, names, samOwn);
+function samSprites() { return samArt || (samArt = samWorker(WALK_NAMES.concat('drink0'))); }
+/** Anybody who works here, on their feet, in their own colours: those poses, each right and left. extra(d, by, P): what makes
+ *  them who they are, over the head (by: its top). */
+function officeWorker(P, names, extra) {
+  const own = Object.assign({}, OFFICE_PAL), look = heroLook, art = {};
+  Object.assign(OFFICE_PAL, P); heroLook = 'office';
+  for (const name of names) {
     const c = makeCanvas(HERO_FRAME, HERO_FRAME), q = ctx2d(c), d = painter(q), pose = HERO_CLASS_POSES.bare[name] || HERO_POSES[name] || HERO_POSES.idle0, by = 8 + (pose.by || 0) + (pose.sink || 0);
     q.translate(HERO_PAD, HERO_PAD); drawHeroFrame(q, 'bare', name, 0);
-    d.r(14, by + 7, 7, 2, SAM_PAL.hair); d.r(13, by + 5, 2, 3, SAM_PAL.hair); d.r(15, by + 9, 5, 1, SAM_PAL.hair); d.r(18, by + 7, 2, 1, '#8a3a1a'); d.r(13, by - 1, 5, 1, SAM_PAL.hair); // the beard, and more hair than you
+    if (extra) extra(d, by, P);
     q.setTransform(1, 0, 0, 1, 0, 0); tiltFrame(c, pose); outlineCanvas(c, '#140c1c');
-    samArt[name] = [c, flipCanvas(c)];
+    art[name] = [c, flipCanvas(c)];
   }
+  for (const k of Object.keys(OFFICE_PAL)) delete OFFICE_PAL[k];
   Object.assign(OFFICE_PAL, own); heroLook = look;
-  return samArt;
+  return art;
 }
 function samAtDesk() {
   const desk = G.entry.geo.decos.find((q) => q.type === 'samDesk');

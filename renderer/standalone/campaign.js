@@ -179,12 +179,11 @@
         const s = save, ending = p.kind === 'ending', ch = ending ? K.ENDING : K.CHAPTERS[p.index];
         const o = { title: ch.title, text: ch.text, ring: ch.ring, castle: ending || ch.castle, rest: ending, biome: ending ? 'sky' : K.LEVELS[ch.from - 1].biome };
         if (ending) {
-          const st = K.stats(s), mins = Math.floor(st.bestTimeSum / 60), secs = Math.floor(st.bestTimeSum % 60);
+          const st = K.stats(s);
           o.lines = [
             `${s.hero.name}, level ${heroLevel()} ${C.title(heroLevel())}`,
             `Stars: ${st.stars} of ${st.total}`,
             `Relics found: ${st.relics} of ${C.ITEMS.length}`,
-            `Your best times add up to ${mins} min ${String(secs).padStart(2, '0')} s`,
           ];
         }
         const read = await call('showStory', o);
@@ -204,7 +203,7 @@
     for (;;) {
       const a = await call('ask', {
         title: 'Who are you?', text: 'It has been a long day at the office. You\'ll choose how to fight once you\'re in there.', dark: true,
-        input: { label: 'Your name', max: 16, placeholder: 'HERO', value: name },
+        input: { label: 'Your name', max: K.NAME_MAX, placeholder: 'HERO', value: name },
         buttons: [{ id: 'go', label: 'Close your eyes for a minute' }, { id: 'load', label: 'Load a save file' }],
       });
       if (!a) return;

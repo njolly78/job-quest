@@ -150,6 +150,8 @@ const ROOM_LOOKS = {
   lost: { wall: '#33291f', alt: '#3b3026', trim: '#6a5438', base: '#201810' },
   gap: { wall: '#1a1524', alt: '#1a1524' }, // (through a floor: a hole, behind lava)
   mail: { wall: '#22303a', alt: '#263742', trim: '#3f5a66', base: '#16222a' }, dead: { wall: '#241c26', alt: '#241c26', trim: '#4a3c46', base: '#171019' }, // (59-mailroom.js)
+  rubble: { wall: '#1c1726', alt: '#1f1a2a' }, // (left of your desk, in Level 1)
+  break: { wall: '#3a2c2a', alt: '#423230', trim: '#6e5444', base: '#241a18' },
   top: { wall: '#262a40', alt: '#2c314a', trim: '#465078', base: '#191c2c' },
 };
 function drawRoomWall(g, dc, x, y) {
@@ -178,11 +180,18 @@ function drawRoomWall(g, dc, x, y) {
 }
 
 /** Somebody left you a cake: one candle, lit (GAME-PLAN.md: nobody mentions it, and it comes back at the end). x: its middle, y: the desk's top. */
-function drawSmallCake(g, x, y) {
+function drawSmallCake(g, x, y, unlit) {
   const d = painter(g), f = Math.floor(G.t / 7) % 3;
-  g.globalAlpha = 0.09 + 0.02 * f; d.disk(x, y - 9, 9, '#ffd890'); d.disk(x, y - 9, 5, '#ffd890'); g.globalAlpha = 1;
+  if (!unlit) { g.globalAlpha = 0.09 + 0.02 * f; d.disk(x, y - 9, 9, '#ffd890'); d.disk(x, y - 9, 5, '#ffd890'); g.globalAlpha = 1; }
   d.r(x - 5, y - 1, 10, 1, '#e8e4dc'); d.r(x - 4, y - 5, 8, 4, '#e8c088'); d.r(x - 4, y - 3, 8, 1, '#ff9ab0'); d.r(x - 4, y - 6, 8, 2, '#fff4f0'); d.p(x - 3, y - 4, '#fff4f0'); d.p(x + 1, y - 4, '#fff4f0'); d.r(x + 3, y - 5, 1, 4, '#b88a58');
-  d.r(x - 1, y - 9, 1, 3, '#7ac8ff'); d.r(x - 1, y - 11 - (f === 1 ? 1 : 0), 1, f === 1 ? 2 : 1, '#ff9a3a'); d.p(x - 1, y - 10, '#fff0a0');
+  d.r(x - 1, y - 9, 1, 3, '#7ac8ff'); if (!unlit) d.r(x - 1, y - 11 - (f === 1 ? 1 : 0), 1, f === 1 ? 2 : 1, '#ff9a3a'); if (!unlit) d.p(x - 1, y - 10, '#fff0a0');
+}
+
+/** The one open job. x: its middle, py: its top. */
+function drawPosting(g, x, py) {
+  const d = painter(g), L = ['NOW HIRING', '1 POSITION', 'TOP FLOOR'], w = Math.max(...L.map((t) => textWidth(t))) + 10, px = x - (w >> 1);
+  d.r(px + 1, py + 1, w, 36, 'rgba(0,0,0,0.35)'); d.r(px, py, w, 36, '#e8e2d0'); d.r(px, py, w, 10, '#a83a3a');
+  L.forEach((t, i) => drawText(g, t, x, py + 3 + i * 11, i ? '#2a2036' : '#ffffff', { align: 'center' }));
 }
 
 function drawDeco(g, dc, x, y) {
@@ -241,12 +250,7 @@ function drawDeco(g, dc, x, y) {
       g.globalAlpha = 1;
       break;
     }
-    case 'posting': { // the one open job, by the stairs
-      const L = ['NOW HIRING', '1 POSITION', 'TOP FLOOR'], w = Math.max(...L.map((t) => textWidth(t))) + 10, px = x - (w >> 1), py = y - 66;
-      d.r(px + 1, py + 1, w, 36, 'rgba(0,0,0,0.35)'); d.r(px, py, w, 36, '#e8e2d0'); d.r(px, py, w, 10, '#a83a3a'); d.r(px + (w >> 1) - 1, py - 2, 3, 3, '#f0c040');
-      L.forEach((t, i) => drawText(g, t, x, py + 3 + i * 11, i ? '#2a2036' : '#ffffff', { align: 'center' }));
-      break;
-    }
+    case 'posting': drawPosting(g, x, y - 66); d.r(x - 1, y - 68, 3, 3, '#f0c040'); break; // the one open job, by the stairs, on its pin
     case 'ownDesk': // the hero's own: lower, papers and a dead monitor pushed aside (they sleep on it)
       d.r(x - 10, y - 10, 38, 2, '#8a6a4a'); d.r(x - 10, y - 10, 38, 1, '#b08a60'); d.r(x - 8, y - 8, 2, 8, '#5a4430'); d.r(x + 25, y - 8, 2, 8, '#5a4430'); drawSmallCake(g, x + 22, y - 10); d.r(x + 8, y - 8, 6, 6, '#6e5238'); d.r(x + 10, y - 5, 2, 1, '#c8a878');
       d.r(x + 6, y - 19, 10, 8, '#b8b09a'); d.r(x + 6, y - 19, 10, 1, '#dcd4bc'); d.r(x + 8, y - 17, 6, 4, '#16302a'); d.r(x + 8, y - 11, 6, 1, '#8a8470');
@@ -257,15 +261,14 @@ function drawDeco(g, dc, x, y) {
       if (on) { g.globalAlpha = 0.045; for (let q = 0; q < 36; q++) { g.globalAlpha = 0.07 * (1 - q / 36); d.r(x - 11 - Math.round(q * 0.7), y + 4 + q * 2, 22 + Math.round(q * 0.7) * 2, 2, '#e8e0ff'); } g.globalAlpha = 1; }
       break;
     }
-    case 'speaker': {
-      const talk = G.scene && SCENE_WAKE[G.scene.i] && SCENE_WAKE[G.scene.i][0] === 'LOUDSPEAKER' && G.t % 8 < 4;
-      d.r(x - 6, y + 1, 12, 9, '#7a768c'); d.r(x - 6, y + 1, 12, 1, '#a8a4b8'); d.r(x - 4, y + 3, 8, 5, '#2a2636'); d.r(x - 3, y + 4, 6, 1, '#5a566a'); d.r(x - 3, y + 6, 6, 1, '#5a566a'); d.r(x + 4, y + 8, 1, 1, talk ? '#ff5a4a' : '#5a2a2a');
-      if (talk) { d.r(x - 9, y + 3, 1, 5, '#f0e0b0'); d.r(x + 8, y + 3, 1, 5, '#f0e0b0'); }
-      break;
-    }
+    case 'speaker': drawLoudspeaker(g, x, y + SPEAKER_DOWN, speakerNow()); break; // (77-scene.js)
     case 'sprinkler': drawSprinkler(g, dc, x, y); break;
     case 'frostWindow': drawFrostWindow(g, dc, x, y); break;
     case 'room': drawRoomWall(g, dc, x, y); break;
+    // PLACEHOLDER: pieces of the floor you fell through; Priya's plant, as the opening draws it, in the light from up there (user 2026-12-26)
+    case 'rubble': [[-12, 7, 5], [-6, 10, 8], [3, 8, 4], [10, 5, 3]].forEach(([q, w, h2], i) => { d.r(x + q, y - h2, w, h2, '#140c1c'); d.r(x + q + 1, y - h2 + 1, w - 2, h2 - 1, i % 2 ? '#5a5468' : '#463f56'); d.r(x + q + 1, y - h2 + 1, w - 2, 1, '#8a8498'); }); break;
+    case 'fallenPlant': for (let q = 0; q < 124; q += 2) { g.globalAlpha = 0.13 * (1 - q / 170); d.r(x - 5 - (q >> 4), y - 124 + q, 10 + (q >> 4) * 2, 2, '#cfe0ff'); } g.globalAlpha = 1; drawTinyPlant(d, x, y); break;
+    case 'wallClock': drawWallClock(g, x, y, false, true); break; case 'breakTable': drawBreakTable(d, x, y); break; case 'guardChair': drawGuardChair(d, x, y); break; // (57-security.js)
     case 'cubicle':
       d.r(x - 22, y - 27, 44, 27, '#4a3e52'); d.r(x - 22, y - 27, 44, 2, '#7a6c84'); d.r(x - 22, y - 25, 1, 25, '#625670'); d.r(x + 21, y - 25, 1, 25, '#33293c'); d.r(x, y - 25, 1, 25, '#3c3246');
       d.r(x - 16, y - 21, 7, 8, '#d8d0b8'); d.r(x - 15, y - 19, 5, 1, '#8a8470'); d.r(x - 15, y - 17, 4, 1, '#8a8470');
@@ -322,6 +325,7 @@ function drawSegTiles(g, entry, cx, cy) {
     for (let r = r0; r < ROWS && r * TILE - cy <= H; r++) {
       const i = r * geo.len + c;
       if (!geo.plat[i] || entry.rt.platOff.has(i)) continue;
+      if (geo.glass && geo.glass.has(i)) { drawGlass(g, x, r * TILE - cy, !geo.glass.has(i - geo.len), !geo.glass.has(i + geo.len)); continue; } // (57-security.js)
       if (geo.plat[i] === 3) { drawBlock(g, geo, ts, c, r, x, r * TILE - cy); continue; }
       const jig = entry.rt.platShake.has(i) && G.t % 4 < 2 ? 1 : 0;
       if (entry.rt.crumbleIdx.has(i)) {
@@ -391,8 +395,9 @@ function drawProps(g, entry, cx, cy, front) {
         g.drawImage(Spr.waystone[p.on ? 1 : 0].r, x - 9, y - 34);
         if (p.on && G.t % 20 === 0) G.particles.push({ x: p.x + (Math.random() - 0.5) * 8, y: p.y - 18, vx: 0, vy: -0.4, life: 30, max: 30, c: '#7af8ff', s: 1, g: 0 });
         break;
-      case 'flag': if (!front) drawTimeClock(g, p, x, y); break; // (these three: 58-snacks.js)
-      case 'cooler': if (!front) drawCooler(g, p, x, y); break;
+      case 'cooler': if (!front) drawCooler(g, p, x, y); break; // (these three: 58-snacks.js)
+      case 'bench': if (!front) drawBench(g, p, x, y); break;
+      case 'guardCap': if (!front) drawGuardCap(painter(g), x, y, 1); break;
       case 'machine': if (!front) drawMachine(g, p, x, y); break;
       case 'bannerPost': {
         if (front) break;
@@ -480,6 +485,7 @@ const TRAIL_STEEL = ['#e4f4ff', '#bfe8ff', '#7ac8ff'], TRAIL_ROGUE = ['#f0e4ff',
 function drawHero(g, cx, cy) {
   const h = G.hero;
   if (!h) return;
+  drawCracks(g, h, cx, cy); // (57-promotions.js)
   if (h.inv > 0 && h.hurtT < 10 && Math.floor(h.inv / 3) % 2 === 0 && h.dead === 0) return;
   if (h.asleep) { drawSleeper(g, Math.round(h.x + h.w / 2 - cx), Math.round(h.y + h.h - cy)); return; } // (77-scene.js)
   const who = h.bare ? 'bare' : h.cls; // (bare: the office worker before picking a class)
@@ -529,7 +535,7 @@ function drawHero(g, cx, cy) {
       const u = (a - a0) / span, w = Math.max(1, Math.round((fading ? thick / 2 : thick) * u)), R = typeof rx === 'function' ? rx(a) : rx;
       for (let j = 0; j < w; j++) {
         const f = 1 - j / Math.max(R, 1);
-        d.p(Math.round(cx0 + Math.cos(a) * R * f * dir), Math.round(cy0 + Math.sin(a) * ry * f), fading ? pal[j === 0 ? 1 : 2] : j < 2 ? '#ffffff' : pal[j < w - 1 ? 0 : 2]);
+        d.p(Math.round(cx0 + Math.cos(a) * R * f * dir), Math.round(cy0 + Math.sin(a) * ry * f), fading ? pal[j === 0 ? 1 : 2] : j < 2 ? pal[3] || '#ffffff' : pal[j < w - 1 ? 0 : 2]);
       }
     }
   };
@@ -545,14 +551,14 @@ function drawHero(g, cx, cy) {
   if (h.atkT > 0 && h.atkKind === 'slash') {
     // the slash: from over the head down to the front, bright as it lands (frames 5-6), fading (7-8)
     const el = h.atkLen - h.atkT;
-    if (el >= 5 && el <= 8) swingTrail(x + 16 + h.face * 6, y + 16, 20, 20, -1.3, 1.3, h.face, 6, el > 6);
+    knightTrail(swingTrail, d, h, el, 5, 8, 6, x + 16 + h.face * 6, y + 16, 20, 20, -1.3, 1.3, 6);
   }
   if (h.atkT > 0 && h.atkKind === 'slash2') {
     // the knight's sweep: a long, flat crescent from the body's back edge round the near side, level through the front
     // at the waist out to its hit area's reach (BACKHAND_REACH past the body), then rising at the front to chest height
     // (its hit area's top), bright as it cuts (frames 2-3), fading (4-5)
     const el = h.atkLen - h.atkT;
-    if (el >= 2 && el <= 5) swingTrail(x + 16, y + 21, 5 + BACKHAND_REACH, 15, 1.9, -0.95, h.face, 6, el > 3);
+    knightTrail(swingTrail, d, h, el, 2, 5, 3, x + 16, y + 21, 5 + BACKHAND_REACH, 15, 1.9, -0.95, 6);
   }
   if (h.atkT > 0 && h.atkKind === 'chop') {
     // the overhead chop: a wide, heavy arc from behind the head down onto the front, with a flash where it lands
@@ -561,7 +567,7 @@ function drawHero(g, cx, cy) {
       // (it ends on the ground in front, aEnd: the wider arc would otherwise sweep on under the floor; its reach is the
       // hit area's, CHOP_REACH)
       const cxp = x + 16, cyp = y + 14, aEnd = Math.asin(Math.min(1, 19 / CHOP_ARC_R));
-      if (el <= 11) swingTrail(cxp, cyp, CHOP_ARC_R, CHOP_ARC_R, -2.4, aEnd, h.face, 8, el > 9);
+      knightTrail(swingTrail, d, h, el, 8, 11, 9, cxp, cyp, CHOP_ARC_R, CHOP_ARC_R, -2.4, aEnd, 8);
       if (el >= 10 && el <= 12) { const fx = cxp + Math.cos(h.face > 0 ? aEnd : Math.PI - aEnd) * CHOP_ARC_R; d.r(fx - 3, cyp + 20, 7, 1, '#ffffff'); d.r(fx, cyp + 17, 1, 7, '#fff0a0'); }
     }
   }
@@ -604,6 +610,7 @@ function drawHero(g, cx, cy) {
       d.r(tip - (h.face > 0 ? 0 : 1), y0, 2, 1, '#ffffff');
       if (el <= 7) { d.p(tip + h.face * 2, y0, '#ffffff'); d.p(tip + h.face, y0 - 2, '#bfe8ff'); d.p(tip + h.face, y0 + 3, '#bfe8ff'); }
       if (el < 4 + KNIGHT_LUNGE_LEN) for (let i = 0; i < 3; i++) d.r((h.face > 0 ? x + 6 : x + 22) - h.face * i * 3, y + 16 + i * 4, 5, 1, '#bfe8ff');
+      stabLook(d, h, el, edge, y0); // (promotions: 57-promotions.js)
     }
   }
   if (h.atkT > 0 && h.atkKind === 'cast') {
@@ -655,7 +662,7 @@ function drawHero(g, cx, cy) {
     const el = h.atkLen - h.atkT, k = h.atkKind;
     if (k === 'uslash' && el >= 2 && el <= 11) {
       // (a crescent from behind, over the helmet, to the blade: bright for 3 frames, then faint while it still hits)
-      swingTrail(x + 16, y + 14, 19, 19, -Math.PI * 0.95, -Math.PI * 0.12, h.face, 7, el > 4);
+      swingTrail(x + 16, y + 14, 19, 19, -Math.PI * 0.95, -Math.PI * 0.12, h.face, 7, el > 4, rankTrail(h));
     } else if (k === 'ustab' && el >= 1 && el <= 6) {
       // the stab's whole reach (its hit area's top) as one blade of light off the dagger
       spike(x + 16 + h.face * 6, y + 4, y - 14, 7, el > 3, TRAIL_ROGUE);
@@ -701,7 +708,7 @@ function drawHero(g, cx, cy) {
       const bx = h.face > 0 ? x + 18 : x + 11;
       // the reach as one wide point of light round the blade, down to the hit area's foot, 15 px below the feet: bright as
       // it goes in, then faint for as long as it hits, all the way down (a crescent under the feet looked like a bubble)
-      if (el >= 3) { spike(bx + 1, y + 24, y + 45, el > 6 ? 11 : 13, el > 6, TRAIL_STEEL, '#bfe8ff'); if (el <= 6) for (let i = 0; i < 2; i++) d.r(x + 6 + i * 19, y + 6 + i * 4, 1, 10, '#bfe8ff'); }
+      if (el >= 3) { spike(bx + 1, y + 24, y + 45, el > 6 ? 11 : 13, el > 6, rankTrail(h) || TRAIL_STEEL, '#bfe8ff'); if (el <= 6) for (let i = 0; i < 2; i++) d.r(x + 6 + i * 19, y + 6 + i * 4, 1, 10, '#bfe8ff'); }
       // (from y + 25: over the trail, the frame's own blade again)
       d.r(bx - 1, y + 25, 5, 9, '#140c1c'); d.r(bx, y + 25, 3, 9, '#e8eef8'); d.r(h.face > 0 ? bx + 2 : bx, y + 25, 1, 9, '#9aa4b8'); d.r(h.face > 0 ? bx : bx + 2, y + 25, 1, 9, '#ffffff');
       d.r(bx, y + 34, 3, 1, '#140c1c'); d.p(bx + 1, y + 34, '#e8eef8'); d.p(bx + 1, y + 35, '#140c1c');
@@ -862,7 +869,7 @@ function drawNight(g, cx, cy, amount) {
   if (G.fx.night > 0.3 && G.bg.cur !== 'caves' && G.bg.cur !== 'hell') light(250, 34, 18);
   for (const e of G.activeList || []) {
     for (const t of e.rt.torches) light(t.x - cx, t.y - 22 - cy, 44);
-    for (const p of e.rt.props) if (p.type === 'startPost' || p.type === 'forge' || p.type === 'pedestal' || p.type === 'cooler' || (p.type === 'flag' && p.on)) light(p.x - cx, p.y - 20 - cy, p.type === 'forge' ? 50 : 30);
+    for (const p of e.rt.props) if (p.type === 'startPost' || p.type === 'forge' || p.type === 'pedestal' || p.type === 'cooler') light(p.x - cx, p.y - (p.type === 'cooler' ? 34 : 20) - cy, p.type === 'forge' || p.type === 'cooler' ? 50 : 30);
     for (const p of e.rt.props) if (p.type === 'machine') light(p.x - cx, p.y - 20 - cy, 36);
     secretLights(e, light, cx, cy);
     if (e.geo.mail && e.geo.mail.desk) light(e.geo.mail.desk.x + 14 - cx, e.geo.mail.desk.y - 20 - cy, 38); // (the clerk's lamp)
@@ -968,7 +975,7 @@ function renderWorld(g) {
   // coins
   const cf = Math.floor(G.t / 6) % 4;
   for (const e of list) for (const c of e.rt.coins) {
-    if (c.taken) continue;
+    if (c.taken || c.in) continue;
     const x = Math.round(c.x - cx), y = Math.round(c.y - cy + Math.sin((G.t + c.x) * 0.08));
     if (x < -8 || x > W + 8) continue;
     g.drawImage(Spr.coin[cf].r, x - 4, y - 4);
@@ -1007,7 +1014,9 @@ function renderWorld(g) {
     const t = G.interactTarget, x = Math.round(t.x - cx), top = G.hero.y - cy - promptLift(G.hero), y = Math.round((top < 4 ? G.hero.y - cy + G.hero.h + 5 : top) + Math.sin(G.t * 0.15) * 1.5); // (under the feet if there's no room over the head)
     const label = { sign: 'READ', anvil: 'FORGE', smith: 'SHARPEN', machine: 'SNACKS' }[t.type] || t.label || 'USE';
     const tw = textWidth('↑ ' + label, 'small') + 7; // (4 px before the text, 3 after)
-    const px = clamp(Math.round(G.hero.x + G.hero.w / 2 - cx) - tw / 2, 2, W - tw - 2);
+    let px = Math.round(G.hero.x + G.hero.w / 2 - cx) - tw / 2;
+    if (t.type === 'page') px = t.boss.face < 0 ? Math.min(px, Math.round(t.boss.x - cx) - tw - 3) : Math.max(px, Math.round(t.boss.x + t.boss.w - cx) + 3); // (clear of the printer: its light is what to watch)
+    px = clamp(px, 2, W - tw - 2);
     const d = painter(g);
     d.r(px, y - 2, tw, 9, '#140c1c'); d.r(px + 1, y - 1, tw - 2, 7, '#fff8e0');
     drawText(g, '↑ ' + label, px + 4, y, '#3a2a1a');
@@ -1032,7 +1041,7 @@ function drawSpell(g, cx, cy) {
 
 /* ---------------- boss intro cinematic ---------------- */
 function drawRoar(g, cx, cy) {
-  const f = G.fight, I = f && f.intro;
+  const f = G.fight, pr = f && f.boss.id === 'printer' && f.boss.state === 'wake' ? f.boss : null, I = pr ? { t: pr.st, roarAt: PRINTER_ROAR } : f && f.intro; // (the printer has no intro, only its roar)
   if (!I || I.t < I.roarAt) return;
   const b = f.boss, bx = Math.round(b.x + b.w / 2 - cx), by = Math.round(b.y + b.h * 0.35 - cy);
   g.save();
@@ -1100,21 +1109,19 @@ function renderHUD(g) {
   // hearts
   const full = Math.floor(h.hearts);
   for (let i = 0; i < h.maxHearts; i++) g.drawImage(Spr.heart[i < full ? 0 : 2].r, 5 + i * 10, 5);
-  for (let i = 0; i < h.temp; i++) g.drawImage(goldHeart(), 5 + (h.maxHearts + i) * 10, 5); // (a doughnut's: 58-snacks.js)
+  for (let i = 0; i < h.temp; i++) g.drawImage(icedHeart(), 5 + (h.maxHearts + i) * 10, 5); // (a doughnut's: 58-snacks.js)
   let y = 16;
   const under = !moveCardFor(); // (the move card lies over the rows under the hearts, in the gate room)
   if (under) {
     // coins this level + challenge (not in towns)
     if (G.run && !isTown(G.run.seg) && !G.training) { // (not in the dev harness's training room either)
       g.drawImage(Spr.coin[0].r, 5, y);
-      drawText(g, G.run.coins + '/' + G.run.coinsTotal, 15, y + 1, '#fff4b0', { outline: '#140c1c' });
+      const every = G.run.coinsTotal > 0 && G.run.coins >= G.run.coinsTotal; // (with "every coin" for its challenge, this line is all a level needs)
+      drawText(g, G.run.coins + '/' + G.run.coinsTotal + (every ? ' ✓' : ''), 15, y + 1, every ? '#a0ffa0' : '#fff4b0', { outline: '#140c1c' });
       y += 10;
       const ch = G.run.seg.challenge || {};
       let txt = '', ok = null;
-      if (ch.type === 'nodamage') { ok = G.run.damage === 0; txt = 'NO DAMAGE ' + (ok ? '✓' : '✗'); }
-      else if (ch.type === 'allslots') { ok = G.run.slots >= G.run.slotsTotal; txt = 'POSTED ' + (ok ? '✓' : G.run.slots + '/' + G.run.slotsTotal); }
-      else if (ch.type === 'allcoins') { ok = G.run.coins >= G.run.coinsTotal; txt = 'ALL COINS ' + (ok ? '✓' : G.run.coins + '/' + G.run.coinsTotal); }
-      else if (ch.type === 'speed') { const s = G.run.frames / 60; ok = s <= (ch.par || 0); txt = 'PAR ' + fmtTime(ch.par || 0) + '  ' + fmtTime(s); }
+      if (ch.type === 'allslots') { ok = G.run.slots >= G.run.slotsTotal; txt = 'POSTED ' + (ok ? '✓' : G.run.slots + '/' + G.run.slotsTotal); }
       if (txt) { drawText(g, txt, 5, y, G.run.cleared ? '#a0ffa0' : ok === false ? '#ff9a9a' : '#d8d0ff', { outline: '#140c1c' }); y += 9; }
     }
     // class special: cooldown bar, or the knight's shield (greyed with a ring while knocked away)
@@ -1179,8 +1186,8 @@ function renderHUD(g) {
   const I = G.fight && G.fight.intro;
   const bw = 200, bx = (W - bw) / 2;
   const by = H - 16; // (its name over it)
-  const fill = I ? clamp((I.t - I.cardAt) / Math.max(1, I.roarAt + 24 - I.cardAt), 0, 1) : 1; // the bar fills up during the intro
-  if (b && !b.dead && b.state !== 'hidden' && !(I && I.t < I.cardAt)) {
+  const fill = I ? clamp((I.t - I.cardAt) / Math.max(1, I.roarAt + 24 - I.cardAt), 0, 1) : b && b.id === 'printer' && b.state === 'wake' ? clamp((b.st - PRINTER_ROAR) / 36, 0, 1) : 1; // the bar fills up during the intro
+  if (b && !b.dead && b.state !== 'hidden' && !(I && I.t < I.cardAt) && !printerRising(b)) {
     const info = BOSS_INFO[b.id] || {};
     drawText(g, (info.name || '').toUpperCase(), bx, by - 8, '#ffe0e8', { outline: '#140c1c' });
     if (G.fight.seg.round && b.id !== 'ghost' && b.id !== 'printer') drawText(g, 'ROUND ' + G.fight.seg.round, bx + bw, by - 8, '#c8b8e0', { align: 'right', outline: '#140c1c' });

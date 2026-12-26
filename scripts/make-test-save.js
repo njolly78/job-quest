@@ -128,7 +128,7 @@ for (const ev of timeline) {
   }
   data.zones.push({
     id: uid(), seq, questId: q.id, company: q.company, milestone: stage, round,
-    seed: plan.seed >>> 0, biome: plan.biome, modifiers: plan.modifiers || [], challenge: plan.challenge || { type: 'nodamage' },
+    seed: plan.seed >>> 0, biome: plan.biome, modifiers: plan.modifiers || [], challenge: plan.challenge,
     boss: plan.boss || null, name: plan.name || '', cleared: false, firstClearAt: null, bestTime: null,
   });
 }

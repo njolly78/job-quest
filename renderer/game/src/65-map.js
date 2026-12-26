@@ -9,7 +9,7 @@ const MAP_X0 = 52;          // first node
 const MAP_TOP = 16, MAP_BOT = 114; // map area (the info card sits below)
 const MAP_BIOME_NAME = { forest: 'Forest', caves: 'Caves', desert: 'Desert', snow: 'Snow peaks', swamp: 'Swamp', sky: 'Sky islands', autumn: 'Autumn ruins', hell: 'Unemployment Hell' };
 const MAP_KIND = { applied: 'Run', response: 'Hunt', interview: 'Boss keep', offer: 'Golden castle', rejected: 'Forge' };
-const CHALLENGE_SHORT = { nodamage: 'No damage', allcoins: 'Every coin', allslots: 'Post them all', speed: 'Beat par' }; // the Level Complete tally
+const CHALLENGE_SHORT = { allcoins: 'Every coin', allslots: 'Post them all' }; // the Level Complete tally
 
 function mapNodeY(i) { return Math.round(70 + Math.sin(i * 1.15 + 0.5) * 17 + Math.sin(i * 0.37) * 5); }
 
@@ -626,15 +626,11 @@ function drawMapCard(g, nd) {
   const RL = DIV + 7, cleared = zoneIsCleared(seg);
   if (cleared) { g.drawImage(Spr.medal.r, RL - 1, by + 3); drawText(g, 'CLEARED', RL + 11, by + 5, '#a0ffa0'); }
   else drawText(g, 'NOT CLEARED', RL, by + 5, '#8a84a0');
-  // best time: a little clock
-  d.disk(RL + 3, by + 19, 3, '#e0d8f8'); d.disk(RL + 3, by + 19, 2, '#2a2040'); d.r(RL + 3, by + 17, 1, 2, '#e0d8f8'); d.p(RL + 4, by + 19, '#e0d8f8');
-  const best = Number(z.bestTime);
-  drawText(g, best > 0 ? fmtTime(best) : '--:--', RL + 11, by + 17, best > 0 ? '#ffffff' : '#8a84a0');
-  g.drawImage(Spr.coin[0].r, RL - 1, by + 25);
+  g.drawImage(Spr.coin[0].r, RL - 1, by + 18);
   const tot = Number(z.coinsTotal) || 0;
-  drawText(g, (Number(z.bestCoins) || 0) + (tot ? ' / ' + tot : ''), RL + 11, by + 27, '#fff4b0');
+  drawText(g, (Number(z.bestCoins) || 0) + (tot ? ' / ' + tot : ''), RL + 11, by + 20, '#fff4b0');
   const ch = seg.challenge || {}, star = zoneHasStar(seg);
-  g.drawImage((star ? Spr.star : Spr.starDim).r, RL, by + 36);
-  drawText(g, fitText((CHALLENGE_SHORT[ch.type] || 'No challenge') + (ch.type === 'speed' ? ' ' + fmtTime(ch.par || 0) : ''), R - RL - 11, 'small'), RL + 11, by + 37, star ? '#f0d070' : '#c8c0e0');
+  g.drawImage((star ? Spr.star : Spr.starDim).r, RL, by + 33);
+  drawText(g, fitText(CHALLENGE_SHORT[ch.type] || 'No challenge', R - RL - 11, 'small'), RL + 11, by + 34, star ? '#f0d070' : '#c8c0e0');
   if (!G.map.walk && G.t % 50 < 34) drawText(g, 'ENTER: PLAY', R, by + 50, '#7af8ff', { align: 'right' });
 }

@@ -9,17 +9,19 @@
  * by side, left to right. A map can be as tall as it likes: the world is as high as its tallest chunk (14 rows at least),
  * and floors can sit above floors. v goes up when a level is redrawn, so old best times don't count.
  *
- *   #  solid ground or wall                   S  start          F  time clock (a checkpoint)   E  the exit's arch
- *   W  water cooler, one a map: before its boss, and only there          M  vending machine      +  a heart, lying there (none are, since 2026-12-24)
+ *   #  solid ground or wall                   S  start          W  water cooler (the checkpoint)   E  the exit's arch
+ *   M  vending machine      N  bench (W, M and N together: the safe area before a boss)      +  a heart, lying there (none are, since 2026-12-24)
+ *   I  an office partition: a solid wall made of glass, to see through
  *   =  shelf (jump up through, Down+Z drops)  B  company banner 1-9  a sign: signs[n], shown as the hero passes
  *   ~  crumbling shelf                        o  coin           c v q p  crate, vase, barrel, box
  *   L  lava, in place of a floor's top tile   !  ember drip, from here down
- *   s slime  r auto-reject bot  g goblin  b bat  i intern pack  w wisp  k gatekeeper  x spider  m mimic  h ghost
+ *   s slime  r auto-reject bot  g goblin  b bat  i intern pack  w wisp  k gatekeeper  x spider  m mimic  h ghost  u Security
+ *   z  a slime that swallows the coins on the floor beside it, once it is on the screen (57-hungry.js)
  *   H  a class's stand (the first is the knight's, then CLASS_IDS' order)  T  practice dummy   G  the opening's gate
  *   ^  strip light on a ceiling               *  loudspeaker on a wall
  *   U  the exit as stairs up, in place of E: leave 4 tiles of floor from here on, and 5 of room above it
  *   P  the printer (59-printer.js), asleep: `fight: [from, to]` is the stretch of columns it keeps to
- *   R  a roller shutter, from here up to the ceiling: down until the printer is beaten
+ *   R  a roller shutter, from here up to the ceiling: down until the printer is beaten (or Security, in a map that has it)
  *   _  a hatch: jump up through it as through a shelf, and it slams shut under you
  *
  * K V % " Z A, and flood, mail, hunt, shade, runoff: the flooded mailroom's (59-mailroom.js). A sign can be { text, look: 'hole' }.
@@ -34,9 +36,9 @@
  * wide, in a shaft, from ground height `from` to `to`. A letter for another hazard goes in here when a map needs it.
  * ======================================================================== */
 
-const MAP_FOES = { s: 'slime', r: 'bot', g: 'goblin', b: 'bat', i: 'intern', w: 'wisp', k: 'keeper', x: 'spider', m: 'mimic', h: 'ghost' };
+const MAP_FOES = { s: 'slime', r: 'bot', g: 'goblin', b: 'bat', i: 'intern', w: 'wisp', k: 'keeper', x: 'spider', m: 'mimic', h: 'ghost', u: 'security' };
 const MAP_BREAKS = { c: 'crate', v: 'vase', q: 'barrel', p: 'box' };
-const MAP_DECO = { f: 'fileCabinet', p: 'paperStack', c: 'officeChair', d: 'deadPlant', D: 'desk', O: 'ownDesk', C: 'cubicle', N: 'samDesk', J: 'posting', W: 'frostWindow' };
+const MAP_DECO = { f: 'fileCabinet', p: 'paperStack', c: 'officeChair', d: 'deadPlant', D: 'desk', O: 'ownDesk', C: 'cubicle', N: 'samDesk', J: 'posting', W: 'frostWindow', T: 'breakTable', G: 'guardChair', K: 'wallClock', Q: 'rubble', Y: 'fallenPlant' };
 const LIFT_SPEED = 0.016;
 
 /** The chunks side by side: { len, rows, at(c, k) } (k: 1 is the bottom row of tiles), and what's wrong with the drawing. */
@@ -75,6 +77,7 @@ function mapGeo(map) {
     const t = M.at(c, k), row = ROWS - k, x = c * TILE + 8, foot = (row + 1) * TILE;
     if (t === ' ' || t === '#') continue;
     const on = M.at(c, k - 1), held = on === '#' || on === '=' || on === '~' || on === '_';
+    if (t === 'I') { geo.plat[row * M.len + c] = 3; (geo.glass = geo.glass || new Set()).add(row * M.len + c); continue; }
     if (t === 'X') (geo.cracks = geo.cracks || []).push({ c, k }); // (drawn open: sealSecrets shuts it)
     else if (t === '=' || t === '~' || t === '_') {
       geo.plat[row * M.len + c] = 1;
@@ -98,6 +101,7 @@ function mapGeo(map) {
     }
     else if (t === 'A') geo.hunt = { x, y: row * TILE, x0: (map.hunt || [0, M.len])[0] * TILE, x1: (map.hunt || [0, M.len])[1] * TILE };
     else if (t === 'Z') geo.enemies.push({ type: 'bot', x, y: foot, elite: false, ground: foot, busy: true });
+    else if (t === 'z') geo.enemies.push({ type: 'slime', x, y: foot, elite: false, ground: foot, hungry: true }); // (57-hungry.js)
     else if (t === '*') geo.decos.push({ type: 'speaker', x, y: row * TILE, v: 0, back: true });
     else if (MAP_FOES[t]) {
       const type = MAP_FOES[t], fly = flying.has(type);
@@ -108,8 +112,8 @@ function mapGeo(map) {
     } else {
       if (!held) problems.push('"' + t + '" over nothing at col ' + c + ', height ' + k);
       if (t === 'S') { geo.props.push({ type: 'startPost', x, y: foot }); geo.checkpoints.push({ x, y: foot, kind: 'start' }); }
-      else if (t === 'F') { geo.props.push({ type: 'flag', x, y: foot }); geo.checkpoints.push({ x, y: foot, kind: 'flag' }); }
-      else if (t === 'W') { geo.props.push({ type: 'cooler', x, y: foot }); geo.checkpoints.push({ x, y: foot, kind: 'flag' }); }
+      else if (t === 'W') { geo.props.push({ type: 'cooler', x, y: foot }); geo.checkpoints.push({ x, y: foot, kind: 'cooler' }); }
+      else if (t === 'N') geo.props.push({ type: 'bench', x, y: foot });
       else if (t === 'M') geo.props.push({ type: 'machine', x, y: foot });
       else if (t === 'B') geo.props.push({ type: 'bannerPost', x, y: foot });
       else if (t === 'T') geo.props.push({ type: 'dummy', x, y: foot });
@@ -127,6 +131,7 @@ function mapGeo(map) {
       else problems.push('unknown letter "' + t + '" at col ' + c);
     }
   }
+  geo.guard = !!geo.shutter && geo.enemies.some((e) => e.type === 'security'); // (57-security.js)
   for (const z of map.rise || []) geo.hazards.push({ type: 'rise', x0: 0, x1: M.len * TILE, y: WORLD_H, from: z.from, to: z.to, at: z.at, say: z.say || '' });
   const walls = [];
   map.chunks.forEach((ch, i) => {
@@ -137,7 +142,7 @@ function mapGeo(map) {
       const type = MAP_DECO[t], c = c0 + x;
       if (!type) { problems.push('unknown deco "' + t + '" at col ' + c); return; }
       if (M.at(c, +k) !== '#' && M.at(c, +k) !== '=') problems.push(type + ' over nothing at col ' + c + ', height ' + k);
-      geo.decos.push({ type, x: c * TILE + 8, y: surfY(+k), v: (c * 7) % 4, back: type === 'cubicle' });
+      geo.decos.push({ type, x: c * TILE + 8, y: surfY(+k), v: (c * 7) % 4, back: type === 'cubicle' || type === 'wallClock' });
     });
     if (ch.lift) {
       const L = ch.lift, x = (c0 + L.x) * TILE, y0 = surfY(L.from) - 8;

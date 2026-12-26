@@ -196,6 +196,8 @@ const ITEMS = {
     key: 'V', verb: 'TO DRINK', how: ['Stand still for it: a hit stops you.', 'Water coolers fill it up again.'] },
   // things found (59-secrets.js): what they are, never what they are for
   stapler: { title: 'Red stapler found!', draw: (g, d, x, y) => drawBigStapler(d, x - 26, y - 17), more: () => '', does: () => 'Somebody will be missing this.', how: ['Kept with your things.'] },
+  // (the first anybody sees: Level 1 has no vending machine. The two hearts are the ones that have just joined the row)
+  doughnut: { title: 'Doughnut found!', draw: (g, d, x, y) => { drawBigDoughnut(g, x, y); for (const q of [-46, 37]) g.drawImage(icedHeart(), x + q, y - 5); }, more: () => '', does: () => '2 extra hearts on top of yours.', how: ['They last until you beat this level,', 'and come back if you die.'] },
 };
 /** The stapler, close up. 52 x 34, x and y its top left. */
 function drawBigStapler(d, x, y) {

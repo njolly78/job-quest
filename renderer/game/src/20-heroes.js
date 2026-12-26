@@ -99,7 +99,9 @@ const HERO_POSES = {
   // drinking from the company thermos (58-snacks.js), standing still: brought up, tipped at the mouth, tipped further with
   // the head back. The weapon waits in the far hand
   drink0: { by: 0, lb: [0, 0], lf: [0, 0], ab: 'down', af: 'fwd', w: 'rest', drink: 1 },
-  clock0: { by: 0, lb: [0, 0], lf: [1, 0], ab: 'down', af: 'fwd', w: 'rest', drink: 4 }, // (clocking in, the arm out: 58-snacks.js draws the card)
+  // on a bench (58-snacks.js): the seat is 4 px up, the thighs along it and the shins down; sit1 with the eyes shut
+  sit0: { by: 2, lb: [0, 0], lf: [0, 0], ab: 'down', af: 'fwd', w: 'rest', duck: true, sit: true },
+  sit1: { by: 2, lb: [0, 0], lf: [0, 0], ab: 'down', af: 'fwd', w: 'rest', duck: true, sit: true, blink: true },
   drink1: { by: 0, lb: [0, 0], lf: [0, 0], ab: 'down', af: 'rise', w: 'rest', drink: 2 },
   drink2: { by: 0, lb: [0, 0], lf: [0, 0], ab: 'down', af: 'rise', w: 'rest', drink: 3, tilt: -1, blink: true },
   // charging a charge attack (user request 2026-12-22, "add the pose"): a low, wide stance held until you let go, as
@@ -426,6 +428,7 @@ function drawHeroFrame(g, cls, poseName, tick) {
   const arm = (sx, sy, kind, col, hand) => {
     // returns hand position
     switch (kind) {
+      case 'none': return [sx, sy]; // (77-letgo.js draws its own)
       case 'fwd': d.r(sx, sy, 2, 2, col); d.r(sx + 1, sy + 2, 2, 2, col); d.r(sx + 2, sy + 4, 2, 1, hand); return [sx + 3, sy + 4];
       case 'back': d.r(sx, sy, 2, 2, col); d.r(sx - 1, sy + 2, 2, 2, col); d.r(sx - 2, sy + 4, 2, 1, hand); return [sx - 2, sy + 4];
       case 'out': d.r(sx, sy, 5, 2, col); d.r(sx + 5, sy, 2, 2, hand); return [sx + 6, sy];
@@ -493,6 +496,11 @@ function drawHeroFrame(g, cls, poseName, tick) {
     if (kick) { // horizontal kick
       d.r(x - 1, legTop - 2, 6, 5, col); d.r(x + 4, legTop - 2, 6, 4, col); d.r(x - 1, legTop + 2, 6, 1, colD); d.r(x + 5, legTop + 1, 5, 1, colD);
       d.r(x + 10, legTop - 4, 3, 7, boot); d.r(x + 9, legTop - 2, 2, 4, boot); d.r(x + 12, legTop - 4, 1, 7, bootD);
+      return;
+    }
+    if (pose.sit) { // along the seat, over its edge, and down
+      const far = x > 14, X = far ? 18 : 16; if (far) { col = shade(col, -0.3); boot = shade(boot, -0.35); }
+      d.r(13, 26, X - 10, 2, col); d.r(13, 27, X - 12, 1, colD); d.r(X, 27, 3, 2, col); d.r(X, 29, 5, 1, boot); d.r(X, 30, 5, 1, bootD);
       return;
     }
     if (pose.duck) {

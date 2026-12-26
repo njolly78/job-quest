@@ -72,9 +72,7 @@ function buildSegs(zones) {
       // `title` is a host's own level name (the standalone campaign's basements of unemployment hell, 2026-12-19);
       // the job tool doesn't set it, so its levels keep the engine's names
       color: bannerColor(company), title: typeof z.title === 'string' && z.title.trim() ? z.title.trim().slice(0, 40) : zoneTitle(ms, biome, seed, boss),
-      // the par is worked out from the level's current length, not the one saved when the level was made (saved
-      // pars predate the 2x level length)
-      challenge: z.challenge && z.challenge.type ? (z.challenge.type === 'speed' ? { ...z.challenge, par: parFor(ms, len) } : z.challenge) : { type: 'nodamage' },
+      challenge: z.challenge && z.challenge.type === 'allslots' ? z.challenge : { type: 'allcoins' }, // (a level saved with one of the old ones, speed or no damage, too)
       extras: map ? { hazards: mapHazards(map), foes: [], elite: 0, warlocks: 0, hazardCount: 0 } : planExtras(ms, biome, seed, seq, round, mods, force),
       key: 'z|' + z.id + '|' + seed + '|' + ms + '|' + boss + '|' + (force ? JSON.stringify(force) : '') + (map ? '|map' : ''),
     });
@@ -141,12 +139,14 @@ function resetBossKeepHp(rt) {
 /**
  * Back at a checkpoint after a death (user request 2026-12-19: "respawning at last checkpoint should also respawn
  * enemies past the checkpoint"): every enemy placed past x is back, fresh, where it started; those placed before it
- * stay as they are (dead or alive). Anything summoned goes.
+ * stay as they are (dead or alive). Anything summoned goes. A drawn map turns back on itself, floor over floor, so there "past"
+ * is what wasn't beaten yet when the hero first got to the cooler (gone: foesGone), except on the floors below.
  */
-function respawnFoesPast(entry, x, y) {
+function respawnFoesPast(entry, x, y, gone) {
   if (!entry || !entry.rt) return;
+  entry.rt.props = entry.rt.props.filter((p) => p.type !== 'guardCap' || (gone && gone.has(p.def)));
   const had = new Map(entry.rt.enemies.filter((e) => e.def).map((e) => [e.def, e]));
-  entry.rt.enemies = entry.geo.enemies.map((d) => ((entry.geo.map ? d.y > y + 40 : d.x <= x) && had.has(d) ? had.get(d) : Object.assign(makeEnemy(d, 0), { def: d })));
+  entry.rt.enemies = entry.geo.enemies.map((d) => ((entry.geo.map ? d.y > y + 40 || (gone && gone.has(d)) : d.x <= x) && had.has(d) ? had.get(d) : Object.assign(makeEnemy(d, 0), { def: d })));
 }
 
 /** The hero died in the fight (SPEC 7.10): a fresh boss at full health in its starting state. */
@@ -250,7 +250,7 @@ function levelCardFor(seg) {
     return { t: 0, len: 220, top: 'REST STOP · ' + TOWN_KIND_NAME[T.kind].toUpperCase(), title: T.name, sub: 'Sharpen at the smith, buy a snack for the road', goal: 'Walk east to leave', mods: '', color: '#c8a060', cleared: false };
   }
   const ch = seg.challenge || {};
-  const goal = ch.type === 'nodamage' ? 'Challenge: take no damage' : ch.type === 'allcoins' ? 'Challenge: collect every coin' : ch.type === 'allslots' ? 'Challenge: post every application' : ch.type === 'speed' ? 'Challenge: beat par ' + fmtTime(ch.par || 60) : '';
+  const goal = ch.type === 'allcoins' ? 'Challenge: collect every coin' : ch.type === 'allslots' ? 'Challenge: post every application' : '';
   const what = { applied: seg.biome === 'hell' ? 'Climb the stairs' : 'Reach the exit', response: 'Hunt the Ghosting Ghost', interview: 'Defeat the boss: ' + ((BOSS_INFO[seg.boss] || {}).name || ''), offer: 'Claim the crown', rejected: 'Forge your armour at the anvil' }[seg.milestone];
   const mods = [...seg.mods].map((m) => (MOD_INFO[m] || {}).name || m);
   return { t: 0, len: 260, top: seg.company, title: seg.title, sub: what, goal, mods: mods.join(' · '), color: seg.color, cleared: zoneIsCleared(seg) };
@@ -272,7 +272,7 @@ function enterLevel(seg) {
   const sp = kept || entry.geo.checkpoints.find((k) => k.kind === 'start') || { x: 2 * TILE + 8, y: surfY(3) };
   G.hero = makeHero(G.heroInfo.cls, sp.x + 14, sp.y); // hearts start full in every level
   G.hero.safe = { x: sp.x + 14, y: sp.y };
-  G.checkpoint = { x: sp.x, y: sp.y, drinks: flaskTier() };
+  G.checkpoint = { x: sp.x, y: sp.y, drinks: flaskTier(), gone: sp.gone || null };
   freshTemp(G.hero); if (kept) sendCapsule();
   G.cam.x = clamp(G.hero.x - W / 2, 0, G.world.totalPx - W);
   G.cam.y = seg.map ? clamp(G.hero.y + G.hero.h - 122, 0, WORLD_H - H) : WORLD_H - H; G.cam.shake = 0; G.cam.look = 0;
@@ -410,16 +410,12 @@ function clearZone(seg, how) {
   const time = Math.round((run.frames / 60) * 10) / 10;
   const ch = seg.challenge || {};
   let met = false;
-  if (ch.type === 'nodamage') met = run.damage === 0;
-  else if (ch.type === 'allcoins') met = run.coins >= run.coinsTotal;
+  if (ch.type === 'allcoins') met = run.coins >= run.coinsTotal;
   else if (ch.type === 'allslots') met = run.slots >= run.slotsTotal;
-  else if (ch.type === 'speed') met = time <= (ch.par || 0);
   if (met) G.localStars.add(seg.zone.id);
-  const prevBest = Number(seg.zone.bestTime);
-  const newBestTime = !(Number.isFinite(prevBest) && prevBest > 0) || time < prevBest;
   G.lockHero = true;
-  startResults({ seg, how, first, time, coins: run.coins, coinsTotal: run.coinsTotal, damage: run.damage, challenge: ch, met, newBestTime, hadBest: Number.isFinite(prevBest) && prevBest > 0 });
-  emit({ type: 'zoneCleared', zoneId: seg.zone.id, firstClear: first, time, coins: run.coins, coinsTotal: run.coinsTotal, damageTaken: run.damage, challengeMet: met, newBestTime });
+  startResults({ seg, how, first, coins: run.coins, coinsTotal: run.coinsTotal, challenge: ch, met });
+  emit({ type: 'zoneCleared', zoneId: seg.zone.id, firstClear: first, time, coins: run.coins, coinsTotal: run.coinsTotal, damageTaken: run.damage, challengeMet: met });
 }
 
 /* ---------------- per-frame level update ---------------- */
@@ -439,8 +435,8 @@ function heroNear(x, y, rx, ry) {
   return Math.abs(h.x + h.w / 2 - x) <= rx && Math.abs(h.y + h.h - y) <= ry;
 }
 
-/** A checkpoint: a retry starts there with the drinks the hero had when it first got there (a water cooler's are full). */
-function setCheckpoint(x, y, drinks) { G.checkpoint = { x, y, drinks }; }
+/** A water cooler: a retry starts there with the thermos full, and with what was beaten before it still beaten (gone: foesGone). */
+function setCheckpoint(x, y, drinks, gone) { G.checkpoint = { x, y, drinks, gone }; }
 
 /** The hero at (hx, hy, its middle) touches a coin or a dropped thing at (x, y): 3 px of grace on every side (user
  *  2026-12-23: "make coin hitboxes slightly bigger"; it was 9 x 13). */
@@ -450,7 +446,7 @@ function updateCoins(rt, seg) {
   const h = G.hero, camL = G.cam.x - 60, camR = G.cam.x + W + 60;
   const hx = h.x + h.w / 2, hy = h.y + h.h / 2;
   for (const c of rt.coins) {
-    if (c.taken) continue;
+    if (c.taken || (c.in && coinInside(c, rt))) continue; // (in a slime: 57-hungry.js)
     if (c.vx != null) {
       // a loose coin (the Job Scam Mimic's burst): pops out, bounces, then flies to the hero
       c.magnet = (c.magnet || 0) + 1;
@@ -493,7 +489,8 @@ function updateEntry(entry) {
 
   // G.cause: who hurts the hero during this update (the death screen's "taken out by", causeNow in 50-entities.js)
   const offFloor = (e) => geo.map && (e.y + e.h < G.cam.y - 40 || e.y > G.cam.y + H + 40); // (a drawn map's other floors wait)
-  for (const e of rt.enemies) if (!e.dead && e.x + e.w > camL && e.x < camR && !offFloor(e)) { G.cause = foeCause(e); updateEnemy(e); }
+  const wide = (e) => (e.type === 'security' ? 10 * TILE : 0); // (it finishes what it started, off the screen or not)
+  for (const e of rt.enemies) if (!e.dead && e.x + e.w > camL - wide(e) && e.x < camR + wide(e) && !offFloor(e)) { G.cause = foeCause(e); updateEnemy(e); }
   G.cause = null;
   if (G.training) trainingTick(); // (the dev harness's training room, 63-training.js)
   for (const dm of rt.dummies) dummyStep(dm);
@@ -503,27 +500,25 @@ function updateEntry(entry) {
   updateDrops(rt);
   if (isTown(seg)) updateTown(entry);
 
-  // props: the checkpoints, time clocks and the water cooler before a boss (58-snacks.js)
+  // props: the water coolers, every checkpoint there is (58-snacks.js)
   for (const p of rt.props) {
     p.t++;
     if (p.glug > 0) p.glug--;
-    if (p.type === 'flag' || p.type === 'cooler') {
-      const near = heroNear(p.x, p.y, 12, 40) && h.dead === 0, cool = p.type === 'cooler';
-      if (near && !(cool && G.fight)) {
+    if (p.type === 'cooler') {
+      const near = heroNear(p.x, p.y, 12, 40) && h.dead === 0 && !G.fight;
+      if (near) {
         if (!p.on) {
-          p.on = true; p.raise = 0; p.drinks = h.drinks;
-          if (cool) { Sound.sfx('checkpoint'); sparks(p.x, p.y - 28, 10, ['#fff0a0', '#ffffff', seg.color || '#e03a3a']); floatText(p.x, p.y - 54, 'CHECKPOINT', '#fff0a0'); } else punchIn(p);
+          p.on = true; p.gone = foesGone(entry);
+          Sound.sfx('checkpoint'); sparks(p.x, p.y - 28, 10, ['#fff0a0', '#ffffff', seg.color || '#e03a3a']); floatText(p.x, p.y - 68, 'CHECKPOINT', '#fff0a0');
           if (G.run) G.run.heartsTaken = [];
         }
-        if (cool && !p.near) useCooler(p, seg);
-        setCheckpoint(p.x, p.y, cool ? flaskTier() : p.drinks);
+        if (!p.near) useCooler(p, seg);
+        setCheckpoint(p.x, p.y, flaskTier(), p.gone);
       }
-      p.near = near && !(cool && G.fight);
-      if (p.punch != null && p.punch < PUNCH.rack) updatePunch(p);
+      p.near = near;
     }
     // a drawn level's signs speak up the first time the hero passes, so nobody has to know about reading them
     if (p.auto && !p.on && SCREEN.tips && h.dead === 0 && heroNear(p.x, p.y, 20, 40)) { p.on = true; showMessage(p.text, 320); }
-    if (p.raise != null && p.raise < 1) p.raise = Math.min(1, p.raise + 0.04);
   }
 
   // boss / hunt

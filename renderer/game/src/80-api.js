@@ -127,8 +127,9 @@ function pickMusic() {
   if (G.state === 'map') return 'map';
   const seg = G.level;
   if (!seg) return 'map';
+  if (G.scene && G.scene.id === 'fall') return letgoSong(); // (an ordinary office, and then only wind: 77-letgo.js)
   const I = G.fight && G.fight.intro;
-  if (G.fight && G.fight.boss && !G.fight.boss.dying && G.fight.boss.state !== 'hidden' && !(I && I.t < I.roarAt)) return 'boss';
+  if (G.fight && G.fight.boss && !G.fight.boss.dying && G.fight.boss.state !== 'hidden' && !(I && I.t < I.roarAt) && !printerRising(G.fight.boss)) return 'boss';
   if (seg.milestone === 'offer' && G.entry && G.hero && G.hero.x > G.entry.geo.castleFrom) return 'finale';
   if (seg.milestone === 'rejected') return 'forge';
   if (isTown(seg)) return 'map';
@@ -346,6 +347,7 @@ function render() {
   g.imageSmoothingEnabled = false;
   if (G.state === 'title') { renderTitle(g); drawVignette(g); }
   else if (G.state === 'map') { renderMap(g); drawVignette(g); }
+  else if (G.scene && G.scene.id === 'fall') drawFall(g); // (77-letgo.js: it hides the level)
   else if (G.entry && G.hero) {
     renderWorld(g);
     drawVignette(g); // (under the hearts, coins and messages, so they stay clear)
@@ -536,11 +538,15 @@ function unmountDom() {
   G.mounted = false;
 }
 
+/** The name the player typed, as the game can use it: nothing hidden in it, single spaces, and 16 letters at the most (as campaign-core.js
+ *  has it), so that it fits in every window that says it (user 2026-12-26: "Make sure it's an inputted name with a character limit"). */
+const NAME_MAX = 16;
+const heroName = (n) => Array.from(String(n).replace(/(?!\s)\p{C}/gu, '').replace(/\s+/g, ' ').trim()).slice(0, NAME_MAX).join('').trim() || 'Hero';
 function setHero(o) {
   o = o || {};
   const prevLevel = G.heroInfo.level;
   const cls = CLASS_DEFS[o.cls] ? o.cls : G.heroInfo.cls;
-  G.heroInfo = { name: o.name != null ? String(o.name) : G.heroInfo.name, cls, level: Math.max(1, Math.floor(Number(o.level) || G.heroInfo.level || 1)) };
+  G.heroInfo = { name: o.name != null ? heroName(o.name) : G.heroInfo.name, cls, level: Math.max(1, Math.floor(Number(o.level) || G.heroInfo.level || 1)) };
   buildHeroSprites(cls);
   if (G.hero) {
     if (G.hero.cls !== cls) {
@@ -645,8 +651,6 @@ function destroy() {
 
 window.JQGame = {
   planZone: (opts) => planZoneImpl(opts),
-  /** Par time in seconds for a level's speed challenge, from its milestone and seed (as the game uses it). */
-  parTime: (milestone, seed) => parFor(MILESTONES.includes(milestone) ? milestone : 'applied', zoneLengthFor(milestone, Number(seed) >>> 0)),
   drawHeroPreview: (canvas, cls, t) => drawHeroPreviewImpl(canvas, cls, t),
   mount,
   setHero,
@@ -690,7 +694,7 @@ window.JQGame = {
 // Optional test hooks for renderer/game/dev.html (only when window.JQ_DEV is set before loading).
 if (window.JQ_DEV) {
   window.JQGameDev = {
-    G, Sound, verifyJumpPhysics, verifyLevelGeo, zoneLengthFor, parFor, planExtras, BIOMES, BOSS_INFO, HAZARD_INFO, ENEMY_INFO, BIOME_HAZARDS, BIOME_FOES, NEW_FOES,
+    G, Sound, verifyJumpPhysics, verifyLevelGeo, zoneLengthFor, planExtras, BIOMES, BOSS_INFO, HAZARD_INFO, ENEMY_INFO, BIOME_HAZARDS, BIOME_FOES, NEW_FOES,
     tileAt: (x, y) => tileAtPx(x, y),
     // a hero frame (the 32x32 drawing alone, without the built sprite's HERO_PAD margin; facing right) and the hero's hurtbox, for checking hitboxes against the art
     // the built sprite (48x48, outlined) and the list of poses, for judging the art
@@ -746,6 +750,7 @@ if (window.JQ_DEV) {
     trainingResetStats: () => trainingResetStats(),
     trainingStats: () => trainingStats(),
     trainingAutoRespawn(on) { if (G.training) G.training.respawn = !!on; },
+    rank: (n) => setRank(n), // the hero's promotion, 0 to 5, or null for the game as it is (57-promotions.js)
     trainingSel(sel) { G.trainSel = sel || null; }, // what the harness has chosen, shown in the room (drawTraining)
     // draw hit areas over the game (70-render.js, drawDebugBoxes): melee hit areas and friendly shots in red, foes'
     // bodies in orange, the hero's hurt box in green

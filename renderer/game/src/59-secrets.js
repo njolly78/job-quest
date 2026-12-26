@@ -14,12 +14,17 @@
 
 /** The things there are to find. art: small, standing on the floor (x, y: its feet). */
 const FINDS = {
-  stapler: { w: 13, art(d, x, y) { // a red stapler
+  stapler: { name: 'A red stapler', w: 13, art(d, x, y) { // a red stapler
     d.r(x - 7, y - 2, 14, 2, '#8a96ac'); d.r(x - 7, y - 2, 14, 1, '#c8d2e4'); d.r(x + 4, y - 4, 3, 2, '#5e6c86');
     d.r(x - 6, y - 6, 13, 3, '#d8283a'); d.r(x - 7, y - 5, 2, 2, '#d8283a'); d.r(x - 5, y - 7, 10, 1, '#ff6a72'); d.r(x - 6, y - 4, 12, 1, '#8a1626');
   } },
 };
 const FIND_IDS = Object.keys(FINDS);
+/** What a secret room can hold that is no keepsake: a snack, eaten on the spot. It is kept in the same list, by the level's name,
+ *  so it is there once. (The first secret is a small one: nothing that changes the story is hidden till players know there are
+ *  secrets. User 2026-12-26.) */
+const TREATS = { doughnut: { name: 'A doughnut', art(d, x, y) { d.disk(x, y - 5, 5, '#140c1c'); d.disk(x, y - 5, 4, '#d8954a'); d.disk(x, y - 6, 3, '#ff8ab8'); d.r(x - 1, y - 6, 2, 2, '#2a1a20'); d.p(x - 3, y - 7, '#fff0a0'); d.p(x + 2, y - 8, '#8af0ff'); } } };
+const foundKey = (s) => (TREATS[s.item] ? s.item + '@' + s.zone : s.item);
 const hasFound = (id) => G.stash.found.includes(id);
 
 /** From the map: its rooms, each with its own cracked tiles and the thing in it (mapGeo). */
@@ -30,7 +35,7 @@ function mapSecrets(geo, map, starts) {
     const c0 = starts[i] + s.x, c1 = c0 + s.w - 1, within = (c) => c >= c0 && c <= c1;
     const cracks = (geo.cracks || []).filter((q) => within(q.c)), spot = (geo.spots || []).find((q) => within(Math.floor(q.x / TILE)));
     if (!cracks.length) geo.problems.push('a secret room with no cracked wall (X) in ' + ch.name);
-    if (!spot || !FINDS[s.item]) geo.problems.push('a secret room with nothing in it in ' + ch.name);
+    if (!spot || !(FINDS[s.item] || TREATS[s.item])) geo.problems.push('a secret room with nothing in it in ' + ch.name);
     geo.secrets.push({ c0, c1, from: s.from, to: s.to, item: s.item, cracks, spot });
   });
   geo.openGround = { heights: geo.heights, plat: geo.plat };
@@ -38,7 +43,8 @@ function mapSecrets(geo, map, starts) {
 
 /** The level starts: every room shut but the ones already emptied. */
 function makeSecrets(geo, rt) {
-  rt.secrets = (geo.secrets || []).map((s) => ({ s, open: hasFound(s.item), taken: hasFound(s.item), t: 0, ref: {} }));
+  for (const s of geo.secrets || []) s.zone = rt.zoneId;
+  rt.secrets = (geo.secrets || []).map((s) => ({ s, open: hasFound(foundKey(s)), taken: hasFound(foundKey(s)), t: 0, ref: {} }));
   if (rt.secrets.length) sealSecrets(geo, rt);
 }
 /** The ground as it is now: the map's own, with each room still shut filled in. */
@@ -98,13 +104,15 @@ function updateSecrets(entry) {
     const f = q.s.spot;
     if (!q.taken && h.dead === 0 && Math.abs(h.x + h.w / 2 - f.x) < 12 && Math.abs(h.y + h.h - f.y) < 26) {
       q.taken = true; h.vx = 0;
-      if (!hasFound(q.s.item)) { G.stash.found.push(q.s.item); stashChanged(); }
+      const key = foundKey(q.s);
+      if (!hasFound(key)) { G.stash.found.push(key); stashChanged(); }
+      if (TREATS[q.s.item]) { if (!snackOn(q.s.item)) giveSnack(q.s.zone, q.s.item); else h.temp = DOUGHNUT_HEARTS; }
       openItem({ item: q.s.item, title: ITEMS[q.s.item].title });
     }
   }
 }
 /** How many of this level's things have been found, for the memo (75-results.js): null where there are none. */
-function findsHere(geo) { const s = geo.secrets || []; return s.length ? { got: s.filter((q) => hasFound(q.item)).length, total: s.length } : null; }
+function findsHere(geo) { return (geo.secrets || []).filter((q) => hasFound(foundKey(q))).map((q) => (FINDS[q.item] || TREATS[q.item]).name); }
 
 /* ---------------- drawing ---------------- */
 // The crack is part of the rock (user 2026-12-24: "doesn't blend seamlessly, so it looks a little clunky"): it is in the area's own
@@ -170,7 +178,7 @@ function drawSecrets(g, e, cx, cy) {
     if (q.taken) continue;
     const up = Math.round(Math.sin(G.t * 0.05));
     g.globalAlpha = 0.10; d.disk(fx, fy - 15, 15, '#ffe8a0'); d.disk(fx, fy - 15, 10, '#ffe8a0'); g.globalAlpha = 1;
-    FINDS[q.s.item].art(d, fx, fy - 12 + up);
+    (FINDS[q.s.item] || TREATS[q.s.item]).art(d, fx, fy - 12 + up);
     if (G.t % 70 < 10) { const r = G.t % 70 < 5 ? 1 : 2; d.r(fx + 5 - r, fy - 19 + up, r * 2 + 1, 1, '#ffffff'); d.r(fx + 5, fy - 19 + up - r, 1, r * 2 + 1, '#ffffff'); }
   }
 }
