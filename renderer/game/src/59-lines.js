@@ -20,6 +20,8 @@ function mapPieces(geo, map, M) {
     geo.arena = { wallL: a, wallR: b, floorY: surfY(k), x0: a * TILE, x1: (b + 1) * TILE };
   }
   if (map.ring) geo.ring = map.ring;
+  if (map.guide) geo.guide = map.guide; // (59-guide.js)
+  if (map.trunks) geo.trunks = map.trunks;
 }
 
 function liveTray(c, n, row, line) { return { type: 'live', x0: c * TILE, x1: (c + n) * TILE, y: row * TILE, line }; }

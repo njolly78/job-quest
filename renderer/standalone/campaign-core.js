@@ -60,7 +60,7 @@
   const LEVELS = LEVEL_TABLE.map(([id, milestone, round, biome, company], i) => ({
     id, n: i + 1, milestone, round, biome, company,
     // the bottom of the climb counts up through the basements (the engine names the other levels)
-    name: i < BASEMENTS ? 'Unemployment Hell, Basement ' + (4 - i) : '',
+    name: i < BASEMENTS ? 'Unemployment Hell, Basement ' + (4 - i) : { 'sa-09': 'The Recruiter', 'sa-12': 'The Panel', 'sa-13': 'The Reorganization', 'sa-18': 'The Hiring Freeze' }[id] || '',
   }));
   const PLANNED = OLD_TABLE.concat([['sa-03', 'applied', 0, 'hell', 'Overtime Unlimited'], ['sa-04', 'applied', 0, 'hell', 'Recruit-O-Matic']])
     .map(([id, milestone, round, biome, company]) => ({ id, milestone, round, biome, company })).sort((a, b) => (a.id < b.id ? -1 : 1));

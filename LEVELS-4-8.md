@@ -45,7 +45,7 @@ The story is from `GAME-PLAN.md`. What is marked *mine* is proposed here for the
 - **To find** *(mine)*: a call list on a wall behind the cables. PRIYA, WALT, OTTO, BEA. All of them NO ANSWER.
 - **End:** water cooler, vending machine, bench. One door, one phone. You pick it up: the Phone Screen Imp, with a second more before his first attack (rule 5.7).
 
-### 5. The Recruiter
+### 5. The Recruiter (built, rough)
 
 - **In one line:** a friendly light offers to show you through the wood, and halfway there it goes out.
 - **Feels like:** finally, somebody who wants to help. Then: hello?

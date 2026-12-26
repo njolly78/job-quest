@@ -420,7 +420,7 @@ function drawProps(g, entry, cx, cy, front) {
         }
         break;
       }
-      case 'sign': if (p.look === 'hole') { if (!front) drawPigeonhole(g, x, y); } else if (p.look === 'list') { if (!front) drawPinned(g, x, y); } else if (!front) g.drawImage(Spr.sign.r, x - 10, y - 22); break;
+      case 'sign': if (p.look === 'hole') { if (!front) drawPigeonhole(g, x, y); } else if (p.look === 'list') { if (!front) drawPinned(g, x, y); } else if (p.look === 'badge') { if (!front) drawBadge(g, x, y); } else if (!front) g.drawImage(Spr.sign.r, x - 10, y - 22); break;
       case 'startPost': if (!front) g.drawImage(Spr.startPost.r, x - 6, y - 26); break;
       case 'jobBoard':
         if (!front) { g.drawImage(Spr.jobBoard.r, x - 17, y - 34); drawText(g, 'JOB BOARD', x, y - 44, '#fff0a0', { align: 'center', outline: '#3a1a08' }); }
@@ -875,6 +875,7 @@ function drawNight(g, cx, cy, amount) {
     for (const p of e.rt.props) if (p.type === 'startPost' || p.type === 'forge' || p.type === 'pedestal' || p.type === 'cooler') light(p.x - cx, p.y - (p.type === 'cooler' ? 34 : 20) - cy, p.type === 'forge' || p.type === 'cooler' ? 50 : 30);
     for (const p of e.rt.props) if (p.type === 'machine') light(p.x - cx, p.y - 20 - cy, 36);
     secretLights(e, light, cx, cy);
+    if (e.rt.guide && !e.rt.guide.gone) light(e.rt.guide.x - cx, e.rt.guide.y - cy, 58);
     if (e.geo.mail && e.geo.mail.desk) light(e.geo.mail.desk.x + 14 - cx, e.geo.mail.desk.y - 20 - cy, 38); // (the clerk's lamp)
     for (const p of e.rt.props) if (p.type === 'rack') light(p.x - cx, p.y - 24 - (p.lift || 0) * 35 - cy, 28); // (the Lost & Found's stands)
     for (const p of e.rt.props) if (p.type === 'stairsUp') light(p.x + WELL.x + WELL.w / 2 - cx, p.y - WELL.h - 13 - cy, 34); // (a stairwell's sign is lit)
@@ -953,6 +954,7 @@ function renderWorld(g) {
   }
   for (const e of list) drawSegBack(g, e, cx, cy);
   for (const e of list) for (const dc of e.geo.decos) if (dc.back) { const x = Math.round(e.seg.x0 * TILE + dc.x - cx); if (x > -48 - (dc.w || 0) && x < W + 48) drawDeco(g, dc, x, Math.round(dc.y - cy)); }
+  for (const e of list) if (e.geo.trunks) drawTrunks(g, e.geo, cx, cy);
   for (const e of list) { drawTube(g, e, cx, cy); drawMailBack(g, e, cx, cy); }
   for (const e of list) { drawSegTiles(g, e, cx, cy); drawSecrets(g, e, cx, cy); }
   for (const e of list) {
@@ -1010,7 +1012,8 @@ function renderWorld(g) {
   drawSpell(g, cx, cy);
   drawRoar(g, cx, cy);
   // night modifier (and the gloom of the caves) — light holes around hero, torches, fire
-  drawNight(g, cx, cy, Math.max(G.fx.night, G.fx.cave || 0));
+  drawNight(g, cx, cy, Math.max(G.fx.night, G.fx.cave || 0, gloomAt(G.entry)));
+  for (const e of list) if (e.geo.guide || e.geo.moss) drawGuide(g, e, cx, cy); // (59-guide.js)
   if (G.lightning > 0) { g.fillStyle = 'rgba(255,255,255,' + ((G.lightning / 16) * (SCREEN.flash === 'soft' ? 0.25 : 1)).toFixed(2) + ')'; g.fillRect(0, 0, W, H); }
   // interact prompt
   if (G.interactTarget && G.hero && G.hero.dead === 0 && G.state === 'play') {

@@ -1,7 +1,7 @@
 /*!
  * Job Quest game engine (window.JQGame)
  * GENERATED FILE - edit renderer/game/src/*.js and run `node renderer/game/build.js`.
- * Parts: 00-core.js, 01-font.js, 10-audio.js, 20-heroes.js, 21-monsters.js, 22-props.js, 23-sprites2.js, 30-biomes.js, 31-layers.js, 40-plan.js, 41-maps.js, 50-entities.js, 51-storm.js, 54-armor.js, 55-bosses.js, 56-hazards.js, 56-rising.js, 57-gear.js, 57-hungry.js, 57-promotions.js, 57-security.js, 58-economy.js, 58-snacks.js, 59-lines.js, 59-mailroom-art.js, 59-mailroom.js, 59-printer-art.js, 59-printer.js, 59-secrets.js, 59-slots.js, 60-world.js, 62-death.js, 63-training.js, 65-map.js, 66-town.js, 70-render.js, 75-results.js, 76-settings.js, 77-letgo.js, 77-scene.js, 78-window.js, 80-api.js
+ * Parts: 00-core.js, 01-font.js, 10-audio.js, 20-heroes.js, 21-monsters.js, 22-props.js, 23-sprites2.js, 30-biomes.js, 31-layers.js, 40-plan.js, 41-maps.js, 50-entities.js, 51-storm.js, 54-armor.js, 55-bosses.js, 56-hazards.js, 56-rising.js, 57-gear.js, 57-hungry.js, 57-promotions.js, 57-security.js, 58-economy.js, 58-snacks.js, 59-guide.js, 59-lines.js, 59-mailroom-art.js, 59-mailroom.js, 59-printer-art.js, 59-printer.js, 59-secrets.js, 59-slots.js, 60-world.js, 62-death.js, 63-training.js, 65-map.js, 66-town.js, 70-render.js, 75-results.js, 76-settings.js, 77-letgo.js, 77-scene.js, 78-window.js, 80-api.js
  */
 (function () {
 'use strict';
@@ -4082,6 +4082,7 @@ function verifyLevelGeo(seg, geo) {
  * X, ?, and secret: a cracked wall, and the hidden room behind it (59-secrets.js).
  * slots, tube: mail slots, and the glass tube they empty into (59-slots.js).
  *
+ * y ,  guide, trunks: a branch that holds, thorns, and the light that goes ahead (59-guide.js).
  * - : j, ring, arena: the phone lines, the phone, and a boss's room (59-lines.js).
  *
  * rise: lava that comes up after the hero (56-rising.js): [{ from, to, at, say? }], heights. It wakes when they stand at
@@ -4114,7 +4115,7 @@ function readMap(map) {
 /** The hazards a map holds, for the world map's card. */
 function mapHazards(map) {
   const all = map.chunks.map((ch) => ch.rows.join('')).join('');
-  return [['L', 'lava'], ['!', 'ember'], ['~', 'crumble'], ['K', 'crate'], ['V', 'vent'], ['-', 'live']].filter(([t]) => all.includes(t)).map(([, k]) => k).concat(map.rise ? ['rise'] : []);
+  return [['L', 'lava'], ['!', 'ember'], ['~', 'crumble'], ['K', 'crate'], ['V', 'vent'], ['-', 'live'], [',', 'thorns']].filter(([t]) => all.includes(t)).map(([, k]) => k).concat(map.rise ? ['rise'] : []);
 }
 
 /** A map as a level's geometry (generateGeo's shape). The world must already be as tall as the map (setWorldRows). */
@@ -4132,11 +4133,12 @@ function mapGeo(map) {
   for (let c = 0; c < M.len; c++) for (let k = 1; k <= ROWS; k++) {
     const t = M.at(c, k), row = ROWS - k, x = c * TILE + 8, foot = (row + 1) * TILE;
     if (t === ' ' || t === '#') continue;
-    const on = M.at(c, k - 1), held = '#=~_-:'.includes(on);
+    const on = M.at(c, k - 1), held = '#=~_-:y'.includes(on);
     if (t === 'I') { geo.plat[row * M.len + c] = 3; (geo.glass = geo.glass || new Set()).add(row * M.len + c); continue; }
     if (t === 'X') (geo.cracks = geo.cracks || []).push({ c, k }); // (drawn open: sealSecrets shuts it)
-    else if (t === '=' || t === '~' || t === '_') {
+    else if (t === '=' || t === '~' || t === '_' || t === 'y') {
       geo.plat[row * M.len + c] = 1;
+      if (t === 'y') (geo.moss = geo.moss || []).push([c, row]);
       if (t === '_') (geo.hatch = geo.hatch || []).push({ c, row });
       if (t === '~' && M.at(c - 1, k) !== '~') { let n = 1; while (M.at(c + n, k) === '~') n++; geo.hazards.push({ type: 'crumble', look: 'crumble', c0: c, n, row }); }
     } else if (t === 'L') {
@@ -4145,6 +4147,8 @@ function mapGeo(map) {
     } else if (t === '!') {
       let kk = k - 1; while (kk > 0 && !['#', '=', '~'].includes(M.at(c, kk))) kk--; // (it lands on the first shelf under it)
       geo.hazards.push({ type: 'ember', x, top: row * TILE, y: surfY(kk), phase: (c * 37) % 240 });
+    } else if (t === ',') { // thorns, on the ground (59-guide.js)
+      if (M.at(c - 1, k) !== ',') { let n = 1; while (M.at(c + n, k) === ',') n++; geo.hazards.push({ type: 'thorns', x0: c * TILE, x1: (c + n) * TILE, y: foot }); }
     } else if (t === '-' || t === ':') { // a cable tray (59-lines.js)
       geo.plat[row * M.len + c] = 1;
       if (M.at(c - 1, k) !== t) { let n = 1; while (M.at(c + n, k) === t) n++; geo.hazards.push(liveTray(c, n, row, t === ':' ? 2 : 1)); }
@@ -11005,6 +11009,84 @@ function drawCapsule(g, c, x, y) {
   d.r(x - 5, y - 10, 10, 2, '#d8a040'); d.r(x - 5, y + 1, 10, 2, '#d8a040'); d.r(x - 5, y - 10, 10, 1, '#fff0a0'); d.r(x - 4, y - 7, 1, 7, '#ffffff');
 }
 
+// ---------------------------------------------------------------- 59-guide.js
+/* ==========================================================================
+ * 59-guide.js \u2014 Level 5, the Recruiter (LEVELS-4-8.md). ROUGH, 2026-12-26. A friendly light goes ahead through the wood, waits, and
+ * rests only over branches that hold. The wood gets darker, and halfway, in the middle of a sentence, it goes out.
+ *
+ * In a map: 'y' a branch that holds (a shelf with pale moss on it, which can be seen in the dark: no jump needs guessing), '~' one that
+ * doesn't, ',' thorns. `guide: { path: [[col, height, says?], \u2026], gloom: [from, to, how dark], dark, day: [from, to] }`: it is lit at
+ * `from`, gets darker up to `to`, and after the light has gone it is `dark` until `day`. trunks: [[col, from, to], \u2026], behind it all.
+ * ======================================================================== */
+
+const GUIDE_WAIT = 78, GUIDE_SPEED = 2.6; // px: how near the hero has to be before it goes on; and how fast it goes
+const GUIDE_TYPE = 3, GUIDE_CUT = 40;     // frames a letter, when it is about to go out; and the quiet after
+
+function updateGuide(entry) {
+  const D = entry.geo.guide, rt = entry.rt, h = G.hero; if (!D) return;
+  const L = rt.guide = rt.guide || { i: 0, x: D.path[0][0] * TILE + 8, y: surfY(D.path[0][1]), t: 0, say: null, sayT: 0, said: -1, out: 0, gone: false };
+  L.t++; if (L.gone) { L.out++; return; }
+  const P = D.path[L.i], tx = P[0] * TILE + 8, ty = surfY(P[1]), dx = tx - L.x, dy = ty - L.y, far = Math.hypot(dx, dy), last = L.i === D.path.length - 1;
+  if (far > 3) { L.x += (dx / far) * Math.min(far, GUIDE_SPEED); L.y += (dy / far) * Math.min(far, GUIDE_SPEED); if (L.t % 3 === 0) G.particles.push({ x: L.x, y: L.y, vx: 0, vy: 0.2, life: 22, max: 22, c: '#ffe08a', s: 1, g: 0 }); }
+  const hx = h.x + h.w / 2, near = Math.abs(hx - tx) < GUIDE_WAIT && Math.abs(h.y - ty) < 70;
+  if (far <= 3 && P[2] && L.said < L.i && near) { L.said = L.i; L.say = P[2]; L.sayT = 0; Sound.sfx('chime'); }
+  if (L.say) {
+    L.sayT++;
+    if (last && L.said === L.i) { if (L.sayT % (GUIDE_TYPE * 2) === 0 && L.sayT < L.say.length * GUIDE_TYPE) Sound.sfx('murmur'); if (L.sayT >= L.say.length * GUIDE_TYPE) { L.gone = true; L.say = null; Sound.sfx('click'); puff(L.x, L.y, 8, '#8a8494', 2, 0.5); } return; }
+    if (L.sayT > 150) L.say = null;
+  }
+  if (!last && far <= 3 && near && (h.onGround || h.y < ty) && (!P[2] || L.sayT > 50 || !L.say)) L.i++;
+  while (L.i < D.path.length - 1 && !L.say && hx > D.path[L.i + 1][0] * TILE && Math.abs(h.y - surfY(D.path[L.i + 1][1])) < 50) L.i++; // (left behind)
+}
+
+/** How dark it is where the hero is, 0 to 1 (drawNight's amount). */
+function gloomAt(entry) {
+  const D = entry && entry.geo.guide; if (!D) return 0;
+  const L = entry.rt.guide, x = (G.hero.x + 5) / TILE, up = clamp((x - D.gloom[0]) / (D.gloom[1] - D.gloom[0]), 0, 1), day = clamp((x - D.day[0]) / (D.day[1] - D.day[0]), 0, 1);
+  const lit = up * D.gloom[2], a = L && L.gone ? lerp(lit, D.dark, clamp(L.out / 30, 0, 1)) : lit;
+  return a * (1 - day);
+}
+
+/** Over the dark: the moss, which shines a little, and the light. */
+function drawGuide(g, entry, cx, cy) {
+  const geo = entry.geo, D = geo.guide, d = painter(g), dim = gloomAt(entry);
+  for (const [c, row] of geo.moss || []) {
+    const x = c * TILE - cx, y = row * TILE - cy; if (x < -16 || x > W || y < -8 || y > H) continue;
+    for (let q = 0; q < 4; q++) { const k = (c * 5 + q * 7) % 4; d.r(x + q * 4 + (k & 1), y - 1 + (k > 2 ? 1 : 0), 3, 2, dim > 0.3 ? (k % 2 ? '#9ad8b0' : '#7ab89a') : (k % 2 ? '#c8e8b0' : '#a8d098')); if (k === 1) d.r(x + q * 4 + 1, y + 1, 1, 3, dim > 0.3 ? '#5a9a80' : '#8ab880'); }
+  }
+  const L = D && entry.rt.guide; if (!L || L.gone) return;
+  const n = D.path[Math.min(D.path.length - 1, L.i + 1)], lean = Math.max(0, Math.sin(L.t * 0.07)) * 7, a = Math.atan2(surfY(n[1]) - L.y, n[0] * TILE + 8 - L.x);
+  const x = Math.round(L.x + (L.say ? 0 : Math.cos(a) * lean) - cx), y = Math.round(L.y + Math.sin(L.t * 0.05) * 3 + (L.say ? 0 : Math.sin(a) * lean) - cy); // (it leans the way it wants you to go)
+  if (x < -30 || x > W + 30) return;
+  g.globalAlpha = 0.16; d.disk(x, y, 17, '#ffd870'); g.globalAlpha = 0.3; d.disk(x, y, 9, '#ffe490'); g.globalAlpha = 1; d.disk(x, y, 4, '#fff4c0'); d.disk(x, y, 2, '#ffffff');
+  if (L.say) drawSay(g, x, y - 12, D.path.length - 1 === L.i ? L.say.slice(0, Math.ceil(L.sayT / GUIDE_TYPE)) : L.say, clamp(Math.min(L.sayT / 6, (156 - L.sayT) / 12), 0, 1) || (D.path.length - 1 === L.i ? 1 : 0));
+}
+
+/** Something said, in a bubble with its tail at x, y. */
+function drawSay(g, x, y, text, a) {
+  if (a <= 0 || !text) return; const d = painter(g), lines = wrapText(text, 116, 'small'), tw = Math.max(...lines.map((l) => textWidth(l, 'small'))) + 8, th = lines.length * 7 + 5, bx = clamp(x - (tw >> 1), 2, W - tw - 2), by = Math.max(24, y - th - 4);
+  g.globalAlpha = a; d.r(bx, by, tw, th, '#140c1c'); d.r(bx + 1, by + 1, tw - 2, th - 2, '#f8f0e0'); [5, 3, 1].forEach((w, i) => { d.r(x - (w >> 1) - 1, by + th - 1 + i, w + 2, 1, '#140c1c'); d.r(x - (w >> 1), by + th - 1 + i, w, 1, '#f8f0e0'); });
+  lines.forEach((l, i) => drawText(g, l, bx + 4, by + 3 + i * 7, '#2a2030')); g.globalAlpha = 1;
+}
+
+/** The trees the branches grow from. */
+function drawTrunks(g, geo, cx, cy) {
+  const d = painter(g), dim = geo.guide ? gloomAt(G.entry) : 0;
+  if (dim > 0.02) { g.globalAlpha = Math.min(0.86, dim * 2); d.r(0, 0, W, H, '#10241f'); g.globalAlpha = Math.min(0.5, dim); for (let q = 0; q < 9; q++) d.r(((q * 53 - Math.round(cx * 0.4)) % 420 + 420) % 420 - 40, 0, 9 + (q % 3) * 5, H, '#0a1916'); g.globalAlpha = 1; } // (inside the wood: no sky)
+  for (const [c, a, b] of geo.trunks || []) {
+    const x = c * TILE - cx, y0 = Math.round(surfY(a) - cy), y1 = Math.round(surfY(b) - cy); if (x < -70 || x > W + 60 || y1 > H + 30 || y0 < -10) continue;
+    for (let q = 0; q < 5; q++) { const k = (c * 7 + q * 5) % 6; d.disk(x + 8 + (q - 2) * 15, y1 + 4 + k, 15 - (q % 2) * 3, q % 2 ? '#1c4434' : '#173a2e'); }
+    const t = Math.max(0, y1), u = Math.min(H, y0); d.r(x - 3, t, 22, u - t, '#241a1e'); d.r(x - 1, t, 18, u - t, '#3a2a28'); d.r(x + 2, t, 4, u - t, '#4a3630');
+    for (let k = Math.floor((t + cy) / 19) * 19; k < u + cy; k += 19) if (k - cy > t && k - cy < u - 5) d.r(x + 6 + ((k * 3) % 7), k - cy, 2, 5, '#2a1e20');
+  }
+}
+
+/** A visitor's badge on a cord, caught on a twig. */
+function drawBadge(g, x, y) {
+  const d = painter(g); d.r(x - 1, y - 30, 2, 30, '#4a3630'); d.r(x - 1, y - 30, 9, 2, '#4a3630'); d.r(x + 6, y - 28, 1, 9, '#c84a4a'); d.r(x + 9, y - 28, 1, 9, '#c84a4a'); d.r(x + 6, y - 28, 4, 1, '#c84a4a');
+  d.r(x + 2, y - 20, 12, 14, '#140c1c'); d.r(x + 3, y - 19, 10, 12, '#f0ece0'); d.r(x + 3, y - 19, 10, 3, '#3a7ac8'); d.r(x + 6, y - 15, 4, 4, '#a06a4a'); d.r(x + 6, y - 15, 4, 1, '#2a1c20'); d.r(x + 5, y - 10, 6, 1, '#4a4454');
+}
+
 // ---------------------------------------------------------------- 59-lines.js
 /* ==========================================================================
  * 59-lines.js \u2014 Level 4, the phone screen (LEVELS-4-8.md). ROUGH, 2026-12-26. A phone rings at the top of an old
@@ -11028,6 +11110,8 @@ function mapPieces(geo, map, M) {
     geo.arena = { wallL: a, wallR: b, floorY: surfY(k), x0: a * TILE, x1: (b + 1) * TILE };
   }
   if (map.ring) geo.ring = map.ring;
+  if (map.guide) geo.guide = map.guide; // (59-guide.js)
+  if (map.trunks) geo.trunks = map.trunks;
 }
 
 function liveTray(c, n, row, line) { return { type: 'live', x0: c * TILE, x1: (c + n) * TILE, y: row * TILE, line }; }
@@ -13089,7 +13173,7 @@ function updateEntry(entry) {
   }
   if (geo.hunt && !cleared && !rt.objectiveDone) rt.walls.add(Math.floor(geo.exitX / TILE));
 
-  shutterStep(entry, cleared); updateHatch(entry); updateSlots(entry); updateMailroom(entry, cleared); updateLines(entry, cleared); updateSam(entry.rt); updateSecrets(entry);
+  shutterStep(entry, cleared); updateHatch(entry); updateSlots(entry); updateMailroom(entry, cleared); updateLines(entry, cleared); updateGuide(entry); updateSam(entry.rt); updateSecrets(entry);
 
   // G.cause: who hurts the hero during this update (the death screen's "taken out by", causeNow in 50-entities.js)
   const offFloor = (e) => geo.map && (e.y + e.h < G.cam.y - 40 || e.y > G.cam.y + H + 40); // (a drawn map's other floors wait)
@@ -15183,7 +15267,7 @@ function drawProps(g, entry, cx, cy, front) {
         }
         break;
       }
-      case 'sign': if (p.look === 'hole') { if (!front) drawPigeonhole(g, x, y); } else if (p.look === 'list') { if (!front) drawPinned(g, x, y); } else if (!front) g.drawImage(Spr.sign.r, x - 10, y - 22); break;
+      case 'sign': if (p.look === 'hole') { if (!front) drawPigeonhole(g, x, y); } else if (p.look === 'list') { if (!front) drawPinned(g, x, y); } else if (p.look === 'badge') { if (!front) drawBadge(g, x, y); } else if (!front) g.drawImage(Spr.sign.r, x - 10, y - 22); break;
       case 'startPost': if (!front) g.drawImage(Spr.startPost.r, x - 6, y - 26); break;
       case 'jobBoard':
         if (!front) { g.drawImage(Spr.jobBoard.r, x - 17, y - 34); drawText(g, 'JOB BOARD', x, y - 44, '#fff0a0', { align: 'center', outline: '#3a1a08' }); }
@@ -15638,6 +15722,7 @@ function drawNight(g, cx, cy, amount) {
     for (const p of e.rt.props) if (p.type === 'startPost' || p.type === 'forge' || p.type === 'pedestal' || p.type === 'cooler') light(p.x - cx, p.y - (p.type === 'cooler' ? 34 : 20) - cy, p.type === 'forge' || p.type === 'cooler' ? 50 : 30);
     for (const p of e.rt.props) if (p.type === 'machine') light(p.x - cx, p.y - 20 - cy, 36);
     secretLights(e, light, cx, cy);
+    if (e.rt.guide && !e.rt.guide.gone) light(e.rt.guide.x - cx, e.rt.guide.y - cy, 58);
     if (e.geo.mail && e.geo.mail.desk) light(e.geo.mail.desk.x + 14 - cx, e.geo.mail.desk.y - 20 - cy, 38); // (the clerk's lamp)
     for (const p of e.rt.props) if (p.type === 'rack') light(p.x - cx, p.y - 24 - (p.lift || 0) * 35 - cy, 28); // (the Lost & Found's stands)
     for (const p of e.rt.props) if (p.type === 'stairsUp') light(p.x + WELL.x + WELL.w / 2 - cx, p.y - WELL.h - 13 - cy, 34); // (a stairwell's sign is lit)
@@ -15716,6 +15801,7 @@ function renderWorld(g) {
   }
   for (const e of list) drawSegBack(g, e, cx, cy);
   for (const e of list) for (const dc of e.geo.decos) if (dc.back) { const x = Math.round(e.seg.x0 * TILE + dc.x - cx); if (x > -48 - (dc.w || 0) && x < W + 48) drawDeco(g, dc, x, Math.round(dc.y - cy)); }
+  for (const e of list) if (e.geo.trunks) drawTrunks(g, e.geo, cx, cy);
   for (const e of list) { drawTube(g, e, cx, cy); drawMailBack(g, e, cx, cy); }
   for (const e of list) { drawSegTiles(g, e, cx, cy); drawSecrets(g, e, cx, cy); }
   for (const e of list) {
@@ -15773,7 +15859,8 @@ function renderWorld(g) {
   drawSpell(g, cx, cy);
   drawRoar(g, cx, cy);
   // night modifier (and the gloom of the caves) \u2014 light holes around hero, torches, fire
-  drawNight(g, cx, cy, Math.max(G.fx.night, G.fx.cave || 0));
+  drawNight(g, cx, cy, Math.max(G.fx.night, G.fx.cave || 0, gloomAt(G.entry)));
+  for (const e of list) if (e.geo.guide || e.geo.moss) drawGuide(g, e, cx, cy); // (59-guide.js)
   if (G.lightning > 0) { g.fillStyle = 'rgba(255,255,255,' + ((G.lightning / 16) * (SCREEN.flash === 'soft' ? 0.25 : 1)).toFixed(2) + ')'; g.fillRect(0, 0, W, H); }
   // interact prompt
   if (G.interactTarget && G.hero && G.hero.dead === 0 && G.state === 'play') {
