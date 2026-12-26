@@ -13,7 +13,8 @@
  *   M  vending machine      N  bench (W, M and N together: the safe area before a boss)      +  a heart, lying there (none are, since 2026-12-24)
  *   I  an office partition: a solid wall made of glass, to see through
  *   =  shelf (jump up through, Down+Z drops)  B  company banner 1-9  a sign: signs[n], shown as the hero passes
- *   ~  crumbling shelf                        o  coin           c v q p  crate, vase, barrel, box
+ *   ~  crumbling shelf (` the same: a floor of ~~``~~`` falls two tiles at a time)
+ *                            o  coin           c v q p  crate, vase, barrel, box
  *   L  lava, in place of a floor's top tile   !  ember drip, from here down
  *   s slime  r auto-reject bot  g goblin  b bat  i intern pack  w wisp  k gatekeeper  x spider  m mimic  h ghost  u Security
  *   z  a slime that swallows the coins on the floor beside it, once it is on the screen (57-hungry.js)
@@ -28,6 +29,7 @@
  * X, ?, and secret: a cracked wall, and the hidden room behind it (59-secrets.js).
  * slots, tube: mail slots, and the glass tube they empty into (59-slots.js).
  *
+ * a F Y, org: a Reorg Warlock, the forge and its anvil, and boxes that change places (59-orgchart.js).
  * ; @, mirage: quicksand, a dust devil, and offices that aren't there (59-mirage.js).
  * y ,  guide, trunks: a branch that holds, thorns, and the light that goes ahead (59-guide.js).
  * - : j, ring, arena: the phone lines, the phone, and a boss's room (59-lines.js).
@@ -40,7 +42,7 @@
  * wide, in a shaft, from ground height `from` to `to`. A letter for another hazard goes in here when a map needs it.
  * ======================================================================== */
 
-const MAP_FOES = { s: 'slime', r: 'bot', g: 'goblin', b: 'bat', i: 'intern', w: 'wisp', k: 'keeper', x: 'spider', m: 'mimic', h: 'ghost', u: 'security' };
+const MAP_FOES = { s: 'slime', r: 'bot', g: 'goblin', b: 'bat', i: 'intern', w: 'wisp', k: 'keeper', x: 'spider', m: 'mimic', h: 'ghost', u: 'security', a: 'warlock' };
 const MAP_BREAKS = { c: 'crate', v: 'vase', q: 'barrel', p: 'box' };
 const MAP_DECO = { f: 'fileCabinet', p: 'paperStack', c: 'officeChair', d: 'deadPlant', D: 'desk', O: 'ownDesk', C: 'cubicle', N: 'samDesk', J: 'posting', W: 'frostWindow', T: 'breakTable', G: 'guardChair', K: 'wallClock', Q: 'rubble', Y: 'fallenPlant' };
 const LIFT_SPEED = 0.016;
@@ -69,7 +71,7 @@ function mapHazards(map) {
 function mapGeo(map) {
   const M = readMap(map), geo = newGeo(M.len), H = geo.heights, problems = M.problems;
   geo.hazards = []; geo.hzCols = new Set(); geo.breakables = []; geo.map = true; geo.gate = null; geo.exitY = null;
-  const flying = new Set(['bat', 'ghost', 'wisp', 'spider']);
+  const flying = new Set(['bat', 'ghost', 'wisp', 'spider', 'warlock']);
   for (let c = 0; c < M.len; c++) {
     let hh = 0; while (M.at(c, hh + 1) === '#') hh++;
     H[c] = hh;
@@ -80,14 +82,14 @@ function mapGeo(map) {
   for (let c = 0; c < M.len; c++) for (let k = 1; k <= ROWS; k++) {
     const t = M.at(c, k), row = ROWS - k, x = c * TILE + 8, foot = (row + 1) * TILE;
     if (t === ' ' || t === '#') continue;
-    const on = M.at(c, k - 1), held = '#=~_-:y'.includes(on);
+    const on = M.at(c, k - 1), held = '#=~`_-:y'.includes(on);
     if (t === 'I') { geo.plat[row * M.len + c] = 3; (geo.glass = geo.glass || new Set()).add(row * M.len + c); continue; }
     if (t === 'X') (geo.cracks = geo.cracks || []).push({ c, k }); // (drawn open: sealSecrets shuts it)
-    else if (t === '=' || t === '~' || t === '_' || t === 'y') {
+    else if (t === '=' || t === '~' || t === '`' || t === '_' || t === 'y') {
       geo.plat[row * M.len + c] = 1;
       if (t === 'y') (geo.moss = geo.moss || []).push([c, row]);
       if (t === '_') (geo.hatch = geo.hatch || []).push({ c, row });
-      if (t === '~' && M.at(c - 1, k) !== '~') { let n = 1; while (M.at(c + n, k) === '~') n++; geo.hazards.push({ type: 'crumble', look: 'crumble', c0: c, n, row }); }
+      if ((t === '~' || t === '`') && M.at(c - 1, k) !== t) { let n = 1; while (M.at(c + n, k) === t) n++; geo.hazards.push({ type: 'crumble', look: 'crumble', c0: c, n, row }); }
     } else if (t === 'L') {
       if (on !== '#') problems.push('lava with no floor under it at col ' + c);
       if (M.at(c - 1, k) !== 'L') { let n = 1; while (M.at(c + n, k) === 'L') n++; geo.hazards.push({ type: 'lava', x0: c * TILE, x1: (c + n) * TILE, y: surfY(k - 1), surf: surfY(k) + 4, phase: (c * 37) % 150 }); }
@@ -127,6 +129,8 @@ function mapGeo(map) {
       if (t === 'S') { geo.props.push({ type: 'startPost', x, y: foot }); geo.checkpoints.push({ x, y: foot, kind: 'start' }); }
       else if (t === 'W') { geo.props.push({ type: 'cooler', x, y: foot }); geo.checkpoints.push({ x, y: foot, kind: 'cooler' }); }
       else if (t === 'j') geo.props.push({ type: 'phone', x, y: foot });
+      else if (t === 'F') geo.props.push({ type: 'forge', x, y: foot });
+      else if (t === 'Y') { geo.special.anvil = { x, y: foot }; geo.props.push({ type: 'anvil', x, y: foot }); }
       else if (t === 'N') geo.props.push({ type: 'bench', x, y: foot });
       else if (t === 'M') geo.props.push({ type: 'machine', x, y: foot });
       else if (t === 'B') geo.props.push({ type: 'bannerPost', x, y: foot });
@@ -208,11 +212,13 @@ const JUMP_SPARE = 16; // px
 function checkMapGeo(geo) {
   const out = [], len = geo.len, w = 10, h = 18, speed = CLASS_DEFS.knight.speed;
   const crates = geo.hazards.filter((z) => z.type === 'lily'), flood = geo.hazards.filter((z) => z.type === 'flood'); // (the mailroom's: somewhere to stand, and the end of a try)
+  const boxes = (geo.org || []).flatMap((o) => o.slots.map((s) => ({ c: s[0], k: s[1], w: o.w, o }))), boxAt = (c, k) => boxes.find((b) => b.k === k && c >= b.c && c < b.c + b.w); // (59-orgchart.js)
   const tile = (px, py) => {
     if (px < 0 || px >= len * TILE) return 1;
     if (py >= WORLD_H) return 0;
     const c = Math.floor(px / TILE), r = Math.max(0, Math.floor(py / TILE));
     if (geo.heights[c] && r >= ROWS - geo.heights[c]) return 1;
+    if (boxAt(c, ROWS - r)) return 2;
     if (crates.some((z) => c >= z.water[0] && c <= z.water[1] && r === Math.floor(z.y / TILE))) return 2;
     const p = py >= 0 ? geo.plat[r * len + c] : 0;
     return p === 3 ? 1 : p ? 2 : 0;
@@ -264,6 +270,7 @@ function checkMapGeo(geo) {
     seen.add(a);
     const lift = onLift(c, k), thin = tile(c * TILE + 8, surfY(k) + 1) === 2, land = [];
     if (lift) for (let q = lift.from; q <= lift.to; q++) for (const e of [0, 1]) land.push([lift.c + e, q]);
+    const bx = boxAt(c, k); if (bx) for (const s of bx.o.slots) land.push([s[0] + c - bx.c, s[1]]); // (a box takes you along)
     land.push(...tryMove(c, k, 0, 0, 0, true));
     for (const dir of [-1, 1]) {
       for (const [t0, t1] of [[0, 999], [0, 12], [0, 22], [8, 999], [16, 999], [24, 999], [10, 22]]) land.push(...tryMove(c, k, dir, t0, t1, true));

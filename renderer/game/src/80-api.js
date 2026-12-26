@@ -131,7 +131,7 @@ function pickMusic() {
   const I = G.fight && G.fight.intro;
   if (G.fight && G.fight.boss && !G.fight.boss.dying && G.fight.boss.state !== 'hidden' && !(I && I.t < I.roarAt) && !printerRising(G.fight.boss)) return 'boss';
   if (seg.milestone === 'offer' && G.entry && G.hero && G.hero.x > G.entry.geo.castleFrom) return 'finale';
-  if (seg.milestone === 'rejected') return 'forge';
+  if (seg.milestone === 'rejected' && !(G.entry && G.entry.geo.map && G.hero && Math.abs(G.hero.x - G.entry.geo.exitX) + Math.abs(G.hero.y - G.entry.geo.exitY) > 260)) return 'forge'; // (in a drawn map only by the forge itself)
   if (isTown(seg)) return 'map';
   if (G.entry && G.entry.rt.lines && G.entry.rt.lines.two) return G.entry.rt.lines.quiet ? null : 'office'; // (on hold, and then not: 59-lines.js)
   return seg.biome || 'forest';

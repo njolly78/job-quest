@@ -107,6 +107,7 @@ function makeRuntime(seg, geo) {
   rt.breakables = makeBreakables(geo, rt.zoneId); rt.drops = setHearts(geo); rt.npcs = makeTownNpcs(geo);
   rt.dummies = rt.props.filter((p) => p.type === 'dummy').map((p) => makeDummy(p.x, p.y));
   makeHazards(geo, rt, 0);
+  if (geo.org) makeOrg(geo, rt); // (59-orgchart.js)
   for (const z of geo.hazards || []) if (z.type === 'crumble') for (let c = z.c0; c < z.c0 + z.n; c++) rt.crumbleIdx.add(z.row * geo.len + c);
   if (geo.arena) {
     rt.arena = { ax0: (geo.arena.wallL + 1) * TILE, ax1: geo.arena.wallR * TILE, floorY: geo.arena.floorY, wallL: geo.arena.wallL, wallR: geo.arena.wallR };
@@ -251,7 +252,7 @@ function levelCardFor(seg) {
   }
   const ch = seg.challenge || {};
   const goal = ch.type === 'allcoins' ? 'Challenge: collect every coin' : ch.type === 'allslots' ? 'Challenge: post every application' : '';
-  const what = { applied: seg.biome === 'hell' ? 'Climb the stairs' : 'Reach the exit', response: 'Hunt the Ghosting Ghost', interview: 'Defeat the boss: ' + ((BOSS_INFO[seg.boss] || {}).name || ''), offer: 'Claim the crown', rejected: 'Forge your armour at the anvil' }[seg.milestone];
+  const what = { applied: seg.biome === 'hell' ? 'Climb the stairs' : 'Reach the exit', response: 'Hunt the Ghosting Ghost', interview: 'Defeat the boss: ' + ((BOSS_INFO[seg.boss] || {}).name || ''), offer: 'Claim the crown', rejected: 'Forge your armor at the anvil' }[seg.milestone];
   const mods = [...seg.mods].map((m) => (MOD_INFO[m] || {}).name || m);
   return { t: 0, len: 260, top: seg.company, title: seg.title, sub: what, goal, mods: mods.join(' · '), color: seg.color, cleared: zoneIsCleared(seg) };
 }
@@ -420,8 +421,9 @@ function clearZone(seg, how) {
 
 /* ---------------- per-frame level update ---------------- */
 function updateMovers(entry) {
+  if (entry.rt.org) updateOrg(entry); // (59-orgchart.js)
   for (const m of entry.rt.movers) {
-    if (m.type === 'lily' || m.type === 'drawer') continue; // lily pads are driven by 56-hazards, the printer's drawer by 59-printer
+    if (m.type === 'lily' || m.type === 'drawer' || m.type === 'box') continue; // lily pads are driven by 56-hazards, the printer's drawer by 59-printer
     const ox = m.x, oy = m.y;
     const s = Math.sin(G.t * m.speed + m.phase);
     if (m.axis === 'x') m.x = m.bx + s * m.range;
@@ -552,7 +554,7 @@ function updateEntry(entry) {
       const st = geo.props.find((p) => p.type === 'stairsUp');
       if (st) startClimb(st); else clearZone(seg, 'exit'); // (the stairs: up them first, 77-scene.js)
     }
-    else if (ms === 'rejected' && !rt.warned) { rt.warned = true; showMessage('Use the anvil (Up or E) to forge your armour and clear this level.', 260); }
+    else if (ms === 'rejected' && !rt.warned) { rt.warned = true; showMessage('Use the anvil (Up or E) to forge your armor and clear this level.', 260); }
   }
   // offer pedestal
   if (geo.special.pedestal && G.run && !G.run.cleared) {

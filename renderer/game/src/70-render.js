@@ -296,7 +296,7 @@ function drawDeco(g, dc, x, y) {
 function tileKey(seg, geo, c) {
   if (geo.arena && !geo.map && c >= geo.arena.wallL - 1 && c <= geo.arena.wallR + 1) return 'castle';
   if (geo.castleFrom != null && c * TILE >= geo.castleFrom) return 'gold';
-  if (seg.milestone === 'rejected' && c >= geo.len - 16) return 'forge';
+  if (seg.milestone === 'rejected' && !geo.map && c >= geo.len - 16) return 'forge';
   return seg.biome;
 }
 
@@ -365,7 +365,7 @@ function drawSegBack(g, entry, cx, cy) {
       }
     }
   }
-  if (seg.milestone === 'rejected') {
+  if (seg.milestone === 'rejected' && !geo.map) {
     // training-ground fence
     const fx0 = ox + 10 * TILE - cx, fx1 = ox + (geo.len - 4) * TILE - cx;
     const fy = surfY(3) - cy;
@@ -420,7 +420,7 @@ function drawProps(g, entry, cx, cy, front) {
         }
         break;
       }
-      case 'sign': if (p.look === 'hole') { if (!front) drawPigeonhole(g, x, y); } else if (p.look === 'list') { if (!front) drawPinned(g, x, y); } else if (p.look === 'badge') { if (!front) drawBadge(g, x, y); } else if (p.look === 'table') { if (!front) drawBuriedTable(g, x, y); } else if (!front) g.drawImage(Spr.sign.r, x - 10, y - 22); break;
+      case 'sign': if (p.look === 'hole') { if (!front) drawPigeonhole(g, x, y); } else if (p.look === 'list') { if (!front) drawPinned(g, x, y); } else if (p.look === 'badge') { if (!front) drawBadge(g, x, y); } else if (p.look === 'table') { if (!front) drawBuriedTable(g, x, y); } else if (p.look === 'tag') { if (!front) drawTag(g, x, y); } else if (!front) g.drawImage(Spr.sign.r, x - 10, y - 22); break;
       case 'startPost': if (!front) g.drawImage(Spr.startPost.r, x - 6, y - 26); break;
       case 'jobBoard':
         if (!front) { g.drawImage(Spr.jobBoard.r, x - 17, y - 34); drawText(g, 'JOB BOARD', x, y - 44, '#fff0a0', { align: 'center', outline: '#3a1a08' }); }
@@ -966,9 +966,10 @@ function renderWorld(g) {
   for (const e of list) drawProps(g, e, cx, cy, false);
   for (const e of list) { drawShutter(g, e, cx, cy); drawHatch(g, e, cx, cy); drawSlots(g, e, cx, cy); drawHole(g, e, cx, cy); if (e.rt.wreck) drawWreck(g, e.rt.wreck, cx, cy); }
   for (const e of list) drawBreakables(g, e.rt, cx, cy, e.seg.biome);
+  for (const e of list) if (e.rt.org) drawOrg(g, e, cx, cy); // (59-orgchart.js)
   // moving platforms (lily pads are drawn with the hazards)
   for (const e of list) for (const m of e.rt.movers) {
-    if (m.type === 'lily' || m.type === 'drawer') continue; // (the printer draws its own)
+    if (m.type === 'lily' || m.type === 'drawer' || m.type === 'box') continue; // (the printer draws its own)
     const x = Math.round(m.x - cx), y = Math.round(m.y - cy);
     if (x < -40 || x > W + 10) continue;
     const ts = buildTileset(e.seg.biome);

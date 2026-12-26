@@ -68,7 +68,7 @@ The story is from `GAME-PLAN.md`. What is marked *mine* is proposed here for the
 - **End:** cooler, machine, bench. The Panel Hydra, as she is now, in a meeting room.
 - **Left for later:** the endless meeting with the projector, and the man in the loud shirt. They need the user.
 
-### 7. The Reorganisation
+### 7. The Reorganization (built, rough)
 
 - **In one line:** you climb an org chart, and they keep moving the boxes.
 - **Feels like:** I just learned where everything was.

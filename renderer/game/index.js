@@ -1,7 +1,7 @@
 /*!
  * Job Quest game engine (window.JQGame)
  * GENERATED FILE - edit renderer/game/src/*.js and run `node renderer/game/build.js`.
- * Parts: 00-core.js, 01-font.js, 10-audio.js, 20-heroes.js, 21-monsters.js, 22-props.js, 23-sprites2.js, 30-biomes.js, 31-layers.js, 40-plan.js, 41-maps.js, 50-entities.js, 51-storm.js, 54-armor.js, 55-bosses.js, 56-hazards.js, 56-rising.js, 57-gear.js, 57-hungry.js, 57-promotions.js, 57-security.js, 58-economy.js, 58-snacks.js, 59-guide.js, 59-lines.js, 59-mailroom-art.js, 59-mailroom.js, 59-mirage.js, 59-printer-art.js, 59-printer.js, 59-secrets.js, 59-slots.js, 60-world.js, 62-death.js, 63-training.js, 65-map.js, 66-town.js, 70-render.js, 75-results.js, 76-settings.js, 77-letgo.js, 77-scene.js, 78-window.js, 80-api.js
+ * Parts: 00-core.js, 01-font.js, 10-audio.js, 20-heroes.js, 21-monsters.js, 22-props.js, 23-sprites2.js, 30-biomes.js, 31-layers.js, 40-plan.js, 41-maps.js, 50-entities.js, 51-storm.js, 54-armor.js, 55-bosses.js, 56-hazards.js, 56-rising.js, 57-gear.js, 57-hungry.js, 57-promotions.js, 57-security.js, 58-economy.js, 58-snacks.js, 59-guide.js, 59-lines.js, 59-mailroom-art.js, 59-mailroom.js, 59-mirage.js, 59-orgchart.js, 59-printer-art.js, 59-printer.js, 59-secrets.js, 59-slots.js, 60-world.js, 62-death.js, 63-training.js, 65-map.js, 66-town.js, 70-render.js, 75-results.js, 76-settings.js, 77-letgo.js, 77-scene.js, 78-window.js, 80-api.js
  */
 (function () {
 'use strict';
@@ -4067,7 +4067,8 @@ function verifyLevelGeo(seg, geo) {
  *   M  vending machine      N  bench (W, M and N together: the safe area before a boss)      +  a heart, lying there (none are, since 2026-12-24)
  *   I  an office partition: a solid wall made of glass, to see through
  *   =  shelf (jump up through, Down+Z drops)  B  company banner 1-9  a sign: signs[n], shown as the hero passes
- *   ~  crumbling shelf                        o  coin           c v q p  crate, vase, barrel, box
+ *   ~  crumbling shelf (` the same: a floor of ~~``~~`` falls two tiles at a time)
+ *                            o  coin           c v q p  crate, vase, barrel, box
  *   L  lava, in place of a floor's top tile   !  ember drip, from here down
  *   s slime  r auto-reject bot  g goblin  b bat  i intern pack  w wisp  k gatekeeper  x spider  m mimic  h ghost  u Security
  *   z  a slime that swallows the coins on the floor beside it, once it is on the screen (57-hungry.js)
@@ -4082,6 +4083,7 @@ function verifyLevelGeo(seg, geo) {
  * X, ?, and secret: a cracked wall, and the hidden room behind it (59-secrets.js).
  * slots, tube: mail slots, and the glass tube they empty into (59-slots.js).
  *
+ * a F Y, org: a Reorg Warlock, the forge and its anvil, and boxes that change places (59-orgchart.js).
  * ; @, mirage: quicksand, a dust devil, and offices that aren't there (59-mirage.js).
  * y ,  guide, trunks: a branch that holds, thorns, and the light that goes ahead (59-guide.js).
  * - : j, ring, arena: the phone lines, the phone, and a boss's room (59-lines.js).
@@ -4094,7 +4096,7 @@ function verifyLevelGeo(seg, geo) {
  * wide, in a shaft, from ground height `from` to `to`. A letter for another hazard goes in here when a map needs it.
  * ======================================================================== */
 
-const MAP_FOES = { s: 'slime', r: 'bot', g: 'goblin', b: 'bat', i: 'intern', w: 'wisp', k: 'keeper', x: 'spider', m: 'mimic', h: 'ghost', u: 'security' };
+const MAP_FOES = { s: 'slime', r: 'bot', g: 'goblin', b: 'bat', i: 'intern', w: 'wisp', k: 'keeper', x: 'spider', m: 'mimic', h: 'ghost', u: 'security', a: 'warlock' };
 const MAP_BREAKS = { c: 'crate', v: 'vase', q: 'barrel', p: 'box' };
 const MAP_DECO = { f: 'fileCabinet', p: 'paperStack', c: 'officeChair', d: 'deadPlant', D: 'desk', O: 'ownDesk', C: 'cubicle', N: 'samDesk', J: 'posting', W: 'frostWindow', T: 'breakTable', G: 'guardChair', K: 'wallClock', Q: 'rubble', Y: 'fallenPlant' };
 const LIFT_SPEED = 0.016;
@@ -4123,7 +4125,7 @@ function mapHazards(map) {
 function mapGeo(map) {
   const M = readMap(map), geo = newGeo(M.len), H = geo.heights, problems = M.problems;
   geo.hazards = []; geo.hzCols = new Set(); geo.breakables = []; geo.map = true; geo.gate = null; geo.exitY = null;
-  const flying = new Set(['bat', 'ghost', 'wisp', 'spider']);
+  const flying = new Set(['bat', 'ghost', 'wisp', 'spider', 'warlock']);
   for (let c = 0; c < M.len; c++) {
     let hh = 0; while (M.at(c, hh + 1) === '#') hh++;
     H[c] = hh;
@@ -4134,14 +4136,14 @@ function mapGeo(map) {
   for (let c = 0; c < M.len; c++) for (let k = 1; k <= ROWS; k++) {
     const t = M.at(c, k), row = ROWS - k, x = c * TILE + 8, foot = (row + 1) * TILE;
     if (t === ' ' || t === '#') continue;
-    const on = M.at(c, k - 1), held = '#=~_-:y'.includes(on);
+    const on = M.at(c, k - 1), held = '#=~`_-:y'.includes(on);
     if (t === 'I') { geo.plat[row * M.len + c] = 3; (geo.glass = geo.glass || new Set()).add(row * M.len + c); continue; }
     if (t === 'X') (geo.cracks = geo.cracks || []).push({ c, k }); // (drawn open: sealSecrets shuts it)
-    else if (t === '=' || t === '~' || t === '_' || t === 'y') {
+    else if (t === '=' || t === '~' || t === '`' || t === '_' || t === 'y') {
       geo.plat[row * M.len + c] = 1;
       if (t === 'y') (geo.moss = geo.moss || []).push([c, row]);
       if (t === '_') (geo.hatch = geo.hatch || []).push({ c, row });
-      if (t === '~' && M.at(c - 1, k) !== '~') { let n = 1; while (M.at(c + n, k) === '~') n++; geo.hazards.push({ type: 'crumble', look: 'crumble', c0: c, n, row }); }
+      if ((t === '~' || t === '`') && M.at(c - 1, k) !== t) { let n = 1; while (M.at(c + n, k) === t) n++; geo.hazards.push({ type: 'crumble', look: 'crumble', c0: c, n, row }); }
     } else if (t === 'L') {
       if (on !== '#') problems.push('lava with no floor under it at col ' + c);
       if (M.at(c - 1, k) !== 'L') { let n = 1; while (M.at(c + n, k) === 'L') n++; geo.hazards.push({ type: 'lava', x0: c * TILE, x1: (c + n) * TILE, y: surfY(k - 1), surf: surfY(k) + 4, phase: (c * 37) % 150 }); }
@@ -4181,6 +4183,8 @@ function mapGeo(map) {
       if (t === 'S') { geo.props.push({ type: 'startPost', x, y: foot }); geo.checkpoints.push({ x, y: foot, kind: 'start' }); }
       else if (t === 'W') { geo.props.push({ type: 'cooler', x, y: foot }); geo.checkpoints.push({ x, y: foot, kind: 'cooler' }); }
       else if (t === 'j') geo.props.push({ type: 'phone', x, y: foot });
+      else if (t === 'F') geo.props.push({ type: 'forge', x, y: foot });
+      else if (t === 'Y') { geo.special.anvil = { x, y: foot }; geo.props.push({ type: 'anvil', x, y: foot }); }
       else if (t === 'N') geo.props.push({ type: 'bench', x, y: foot });
       else if (t === 'M') geo.props.push({ type: 'machine', x, y: foot });
       else if (t === 'B') geo.props.push({ type: 'bannerPost', x, y: foot });
@@ -4262,11 +4266,13 @@ const JUMP_SPARE = 16; // px
 function checkMapGeo(geo) {
   const out = [], len = geo.len, w = 10, h = 18, speed = CLASS_DEFS.knight.speed;
   const crates = geo.hazards.filter((z) => z.type === 'lily'), flood = geo.hazards.filter((z) => z.type === 'flood'); // (the mailroom's: somewhere to stand, and the end of a try)
+  const boxes = (geo.org || []).flatMap((o) => o.slots.map((s) => ({ c: s[0], k: s[1], w: o.w, o }))), boxAt = (c, k) => boxes.find((b) => b.k === k && c >= b.c && c < b.c + b.w); // (59-orgchart.js)
   const tile = (px, py) => {
     if (px < 0 || px >= len * TILE) return 1;
     if (py >= WORLD_H) return 0;
     const c = Math.floor(px / TILE), r = Math.max(0, Math.floor(py / TILE));
     if (geo.heights[c] && r >= ROWS - geo.heights[c]) return 1;
+    if (boxAt(c, ROWS - r)) return 2;
     if (crates.some((z) => c >= z.water[0] && c <= z.water[1] && r === Math.floor(z.y / TILE))) return 2;
     const p = py >= 0 ? geo.plat[r * len + c] : 0;
     return p === 3 ? 1 : p ? 2 : 0;
@@ -4318,6 +4324,7 @@ function checkMapGeo(geo) {
     seen.add(a);
     const lift = onLift(c, k), thin = tile(c * TILE + 8, surfY(k) + 1) === 2, land = [];
     if (lift) for (let q = lift.from; q <= lift.to; q++) for (const e of [0, 1]) land.push([lift.c + e, q]);
+    const bx = boxAt(c, k); if (bx) for (const s of bx.o.slots) land.push([s[0] + c - bx.c, s[1]]); // (a box takes you along)
     land.push(...tryMove(c, k, 0, 0, 0, true));
     for (const dir of [-1, 1]) {
       for (const [t0, t1] of [[0, 999], [0, 12], [0, 22], [8, 999], [16, 999], [24, 999], [10, 22]]) land.push(...tryMove(c, k, dir, t0, t1, true));
@@ -11116,6 +11123,7 @@ function mapPieces(geo, map, M) {
   if (map.ring) geo.ring = map.ring;
   if (map.guide) geo.guide = map.guide; // (59-guide.js)
   if (map.trunks) geo.trunks = map.trunks;
+  if (map.org) geo.org = map.org; // (59-orgchart.js)
   if (map.mirage) { // (59-mirage.js)
     geo.mirage = map.mirage.map((m) => Object.assign({}, m)); geo.shades = [];
     for (let k = 2; k <= ROWS; k++) for (let c = 0; c < M.len; c++) if (M.at(c, k) === '=' && M.at(c - 1, k) !== '=') { let n = 1; while (M.at(c + n, k) === '=') n++; let kk = k - 1; while (kk > 0 && M.at(c + (n >> 1), kk) !== '#' && M.at(c + (n >> 1), kk) !== '=') kk--; geo.shades.push({ x0: c * TILE, x1: (c + n) * TILE, y: surfY(kk) }); }
@@ -11674,6 +11682,72 @@ function drawBuriedTable(g, x, y) {
   const d = painter(g); d.r(x - 22, y - 11, 44, 4, '#140c1c'); d.r(x - 21, y - 10, 42, 2, '#a87848'); d.r(x - 21, y - 11, 42, 1, '#c89860'); d.r(x - 15, y - 7, 3, 7, '#6a4a2a'); d.r(x + 12, y - 7, 3, 7, '#6a4a2a');
   for (let q = -26; q < 26; q += 4) d.r(x + q, y - 3 - Math.round(3 * Math.sin((q + 26) / 9)), 4, 6, '#d8b070'); d.disk(x + 5, y - 14, 3, '#140c1c'); d.disk(x + 5, y - 14, 2, '#f4f0e4'); d.p(x + 4, y - 14, '#b8b0a0');
   d.r(x - 14, y - 19, 2, 8, '#4a5a66'); d.r(x - 18, y - 21, 10, 3, '#4a5a66');
+}
+
+// ---------------------------------------------------------------- 59-orgchart.js
+/* ==========================================================================
+ * 59-orgchart.js \u2014 Level 7, the Reorganization (LEVELS-4-8.md). ROUGH, 2026-12-26. The boxes of an org chart, hung from their lines,
+ * and they keep being moved. A bell rings and an outline shows where each will go; ORG_WARN frames later they go, with whoever stands
+ * on them. They hang from lines you can see, so they belong here (DESIGN-RULES 6.11).
+ *
+ * In a map: `org: [{ w, slots: [[col, height], \u2026], names: [one a box], rest?, flee? }, \u2026]`. The box of names[i] starts in slots[i] and
+ * goes on to the next slot, the last one to the first. Fewer names than slots leaves some empty. flee: a name whose box is
+ * reorganized the moment the hero comes near it, once ('{hero}' is the hero's own name). Letters: 'a' a Reorg Warlock, 'F' the forge,
+ * 'Y' its anvil. A sign can have look 'tag'.
+ * ======================================================================== */
+
+const ORG_REST = 150, ORG_WARN = 60, ORG_MOVE = 56, ORG_NEAR = 74; // frames, and px
+
+function makeOrg(geo, rt) {
+  rt.org = (geo.org || []).map((q, gi) => {
+    const o = { def: q, t: gi * 40, n: 0, fled: false };
+    o.boxes = q.names.map((name, i) => { const [c, k] = q.slots[i], m = { type: 'box', x: c * TILE, y: surfY(k), w: q.w * TILE, h: 10, dx: 0, dy: 0, name: String(name).replace('{hero}', ((G.heroInfo && G.heroInfo.name) || 'you')).toUpperCase(), i }; rt.movers.push(m); return m; });
+    return o;
+  });
+}
+
+/** Where box i is after n moves: a slot's [col, height]. */
+function orgSlot(o, i, n) { const S = o.def.slots; return S[(i + n) % S.length]; }
+
+function updateOrg(entry) {
+  const h = G.hero;
+  for (const o of entry.rt.org || []) {
+    const rest = o.def.rest || ORG_REST, near = o.boxes.some((m) => onScreen(m.x + m.w / 2, 40) && Math.abs(m.y - G.cam.y - H / 2) < H * 0.75);
+    if (o.def.flee && !o.fled && o.t < rest) { const m = o.boxes.find((q) => q.name === o.def.flee.replace('{hero}', (G.heroInfo && G.heroInfo.name) || 'you').toUpperCase()); if (m && h.onGround && h.onMover !== m && Math.abs(h.x + 5 - m.x - m.w / 2) < ORG_NEAR && Math.abs(h.y + h.h - m.y) < 64) { o.fled = true; o.t = rest; } }
+    if (o.t === rest && near) { Sound.sfx('chime'); }
+    if (o.t === rest + ORG_WARN && near) Sound.sfx('gate');
+    const u = clamp((o.t - rest - ORG_WARN) / ORG_MOVE, 0, 1), e = u * u * (3 - 2 * u);
+    for (const m of o.boxes) {
+      const [c0, k0] = orgSlot(o, m.i, o.n), [c1, k1] = orgSlot(o, m.i, o.n + 1), x = lerp(c0, c1, e) * TILE, y = lerp(surfY(k0), surfY(k1), e);
+      m.dx = x - m.x; m.dy = y - m.y; m.x = x; m.y = y;
+    }
+    if (++o.t > rest + ORG_WARN + ORG_MOVE) { o.t = 0; o.n++; }
+  }
+}
+
+function drawOrg(g, entry, cx, cy) {
+  const d = painter(g);
+  for (const o of entry.rt.org || []) {
+    const S = o.def.slots, w = o.def.w * TILE, top = Math.round(surfY(Math.max(...S.map((s) => s[1])) + 4) - cy), rest = o.def.rest || ORG_REST, warn = o.t >= rest && o.t < rest + ORG_WARN;
+    const xs = S.map((s) => s[0] * TILE - cx + w / 2), a = Math.min(...xs), b = Math.max(...xs); if (b < -80 || a > W + 80) continue;
+    d.r(a, top, b - a + 2, 2, '#3a2c3a'); d.r((a + b) / 2, top - 40, 2, 40, '#3a2c3a'); // the line they all report to
+    for (const m of o.boxes) {
+      const x = Math.round(m.x - cx), y = Math.round(m.y - cy); if (x > W + 4 || x + w < -4) continue;
+      d.r(x + w / 2, Math.max(-2, top), 2, Math.max(0, y - Math.max(-2, top)), '#3a2c3a');
+      d.r(x, y, w, 15, '#140c1c'); d.r(x + 1, y + 1, w - 2, 13, '#e8dcc0'); d.r(x + 1, y + 1, w - 2, 2, '#fff8e4'); d.r(x + 1, y + 11, w - 2, 3, m.name === ((G.heroInfo && G.heroInfo.name) || 'you').toUpperCase() ? '#c84a4a' : '#8a6a4a');
+      drawText(g, m.name.slice(0, Math.floor((w - 6) / 6)), x + w / 2, y + 4, '#3a2430', { align: 'center' });
+    }
+    if (warn && o.t % 16 < 11) for (const m of o.boxes) { // where it will be
+      const [c1, k1] = orgSlot(o, m.i, o.n + 1), x = Math.round(c1 * TILE - cx), y = Math.round(surfY(k1) - cy); if (x > W || x + w < 0) continue;
+      for (let q = 0; q < w; q += 6) { d.r(x + q, y - 1, 3, 1, '#ffe08a'); d.r(x + q, y + 15, 3, 1, '#ffe08a'); } for (let q = 0; q < 16; q += 6) { d.r(x - 1, y + q, 1, 3, '#ffe08a'); d.r(x + w, y + q, 1, 3, '#ffe08a'); }
+    }
+  }
+}
+
+/** A luggage tag, in the rubble. */
+function drawTag(g, x, y) {
+  const d = painter(g); for (const [a, b, c] of [[-14, 7, 9], [-4, 10, 11], [8, 6, 9]]) { d.r(x + a, y - b, c, b, '#140c1c'); d.r(x + a + 1, y - b + 1, c - 2, b - 1, '#7a6a5e'); d.r(x + a + 1, y - b + 1, c - 2, 1, '#a89888'); }
+  d.r(x - 1, y - 22, 12, 9, '#140c1c'); d.r(x, y - 21, 10, 7, '#f0c860'); d.p(x + 1, y - 18, '#140c1c'); d.r(x + 3, y - 19, 6, 1, '#6a4a2a'); d.r(x + 3, y - 17, 4, 1, '#6a4a2a'); d.r(x - 4, y - 18, 4, 1, '#c84a4a');
 }
 
 // ---------------------------------------------------------------- 59-printer-art.js
@@ -12856,6 +12930,7 @@ function makeRuntime(seg, geo) {
   rt.breakables = makeBreakables(geo, rt.zoneId); rt.drops = setHearts(geo); rt.npcs = makeTownNpcs(geo);
   rt.dummies = rt.props.filter((p) => p.type === 'dummy').map((p) => makeDummy(p.x, p.y));
   makeHazards(geo, rt, 0);
+  if (geo.org) makeOrg(geo, rt); // (59-orgchart.js)
   for (const z of geo.hazards || []) if (z.type === 'crumble') for (let c = z.c0; c < z.c0 + z.n; c++) rt.crumbleIdx.add(z.row * geo.len + c);
   if (geo.arena) {
     rt.arena = { ax0: (geo.arena.wallL + 1) * TILE, ax1: geo.arena.wallR * TILE, floorY: geo.arena.floorY, wallL: geo.arena.wallL, wallR: geo.arena.wallR };
@@ -13000,7 +13075,7 @@ function levelCardFor(seg) {
   }
   const ch = seg.challenge || {};
   const goal = ch.type === 'allcoins' ? 'Challenge: collect every coin' : ch.type === 'allslots' ? 'Challenge: post every application' : '';
-  const what = { applied: seg.biome === 'hell' ? 'Climb the stairs' : 'Reach the exit', response: 'Hunt the Ghosting Ghost', interview: 'Defeat the boss: ' + ((BOSS_INFO[seg.boss] || {}).name || ''), offer: 'Claim the crown', rejected: 'Forge your armour at the anvil' }[seg.milestone];
+  const what = { applied: seg.biome === 'hell' ? 'Climb the stairs' : 'Reach the exit', response: 'Hunt the Ghosting Ghost', interview: 'Defeat the boss: ' + ((BOSS_INFO[seg.boss] || {}).name || ''), offer: 'Claim the crown', rejected: 'Forge your armor at the anvil' }[seg.milestone];
   const mods = [...seg.mods].map((m) => (MOD_INFO[m] || {}).name || m);
   return { t: 0, len: 260, top: seg.company, title: seg.title, sub: what, goal, mods: mods.join(' \u00b7 '), color: seg.color, cleared: zoneIsCleared(seg) };
 }
@@ -13169,8 +13244,9 @@ function clearZone(seg, how) {
 
 /* ---------------- per-frame level update ---------------- */
 function updateMovers(entry) {
+  if (entry.rt.org) updateOrg(entry); // (59-orgchart.js)
   for (const m of entry.rt.movers) {
-    if (m.type === 'lily' || m.type === 'drawer') continue; // lily pads are driven by 56-hazards, the printer's drawer by 59-printer
+    if (m.type === 'lily' || m.type === 'drawer' || m.type === 'box') continue; // lily pads are driven by 56-hazards, the printer's drawer by 59-printer
     const ox = m.x, oy = m.y;
     const s = Math.sin(G.t * m.speed + m.phase);
     if (m.axis === 'x') m.x = m.bx + s * m.range;
@@ -13301,7 +13377,7 @@ function updateEntry(entry) {
       const st = geo.props.find((p) => p.type === 'stairsUp');
       if (st) startClimb(st); else clearZone(seg, 'exit'); // (the stairs: up them first, 77-scene.js)
     }
-    else if (ms === 'rejected' && !rt.warned) { rt.warned = true; showMessage('Use the anvil (Up or E) to forge your armour and clear this level.', 260); }
+    else if (ms === 'rejected' && !rt.warned) { rt.warned = true; showMessage('Use the anvil (Up or E) to forge your armor and clear this level.', 260); }
   }
   // offer pedestal
   if (geo.special.pedestal && G.run && !G.run.cleared) {
@@ -15204,7 +15280,7 @@ function drawDeco(g, dc, x, y) {
 function tileKey(seg, geo, c) {
   if (geo.arena && !geo.map && c >= geo.arena.wallL - 1 && c <= geo.arena.wallR + 1) return 'castle';
   if (geo.castleFrom != null && c * TILE >= geo.castleFrom) return 'gold';
-  if (seg.milestone === 'rejected' && c >= geo.len - 16) return 'forge';
+  if (seg.milestone === 'rejected' && !geo.map && c >= geo.len - 16) return 'forge';
   return seg.biome;
 }
 
@@ -15273,7 +15349,7 @@ function drawSegBack(g, entry, cx, cy) {
       }
     }
   }
-  if (seg.milestone === 'rejected') {
+  if (seg.milestone === 'rejected' && !geo.map) {
     // training-ground fence
     const fx0 = ox + 10 * TILE - cx, fx1 = ox + (geo.len - 4) * TILE - cx;
     const fy = surfY(3) - cy;
@@ -15328,7 +15404,7 @@ function drawProps(g, entry, cx, cy, front) {
         }
         break;
       }
-      case 'sign': if (p.look === 'hole') { if (!front) drawPigeonhole(g, x, y); } else if (p.look === 'list') { if (!front) drawPinned(g, x, y); } else if (p.look === 'badge') { if (!front) drawBadge(g, x, y); } else if (p.look === 'table') { if (!front) drawBuriedTable(g, x, y); } else if (!front) g.drawImage(Spr.sign.r, x - 10, y - 22); break;
+      case 'sign': if (p.look === 'hole') { if (!front) drawPigeonhole(g, x, y); } else if (p.look === 'list') { if (!front) drawPinned(g, x, y); } else if (p.look === 'badge') { if (!front) drawBadge(g, x, y); } else if (p.look === 'table') { if (!front) drawBuriedTable(g, x, y); } else if (p.look === 'tag') { if (!front) drawTag(g, x, y); } else if (!front) g.drawImage(Spr.sign.r, x - 10, y - 22); break;
       case 'startPost': if (!front) g.drawImage(Spr.startPost.r, x - 6, y - 26); break;
       case 'jobBoard':
         if (!front) { g.drawImage(Spr.jobBoard.r, x - 17, y - 34); drawText(g, 'JOB BOARD', x, y - 44, '#fff0a0', { align: 'center', outline: '#3a1a08' }); }
@@ -15874,9 +15950,10 @@ function renderWorld(g) {
   for (const e of list) drawProps(g, e, cx, cy, false);
   for (const e of list) { drawShutter(g, e, cx, cy); drawHatch(g, e, cx, cy); drawSlots(g, e, cx, cy); drawHole(g, e, cx, cy); if (e.rt.wreck) drawWreck(g, e.rt.wreck, cx, cy); }
   for (const e of list) drawBreakables(g, e.rt, cx, cy, e.seg.biome);
+  for (const e of list) if (e.rt.org) drawOrg(g, e, cx, cy); // (59-orgchart.js)
   // moving platforms (lily pads are drawn with the hazards)
   for (const e of list) for (const m of e.rt.movers) {
-    if (m.type === 'lily' || m.type === 'drawer') continue; // (the printer draws its own)
+    if (m.type === 'lily' || m.type === 'drawer' || m.type === 'box') continue; // (the printer draws its own)
     const x = Math.round(m.x - cx), y = Math.round(m.y - cy);
     if (x < -40 || x > W + 10) continue;
     const ts = buildTileset(e.seg.biome);
@@ -18303,7 +18380,7 @@ function pickMusic() {
   const I = G.fight && G.fight.intro;
   if (G.fight && G.fight.boss && !G.fight.boss.dying && G.fight.boss.state !== 'hidden' && !(I && I.t < I.roarAt) && !printerRising(G.fight.boss)) return 'boss';
   if (seg.milestone === 'offer' && G.entry && G.hero && G.hero.x > G.entry.geo.castleFrom) return 'finale';
-  if (seg.milestone === 'rejected') return 'forge';
+  if (seg.milestone === 'rejected' && !(G.entry && G.entry.geo.map && G.hero && Math.abs(G.hero.x - G.entry.geo.exitX) + Math.abs(G.hero.y - G.entry.geo.exitY) > 260)) return 'forge'; // (in a drawn map only by the forge itself)
   if (isTown(seg)) return 'map';
   if (G.entry && G.entry.rt.lines && G.entry.rt.lines.two) return G.entry.rt.lines.quiet ? null : 'office'; // (on hold, and then not: 59-lines.js)
   return seg.biome || 'forest';
