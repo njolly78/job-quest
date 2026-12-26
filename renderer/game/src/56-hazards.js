@@ -196,7 +196,7 @@ function updateHazards(entry) {
     switch (z.type) {
       case 'dropper': {
         if (z.state === 'hang') {
-          if (live && Math.abs(hx - z.x) < 22 && hy > z.top) { z.state = 'shake'; z.st = DROPPER_SHAKE; if (onScreen(z.x)) Sound.sfx('rumble'); }
+          if (live && Math.abs(hx - z.x) < 22 && hy > z.top && hy < z.y + 4) { z.state = 'shake'; z.st = DROPPER_SHAKE; if (onScreen(z.x)) Sound.sfx('rumble'); }
         } else if (z.state === 'shake') {
           if (z.st % 5 === 0) G.particles.push({ x: z.x + (Math.random() - 0.5) * 8, y: z.top + 4, vx: 0, vy: 0.8, life: 40, max: 40, c: z.look === 'icicle' ? '#e0f0ff' : '#b8a890', s: 1, g: 0.05 });
           if (--z.st <= 0) { z.state = 'fall'; z.fy = z.top; z.vy = 0; }

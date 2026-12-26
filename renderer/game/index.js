@@ -1,7 +1,7 @@
 /*!
  * Job Quest game engine (window.JQGame)
  * GENERATED FILE - edit renderer/game/src/*.js and run `node renderer/game/build.js`.
- * Parts: 00-core.js, 01-font.js, 10-audio.js, 20-heroes.js, 21-monsters.js, 22-props.js, 23-sprites2.js, 30-biomes.js, 31-layers.js, 40-plan.js, 41-maps.js, 50-entities.js, 51-storm.js, 54-armor.js, 55-bosses.js, 56-hazards.js, 56-rising.js, 57-gear.js, 57-hungry.js, 57-promotions.js, 57-security.js, 58-economy.js, 58-snacks.js, 59-guide.js, 59-lines.js, 59-mailroom-art.js, 59-mailroom.js, 59-mirage.js, 59-orgchart.js, 59-printer-art.js, 59-printer.js, 59-secrets.js, 59-slots.js, 60-world.js, 62-death.js, 63-training.js, 65-map.js, 66-town.js, 70-render.js, 75-results.js, 76-settings.js, 77-letgo.js, 77-scene.js, 78-window.js, 80-api.js
+ * Parts: 00-core.js, 01-font.js, 10-audio.js, 20-heroes.js, 21-monsters.js, 22-props.js, 23-sprites2.js, 30-biomes.js, 31-layers.js, 40-plan.js, 41-maps.js, 50-entities.js, 51-storm.js, 54-armor.js, 55-bosses.js, 56-hazards.js, 56-rising.js, 57-gear.js, 57-hungry.js, 57-promotions.js, 57-security.js, 58-economy.js, 58-snacks.js, 59-guide.js, 59-ladder.js, 59-lines.js, 59-mailroom-art.js, 59-mailroom.js, 59-mirage.js, 59-orgchart.js, 59-printer-art.js, 59-printer.js, 59-secrets.js, 59-slots.js, 60-world.js, 62-death.js, 63-training.js, 65-map.js, 66-town.js, 70-render.js, 75-results.js, 76-settings.js, 77-letgo.js, 77-scene.js, 78-window.js, 80-api.js
  */
 (function () {
 'use strict';
@@ -4083,6 +4083,7 @@ function verifyLevelGeo(seg, geo) {
  * X, ?, and secret: a cracked wall, and the hidden room behind it (59-secrets.js).
  * slots, tube: mail slots, and the glass tube they empty into (59-slots.js).
  *
+ * l Q |, ladder, marks, frozen: ice, icicles and the career ladder (59-ladder.js).
  * a F Y, org: a Reorg Warlock, the forge and its anvil, and boxes that change places (59-orgchart.js).
  * ; @, mirage: quicksand, a dust devil, and offices that aren't there (59-mirage.js).
  * y ,  guide, trunks: a branch that holds, thorns, and the light that goes ahead (59-guide.js).
@@ -4118,7 +4119,7 @@ function readMap(map) {
 /** The hazards a map holds, for the world map's card. */
 function mapHazards(map) {
   const all = map.chunks.map((ch) => ch.rows.join('')).join('');
-  return [['L', 'lava'], ['!', 'ember'], ['~', 'crumble'], ['K', 'crate'], ['V', 'vent'], ['-', 'live'], [',', 'thorns'], [';', 'quicksand'], ['@', 'devil']].filter(([t]) => all.includes(t)).map(([, k]) => k).concat(map.rise ? ['rise'] : []);
+  return [['L', 'lava'], ['!', 'ember'], ['~', 'crumble'], ['K', 'crate'], ['V', 'vent'], ['-', 'live'], [',', 'thorns'], [';', 'quicksand'], ['@', 'devil'], ['l', 'ice'], ['|', 'icicle']].filter(([t]) => all.includes(t)).map(([, k]) => k).concat(map.rise ? ['rise'] : []);
 }
 
 /** A map as a level's geometry (generateGeo's shape). The world must already be as tall as the map (setWorldRows). */
@@ -4136,10 +4137,11 @@ function mapGeo(map) {
   for (let c = 0; c < M.len; c++) for (let k = 1; k <= ROWS; k++) {
     const t = M.at(c, k), row = ROWS - k, x = c * TILE + 8, foot = (row + 1) * TILE;
     if (t === ' ' || t === '#') continue;
-    const on = M.at(c, k - 1), held = '#=~`_-:y'.includes(on);
+    const on = M.at(c, k - 1), held = '#=~`_-:yQ'.includes(on);
     if (t === 'I') { geo.plat[row * M.len + c] = 3; (geo.glass = geo.glass || new Set()).add(row * M.len + c); continue; }
     if (t === 'X') (geo.cracks = geo.cracks || []).push({ c, k }); // (drawn open: sealSecrets shuts it)
-    else if (t === '=' || t === '~' || t === '`' || t === '_' || t === 'y') {
+    else if (t === '=' || t === '~' || t === '`' || t === '_' || t === 'y' || t === 'Q') {
+      if (t === 'Q' && M.at(c - 1, k) !== 'Q') { let n = 1; while (M.at(c + n, k) === 'Q') n++; geo.hazards.push({ type: 'ice', x0: c * TILE, x1: (c + n) * TILE, y: row * TILE }); }
       geo.plat[row * M.len + c] = 1;
       if (t === 'y') (geo.moss = geo.moss || []).push([c, row]);
       if (t === '_') (geo.hatch = geo.hatch || []).push({ c, row });
@@ -4152,6 +4154,11 @@ function mapGeo(map) {
       geo.hazards.push({ type: 'ember', x, top: row * TILE, y: surfY(kk), phase: (c * 37) % 240 });
     } else if (t === ',') { // thorns, on the ground (59-guide.js)
       if (M.at(c - 1, k) !== ',') { let n = 1; while (M.at(c + n, k) === ',') n++; geo.hazards.push({ type: 'thorns', x0: c * TILE, x1: (c + n) * TILE, y: foot }); }
+    } else if (t === 'l') { // (59-ladder.js)
+      if (M.at(c - 1, k) !== 'l') { let n = 1; while (M.at(c + n, k) === 'l') n++; geo.hazards.push({ type: 'ice', x0: c * TILE, x1: (c + n) * TILE, y: foot }); }
+    } else if (t === '|') {
+      let kk = k - 1; while (kk > 0 && !'#=~`Qy-:'.includes(M.at(c, kk))) kk--;
+      geo.hazards.push({ type: 'dropper', look: 'icicle', x, top: row * TILE + 6, y: surfY(kk) });
     } else if (t === ';') { // (59-mirage.js)
       if (M.at(c - 1, k) !== ';') { let n = 1; while (M.at(c + n, k) === ';') n++; geo.hazards.push({ type: 'quicksand', x0: c * TILE, x1: (c + n) * TILE, y: foot }); }
     } else if (t === '@') geo.hazards.push({ type: 'devil', x0: (c - 2) * TILE, x1: (c + 2) * TILE, y: foot, phase: (c * 37) % 200 });
@@ -8563,7 +8570,7 @@ function updateHazards(entry) {
     switch (z.type) {
       case 'dropper': {
         if (z.state === 'hang') {
-          if (live && Math.abs(hx - z.x) < 22 && hy > z.top) { z.state = 'shake'; z.st = DROPPER_SHAKE; if (onScreen(z.x)) Sound.sfx('rumble'); }
+          if (live && Math.abs(hx - z.x) < 22 && hy > z.top && hy < z.y + 4) { z.state = 'shake'; z.st = DROPPER_SHAKE; if (onScreen(z.x)) Sound.sfx('rumble'); }
         } else if (z.state === 'shake') {
           if (z.st % 5 === 0) G.particles.push({ x: z.x + (Math.random() - 0.5) * 8, y: z.top + 4, vx: 0, vy: 0.8, life: 40, max: 40, c: z.look === 'icicle' ? '#e0f0ff' : '#b8a890', s: 1, g: 0.05 });
           if (--z.st <= 0) { z.state = 'fall'; z.fy = z.top; z.vy = 0; }
@@ -11098,6 +11105,58 @@ function drawBadge(g, x, y) {
   d.r(x + 2, y - 20, 12, 14, '#140c1c'); d.r(x + 3, y - 19, 10, 12, '#f0ece0'); d.r(x + 3, y - 19, 10, 3, '#3a7ac8'); d.r(x + 6, y - 15, 4, 4, '#a06a4a'); d.r(x + 6, y - 15, 4, 1, '#2a1c20'); d.r(x + 5, y - 10, 6, 1, '#4a4454');
 }
 
+// ---------------------------------------------------------------- 59-ladder.js
+/* ==========================================================================
+ * 59-ladder.js \u2014 Level 8, the Hiring Freeze (LEVELS-4-8.md). ROUGH, 2026-12-26. A frozen career ladder, straight up, with rungs missing,
+ * past the people who stopped. Quiet: the fewest enemies in the game.
+ *
+ * In a map: 'l' ice on the ground, 'Q' a shelf of ice (both keep you sliding), '|' an icicle, over the first thing under it.
+ * `ladder: [colL, colR, from, to]`: its two rails, behind it all, with a rung at every shelf between them. `marks: [[col, height, name], \u2026]`:
+ * scratched in the ice. `frozen: [col, height]`: an office, stopped in the middle of a sentence. Nothing in it can be hurt, or hurts.
+ * A sign can have look 'letter'.
+ * ======================================================================== */
+
+function drawLadder(g, geo, cx, cy) {
+  const d = painter(g), L = geo.ladder;
+  if (L) {
+    const [a, b, k0, k1] = L, x0 = a * TILE - cx, x1 = (b + 1) * TILE - cx, y0 = Math.round(surfY(k0) - cy), y1 = Math.round(surfY(k1) - cy), t = Math.max(0, y1), u = Math.min(H, y0);
+    if (x1 > -10 && x0 < W + 10 && u > t) {
+      for (const x of [x0 - 5, x1 - 1]) { d.r(x, t, 6, u - t, '#3a5068'); d.r(x + 1, t, 3, u - t, '#6a88a4'); d.r(x + 1, t, 1, u - t, '#b4d0e4'); }
+      for (let y = y0 - 48; y > y1; y -= 48) if (y > -6 && y < H + 6) for (const x of [x0 - 6, x1 - 2]) { d.r(x, y, 8, 5, '#2c3e52'); d.r(x + 1, y + 1, 6, 1, '#8aa8c0'); } // (where the rungs go, missing or not)
+    }
+  }
+  if (geo.frozen) drawFrozen(g, Math.round(geo.frozen[0] * TILE - cx), Math.round(surfY(geo.frozen[1]) - cy));
+}
+
+/** The names in the ice, over the cliff they are scratched in. */
+function drawMarks(g, geo, cx, cy) {
+  const d = painter(g);
+  for (const [c, k, name] of geo.marks || []) {
+    const x = Math.round(c * TILE - cx), y = Math.round(surfY(k) - cy); if (x < -60 || x > W || y < -12 || y > H) continue;
+    drawText(g, name, x + 1, y + 1, '#5a80a0'); drawText(g, name, x, y, '#f0faff'); d.r(x - 2, y + 9, textWidth(name) + 4, 1, '#a8cce0'); d.r(x + 3, y + 11, textWidth(name) - 4, 1, '#88b0c8');
+  }
+}
+
+/** Four people round a table, and what one of them was saying. x, y: its left end, the floor. */
+function drawFrozen(g, x, y) {
+  if (x > W + 10 || x < -190 || y < -10 || y > H + 90) return; const d = painter(g);
+  const man = (px, up, hair, top, face, open) => { const h = up ? 34 : 27, X = x + px, Y = y - h; d.r(X - 6, Y, 13, 12, '#2c4258'); d.r(X - 5, Y + 1, 11, 10, '#b4d0e0'); d.r(X - 5, Y + 1, 11, 4, hair); d.r(X + (face > 0 ? 2 : -3), Y + 5, 2, 2, '#1c2c3c'); if (open) d.r(X + (face > 0 ? 2 : -4), Y + 8, 3, 2, '#3a4a5c');
+    d.r(X - 5, Y + 11, 11, up ? 13 : 10, '#2c4258'); d.r(X - 4, Y + 12, 9, up ? 11 : 8, top); if (up) { d.r(X + face * 5, Y + 13, face > 0 ? 9 : -9, 3, top); d.r(X - 4, Y + 24, 4, 10, '#40566c'); d.r(X + 1, Y + 24, 4, 10, '#40566c'); } else d.r(X - 5, Y + 20, 11, 7, '#40566c'); };
+  d.r(x + 4, y - 58, 164, 58, '#7aa2bc'); d.r(x + 6, y - 56, 160, 56, '#8cb4cc'); // the ice they are in
+  man(34, true, '#5a7088', '#7a94b0', 1, true); man(74, false, '#6a7a90', '#88a0a8', -1); man(104, false, '#8a98a8', '#7a88a8', -1); man(138, false, '#4a6078', '#90a0b4', -1);
+  d.r(x + 56, y - 15, 98, 4, '#2c4258'); d.r(x + 57, y - 14, 96, 2, '#a4bccc'); d.r(x + 62, y - 11, 3, 11, '#4a6278'); d.r(x + 146, y - 11, 3, 11, '#4a6278'); d.r(x + 86, y - 18, 6, 3, '#dceaf0'); d.r(x + 118, y - 20, 4, 5, '#dceaf0');
+  const say = 'SO, GOING FORWARD, WE', w = textWidth(say) + 8; d.r(x + 40, y - 53, w, 13, '#54748c'); d.r(x + 41, y - 52, w - 2, 11, '#d4e8f0'); drawText(g, say, x + 44, y - 50, '#5a7890'); d.r(x + 44, y - 40, 4, 3, '#d4e8f0');
+  g.globalAlpha = 0.38; d.r(x + 6, y - 56, 160, 56, '#bfe0f0'); g.globalAlpha = 0.5; for (const [a, b, l] of [[14, 50, 26], [60, 54, 18], [96, 30, 22], [140, 52, 30]]) for (let q = 0; q < l; q++) d.p(x + a + q, y - b + q, '#ffffff'); g.globalAlpha = 1;
+  d.r(x + 4, y - 58, 164, 2, '#f4fcff'); d.r(x + 4, y - 58, 1, 58, '#d4ecf8'); for (let q = 6; q < 160; q += 13) d.r(x + q, y - 56, 2, 3 + ((q * 7) % 6), '#e8f8ff');
+  if ((G.t + x) % 90 < 3) d.p(x + 20 + (G.t * 7) % 130, y - 48, '#ffffff');
+}
+
+/** An envelope, open, held down with a stone. */
+function drawLetter(g, x, y) {
+  const d = painter(g), b = Math.sin(G.t * 0.06) > 0.6 ? 1 : 0; g.globalAlpha = 0.18; d.disk(x, y - 12, 15, '#fff4c0'); g.globalAlpha = 1;
+  d.r(x - 9, y - 9, 18, 9, '#5a6a7a'); d.r(x - 8, y - 9, 16, 2, '#e8f4fc'); d.r(x - 8, y - 20 - b, 17, 12, '#140c1c'); d.r(x - 7, y - 19 - b, 15, 10, '#fffaf0'); d.r(x - 5, y - 17 - b, 11, 1, '#5a9a6a'); d.r(x - 5, y - 15 - b, 8, 1, '#8a8494'); d.r(x - 5, y - 13 - b, 10, 1, '#8a8494');
+}
+
 // ---------------------------------------------------------------- 59-lines.js
 /* ==========================================================================
  * 59-lines.js \u2014 Level 4, the phone screen (LEVELS-4-8.md). ROUGH, 2026-12-26. A phone rings at the top of an old
@@ -11123,6 +11182,7 @@ function mapPieces(geo, map, M) {
   if (map.ring) geo.ring = map.ring;
   if (map.guide) geo.guide = map.guide; // (59-guide.js)
   if (map.trunks) geo.trunks = map.trunks;
+  for (const k of ['ladder', 'marks', 'frozen']) if (map[k]) geo[k] = map[k]; // (59-ladder.js)
   if (map.org) geo.org = map.org; // (59-orgchart.js)
   if (map.mirage) { // (59-mirage.js)
     geo.mirage = map.mirage.map((m) => Object.assign({}, m)); geo.shades = [];
@@ -15404,7 +15464,7 @@ function drawProps(g, entry, cx, cy, front) {
         }
         break;
       }
-      case 'sign': if (p.look === 'hole') { if (!front) drawPigeonhole(g, x, y); } else if (p.look === 'list') { if (!front) drawPinned(g, x, y); } else if (p.look === 'badge') { if (!front) drawBadge(g, x, y); } else if (p.look === 'table') { if (!front) drawBuriedTable(g, x, y); } else if (p.look === 'tag') { if (!front) drawTag(g, x, y); } else if (!front) g.drawImage(Spr.sign.r, x - 10, y - 22); break;
+      case 'sign': if (p.look === 'hole') { if (!front) drawPigeonhole(g, x, y); } else if (p.look === 'list') { if (!front) drawPinned(g, x, y); } else if (p.look === 'badge') { if (!front) drawBadge(g, x, y); } else if (p.look === 'table') { if (!front) drawBuriedTable(g, x, y); } else if (p.look === 'tag') { if (!front) drawTag(g, x, y); } else if (p.look === 'letter') { if (!front) drawLetter(g, x, y); } else if (!front) g.drawImage(Spr.sign.r, x - 10, y - 22); break;
       case 'startPost': if (!front) g.drawImage(Spr.startPost.r, x - 6, y - 26); break;
       case 'jobBoard':
         if (!front) { g.drawImage(Spr.jobBoard.r, x - 17, y - 34); drawText(g, 'JOB BOARD', x, y - 44, '#fff0a0', { align: 'center', outline: '#3a1a08' }); }
@@ -15939,8 +15999,9 @@ function renderWorld(g) {
   for (const e of list) drawSegBack(g, e, cx, cy);
   for (const e of list) for (const dc of e.geo.decos) if (dc.back) { const x = Math.round(e.seg.x0 * TILE + dc.x - cx); if (x > -48 - (dc.w || 0) && x < W + 48) drawDeco(g, dc, x, Math.round(dc.y - cy)); }
   for (const e of list) if (e.geo.trunks) drawTrunks(g, e.geo, cx, cy);
+  for (const e of list) if (e.geo.ladder) drawLadder(g, e.geo, cx, cy); // (59-ladder.js)
   for (const e of list) { drawTube(g, e, cx, cy); drawMailBack(g, e, cx, cy); }
-  for (const e of list) { drawSegTiles(g, e, cx, cy); drawSecrets(g, e, cx, cy); }
+  for (const e of list) { drawSegTiles(g, e, cx, cy); drawMarks(g, e.geo, cx, cy); drawSecrets(g, e, cx, cy); }
   for (const e of list) {
     const ox = e.seg.x0 * TILE;
     for (const dc of e.geo.decos) { if (dc.back || overHole(e.rt, dc)) continue; const x = Math.round(ox + dc.x - cx); if (x > -24 && x < W + 24) drawDeco(g, dc.type !== 'deadTree' && blightAt(e, dc.x) > 0.4 ? { type: 'witheredTuft', v: dc.v } : dc, x, Math.round(dc.y - cy)); }

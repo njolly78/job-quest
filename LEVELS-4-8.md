@@ -79,7 +79,7 @@ The story is from `GAME-PLAN.md`. What is marked *mine* is proposed here for the
 - **To find** (agreed): Dave's luggage tag, in the rubble.
 - **End:** the forge. Your rejection letters become the Rejection Amulet.
 
-### 8. The Hiring Freeze
+### 8. The Hiring Freeze (built, rough)
 
 - **In one line:** straight up a frozen career ladder, past everybody who stopped.
 - **Feels like:** tired. Then, at the top: wait.

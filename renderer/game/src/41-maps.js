@@ -29,6 +29,7 @@
  * X, ?, and secret: a cracked wall, and the hidden room behind it (59-secrets.js).
  * slots, tube: mail slots, and the glass tube they empty into (59-slots.js).
  *
+ * l Q |, ladder, marks, frozen: ice, icicles and the career ladder (59-ladder.js).
  * a F Y, org: a Reorg Warlock, the forge and its anvil, and boxes that change places (59-orgchart.js).
  * ; @, mirage: quicksand, a dust devil, and offices that aren't there (59-mirage.js).
  * y ,  guide, trunks: a branch that holds, thorns, and the light that goes ahead (59-guide.js).
@@ -64,7 +65,7 @@ function readMap(map) {
 /** The hazards a map holds, for the world map's card. */
 function mapHazards(map) {
   const all = map.chunks.map((ch) => ch.rows.join('')).join('');
-  return [['L', 'lava'], ['!', 'ember'], ['~', 'crumble'], ['K', 'crate'], ['V', 'vent'], ['-', 'live'], [',', 'thorns'], [';', 'quicksand'], ['@', 'devil']].filter(([t]) => all.includes(t)).map(([, k]) => k).concat(map.rise ? ['rise'] : []);
+  return [['L', 'lava'], ['!', 'ember'], ['~', 'crumble'], ['K', 'crate'], ['V', 'vent'], ['-', 'live'], [',', 'thorns'], [';', 'quicksand'], ['@', 'devil'], ['l', 'ice'], ['|', 'icicle']].filter(([t]) => all.includes(t)).map(([, k]) => k).concat(map.rise ? ['rise'] : []);
 }
 
 /** A map as a level's geometry (generateGeo's shape). The world must already be as tall as the map (setWorldRows). */
@@ -82,10 +83,11 @@ function mapGeo(map) {
   for (let c = 0; c < M.len; c++) for (let k = 1; k <= ROWS; k++) {
     const t = M.at(c, k), row = ROWS - k, x = c * TILE + 8, foot = (row + 1) * TILE;
     if (t === ' ' || t === '#') continue;
-    const on = M.at(c, k - 1), held = '#=~`_-:y'.includes(on);
+    const on = M.at(c, k - 1), held = '#=~`_-:yQ'.includes(on);
     if (t === 'I') { geo.plat[row * M.len + c] = 3; (geo.glass = geo.glass || new Set()).add(row * M.len + c); continue; }
     if (t === 'X') (geo.cracks = geo.cracks || []).push({ c, k }); // (drawn open: sealSecrets shuts it)
-    else if (t === '=' || t === '~' || t === '`' || t === '_' || t === 'y') {
+    else if (t === '=' || t === '~' || t === '`' || t === '_' || t === 'y' || t === 'Q') {
+      if (t === 'Q' && M.at(c - 1, k) !== 'Q') { let n = 1; while (M.at(c + n, k) === 'Q') n++; geo.hazards.push({ type: 'ice', x0: c * TILE, x1: (c + n) * TILE, y: row * TILE }); }
       geo.plat[row * M.len + c] = 1;
       if (t === 'y') (geo.moss = geo.moss || []).push([c, row]);
       if (t === '_') (geo.hatch = geo.hatch || []).push({ c, row });
@@ -98,6 +100,11 @@ function mapGeo(map) {
       geo.hazards.push({ type: 'ember', x, top: row * TILE, y: surfY(kk), phase: (c * 37) % 240 });
     } else if (t === ',') { // thorns, on the ground (59-guide.js)
       if (M.at(c - 1, k) !== ',') { let n = 1; while (M.at(c + n, k) === ',') n++; geo.hazards.push({ type: 'thorns', x0: c * TILE, x1: (c + n) * TILE, y: foot }); }
+    } else if (t === 'l') { // (59-ladder.js)
+      if (M.at(c - 1, k) !== 'l') { let n = 1; while (M.at(c + n, k) === 'l') n++; geo.hazards.push({ type: 'ice', x0: c * TILE, x1: (c + n) * TILE, y: foot }); }
+    } else if (t === '|') {
+      let kk = k - 1; while (kk > 0 && !'#=~`Qy-:'.includes(M.at(c, kk))) kk--;
+      geo.hazards.push({ type: 'dropper', look: 'icicle', x, top: row * TILE + 6, y: surfY(kk) });
     } else if (t === ';') { // (59-mirage.js)
       if (M.at(c - 1, k) !== ';') { let n = 1; while (M.at(c + n, k) === ';') n++; geo.hazards.push({ type: 'quicksand', x0: c * TILE, x1: (c + n) * TILE, y: foot }); }
     } else if (t === '@') geo.hazards.push({ type: 'devil', x0: (c - 2) * TILE, x1: (c + 2) * TILE, y: foot, phase: (c * 37) % 200 });

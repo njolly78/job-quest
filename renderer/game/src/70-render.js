@@ -420,7 +420,7 @@ function drawProps(g, entry, cx, cy, front) {
         }
         break;
       }
-      case 'sign': if (p.look === 'hole') { if (!front) drawPigeonhole(g, x, y); } else if (p.look === 'list') { if (!front) drawPinned(g, x, y); } else if (p.look === 'badge') { if (!front) drawBadge(g, x, y); } else if (p.look === 'table') { if (!front) drawBuriedTable(g, x, y); } else if (p.look === 'tag') { if (!front) drawTag(g, x, y); } else if (!front) g.drawImage(Spr.sign.r, x - 10, y - 22); break;
+      case 'sign': if (p.look === 'hole') { if (!front) drawPigeonhole(g, x, y); } else if (p.look === 'list') { if (!front) drawPinned(g, x, y); } else if (p.look === 'badge') { if (!front) drawBadge(g, x, y); } else if (p.look === 'table') { if (!front) drawBuriedTable(g, x, y); } else if (p.look === 'tag') { if (!front) drawTag(g, x, y); } else if (p.look === 'letter') { if (!front) drawLetter(g, x, y); } else if (!front) g.drawImage(Spr.sign.r, x - 10, y - 22); break;
       case 'startPost': if (!front) g.drawImage(Spr.startPost.r, x - 6, y - 26); break;
       case 'jobBoard':
         if (!front) { g.drawImage(Spr.jobBoard.r, x - 17, y - 34); drawText(g, 'JOB BOARD', x, y - 44, '#fff0a0', { align: 'center', outline: '#3a1a08' }); }
@@ -955,8 +955,9 @@ function renderWorld(g) {
   for (const e of list) drawSegBack(g, e, cx, cy);
   for (const e of list) for (const dc of e.geo.decos) if (dc.back) { const x = Math.round(e.seg.x0 * TILE + dc.x - cx); if (x > -48 - (dc.w || 0) && x < W + 48) drawDeco(g, dc, x, Math.round(dc.y - cy)); }
   for (const e of list) if (e.geo.trunks) drawTrunks(g, e.geo, cx, cy);
+  for (const e of list) if (e.geo.ladder) drawLadder(g, e.geo, cx, cy); // (59-ladder.js)
   for (const e of list) { drawTube(g, e, cx, cy); drawMailBack(g, e, cx, cy); }
-  for (const e of list) { drawSegTiles(g, e, cx, cy); drawSecrets(g, e, cx, cy); }
+  for (const e of list) { drawSegTiles(g, e, cx, cy); drawMarks(g, e.geo, cx, cy); drawSecrets(g, e, cx, cy); }
   for (const e of list) {
     const ox = e.seg.x0 * TILE;
     for (const dc of e.geo.decos) { if (dc.back || overHole(e.rt, dc)) continue; const x = Math.round(ox + dc.x - cx); if (x > -24 && x < W + 24) drawDeco(g, dc.type !== 'deadTree' && blightAt(e, dc.x) > 0.4 ? { type: 'witheredTuft', v: dc.v } : dc, x, Math.round(dc.y - cy)); }

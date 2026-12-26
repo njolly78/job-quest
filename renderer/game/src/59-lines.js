@@ -22,6 +22,7 @@ function mapPieces(geo, map, M) {
   if (map.ring) geo.ring = map.ring;
   if (map.guide) geo.guide = map.guide; // (59-guide.js)
   if (map.trunks) geo.trunks = map.trunks;
+  for (const k of ['ladder', 'marks', 'frozen']) if (map[k]) geo[k] = map[k]; // (59-ladder.js)
   if (map.org) geo.org = map.org; // (59-orgchart.js)
   if (map.mirage) { // (59-mirage.js)
     geo.mirage = map.mirage.map((m) => Object.assign({}, m)); geo.shades = [];
