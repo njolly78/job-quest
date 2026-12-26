@@ -28,6 +28,7 @@
  * X, ?, and secret: a cracked wall, and the hidden room behind it (59-secrets.js).
  * slots, tube: mail slots, and the glass tube they empty into (59-slots.js).
  *
+ * ; @, mirage: quicksand, a dust devil, and offices that aren't there (59-mirage.js).
  * y ,  guide, trunks: a branch that holds, thorns, and the light that goes ahead (59-guide.js).
  * - : j, ring, arena: the phone lines, the phone, and a boss's room (59-lines.js).
  *
@@ -61,7 +62,7 @@ function readMap(map) {
 /** The hazards a map holds, for the world map's card. */
 function mapHazards(map) {
   const all = map.chunks.map((ch) => ch.rows.join('')).join('');
-  return [['L', 'lava'], ['!', 'ember'], ['~', 'crumble'], ['K', 'crate'], ['V', 'vent'], ['-', 'live'], [',', 'thorns']].filter(([t]) => all.includes(t)).map(([, k]) => k).concat(map.rise ? ['rise'] : []);
+  return [['L', 'lava'], ['!', 'ember'], ['~', 'crumble'], ['K', 'crate'], ['V', 'vent'], ['-', 'live'], [',', 'thorns'], [';', 'quicksand'], ['@', 'devil']].filter(([t]) => all.includes(t)).map(([, k]) => k).concat(map.rise ? ['rise'] : []);
 }
 
 /** A map as a level's geometry (generateGeo's shape). The world must already be as tall as the map (setWorldRows). */
@@ -95,7 +96,10 @@ function mapGeo(map) {
       geo.hazards.push({ type: 'ember', x, top: row * TILE, y: surfY(kk), phase: (c * 37) % 240 });
     } else if (t === ',') { // thorns, on the ground (59-guide.js)
       if (M.at(c - 1, k) !== ',') { let n = 1; while (M.at(c + n, k) === ',') n++; geo.hazards.push({ type: 'thorns', x0: c * TILE, x1: (c + n) * TILE, y: foot }); }
-    } else if (t === '-' || t === ':') { // a cable tray (59-lines.js)
+    } else if (t === ';') { // (59-mirage.js)
+      if (M.at(c - 1, k) !== ';') { let n = 1; while (M.at(c + n, k) === ';') n++; geo.hazards.push({ type: 'quicksand', x0: c * TILE, x1: (c + n) * TILE, y: foot }); }
+    } else if (t === '@') geo.hazards.push({ type: 'devil', x0: (c - 2) * TILE, x1: (c + 2) * TILE, y: foot, phase: (c * 37) % 200 });
+    else if (t === '-' || t === ':') { // a cable tray (59-lines.js)
       geo.plat[row * M.len + c] = 1;
       if (M.at(c - 1, k) !== t) { let n = 1; while (M.at(c + n, k) === t) n++; geo.hazards.push(liveTray(c, n, row, t === ':' ? 2 : 1)); }
     } else if (t === 'o') geo.coins.push({ x, y: row * TILE + 6 });

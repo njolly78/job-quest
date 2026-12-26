@@ -1,7 +1,7 @@
 /*!
  * Job Quest game engine (window.JQGame)
  * GENERATED FILE - edit renderer/game/src/*.js and run `node renderer/game/build.js`.
- * Parts: 00-core.js, 01-font.js, 10-audio.js, 20-heroes.js, 21-monsters.js, 22-props.js, 23-sprites2.js, 30-biomes.js, 31-layers.js, 40-plan.js, 41-maps.js, 50-entities.js, 51-storm.js, 54-armor.js, 55-bosses.js, 56-hazards.js, 56-rising.js, 57-gear.js, 57-hungry.js, 57-promotions.js, 57-security.js, 58-economy.js, 58-snacks.js, 59-guide.js, 59-lines.js, 59-mailroom-art.js, 59-mailroom.js, 59-printer-art.js, 59-printer.js, 59-secrets.js, 59-slots.js, 60-world.js, 62-death.js, 63-training.js, 65-map.js, 66-town.js, 70-render.js, 75-results.js, 76-settings.js, 77-letgo.js, 77-scene.js, 78-window.js, 80-api.js
+ * Parts: 00-core.js, 01-font.js, 10-audio.js, 20-heroes.js, 21-monsters.js, 22-props.js, 23-sprites2.js, 30-biomes.js, 31-layers.js, 40-plan.js, 41-maps.js, 50-entities.js, 51-storm.js, 54-armor.js, 55-bosses.js, 56-hazards.js, 56-rising.js, 57-gear.js, 57-hungry.js, 57-promotions.js, 57-security.js, 58-economy.js, 58-snacks.js, 59-guide.js, 59-lines.js, 59-mailroom-art.js, 59-mailroom.js, 59-mirage.js, 59-printer-art.js, 59-printer.js, 59-secrets.js, 59-slots.js, 60-world.js, 62-death.js, 63-training.js, 65-map.js, 66-town.js, 70-render.js, 75-results.js, 76-settings.js, 77-letgo.js, 77-scene.js, 78-window.js, 80-api.js
  */
 (function () {
 'use strict';
@@ -4082,6 +4082,7 @@ function verifyLevelGeo(seg, geo) {
  * X, ?, and secret: a cracked wall, and the hidden room behind it (59-secrets.js).
  * slots, tube: mail slots, and the glass tube they empty into (59-slots.js).
  *
+ * ; @, mirage: quicksand, a dust devil, and offices that aren't there (59-mirage.js).
  * y ,  guide, trunks: a branch that holds, thorns, and the light that goes ahead (59-guide.js).
  * - : j, ring, arena: the phone lines, the phone, and a boss's room (59-lines.js).
  *
@@ -4115,7 +4116,7 @@ function readMap(map) {
 /** The hazards a map holds, for the world map's card. */
 function mapHazards(map) {
   const all = map.chunks.map((ch) => ch.rows.join('')).join('');
-  return [['L', 'lava'], ['!', 'ember'], ['~', 'crumble'], ['K', 'crate'], ['V', 'vent'], ['-', 'live'], [',', 'thorns']].filter(([t]) => all.includes(t)).map(([, k]) => k).concat(map.rise ? ['rise'] : []);
+  return [['L', 'lava'], ['!', 'ember'], ['~', 'crumble'], ['K', 'crate'], ['V', 'vent'], ['-', 'live'], [',', 'thorns'], [';', 'quicksand'], ['@', 'devil']].filter(([t]) => all.includes(t)).map(([, k]) => k).concat(map.rise ? ['rise'] : []);
 }
 
 /** A map as a level's geometry (generateGeo's shape). The world must already be as tall as the map (setWorldRows). */
@@ -4149,7 +4150,10 @@ function mapGeo(map) {
       geo.hazards.push({ type: 'ember', x, top: row * TILE, y: surfY(kk), phase: (c * 37) % 240 });
     } else if (t === ',') { // thorns, on the ground (59-guide.js)
       if (M.at(c - 1, k) !== ',') { let n = 1; while (M.at(c + n, k) === ',') n++; geo.hazards.push({ type: 'thorns', x0: c * TILE, x1: (c + n) * TILE, y: foot }); }
-    } else if (t === '-' || t === ':') { // a cable tray (59-lines.js)
+    } else if (t === ';') { // (59-mirage.js)
+      if (M.at(c - 1, k) !== ';') { let n = 1; while (M.at(c + n, k) === ';') n++; geo.hazards.push({ type: 'quicksand', x0: c * TILE, x1: (c + n) * TILE, y: foot }); }
+    } else if (t === '@') geo.hazards.push({ type: 'devil', x0: (c - 2) * TILE, x1: (c + 2) * TILE, y: foot, phase: (c * 37) % 200 });
+    else if (t === '-' || t === ':') { // a cable tray (59-lines.js)
       geo.plat[row * M.len + c] = 1;
       if (M.at(c - 1, k) !== t) { let n = 1; while (M.at(c + n, k) === t) n++; geo.hazards.push(liveTray(c, n, row, t === ':' ? 2 : 1)); }
     } else if (t === 'o') geo.coins.push({ x, y: row * TILE + 6 });
@@ -11112,6 +11116,10 @@ function mapPieces(geo, map, M) {
   if (map.ring) geo.ring = map.ring;
   if (map.guide) geo.guide = map.guide; // (59-guide.js)
   if (map.trunks) geo.trunks = map.trunks;
+  if (map.mirage) { // (59-mirage.js)
+    geo.mirage = map.mirage.map((m) => Object.assign({}, m)); geo.shades = [];
+    for (let k = 2; k <= ROWS; k++) for (let c = 0; c < M.len; c++) if (M.at(c, k) === '=' && M.at(c - 1, k) !== '=') { let n = 1; while (M.at(c + n, k) === '=') n++; let kk = k - 1; while (kk > 0 && M.at(c + (n >> 1), kk) !== '#' && M.at(c + (n >> 1), kk) !== '=') kk--; geo.shades.push({ x0: c * TILE, x1: (c + n) * TILE, y: surfY(kk) }); }
+  }
 }
 
 function liveTray(c, n, row, line) { return { type: 'live', x0: c * TILE, x1: (c + n) * TILE, y: row * TILE, line }; }
@@ -11613,6 +11621,59 @@ function pigeonPattern() {
   d.r(0, 0, 96, 48, '#241c26');
   for (let r = 0; r < 4; r++) for (let q = 0; q < 6; q++) { const x = q * 16, y = r * 12, k = (q * 7 + r * 11) % 6; d.r(x + 1, y + 1, 14, 10, '#120d16'); d.r(x + 1, y + 11, 14, 1, '#2e2530'); for (let i = 0; i <= k % 4 + 1; i++) d.r(x + 2 + (i * 3) % 5, y + 9 - i * 2, 9, 2, ['#433e4a', '#4e4854', '#3a3541'][(i + k) % 3]); }
   return (pigeonWall = c);
+}
+
+// ---------------------------------------------------------------- 59-mirage.js
+/* ==========================================================================
+ * 59-mirage.js \u2014 Level 6, the Panel (LEVELS-4-8.md). ROUGH, 2026-12-26. Cool offices on the horizon that aren't there. A mirage
+ * shimmers, has no shadow, and is gone before you can touch it. What is real stands still and has a shadow. The last one is real.
+ *
+ * In a map: ';' quicksand and '@' a dust devil, on the ground; `mirage: [{ x, w, from, to, shelves: [[col, width, height], \u2026], bare?,
+ * real? }, \u2026]`, in tiles and heights: bare is only its shelves, with no office round them. With one in the map every real shelf ('=')
+ * throws a shadow on the sand under it. A sign can have look 'table'.
+ * ======================================================================== */
+
+const MIRAGE_NEAR = 3 * TILE, MIRAGE_FAR = 7 * TILE; // gone at this distance, all there at that one
+
+/** How much of a mirage is left, 0 to 1. */
+function mirageLeft(m) {
+  if (m.real) return 1; const hx = G.hero.x + 5, x0 = m.x * TILE, x1 = (m.x + m.w) * TILE, far = hx < x0 ? x0 - hx : hx > x1 ? hx - x1 : 0;
+  return clamp((far - MIRAGE_NEAR) / (MIRAGE_FAR - MIRAGE_NEAR), 0, 1);
+}
+
+function updateMirage(entry) {
+  for (const m of entry.geo.mirage || []) {
+    if (m.real) continue; const k = mirageLeft(m), was = m.left == null ? k : m.left; m.left = k;
+    if (was > 0.5 && k <= 0.5 && onScreen(m.x * TILE + m.w * 8, 160)) Sound.sfx('whoosh');
+  }
+}
+
+function drawMirages(g, entry, cx, cy) {
+  const d = painter(g), geo = entry.geo;
+  for (const z of geo.shades || []) { // the shadow of what is real
+    const x = z.x0 - cx, y = z.y - cy; if (x > W || z.x1 - cx < 0 || y < 0 || y > H) continue; g.globalAlpha = 0.34; d.r(Math.round(x + 3), Math.round(y), z.x1 - z.x0 - 6, 3, '#2a1810'); d.r(Math.round(x + 8), Math.round(y + 3), z.x1 - z.x0 - 16, 1, '#2a1810'); g.globalAlpha = 1;
+  }
+  for (const m of geo.mirage) {
+    const x0 = Math.round(m.x * TILE - cx), w = m.w * TILE, y1 = Math.round(surfY(m.from) - cy), y0 = Math.round(surfY(m.to) - cy), a = mirageLeft(m); if (a <= 0 || x0 > W + 8 || x0 + w < -8) continue;
+    const sway = (y) => (m.real ? 0 : Math.round(Math.sin(G.t * 0.09 + (y + cy) * 0.17) * (1 + 2 * (1 - a)))), band = (x, y, bw, h, c) => { for (let q = 0; q < h; q += 2) d.r(x + sway(y + q), y + q, bw, Math.min(2, h - q), c); };
+    g.globalAlpha = a * (m.real ? 1 : 0.8);
+    if (!m.bare) {
+      band(x0, y0, w, y1 - y0, '#9cc4cc'); for (let q = 0; q < w; q += 32) band(x0 + q, y0 + 6, 16, y1 - y0 - 6, '#a8ced4');
+      band(x0, y0, w, 6, '#5a7a8a'); band(x0, y0 + 6, w, 1, '#e8f6f4'); band(x0, y1 - 4, w, 4, '#6a8a94');
+      for (let q = 14; q < w - 30; q += 56) { band(x0 + q, y0 + 16, 30, 18, '#e4f6f6'); band(x0 + q + 14, y0 + 16, 2, 18, '#7a9aa4'); } // windows, with sky in them
+      for (let q = 40; q < w - 20; q += 92) { band(x0 + q, y1 - 12, 8, 9, '#c87a4a'); band(x0 + q - 3, y1 - 24, 14, 12, '#3a9a6a'); } // plants, watered
+      if (m.real) { d.r(x0 - 2, y0, 3, y1 - y0, '#2e4650'); d.r(x0 + w - 1, y0, 3, y1 - y0, '#2e4650'); d.r(x0 - 4, y0 - 3, w + 8, 4, '#2e4650'); g.globalAlpha = 0.34; d.r(x0 - 14, y1, 16, 3, '#2a1810'); g.globalAlpha = 1; }
+    }
+    for (const [c, n, k] of m.shelves || []) { const x = c * TILE - cx, y = Math.round(surfY(k) - cy); band(x, y, n * TILE, 7, '#dce8e4'); band(x, y, n * TILE, 2, '#ffffff'); band(x, y + 6, n * TILE, 1, '#5a7a8a'); }
+    g.globalAlpha = 1;
+  }
+}
+
+/** A meeting table, most of it under the sand, and a paper ball somebody was throwing. */
+function drawBuriedTable(g, x, y) {
+  const d = painter(g); d.r(x - 22, y - 11, 44, 4, '#140c1c'); d.r(x - 21, y - 10, 42, 2, '#a87848'); d.r(x - 21, y - 11, 42, 1, '#c89860'); d.r(x - 15, y - 7, 3, 7, '#6a4a2a'); d.r(x + 12, y - 7, 3, 7, '#6a4a2a');
+  for (let q = -26; q < 26; q += 4) d.r(x + q, y - 3 - Math.round(3 * Math.sin((q + 26) / 9)), 4, 6, '#d8b070'); d.disk(x + 5, y - 14, 3, '#140c1c'); d.disk(x + 5, y - 14, 2, '#f4f0e4'); d.p(x + 4, y - 14, '#b8b0a0');
+  d.r(x - 14, y - 19, 2, 8, '#4a5a66'); d.r(x - 18, y - 21, 10, 3, '#4a5a66');
 }
 
 // ---------------------------------------------------------------- 59-printer-art.js
@@ -13173,7 +13234,7 @@ function updateEntry(entry) {
   }
   if (geo.hunt && !cleared && !rt.objectiveDone) rt.walls.add(Math.floor(geo.exitX / TILE));
 
-  shutterStep(entry, cleared); updateHatch(entry); updateSlots(entry); updateMailroom(entry, cleared); updateLines(entry, cleared); updateGuide(entry); updateSam(entry.rt); updateSecrets(entry);
+  shutterStep(entry, cleared); updateHatch(entry); updateSlots(entry); updateMailroom(entry, cleared); updateLines(entry, cleared); updateGuide(entry); updateMirage(entry); updateSam(entry.rt); updateSecrets(entry);
 
   // G.cause: who hurts the hero during this update (the death screen's "taken out by", causeNow in 50-entities.js)
   const offFloor = (e) => geo.map && (e.y + e.h < G.cam.y - 40 || e.y > G.cam.y + H + 40); // (a drawn map's other floors wait)
@@ -15267,7 +15328,7 @@ function drawProps(g, entry, cx, cy, front) {
         }
         break;
       }
-      case 'sign': if (p.look === 'hole') { if (!front) drawPigeonhole(g, x, y); } else if (p.look === 'list') { if (!front) drawPinned(g, x, y); } else if (p.look === 'badge') { if (!front) drawBadge(g, x, y); } else if (!front) g.drawImage(Spr.sign.r, x - 10, y - 22); break;
+      case 'sign': if (p.look === 'hole') { if (!front) drawPigeonhole(g, x, y); } else if (p.look === 'list') { if (!front) drawPinned(g, x, y); } else if (p.look === 'badge') { if (!front) drawBadge(g, x, y); } else if (p.look === 'table') { if (!front) drawBuriedTable(g, x, y); } else if (!front) g.drawImage(Spr.sign.r, x - 10, y - 22); break;
       case 'startPost': if (!front) g.drawImage(Spr.startPost.r, x - 6, y - 26); break;
       case 'jobBoard':
         if (!front) { g.drawImage(Spr.jobBoard.r, x - 17, y - 34); drawText(g, 'JOB BOARD', x, y - 44, '#fff0a0', { align: 'center', outline: '#3a1a08' }); }
@@ -15809,6 +15870,7 @@ function renderWorld(g) {
     for (const dc of e.geo.decos) { if (dc.back || overHole(e.rt, dc)) continue; const x = Math.round(ox + dc.x - cx); if (x > -24 && x < W + 24) drawDeco(g, dc.type !== 'deadTree' && blightAt(e, dc.x) > 0.4 ? { type: 'witheredTuft', v: dc.v } : dc, x, Math.round(dc.y - cy)); }
   }
   for (const e of list) drawHazardsBack(g, e, cx, cy);
+  for (const e of list) if (e.geo.mirage) drawMirages(g, e, cx, cy); // (59-mirage.js)
   for (const e of list) drawProps(g, e, cx, cy, false);
   for (const e of list) { drawShutter(g, e, cx, cy); drawHatch(g, e, cx, cy); drawSlots(g, e, cx, cy); drawHole(g, e, cx, cy); if (e.rt.wreck) drawWreck(g, e.rt.wreck, cx, cy); }
   for (const e of list) drawBreakables(g, e.rt, cx, cy, e.seg.biome);

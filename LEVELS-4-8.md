@@ -57,7 +57,7 @@ The story is from `GAME-PLAN.md`. What is marked *mine* is proposed here for the
 - **To find** *(mine)*: Priya's visitor badge on a branch, past a gap the light doesn't point to.
 - **End:** daylight, sand, and a sign: INTERVIEWS THIS WAY. No boss.
 
-### 6. The Panel
+### 6. The Panel (built, rough)
 
 - **In one line:** the interview is just over there, for as long as it takes to cross the desert.
 - **Feels like:** nearly there. Nearly there. Nearly there.

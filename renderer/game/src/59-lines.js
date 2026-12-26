@@ -22,6 +22,10 @@ function mapPieces(geo, map, M) {
   if (map.ring) geo.ring = map.ring;
   if (map.guide) geo.guide = map.guide; // (59-guide.js)
   if (map.trunks) geo.trunks = map.trunks;
+  if (map.mirage) { // (59-mirage.js)
+    geo.mirage = map.mirage.map((m) => Object.assign({}, m)); geo.shades = [];
+    for (let k = 2; k <= ROWS; k++) for (let c = 0; c < M.len; c++) if (M.at(c, k) === '=' && M.at(c - 1, k) !== '=') { let n = 1; while (M.at(c + n, k) === '=') n++; let kk = k - 1; while (kk > 0 && M.at(c + (n >> 1), kk) !== '#' && M.at(c + (n >> 1), kk) !== '=') kk--; geo.shades.push({ x0: c * TILE, x1: (c + n) * TILE, y: surfY(kk) }); }
+  }
 }
 
 function liveTray(c, n, row, line) { return { type: 'live', x0: c * TILE, x1: (c + n) * TILE, y: row * TILE, line }; }
