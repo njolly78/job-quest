@@ -6576,7 +6576,7 @@ const EASY_HP = [2, 2];
  *   orb2      the ghost sends a second read receipt                   save a move for it
  *   globs2    the slime spits two globs, near and far                 stand between them
  *   quickturn the Gatekeeper turns round sooner                       one blow from behind, then move */
-const FOE_TRICKS = { lunge: 4, backhop: 5, dive2: 6, burst: 7, bite2: 9, backswing: 10, letters5: 11, high: 12, orb2: 13, globs2: 15, quickturn: 16 };
+const FOE_TRICKS = { lunge: 4, backhop: 4, dive2: 5, burst: 5, bite2: 6, backswing: 7, letters5: 7, high: 8, orb2: 9, globs2: 10, quickturn: 11 }; // (spread over 20 levels until 2026-12-26: 4 to 16)
 function foeTrick(e, id) { return e.seq + 1 >= FOE_TRICKS[id]; }
 const LUNGE_TELL = 28, LUNGE_REACH = 44, BACKHOP_REACH = 38, BACKSWING_TELL = 28;
 function easyHp(hp, seq) { return EASY_HP[seq] && !G.fight && !G.training ? Math.max(Math.min(hp, 2), hp - EASY_HP[seq]) : hp; }
@@ -6630,7 +6630,7 @@ function makeEnemy(def, ox) {
   const w = D.w + (elite ? 2 : 0), hh = D.h + (elite ? 2 : 0);
   const x = ox + def.x - w / 2, y = D.fly ? def.y - hh / 2 : def.y - hh;
   const seq = G.level ? G.level.seq || 0 : 0;
-  const ramp = 1.15 - 0.45 * clamp(seq / 21, 0, 1); // shorter gaps between attacks in later levels, all the way up the climb (it was 0.3 by the 13th)
+  const ramp = 1.15 - 0.45 * clamp(seq / 12, 0, 1); // shorter gaps between attacks in later levels, all the way up the climb (it was 0.3 by the 13th)
   const scaled = (D.hp + (elite ? 1 : 0)) * FOE_HP_MUL; // (the same at every level: FOE_TRICKS)
   const hp = ONE_HIT.has(def.type) && !elite ? Math.min(scaled, weakestHit()) : easyHp(scaled, seq); // (ONE_HIT)
   return {
@@ -14096,13 +14096,13 @@ function drawMapCard(g, nd) {
 
 // ---------------------------------------------------------------- 66-town.js
 /* ==========================================================================
- * Towns (user request 2026-12-18): a rest stop on the map after every 5th level. Four kinds cycle
+ * Towns (user request 2026-12-18): a rest stop on the map after Levels 4, 6, 9 and 12 (every 5th until 2026-12-26). Four kinds cycle
  * (town, inn, farm, camp). Each has 2-5 villagers who chat in speech bubbles (up to 8 lines each, not
  * interactive), a blacksmith (scrap -> +25% damage) and a vending machine that sells
  * for the next level (58-snacks.js; a merchant with potions and bombs until 2026-12-23). Blacksmiths come in five variants.
  * ========================================================================== */
 
-const TOWN_EVERY = 5;
+const TOWN_AFTER = [4, 6, 9, 12]; // (GAME-PLAN.md, "Break rooms")
 const TOWN_LEN = 74; // tiles
 const TOWN_KINDS = ['town', 'inn', 'farm', 'camp'];
 const TOWN_KIND_NAME = { town: 'Town', inn: 'Inn', farm: 'Farm', camp: 'Camp' };
@@ -14154,11 +14154,11 @@ const VILLAGERS = {
 };
 const VILLAGER_IDS = Object.keys(VILLAGERS);
 
-/* ---------------- town segments (built from the level list, one after every 5th level) ---------------- */
+/* ---------------- town segments (built from the level list, one after each of TOWN_AFTER) ---------------- */
 function buildTowns(segs) {
   const towns = [];
-  for (let k = 1; k * TOWN_EVERY <= segs.length; k++) {
-    const prev = segs[k * TOWN_EVERY - 1];
+  for (let k = 1; k <= TOWN_AFTER.length && TOWN_AFTER[k - 1] <= segs.length; k++) {
+    const prev = segs[TOWN_AFTER[k - 1] - 1];
     const id = '__town_' + k;
     const seed = hashStr(String(prev.zone.id) + '|town|' + k);
     const rng = makeRng(seed);

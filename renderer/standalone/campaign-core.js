@@ -1,6 +1,6 @@
 /* Job Quest, the standalone campaign (STANDALONE-PLAN.md, built 2026-12-19): the pure part, with no DOM and no
  * engine, so scripts/test-campaign.js can check it with plain node.
- * The hero wakes up in unemployment hell and climbs up and out: 20 levels in a set order, each level's area set by
+ * The hero wakes up in unemployment hell and climbs up and out: 13 levels in a set order, each level's area set by
  * its height on the climb. Beating a level opens the next. Nothing here knows about real job applications. */
 (function (root) {
   'use strict';
@@ -15,7 +15,26 @@
   // [id, milestone, interview round, area, company]. An id stays with its level (saves are kept by it), so they skip: 3 and 4,
   // two made-up floors of hell, came out on 2026-12-24, when the ghost's level became the flooded mailroom. Milestones keep their job-search meaning inside the game:
   // applied = a run, response = the Ghosting Ghost hunt, interview = a boss keep, rejected = a forge, offer = the castle.
+  // Thirteen since 2026-12-26 (GAME-PLAN.md, "The whole game, stage by stage"): seven of the generator's levels came out, and the
+  // ids that stayed are not in order any more (8 is sa-18, 9 is sa-16).
   const LEVEL_TABLE = [
+    ['sa-01', 'applied', 0, 'hell', 'Dead End Staffing'],
+    ['sa-02', 'applied', 0, 'hell', 'Cubicle Kingdom Inc.'],
+    ['sa-05', 'response', 0, 'hell', 'Read Receipt Ltd.'],
+    ['sa-07', 'interview', 1, 'forest', 'Hold Music Corp.'],
+    ['sa-09', 'applied', 0, 'forest', 'Synergy Grove'],
+    ['sa-12', 'interview', 2, 'desert', 'Panel & Panel LLP'],
+    ['sa-13', 'rejected', 0, 'autumn', 'Legacy Ruins Group'],
+    ['sa-18', 'applied', 0, 'snow', 'No Reply Alpine'],
+    ['sa-16', 'interview', 3, 'snow', 'Whiteboard Peak Systems'],
+    ['sa-20', 'applied', 0, 'sky', 'Skyline Talent'],
+    ['sa-19', 'interview', 4, 'sky', 'Cloud Nine Capital'],
+    ['sa-21', 'interview', 5, 'sky', 'Final Round Partners'],
+    ['sa-22', 'offer', 0, 'sky', 'Golden Offer Co.'],
+  ];
+  /** Every level the generator ever planned, in the order it planned them. It looks back at the ones before, so without the ones
+   *  that came out every level still made by it would be made anew. */
+  const OLD_TABLE = [
     ['sa-01', 'applied', 0, 'hell', 'Dead End Staffing'],
     ['sa-02', 'applied', 0, 'hell', 'Cubicle Kingdom Inc.'],
     ['sa-05', 'response', 0, 'hell', 'Read Receipt Ltd.'],
@@ -37,28 +56,25 @@
     ['sa-21', 'interview', 5, 'sky', 'Final Round Partners'],
     ['sa-22', 'offer', 0, 'sky', 'Golden Offer Co.'],
   ];
-  const BASEMENTS = 3; // (Basement 1, the phone screen, isn't built yet: GAME-PLAN.md, Level 4)
+  const BASEMENTS = 4;
   const LEVELS = LEVEL_TABLE.map(([id, milestone, round, biome, company], i) => ({
     id, n: i + 1, milestone, round, biome, company,
     // the bottom of the climb counts up through the basements (the engine names the other levels)
     name: i < BASEMENTS ? 'Unemployment Hell, Basement ' + (4 - i) : '',
   }));
-  // the two that came out are still planned, and not shown: the generator looks back at the levels before, so without them every
-  // level after would be made anew
-  const RETIRED = [['sa-03', 'Overtime Unlimited'], ['sa-04', 'Recruit-O-Matic']].map(([id, company]) => ({ id, retired: true, milestone: 'applied', round: 0, biome: 'hell', company }));
-  const PLANNED = LEVELS.concat(RETIRED).sort((a, b) => (a.id < b.id ? -1 : 1));
+  const PLANNED = OLD_TABLE.concat([['sa-03', 'applied', 0, 'hell', 'Overtime Unlimited'], ['sa-04', 'applied', 0, 'hell', 'Recruit-O-Matic']])
+    .map(([id, milestone, round, biome, company]) => ({ id, milestone, round, biome, company })).sort((a, b) => (a.id < b.id ? -1 : 1));
 
   /** Story cards: the opening, one for each new stretch of the climb (shown when its first level opens), the end. The game
    *  draws them as scenes in that stretch's land (JQGame.showStory); ring: a phone rings; castle: the Golden Castle behind. */
   const CHAPTERS = [
     { from: 1, title: 'UNEMPLOYMENT HELL', text: 'You wake up under a flickering fluorescent light, still in your office clothes. Your badge doesn\'t open anything anymore. Somewhere far above, someone is hiring. The only way is up.' },
-    { from: 4, title: 'FIRST DAYLIGHT', text: 'You smell fresh air. The swamp is damp, but at least it\'s above ground. Your applications are still down there, marked as read.' },
-    { from: 5, title: 'THE FOREST OF FIRST CALLS', text: 'Phones ring somewhere in the trees. One of them is for you. Please hold.', ring: true },
-    { from: 8, title: 'THE DRY SPELL', text: 'Weeks without a word. The desert is full of opportunities that turn out to be mirages.' },
-    { from: 11, title: 'THE FOOTHILLS', text: 'Ruins of companies that were once "like a family". The path starts to climb in earnest.' },
-    { from: 14, title: 'THE COLD PEAKS', text: 'Up here they want you to solve problems on a whiteboard. In the snow. Without a marker.' },
-    { from: 17, title: 'ABOVE THE CLOUDS', text: 'You can see the Golden Castle from here. So can everyone else in the final round.' },
-    { from: 20, title: 'THE GOLDEN CASTLE', text: 'The gates are open. Inside, someone is holding a pen and an offer letter with your name on it.', castle: true },
+    { from: 5, title: 'THE LOBBY PLANTS', text: 'Daylight, at last. Nobody has watered the plants behind the front desk, or cut them, for years. Somewhere in there, someone sounds very pleased to hear from you.' },
+    { from: 6, title: 'THE DRY SPELL', text: 'Weeks without a word. The desert is full of opportunities that turn out to be mirages.' },
+    { from: 7, title: 'THE FOOTHILLS', text: 'Ruins of companies that were once "like a family". The path starts to climb in earnest.' },
+    { from: 8, title: 'THE COLD PEAKS', text: 'Up here they want you to solve problems on a whiteboard. In the snow. Without a marker.' },
+    { from: 10, title: 'ABOVE THE CLOUDS', text: 'You can see the Golden Castle from here. So can everyone else in the final round.' },
+    { from: 13, title: 'THE GOLDEN CASTLE', text: 'The gates are open. Inside, someone is holding a pen and an offer letter with your name on it.', castle: true },
   ];
   const ENDING = { title: 'JOB QUEST COMPLETE', text: 'You signed. Unemployment hell is a long way down now, and the hero who woke up there would hardly recognise you.' };
 
@@ -85,19 +101,12 @@
     [1, 0, 0, MEMO('Basement 4')],
     [2, 38, 0, MEMO('Basement 3')],
     [5, 91, 1, MEMO('Basement 2')],
-    [9, 140, 3, MEMO('the swamp')],
-    [11, 152, 5, 'Our records show you have left the ~forset~ forest. Your effort has been noted and filed. Thank you for your patience.'],
-    [13, 167, 6, MEMO('the forge')],
-    [15, 188, 6, 'Our records show you have left the grove. Your effort has been noted and ~field~ filed. Thank you for your patience.'],
-    [18, 214, 7, 'Our records show you have left the ~dessert~ desert. Your ~effrot~ effort has been noted and filed. Thank you.'],
-    [21, 239, 7, 'You have left the ~mirrage~ mirage. Your effort has been noted and filed. Sorry about the wait.', { ps: 'If anyone has seen a red stapler.' }],
-    [23, 246, 9, 'Our records show that you have left the panel. Your effort has been ~noticed~ noted and filed. Thank you.'],
+    [9, 140, 3, MEMO('Basement 1')],
+    [15, 188, 6, 'Our records show you have left the ~forset~ forest. Your effort has been noted and filed. Thank you for your patience.'],
+    [23, 246, 9, 'You have left the panel. Your effort has been ~noticed~ noted and filed. Sorry about the wait.', { ps: 'If anyone has seen a red stapler.' }],
     [26, 271, 9, 'You have left the ruins. Noted and filed. ~Well~ ~done.~ Thank you for your patience.', { ps: 'Still looking for the stapler.' }],
-    [28, 290, 10, 'You have left the forge. Noted and filed. Sorry about the letter. They all say that.'],
-    [31, 318, 10, 'You have left the hall. Noted and filed. Thank you.'],
-    [33, 325, 12, 'You have left the pass. Noted and filed. Mind the ice.'],
-    [36, 352, 12, 'You got past the peaks. Noted. Not many do.'],
-    [39, 377, 12, 'Noted and filed. He has not read any of these.'],
+    [33, 352, 11, 'You got past the ice. Noted and filed. Not many do.'],
+    [36, 366, 12, 'Noted and filed. He has not read any of these.'],
     [41, 381, 14, 'You are nearly at the top. I keep your file out now.', { hand: true }],
     [44, 402, 14, 'It is quiet up here. You will see.', { hand: true }],
     [46, 404, 15, 'One more door. You do not have to open it.', { hand: true }],
@@ -114,7 +123,7 @@
   const GEAR_SLOTS = 5;
   const GEAR_REFIT_COST = 40;
   const BOSS_LEVEL_IDS = LEVELS.filter((L) => L.milestone === 'interview').map((L) => L.id); // one gear slot each
-  const AMULET_LEVEL_ID = LEVELS.filter((L) => L.milestone === 'rejected')[1].id; // the second forge: the Rejection Amulet
+  const AMULET_LEVEL_ID = LEVELS.find((L) => L.milestone === 'rejected').id; // the forge: the Rejection Amulet
   /** Gear slots earned: one for each boss beaten. */
   const gearTier = (s) => BOSS_LEVEL_IDS.filter((id) => s.cleared[id]).length;
   const hasAmulet = (s) => !!s.cleared[AMULET_LEVEL_ID];
@@ -137,7 +146,7 @@
   // ------------------------------------------------------------------ the thermos and the vending machines (the engine's
   // 58-snacks.js; user, 2026-12-23: "there are 3 sections", each upgrade one more drink and one more heart a drink)
   const FLASK_AFTER = ['sa-05', 'sa-16']; // out of the basements; and the third boss, before the last climb
-  const SNACK_AFTER = { doughnut: null, coffee: null, jerky: LEVELS[4].id, energy: LEVELS[9].id }; // (the levels before the first two rest stops)
+  const SNACK_AFTER = { doughnut: null, coffee: null, jerky: LEVELS[3].id, energy: LEVELS[5].id }; // (the levels before the first two rest stops)
   const flaskTier = (s) => 1 + FLASK_AFTER.filter((id) => s.cleared[id]).length;
   /** What JQGame.setKit takes for this save. */
   const kitFor = (s) => ({ flask: flaskTier(s), snacks: Object.keys(SNACK_AFTER).filter((id) => !SNACK_AFTER[id] || s.cleared[SNACK_AFTER[id]]) });
@@ -146,7 +155,7 @@
   function newSave(hero) {
     const now = Date.now();
     return {
-      v: SAVE_VERSION, createdAt: now, updatedAt: now,
+      v: SAVE_VERSION, list: LEVELS.length, createdAt: now, updatedAt: now,
       hero: { name: cleanName(hero && hero.name), cls: CLASS_IDS.includes(hero && hero.cls) ? hero.cls : 'knight' },
       xp: 0, relics: [], cleared: {}, stash: null, gear: emptyGear(),
       settings: { muted: false, musicVolume: 0.5, sfxVolume: 0.7, tv: 40, shake: 100, flash: 'full', tips: true },
@@ -159,6 +168,16 @@
   function cleanName(s) { return Array.from((typeof s === 'string' ? s : '').replace(/(?!\s)\p{C}/gu, '').replace(/\s+/g, ' ').trim()).slice(0, NAME_MAX).join('').trim() || 'Hero'; }
   const num = (x, lo, hi, d) => { const v = Number(x); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
 
+  /** What a game saved on the longer list (22 levels, then 20) has beaten on this one: every level up to the last one of them it beat.
+   *  Null for a game saved on this list. */
+  function carryOver(raw, c) {
+    if (raw.list === LEVELS.length) return null;
+    const out = {}; let top = -1;
+    for (const [id] of OLD_TABLE) { if (!c[id] || typeof c[id] !== 'object') break; top = Math.max(top, LEVELS.findIndex((L) => L.id === id)); }
+    LEVELS.slice(0, top + 1).forEach((L) => { out[L.id] = c[L.id] || { at: 1 }; });
+    return out;
+  }
+
   /** A save as read from the browser or an imported file, checked and trimmed; null if it isn't one. */
   function cleanSave(raw) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -169,7 +188,7 @@
     s.xp = Math.round(num(raw.xp, 0, 1e7, 0));
     s.relics = (Array.isArray(raw.relics) ? raw.relics : []).filter((r) => typeof r === 'string' && /^[a-z]{2,20}$/.test(r)).slice(0, 500);
     // cleared levels count only in order from level 1: a level can't be beaten before the one in front of it opens
-    const c = raw.cleared && typeof raw.cleared === 'object' ? raw.cleared : {};
+    const c0 = raw.cleared && typeof raw.cleared === 'object' ? raw.cleared : {}, carried = carryOver(raw, c0), c = carried || c0;
     for (const L of LEVELS) {
       const e = c[L.id];
       if (!e || typeof e !== 'object') break;
@@ -191,7 +210,7 @@
       tv: Math.round(num(st.tv, 0, 100, { off: 0, light: 40, full: 100 }[st.crt] ?? 40)), shake: Math.round(num(st.shake, 0, 100, 100)), flash: st.flash === 'soft' ? 'soft' : 'full', tips: st.tips !== false };
     const seen = raw.seen && typeof raw.seen === 'object' ? raw.seen : {};
     s.seen = {
-      chapters: [...new Set((Array.isArray(seen.chapters) ? seen.chapters : []).filter((k) => Number.isInteger(k) && k >= 0 && k < CHAPTERS.length).concat([0]))].sort((a, b) => a - b),
+      chapters: [...new Set((carried ? CHAPTERS.map((ch, k) => k).filter((k) => CHAPTERS[k].from <= clearedCount(s)) : Array.isArray(seen.chapters) ? seen.chapters : []).filter((k) => Number.isInteger(k) && k >= 0 && k < CHAPTERS.length).concat([0]))].sort((a, b) => a - b),
       ending: seen.ending === true && !!s.cleared[LEVELS[LEVELS.length - 1].id],
       // (a save from before the opening was made picked its class on the first page; it is past all this once it beat level 1)
       wake: seen.wake === true || !!s.cleared[LEVELS[0].id], picked: seen.picked === true || !!s.cleared[LEVELS[0].id],
@@ -213,18 +232,16 @@
 
   /** The zones for JQGame.setWorld. `planZone` is JQGame.planZone: same input, same level, for every player. */
   function zonesFor(s, planZone) {
-    const zones = [], plans = []; // (plans: what the generator set, so drawing one level never reshuffles the ones after it)
-    const open = unlockedCount(s);
+    const zones = [], plans = [], planOf = {}; // (plans: what the generator set, so drawing one level never reshuffles the ones after it)
     for (const L of PLANNED) {
-      const i = L.n - 1, old = Number(L.id.slice(3)) - 1, c = s.cleared[L.id];
-      if (i >= open) break;
-      const plan = planZone({ milestone: L.milestone, round: L.round || 1, company: L.company, seq: old, biome: L.biome, prevZones: plans.map((z) => ({ seq: z.seq, biome: z.biome, modifiers: z.modifiers, challenge: z.challenge })) });
+      const old = Number(L.id.slice(3)) - 1, plan = planOf[L.id] = planZone({ milestone: L.milestone, round: L.round || 1, company: L.company, seq: old, biome: L.biome, prevZones: plans.map((z) => ({ seq: z.seq, biome: z.biome, modifiers: z.modifiers, challenge: z.challenge })) });
       plans.push({ seq: old, biome: plan.biome, modifiers: plan.modifiers || [], challenge: plan.challenge });
-      if (L.retired) continue;
-      const map = MAPS[L.id], best = sameMap(L, c) ? c : null;
+    }
+    for (const L of LEVELS.slice(0, unlockedCount(s))) {
+      const i = L.n - 1, c = s.cleared[L.id], plan = planOf[L.id], map = MAPS[L.id], best = sameMap(L, c) ? c : null;
       zones.push({
         id: L.id, seq: i, questId: 'campaign', company: L.company, milestone: L.milestone, round: L.round,
-        seed: plan.seed >>> 0, biome: plan.biome, map, modifiers: map ? map.mods || [] : plan.modifiers || [], challenge: (map && map.challenge) || plan.challenge,
+        seed: plan.seed >>> 0, biome: map ? L.biome : plan.biome, map, modifiers: map ? map.mods || [] : plan.modifiers || [], challenge: (map && map.challenge) || plan.challenge,
         boss: plan.boss || null, name: L.name || plan.name || '', title: L.name || undefined,
         memo: MEMOS[i],
         stairs: L.n === BASEMENTS ? 'EXIT' : undefined, // (over the last basement's stairs: 77-scene.js)

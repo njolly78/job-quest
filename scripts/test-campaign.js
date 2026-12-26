@@ -12,12 +12,12 @@ const K = require('../renderer/standalone/campaign-core.js');
 let n = 0;
 function ok(name, fn) { fn(); n++; console.log('  ok  ' + name); }
 
-ok('20 levels: all five bosses in order, the castle last, unique ids', () => {
-  assert.strictEqual(K.LEVELS.length, 20);
+ok('13 levels: all five bosses in order, the castle last, unique ids', () => {
+  assert.strictEqual(K.LEVELS.length, 13);
   const rounds = K.LEVELS.filter((L) => L.milestone === 'interview').map((L) => L.round);
   assert.deepStrictEqual(rounds, [1, 2, 3, 4, 5]);
-  assert.strictEqual(K.LEVELS[19].milestone, 'offer');
-  assert.strictEqual(new Set(K.LEVELS.map((L) => L.id)).size, 20);
+  assert.strictEqual(K.LEVELS[12].milestone, 'offer');
+  assert.strictEqual(new Set(K.LEVELS.map((L) => L.id)).size, 13);
 });
 
 ok('the climb only goes up: hell, swamp, forest, desert, autumn, snow, sky', () => {
@@ -59,7 +59,7 @@ ok('the campaign is the same every time (same levels for every player)', () => {
   const a = JSON.stringify(K.zonesFor(s, planZone)), b = JSON.stringify(K.zonesFor(s, planZone));
   assert.strictEqual(a, b);
   const z = JSON.parse(a);
-  assert.strictEqual(z.length, 20);
+  assert.strictEqual(z.length, 13);
   z.forEach((x, i) => assert.strictEqual(x.biome, K.LEVELS[i].biome));
   assert.deepStrictEqual(z.filter((x) => x.boss && x.boss !== 'ghost').map((x) => x.boss), ['imp', 'hydra', 'golem', 'dragon', 'lich']);
 });
@@ -117,13 +117,13 @@ ok('no level asks for speed or for taking no damage (DESIGN-RULES 3.8)', () => {
 
 ok('first-clear XP matches the job tool: 20 + coins (max 50) + boss 40 + challenge 25', () => {
   assert.strictEqual(K.firstClearXp(K.LEVELS[0], { coins: 80, challengeMet: false }).xp, 70);
-  assert.strictEqual(K.firstClearXp(K.LEVELS[4], { coins: 10, challengeMet: true }).xp, 95);
+  assert.strictEqual(K.firstClearXp(K.LEVELS[3], { coins: 10, challengeMet: true }).xp, 95);
 });
 
 ok('story cards: a chapter when its first level opens, the ending once, nothing after it', () => {
   const s = K.newSave({ name: 'A', cls: 'knight' });
   assert.strictEqual(K.pendingCard(s), null);
-  for (let i = 0; i < 3; i++) K.recordClear(s, K.LEVELS[i].id, { time: 9 });
+  for (let i = 0; i < 4; i++) K.recordClear(s, K.LEVELS[i].id, { time: 9 });
   assert.deepStrictEqual(K.pendingCard(s), { kind: 'chapter', index: 1 });
   s.seen.chapters.push(1);
   for (const L of K.LEVELS) K.recordClear(s, L.id, { time: 9 });
@@ -141,18 +141,25 @@ ok('cleanSave keeps a good save and rejects junk', () => {
   for (const bad of [null, 5, 'x', [], {}, { v: 2, hero: {} }, { v: 1 }]) assert.strictEqual(K.cleanSave(bad), null);
 });
 
-ok('a save from the 22 levels: what it beat still counts, and it goes on from there', () => {
+ok('a save from the 22 or the 20 levels: what it beat still counts, and it goes on from there', () => {
   const ids = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => ['sa-' + String(i + 1).padStart(2, '0'), { at: 1, bestTime: 30 }])), left = (n) => { const s = K.cleanSave({ v: 1, hero: { name: 'A', cls: 'monk' }, cleared: ids(n) }); return K.zonesFor(s, planZone).pop().id; };
   assert.strictEqual(left(2), 'sa-05'); // (the mailroom)
   assert.strictEqual(left(4), 'sa-05');
-  assert.strictEqual(left(5), 'sa-06'); // (it beat the ghost already)
-  assert.strictEqual(left(9), 'sa-10');
-  assert.strictEqual(Object.keys(K.cleanSave({ v: 1, hero: { name: 'A' }, cleared: ids(22) }).cleared).length, 20);
+  assert.strictEqual(left(5), 'sa-07'); // (it beat the ghost already)
+  assert.strictEqual(left(8), 'sa-09');
+  assert.strictEqual(left(11), 'sa-12');
+  assert.strictEqual(left(15), 'sa-18');
+  assert.strictEqual(left(16), 'sa-20'); // (the third boss: the level put in front of it counts too)
+  assert.strictEqual(left(19), 'sa-21');
+  assert.strictEqual(Object.keys(K.cleanSave({ v: 1, hero: { name: 'A' }, cleared: ids(22) }).cleared).length, 13);
+  const twenty = ids(9); delete twenty['sa-03']; delete twenty['sa-04'];
+  const s20 = K.cleanSave({ v: 1, hero: { name: 'A', cls: 'monk' }, cleared: twenty });
+  assert.strictEqual(K.clearedCount(s20), 5); assert.deepStrictEqual(K.cleanSave(JSON.parse(JSON.stringify(s20))), s20, 'carried over once');
 });
 
 ok('cleanSave trims bad fields and drops levels beaten out of order', () => {
   const raw = {
-    v: 1, hero: { name: '  A very long hero name indeed  ', cls: 'dragon' }, xp: -50, relics: ['quill', 7, '<b>', 'owl'],
+    v: 1, list: 13, hero: { name: '  A very long hero name indeed  ', cls: 'dragon' }, xp: -50, relics: ['quill', 7, '<b>', 'owl'],
     cleared: { 'sa-01': { at: 1, bestTime: 30 }, 'sa-03': { at: 1, bestTime: 30 }, 'sa-99': {} },
     settings: { muted: 'yes', musicVolume: 9 }, seen: { chapters: [3, 99, 'x'], ending: true },
   };
@@ -178,11 +185,11 @@ ok('the thermos: one more drink and one more heart a drink, twice; the machines 
   assert.deepStrictEqual(at(0), { flask: 1, snacks: ['doughnut', 'coffee'] });
   assert.strictEqual(at(2).flask, 1);
   assert.strictEqual(at(3).flask, 2);
-  assert.deepStrictEqual(at(5).snacks, ['doughnut', 'coffee', 'jerky']);
-  assert.deepStrictEqual(at(10).snacks, ['doughnut', 'coffee', 'jerky', 'energy']);
-  assert.strictEqual(at(13).flask, 2);
-  assert.strictEqual(at(14).flask, 3);
-  assert.strictEqual(at(20).flask, 3);
+  assert.deepStrictEqual(at(4).snacks, ['doughnut', 'coffee', 'jerky']);
+  assert.deepStrictEqual(at(6).snacks, ['doughnut', 'coffee', 'jerky', 'energy']);
+  assert.strictEqual(at(8).flask, 2);
+  assert.strictEqual(at(9).flask, 3);
+  assert.strictEqual(at(13).flask, 3);
 });
 
 ok('the purse: an old save\'s potions and bombs come back as coins, once; snacks, the kept place and the losses are cleaned', () => {
@@ -203,15 +210,15 @@ ok('the purse: an old save\'s potions and bombs come back as coins, once; snacks
   J.setStash(was);
 });
 
-ok('gear: a slot for each boss beaten, the amulet from the second forge, hearts at hero levels 3, 5 and 7', () => {
+ok('gear: a slot for each boss beaten, the amulet from the forge, hearts at hero levels 3, 5 and 7', () => {
   const s = K.newSave({ name: 'A', cls: 'knight' });
   assert.strictEqual(K.gearTier(s), 0);
   assert.strictEqual(K.BOSS_LEVEL_IDS.length, 5);
-  assert.strictEqual(K.AMULET_LEVEL_ID, 'sa-14');
-  for (const L of K.LEVELS.slice(0, 10)) K.recordClear(s, L.id, { time: 9 });
-  assert.strictEqual(K.gearTier(s), 2, 'levels 5 and 10 are bosses');
+  assert.strictEqual(K.AMULET_LEVEL_ID, 'sa-13');
+  for (const L of K.LEVELS.slice(0, 6)) K.recordClear(s, L.id, { time: 9 });
+  assert.strictEqual(K.gearTier(s), 2, 'levels 4 and 6 are bosses');
   assert.strictEqual(K.hasAmulet(s), false);
-  for (const L of K.LEVELS.slice(10, 12)) K.recordClear(s, L.id, { time: 9 });
+  for (const L of K.LEVELS.slice(6, 7)) K.recordClear(s, L.id, { time: 9 });
   assert.strictEqual(K.hasAmulet(s), true);
   assert.deepStrictEqual([1, 2, 3, 4, 5, 6, 7, 9].map(K.levelHearts), [0, 0, 1, 1, 2, 2, 3, 3]);
   const g = K.gearFor(s);

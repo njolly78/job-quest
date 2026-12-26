@@ -17,6 +17,8 @@
       const text = localStorage.getItem(K.SAVE_KEY), raw = JSON.parse(text || 'null');
       // (Levels 3 and 4 came out on 2026-12-24: a game that had them is kept as it was, once, beside the new one)
       if (raw && raw.cleared && raw.cleared['sa-03'] && !localStorage.getItem(K.SAVE_KEY + '.22levels')) { try { localStorage.setItem(K.SAVE_KEY + '.22levels', text); } catch (err) { /* no room */ } }
+      // (and the game went from 20 levels to 13 on 2026-12-26: the same again)
+      if (raw && raw.hero && raw.list !== K.LEVELS.length && !localStorage.getItem(K.SAVE_KEY + '.20levels')) { try { localStorage.setItem(K.SAVE_KEY + '.20levels', text); } catch (err) { /* no room */ } }
       return K.cleanSave(raw);
     } catch (err) { return null; }
   }

@@ -1,11 +1,11 @@
 /* ==========================================================================
- * Towns (user request 2026-12-18): a rest stop on the map after every 5th level. Four kinds cycle
+ * Towns (user request 2026-12-18): a rest stop on the map after Levels 4, 6, 9 and 12 (every 5th until 2026-12-26). Four kinds cycle
  * (town, inn, farm, camp). Each has 2-5 villagers who chat in speech bubbles (up to 8 lines each, not
  * interactive), a blacksmith (scrap -> +25% damage) and a vending machine that sells
  * for the next level (58-snacks.js; a merchant with potions and bombs until 2026-12-23). Blacksmiths come in five variants.
  * ========================================================================== */
 
-const TOWN_EVERY = 5;
+const TOWN_AFTER = [4, 6, 9, 12]; // (GAME-PLAN.md, "Break rooms")
 const TOWN_LEN = 74; // tiles
 const TOWN_KINDS = ['town', 'inn', 'farm', 'camp'];
 const TOWN_KIND_NAME = { town: 'Town', inn: 'Inn', farm: 'Farm', camp: 'Camp' };
@@ -57,11 +57,11 @@ const VILLAGERS = {
 };
 const VILLAGER_IDS = Object.keys(VILLAGERS);
 
-/* ---------------- town segments (built from the level list, one after every 5th level) ---------------- */
+/* ---------------- town segments (built from the level list, one after each of TOWN_AFTER) ---------------- */
 function buildTowns(segs) {
   const towns = [];
-  for (let k = 1; k * TOWN_EVERY <= segs.length; k++) {
-    const prev = segs[k * TOWN_EVERY - 1];
+  for (let k = 1; k <= TOWN_AFTER.length && TOWN_AFTER[k - 1] <= segs.length; k++) {
+    const prev = segs[TOWN_AFTER[k - 1] - 1];
     const id = '__town_' + k;
     const seed = hashStr(String(prev.zone.id) + '|town|' + k);
     const rng = makeRng(seed);
